@@ -5,7 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeroFilm } from "./HeroFilm";
 
-type Film = { src: string; poster: string; title: string };
+/** `landscape`: filmen är liggande 16:9 (som flödesfilmen); annars stående 9:16 (som merchfilmen). */
+type Film = { src: string; poster: string; title: string; landscape?: boolean };
+
+/** Dialogens storlek efter filmens format, så att hela bilden syns utan att beskäras. */
+const SIZE = {
+  portrait: "aspect-[9/16] w-[min(calc(100vw-1rem),calc((100svh-2.5rem)*9/16),560px)] rounded-[26px]",
+  landscape: "aspect-video w-[min(calc(100vw-1rem),calc((100svh-2.5rem)*16/9),1280px)] rounded-[18px] sm:rounded-[22px]",
+};
 
 function Dialog({ film, onClose }: { film: Film; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -28,7 +35,7 @@ function Dialog({ film, onClose }: { film: Film; onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label={film.title}
-        className="relative aspect-[9/16] w-[min(calc(100vw-1rem),calc((100svh-2.5rem)*9/16),560px)] overflow-hidden rounded-[26px] bg-[#141416] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.6)]"
+        className={`relative ${film.landscape ? SIZE.landscape : SIZE.portrait} overflow-hidden bg-[#141416] shadow-[0_40px_120px_-30px_rgba(0,0,0,0.6)]`}
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 10, scale: 0.98 }}
