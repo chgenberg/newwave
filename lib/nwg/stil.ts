@@ -73,7 +73,7 @@ export type NwgStil = {
   problem: string[];
   data: Record<string, unknown> | null;
   filer: StilFil[];
-  matt: { breddCm: number; hojdCm: number; yta: string; farg: string; fargkod: string; vektor: boolean; granskad: string } | null;
+  matt: { breddCm: number; hojdCm: number; yta: string; farg: string; fargkod: string; vektor: boolean; granskad: string; marke?: string } | null;
   preparedAt: string;
   sentAt?: string;
 };
@@ -139,7 +139,7 @@ export async function forberedStil(p: ClubProduct): Promise<NwgStil | null> {
   try {
     const b = await bygg(p, spec);
     const filer: StilFil[] = b.underlag.filer.map((f) => ({ namn: f.namn, etikett: f.etikett, typ: f.typ, bytes: f.data.length, sha256: sha256(f.data) }));
-    const matt = { breddCm: b.underlag.breddCm, hojdCm: b.underlag.hojdCm, yta: b.underlag.tryck.zon.yta, farg: b.underlag.farg.namn, fargkod: b.underlag.farg.kod, vektor: b.underlag.vektor, granskad: b.granskad };
+    const matt = { breddCm: b.underlag.breddCm, hojdCm: b.underlag.hojdCm, yta: b.underlag.tryck.zon.yta, farg: b.underlag.farg.namn, fargkod: b.underlag.farg.kod, vektor: b.underlag.vektor, granskad: b.granskad, marke: b.underlag.marke ? (b.underlag.marke.typ === "vektor" ? "märket som vektor" : `märket som bild, ${b.underlag.marke.dpi} dpi`) : "" };
     const finger = sha256(Buffer.from(JSON.stringify([b.data, filer.map((f) => [f.namn, f.sha256])])));
     row = [p.id, b.referens, b.underlag.nr, p.clubId, p.designId, b.problem.length ? "anmärkning" : "förberedd", JSON.stringify(b.problem), JSON.stringify(b.data), JSON.stringify(filer), JSON.stringify(matt), finger];
   } catch (e) {

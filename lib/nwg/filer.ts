@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
+import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
 import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
 import { iBild, isNwgBase, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
@@ -25,6 +29,8 @@ export type NwgUnderlag = {
   hojdCm: number;
   /** Tryckfilen är vektor (ordmallen) eller en inbäddad bild (uppladdad fil). */
   vektor: boolean;
+  /** Klubbmärket i tryckfilen: klubbens godkända vektormärke, en bild (med upplösningen i tryckstorlek) eller inget märke. */
+  marke: { typ: "vektor" } | { typ: "bild"; dpi: number } | null;
   filer: NwgFil[];
   kontroll: { ok: boolean; problem: string[] };
 };
@@ -37,6 +43,51 @@ const cm = (mm: number) => Math.round(mm * 10) / 100;
 const VY_NAMN: Record<Vinkel, string> = { fram: "front", bak: "back", vanster: "left", hoger: "right" };
 
 export const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/** Under så här många punkter per tum blir ett märke suddigt i tryck. */
+const MIN_DPI = 100;
+const MARKE = /<image href="data:image\/png;base64,([A-Za-z0-9+/=]+)"([^>]*)\/>/;
+
+/** Klubbens godkända vektormärke ur registret, beskuret till själva märket – eller null om klubben inte har något. */
+async function vektormarke(clubId: string): Promise<string | null> {
+  if (!CLUB_ID.test(clubId) || (await clubVector(clubId).catch(() => null))?.k !== "godkand") return null;
+  const packed = await readFile(path.join(CLUBS_DIR, "vektorer", `${clubId}.svg.gz`)).catch(() => null);
+  const raw = packed ? gunzipSync(packed) : await readFile(path.join(process.cwd(), ".data", "newwave", "clubs", "logos-hd", `${clubId}.vektor.svg`)).catch(() => null);
+  if (!raw) return null;
+  const svg = raw.toString("utf8");
+  try {
+    // Märket i ordmallen är beskuret till sitt innehåll. Vektorn beskärs likadant, genom att dess viewBox flyttas in.
+    const full = await sharp(raw).metadata();
+    const { info } = await sharp(raw).trim().toBuffer({ resolveWithObject: true });
+    const vb = /viewBox="([-\d.\s,]+)"/.exec(svg)?.[1].trim().split(/[\s,]+/).map(Number) ?? [0, 0, full.width ?? 0, full.height ?? 0];
+    if (!full.width || !full.height || vb.length !== 4 || !(vb[2] > 0)) return svg;
+    const [kx, ky] = [vb[2] / full.width, vb[3] / full.height];
+    const box = [vb[0] - (info.trimOffsetLeft ?? 0) * kx, vb[1] - (info.trimOffsetTop ?? 0) * ky, info.width * kx, info.height * ky].map((v) => Math.round(v * 1000) / 1000);
+    const root = /<svg\b[^>]*>/.exec(svg)?.[0];
+    if (!root) return svg;
+    const rensad = root.replace(/\s(?:viewBox|width|height)="[^"]*"/g, "").replace(/<svg\b/, `<svg viewBox="${box.join(" ")}"`);
+    return svg.replace(root, rensad);
+  } catch {
+    return svg;
+  }
+}
+
+/**
+ * Ordmallens SVG med klubbmärket så skarpt som det går: klubbens godkända vektormärke i stället för bilden, när klubben
+ * har ett. Annars står bilden kvar, och dess upplösning i tryckstorlek räknas ut (`breddMm` är hela tryckets bredd).
+ */
+async function skarptMarke(svg: string, clubId: string, breddMm: number): Promise<{ svg: string; marke: NwgUnderlag["marke"] }> {
+  const m = MARKE.exec(svg);
+  if (!m) return { svg, marke: null };
+  const vektor = await vektormarke(clubId);
+  if (vektor) return { svg: svg.replace(m[0], `<image href="data:image/svg+xml;base64,${Buffer.from(vektor).toString("base64")}"${m[2]}/>`), marke: { typ: "vektor" } };
+  // Bildens bredd i tryck: dess andel av SVG:ns bredd gånger tryckets bredd.
+  const bildBredd = Number(/\swidth="([\d.]+)"/.exec(m[2])?.[1]);
+  const helBredd = Number(/viewBox="[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)/.exec(svg)?.[1]);
+  const px = (await sharp(Buffer.from(m[1], "base64")).metadata().catch(() => null))?.width;
+  const mm = bildBredd > 0 && helBredd > 0 ? (bildBredd / helBredd) * breddMm : 0;
+  return { svg, marke: px && mm > 0 ? { typ: "bild", dpi: Math.round(px / (mm / 25.4)) } : { typ: "bild", dpi: 0 } };
+}
 
 /** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
 export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
@@ -58,13 +109,17 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   // Tryckfilen: vektor när motivet är en ordmall. Stämmer vektorns proportioner inte med bilden används bilden.
   let pdf: Buffer;
   let vektor = Boolean(art.svg);
+  const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, tryck.breddMm) : null;
+  let marke = skarp?.marke ?? null;
   try {
-    pdf = await tryckPdf({ ...(art.svg ? { svg: art.svg } : { png: art.png }), breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
+    pdf = await tryckPdf({ ...(skarp ? { svg: skarp.svg } : { png: art.png }), breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
   } catch (e) {
     if (!art.svg) throw e;
     vektor = false;
+    marke = null;
     pdf = await tryckPdf({ png: art.png, breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
   }
+  if (marke?.typ === "bild" && marke.dpi < MIN_DPI) problem.push(`Klubbmärket i trycket är en bild i låg upplösning (${marke.dpi} dpi) – klubben saknar godkänt vektormärke`);
   const matt = kontrolleraTryckPdf(pdf, tryck.breddMm, tryck.hojdMm);
   problem.push(...matt.problem);
   if (!(await harGenomskinligBakgrund({ png: art.png }))) problem.push("Motivet har ingen genomskinlig bakgrund");
@@ -111,5 +166,5 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const bytes = filer.reduce((s, f) => s + f.data.length, 0);
   if (bytes > MAX_BYTES) problem.push(`Filerna väger ${Math.round(bytes / 1e6)} MB tillsammans – New Waves gräns är 90 MB`);
 
-  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, filer, kontroll: { ok: problem.length === 0, problem } };
+  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, filer, kontroll: { ok: problem.length === 0, problem } };
 }

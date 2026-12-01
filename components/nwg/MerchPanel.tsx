@@ -81,7 +81,7 @@ export async function MerchPanel() {
                     <div className="min-w-0">
                       <p className="truncate text-[14px] font-semibold text-[var(--nw-ink)]">{p?.title ?? x.referens}</p>
                       <p className="truncate text-[12.5px] text-[var(--nw-muted)]">
-                        {x.matt ? `${x.matt.yta} · ${cm(x.matt.breddCm)} × ${cm(x.matt.hojdCm)} cm · ${x.matt.farg} · ${x.matt.vektor ? "vektor" : "bild"} · ${x.matt.granskad}` : x.produktnummer}
+                        {x.matt ? `${x.matt.yta} · ${cm(x.matt.breddCm)} × ${cm(x.matt.hojdCm)} cm · ${x.matt.farg} · ${x.matt.vektor ? "vektor" : "bild"}${x.matt.marke ? ` · ${x.matt.marke}` : ""} · ${x.matt.granskad}` : x.produktnummer}
                       </p>
                       <p className="mt-0.5 truncate font-mono text-[11.5px] text-[var(--nw-faint)]">
                         PUT /styles/{x.referens}/{x.produktnummer}
