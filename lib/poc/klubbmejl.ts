@@ -216,7 +216,7 @@ ${PROV_PLATS}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE}" style="background:${PAGE}"><tr><td align="center" style="padding:20px 10px 8px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:18px">
 <tr><td style="padding:28px 24px 0">
-<p style="margin:0;${stil(12, 16, MUTED, 600)};letter-spacing:.08em;text-transform:uppercase">Craft × ${esc(draft.clubName)}</p>
+<p style="margin:0;${stil(12, 16, MUTED, 600)};letter-spacing:.08em;text-transform:uppercase">${esc(draft.clubName)} · klubbkollektion</p>
 ${s.halsning ? `<h1 style="margin:10px 0 0;${stil(24, 30, INK, 700)}">${esc(s.halsning)}</h1>` : ""}
 ${inledning}
 </td></tr>

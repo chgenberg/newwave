@@ -32,7 +32,7 @@ export default async function ClubShop({ params }: { params: Promise<{ clubId: s
         </div>
       </div>
 
-      <ClubProductsSection clubName={club.name} products={craft} href={(p) => intersportPath(clubId, p.id)} />
+      <ClubProductsSection products={craft} href={(p) => intersportPath(clubId, p.id)} />
       <CollectionSections drops={drops} href={(it) => intersportPath(clubId, it.id)} />
       {!craft.length && !drops.length && !shop?.groups.length ? <p className="mt-10 rounded-2xl bg-[#F5F5F7] p-10 text-center text-sm text-[#6E6E73]">Klubbshoppen fylls på inom kort.</p> : null}
 

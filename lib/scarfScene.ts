@@ -222,3 +222,55 @@ export function people(wear: Wear[]) {
   const [face, cloth] = [Math.floor(Math.random() * FACES.length), Math.floor(Math.random() * 6)];
   return wear.map((w, i) => `${FACES[(face + i) % FACES.length]}, in ${CLOTHES[w][(cloth + i) % CLOTHES[w].length]}`);
 }
+
+/** Samma nyckel ger alltid samma tal: FNV-1a med en slutblandning, så att också de låga bitarna sprids. */
+function hash(key: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Åldrarna i tre grupper – yngre, mitt i livet, äldre – och hår och skägg som passar gruppen, per kön. */
+const AGES = [
+  [22, 26, 30, 34],
+  [38, 42, 46, 50],
+  [55, 60, 65, 70],
+];
+const LOOKS: Record<"woman" | "man", string[][]> = {
+  woman: [
+    ["her blonde hair in a loose ponytail", "long dark hair", "a short dark bob", "curly brown shoulder-length hair", "long red hair", "her dark hair in a bun"],
+    ["shoulder-length brown hair", "a blonde bob", "dark hair tied back", "short brown hair", "curly dark hair", "long fair hair in a ponytail"],
+    ["short grey hair", "a grey bob", "shoulder-length white hair", "short blonde hair going grey", "grey hair tied back", "curly grey hair"],
+  ],
+  man: [
+    ["short dark hair", "short blond hair", "curly brown hair", "a short dark beard", "a shaved head and light stubble", "medium-length fair hair"],
+    ["stubble and short brown hair", "a short greying beard", "a shaved head", "short dark hair and a full beard", "thinning blond hair", "short red hair and a trimmed beard"],
+    ["a greying beard", "short grey hair", "a bald head and a white moustache", "thinning white hair", "a full white beard", "grey hair combed back"],
+  ],
+};
+/** Var en klubbs foto tas: på läktaren eller på den öppna ytan intill spelplanen. */
+const CLUB_SPOTS: Spot[] = ["stand", "open"];
+
+/**
+ * Personen och platsen i en klubbs foton. Nyckeln (klubben och designen) avgör kön, ålder, hår, glasögon och var i
+ * anläggningen fotot tas – 288 olika personer på två platser. Två klubbar får därför inte samma person, vilket de
+ * fick när sex ansikten lottades, och en klubbs foton i samma kollektion visar samma person.
+ */
+export function personFor(key: string): { face: string; spot: Spot; clothes: (wear: Wear) => string } {
+  let n = hash(key);
+  const pick = (count: number) => {
+    const i = n % count;
+    n = Math.floor(n / count);
+    return i;
+  };
+  const sex = pick(2) ? "woman" : "man";
+  const group = pick(AGES.length);
+  const age = AGES[group][pick(AGES[group].length)];
+  const look = LOOKS[sex][group][pick(LOOKS[sex][group].length)];
+  const glasses = pick(3) === 0;
+  const spot = CLUB_SPOTS[pick(CLUB_SPOTS.length)];
+  const cloth = pick(6);
+  return { face: `a ${sex} of about ${age} with ${glasses ? "glasses and " : ""}${look}`, spot, clothes: (wear) => CLOTHES[wear][cloth % CLOTHES[wear].length] };
+}

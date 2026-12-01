@@ -80,7 +80,7 @@ export function OrderStatusView({ order, clubName, home }: { order: OrderView; c
       <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#6F6B63]">Order {o.number}</p>
       <h1 className="mt-1 text-[34px] font-black leading-[1.05] tracking-[-0.02em] sm:text-[44px]">{LABEL[o.status]}</h1>
       <p className="mt-2 text-[15px] text-[#4A4740]">
-        Beställd {day.format(new Date(o.createdAt))} i {clubName} klubbshop · Craft × {clubName}
+        Beställd {day.format(new Date(o.createdAt))} i {clubName} klubbshop · klubbkollektionen
       </p>
 
       {delayed.length ? (

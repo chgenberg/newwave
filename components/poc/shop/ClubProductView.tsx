@@ -30,7 +30,7 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
         </Link>
         {" / "}
         <Link href={`${home}#craft`} className="hover:text-[#111]">
-          Craft × {clubName}
+          Klubbkollektionen
         </Link>
         {" / "}
         <span className="text-[#111]">{product.title}</span>
@@ -56,7 +56,7 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
         </div>
 
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#6F6B63]">Craft × {clubName}</p>
+          <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#6F6B63]">Klubbkollektionen</p>
           <h1 className="mt-1 text-[30px] font-black leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere] sm:text-[38px]">{product.title}</h1>
           {product.priceSek > 0 ? <p className="mt-3 text-[24px] font-bold">{kr(product.priceSek)}</p> : null}
           <p className={`text-[13px] text-[#6F6B63] ${product.priceSek > 0 ? "" : "mt-3"}`}>{product.priceSek > 0 ? "Inklusive moms · " : "Priset sätts i klubbens shop hos Intersport · "}{made.toLowerCase()}</p>
@@ -74,7 +74,7 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
 
       {more.length ? (
         <section className="mt-16">
-          <h2 className="text-[22px] font-black tracking-[-0.02em]">Mer från Craft × {clubName}</h2>
+          <h2 className="text-[22px] font-black tracking-[-0.02em]">Mer ur klubbkollektionen</h2>
           <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-4 md:grid-cols-4">
             {more.map((p) => (
               <li key={p.id} className="min-w-0">

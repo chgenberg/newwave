@@ -19,7 +19,7 @@ import { internalOrigin, publicOrigin } from "@/lib/origin";
 import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { FAITHFUL, references, scarfReferences, SNAPSHOT, UPRIGHT, worn } from "@/lib/scarfPhoto";
-import { people, type Season, settingOf } from "@/lib/scarfScene";
+import { personFor, type Season, settingOf } from "@/lib/scarfScene";
 import { loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
@@ -365,11 +365,13 @@ const NO_BRAND = "The garment is unbranded: no brand name, no manufacturer logo 
 
 async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, nature: Season | null, kind: PhotoKind = "miljo"): Promise<Shot> {
   const scene = settingOf({ sport: club.sport, date: nature ? new Date(NATURE_DATE[nature]) : new Date() });
+  // Personen följer klubben och designen: två klubbar får inte samma person, och klubbens foton i en kollektion hör ihop.
+  const person = personFor(`${club.id}:${product.designId}`);
   if (product.kind === "halsduk") {
     // Samma beställning som halsdukens fotostudio: ändarna som de hänger, hela halsduken liggande och hur den bärs.
     const near = scene.at("entrance");
     const { hanging, flat } = await scarfReferences(await flatScarf(mockup));
-    const [who] = people([near.wear]);
+    const who = `${person.face}, in ${person.clothes(near.wear)}`;
     return {
       files: [
         { buf: hanging, name: "hanging-ends.png", type: "image/png" },
@@ -379,7 +381,7 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
       place: `${scene.place}/${scene.season}`,
     };
   }
-  const at = scene.at("stand");
+  const at = scene.at(person.spot);
   const word = garmentWord(catalogProduct(product.sku)?.name ?? product.title);
   if (kind === "plagg")
     return {
@@ -394,8 +396,8 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
       ].join("\n"),
       place: `omklädningsrum/${scene.season}`,
     };
-  // Ansiktet ur fotostudions personer; kläderna står plagget för.
-  const face = people([at.wear])[0].split(", in ")[0];
+  // Kläderna står plagget för.
+  const face = person.face;
   const cold = at.wear === "vinter" || at.wear === "höst" || at.wear === "vår";
   return {
     files: [{ buf: await sharp(mockup).jpeg({ quality: 92 }).toBuffer(), name: "garment.jpg", type: "image/jpeg" }],
@@ -595,22 +597,22 @@ export function contentTexts(input: { club: string; sport: string; products: Dra
   const names = and(products.map((p) => p.name));
   const line = season?.line ?? "Gjorda för läktaren, träningen och vardagen.";
   const sport = tag(input.sport.split(/[\s,/]+/)[0] ?? "");
-  const tags = [`#${tag(club)}`, "#craft", ...(sport ? [`#${sport}`] : []), "#klubbkänsla", "#intersport"].join(" ");
+  const tags = [`#${tag(club)}`, ...(sport ? [`#${sport}`] : []), "#klubbkollektion", "#klubbkänsla", "#intersport"].join(" ");
   const instagram = [
-    `${season ? `${season.hook}. ` : ""}Craft × ${club} är här!`,
+    `${season ? `${season.hook}. ` : ""}${genitive(club)} klubbkollektion är här!`,
     `${capital(names)} i klubbens färger och med vårt märke. ${line}`,
     `Allt görs på beställning, och varje köp stöttar ${club}. Handla i klubbshoppen – länken finns i bion.`,
     tags,
   ].join("\n\n");
   const facebook = [
-    `${season ? `${season.hook}! ` : ""}Nu finns ${genitive(club)} egna kläder från Craft i vår klubbshop hos Intersport: ${names}.`,
+    `${season ? `${season.hook}! ` : ""}Nu finns ${genitive(club)} egna kläder i vår klubbshop hos Intersport: ${names}.`,
     `${line} Allt görs på beställning i klubbens färger och med klubbens märke, och varje köp stöttar föreningen.`,
     `Handla här: ${shopUrl}`,
   ].join("\n\n");
-  const subject = `${season ? `${season.label}: ` : ""}Craft × ${club} finns i klubbshoppen`;
+  const subject = `${season ? `${season.label}: ` : ""}${genitive(club)} klubbkollektion finns i klubbshoppen`;
   const body = [
     "Hej!",
-    `Nu finns ${genitive(club)} egna kläder från Craft i klubbshoppen hos Intersport: ${priced(products)}.`,
+    `Nu finns ${genitive(club)} egna kläder i klubbshoppen hos Intersport: ${priced(products)}.`,
     `${line} Allt trycks eller stickas när du beställer, i klubbens färger och med klubbens märke – och varje köp stöttar ${club}.`,
     `Handla här: ${shopUrl}`,
     `Hälsningar\n${club}`,
@@ -623,10 +625,10 @@ export function contentMail(input: { club: string; to: string[]; products: Draft
   const { club, products, shopUrl, season } = input;
   return {
     to: input.to,
-    subject: `Craft × ${club}: er kollektion finns nu i klubbshoppen hos Intersport`,
+    subject: `${club}: er klubbkollektion finns nu i klubbshoppen hos Intersport`,
     body: [
       `Hej ${club}!`,
-      `Nu finns Craft × ${club} i er klubbshop hos Intersport: ${priced(products)}. Allt har ert namn, era färger och ert märke, och görs först när någon beställer – ni behöver inte hålla något lager.`,
+      `Nu finns er klubbkollektion i er klubbshop hos Intersport: ${priced(products)}. Allt har ert namn, era färger och ert märke, och görs först när någon beställer – ni behöver inte hålla något lager.`,
       `Er klubbshop: ${shopUrl}`,
       `Vi har gjort färdigt material som ni gärna får använda${season ? ` nu inför ${season.label.toLocaleLowerCase("sv-SE")}` : ""}: bilder på produkterna, texter till Instagram och Facebook, en story i rätt format och en affisch med QR-kod till shoppen att sätta upp i klubbstugan.`,
       "Hör av er om ni vill ändra något.",
@@ -765,7 +767,8 @@ const REWRITE_SCHEMA = {
   properties: { instagram: { type: "string" }, facebook: { type: "string" }, newsletterSubject: { type: "string" }, newsletterBody: { type: "string" } },
 };
 
-const REWRITER = `Du skriver om texter som en svensk idrottsförening publicerar när föreningens egna kläder från Craft finns i klubbshoppen hos Intersport.
+const REWRITER = `Du skriver om texter som en svensk idrottsförening publicerar när föreningens egna kläder – klubbkollektionen – finns i klubbshoppen hos Intersport.
+Plaggen har inget varumärke: nämn inget klädmärke och ingen tillverkare, varken i texten eller bland hashtaggarna.
 Behåll alla fakta: föreningens namn, produkterna, priserna och länken (exakt som den står). Hitta inte på något nytt – inga rabatter, datum, spelare eller erbjudanden.
 Skriv naturlig, varm och kort svenska som en förening skriver själv. Inga emojis. Instagram: högst 600 tecken plus hashtaggarna, utan länk (länken ligger i bion). Facebook: högst 500 tecken, med länken. Nyhetsbrev: en ämnesrad på högst 70 tecken och en kort text med länken.`;
 
@@ -992,13 +995,19 @@ async function mediaAssets(draft: ContentDraft, ctx: FetchCtx): Promise<MediaAss
   return { club, crest, mockups: mockups.filter((m): m is Buffer => !!m), scenes: photos.filter((m): m is Buffer => !!m), head, label };
 }
 
+/**
+ * Kollektionens namn i bilderna. Plaggen har inget varumärke, så Craft står aldrig i kollektionens namn – Craft är
+ * avsändaren av mejlet till klubben, inget mer.
+ */
+const KOLLEKTION = "Klubbkollektionen";
+
 const STORY = { w: 1080, h: 1920, p: 80, top: 250, bottom: 340 };
 
 /** Storyn, 1080 × 1920: miljöbilden i hela bilden om den finns, annars produkterna på klubbens färg. Inget viktigt i appens knappytor upptill och nedtill. */
 async function storyImage(draft: ContentDraft, a: MediaAssets) {
   const { w: W, h: H, p: P, top, bottom } = STORY;
   const look = lookOf(a.club.colors);
-  const head = fit(a.head, up(`Craft × ${draft.clubName}`), { width: W - P * 2, max: 132, min: 64, lines: 2 });
+  const head = fit(a.head, up(KOLLEKTION), { width: W - P * 2, max: 132, min: 64, lines: 2 });
   const sub = fit(a.label, draft.season?.hook ?? "Nytt i klubbshoppen hos Intersport", { width: W - P * 2, max: 46, min: 30, lines: 2, leading: 1.45 });
   const cta = fit(a.label, up("Handla i klubbshoppen"), { width: W - P * 2 - 80, max: 34, min: 24, lines: 1, spacing: 0.06 });
   const ctaH = 34 * 1.9;
@@ -1036,8 +1045,8 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
   const width = W - P * 2;
   let svg = open(W, H, 2) + `<rect width="${W}" height="${H}" fill="#FFFFFF"/>`;
   svg += await mark(a.crest, draft.clubName, a.label, P, 72, 84, INK);
-  const head = fit(a.head, up(`Craft × ${draft.clubName}`), { width, max: 132, min: 64, lines: 2 });
-  const sub = fit(a.label, draft.season?.line ?? `Klubbens egna kläder från Craft – i klubbens färger och med klubbens märke.`, { width, max: 40, min: 28, lines: 2, leading: 1.45 });
+  const head = fit(a.head, up(KOLLEKTION), { width, max: 132, min: 64, lines: 2 });
+  const sub = fit(a.label, draft.season?.line ?? "Klubbens egna kläder – i klubbens färger och med klubbens märke.", { width, max: 40, min: 28, lines: 2, leading: 1.45 });
   const headY = 72 + 84 + 56;
   svg += draw(head, P, headY, INK) + draw(sub, P, headY + head.h + 26, "#55555A");
   const textEnd = headY + head.h + 26 + sub.h;
@@ -1122,7 +1131,7 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
     colors: { primary: look.stage, accent: look.accent, onAccent: look.onAccent },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,
-    slogan: draft.season?.hook ?? `Craft × ${draft.clubName}`,
+    slogan: draft.season?.hook ?? `${genitive(draft.clubName)} klubbkollektion`,
     products: draft.products.map((p) => ({ name: p.title, priceSek: p.priceSek, mockupUrl: p.mockupUrl })),
     shopUrl: draft.shopUrl,
   });
@@ -1141,7 +1150,7 @@ const slug = (s: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 60) || "klubb";
 
-export const zipName = (draft: ContentDraft) => `${slug(draft.clubName)}-craft-${slug(draft.designName)}.zip`;
+export const zipName = (draft: ContentDraft) => `${slug(draft.clubName)}-klubbkollektion-${slug(draft.designName)}.zip`;
 
 /** Innehållspaketet som zip: texterna, mejlet, nyhetsbrevet, storyn, affischen och produkternas bilder. */
 export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buffer> {
@@ -1159,9 +1168,9 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
   zip.file(
     "las-mig.txt",
     [
-      `Innehållspaket: Craft × ${draft.clubName}`,
+      `Innehållspaket: ${genitive(draft.clubName)} klubbkollektion`,
       "",
-      "Texter och bilder att använda när ni berättar om klubbens kläder från Craft. Ändra gärna texterna så att de låter som er.",
+      "Texter och bilder att använda när ni berättar om klubbens egna kläder. Ändra gärna texterna så att de låter som er.",
       "",
       "instagram.txt – inlägget, med hashtaggar. Lägg upp med bilderna i mappen bilder.",
       "facebook.txt – inlägget, med länken till klubbshoppen.",
