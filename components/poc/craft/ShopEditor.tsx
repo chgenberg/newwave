@@ -234,7 +234,8 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <label className="flex items-center gap-1.5">
+                  {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
+                  <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
                     <span className="sr-only">Pris för {p.title}</span>
                     <input
                       value={price}
@@ -409,7 +410,7 @@ function AddProduct({
                     const stock = stockLabelOf(p);
                     return (
                       <option key={p.sku} value={p.sku}>
-                        {p.name} · {p.priceSek} kr{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
+                        {p.name}{p.priceSek > 0 ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
                       </option>
                     );
                   })}
@@ -460,7 +461,7 @@ function AddProduct({
             </button>
             {item ? (
               <span className="min-w-0 truncate text-[13px] text-[var(--nw-muted)]">
-                {item.title} · {fmtKr(item.priceSek)}
+                {item.title}{item.priceSek > 0 ? ` · ${fmtKr(item.priceSek)}` : ""}
                 {item.color ? ` · ${item.color.name}` : ""}
               </span>
             ) : null}

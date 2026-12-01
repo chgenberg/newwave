@@ -31,9 +31,11 @@ const when = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short", 
 
 /** Var produkterna kommer ifrån, för rubriken över produktvalet. */
 export function catalogNote(): string {
-  const { source, updatedAt } = catalogInfo();
-  const at = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? when.format(new Date(updatedAt)) : null;
-  if (source === "hubb") return `produkter och lager från New Waves hubb${at ? `, uppdaterade ${at}` : ""}`;
-  if (source === "import") return `Crafts produktdata${at ? `, importerad ${at}` : ""}`;
-  return "plaggen är platshållare tills Crafts produktdata finns";
+  const { source, updatedAt, nwg } = catalogInfo();
+  const tid = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? when.format(new Date(v)) : null);
+  const at = tid(updatedAt);
+  const rest = source === "hubb" ? `produkter och lager från New Waves hubb${at ? `, uppdaterade ${at}` : ""}` : source === "import" ? `Crafts produktdata${at ? `, importerad ${at}` : ""}` : nwg.count ? "övriga plagg är demoflödets" : "plaggen är platshållare tills New Waves sortiment hämtats";
+  if (!nwg.count) return rest;
+  const hamtad = tid(nwg.updatedAt);
+  return `${nwg.count} plagg ur New Waves sortiment${hamtad ? `, hämtade ${hamtad}` : ""} · ${rest}`;
 }

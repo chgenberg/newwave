@@ -1,4 +1,5 @@
 import { cachedImage, designById, garmentMockup, pocClub, variantFromQuery } from "@/lib/poc/build";
+import { nwgStampel } from "@/lib/nwg/bas";
 import { catalogProduct } from "@/lib/poc/catalog";
 
 export const maxDuration = 60;
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
   try {
     const source = design ? { design } : { template: t! };
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];
-    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant));
+    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku)], () => garmentMockup(source, club.id, sku, garment, size, variant));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {

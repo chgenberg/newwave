@@ -1,17 +1,20 @@
 /* eslint-disable @next/next/no-img-element -- mockuperna ritas per klubb */
 import Link from "next/link";
 import { DELIVERY_DAYS, kr } from "@/components/newwave/clubshop/pricing";
+import { Produkt3D } from "@/components/nwg/Produkt3D";
+import { nwgTre } from "@/lib/nwg/tre";
 import type { CatalogProduct, ClubProduct } from "@/lib/poc/types";
 import { ClubProductTile, shopScenes } from "./ClubProducts";
 import { shopStock } from "./data";
 
 /**
  * Crafts klubbprodukt i klubbshoppen; `children` är köprutan (med lagret, ClubBuyBox). Har Craft skapat en miljöbild
- * visas den som andra bild.
+ * visas den som andra bild. Ligger produkten på ett av New Waves blankplagg med 3D-modell går bilden att byta mot 3D.
  */
 export async function ClubProductView({ product, base, more, clubName, home, children }: { product: ClubProduct; base?: CatalogProduct; more: ClubProduct[]; clubName: string; home: string; children: React.ReactNode }) {
   const [scenes, stock] = await Promise.all([shopScenes([product, ...more]), shopStock(more)]);
   const scene = scenes.get(product.id);
+  const tre = nwgTre(product);
   const made = product.kind === "halsduk" ? "Stickas på beställning" : "Trycks på beställning";
   const sizes = base?.sizes ?? [];
   const details = [
@@ -37,7 +40,13 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
         {/* På mobilen bläddras bilderna i sidled, på större skärmar står de under varandra. */}
         <div className={`min-w-0 lg:self-start ${scene ? "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:gap-4 lg:overflow-visible lg:px-0" : ""}`}>
           <div className={scene ? "w-[86%] shrink-0 snap-center lg:w-full" : ""}>
-            {product.mockupUrl ? <img src={product.mockupUrl} alt={product.title} className="aspect-square w-full rounded-[24px] bg-[#F3F2EF] object-contain p-4" /> : <div className="aspect-square w-full rounded-[24px] bg-[#F3F2EF]" />}
+            {tre && product.mockupUrl ? (
+              <Produkt3D tre={tre} bild={product.mockupUrl} alt={product.title} />
+            ) : product.mockupUrl ? (
+              <img src={product.mockupUrl} alt={product.title} className="aspect-square w-full rounded-[24px] bg-[#F3F2EF] object-contain p-4" />
+            ) : (
+              <div className="aspect-square w-full rounded-[24px] bg-[#F3F2EF]" />
+            )}
           </div>
           {scene ? (
             <div className="w-[86%] shrink-0 snap-center lg:w-full">
@@ -49,8 +58,8 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#6F6B63]">Craft × {clubName}</p>
           <h1 className="mt-1 text-[30px] font-black leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere] sm:text-[38px]">{product.title}</h1>
-          <p className="mt-3 text-[24px] font-bold">{kr(product.priceSek)}</p>
-          <p className="text-[13px] text-[#6F6B63]">Inklusive moms · {made.toLowerCase()}</p>
+          {product.priceSek > 0 ? <p className="mt-3 text-[24px] font-bold">{kr(product.priceSek)}</p> : null}
+          <p className={`text-[13px] text-[#6F6B63] ${product.priceSek > 0 ? "" : "mt-3"}`}>{product.priceSek > 0 ? "Inklusive moms · " : "Priset sätts i klubbens shop hos Intersport · "}{made.toLowerCase()}</p>
           {children}
           <dl className="mt-8 divide-y divide-[#ECEAE5] border-y border-[#ECEAE5] text-[14px]">
             {details.map(([k, val]) => (

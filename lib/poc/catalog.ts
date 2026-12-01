@@ -5,10 +5,13 @@ import { BILAGA2, type Bilaga2Zone } from "@/lib/newwave/bilaga2";
 import { type NwProduct, nwProduct } from "@/lib/newwave/catalog";
 import { defaultDesign, type Design, maxCmIn, METHOD_INFO, zoneMethods, zonesFor } from "@/lib/newwave/marking";
 import { surface } from "@/lib/newwave/printSurface";
+import { isNwgBase, nwgBas, nwgBaser, NWG_PREFIX } from "@/lib/nwg/bas";
+import { sortiment, sortimentStamp } from "@/lib/nwg/sortiment";
 import type { CatalogProduct } from "./types";
 
 /**
- * POC-flödets katalog: Crafts plagg och den stickade klubbhalsduken. Produkterna kommer från New Waves hubb när hubben
+ * Flödets katalog: New Waves blankplagg ur Merch API:et (lib/nwg, hämtade med en synk) står först. Efter dem kommer
+ * demoflödets plagg och den stickade klubbhalsduken, som kommer från New Waves hubb när hubben
  * skickat några (.data/poc/hub-products.json, skriven av lib/poc/hub/products.ts), annars från Crafts produktdata i
  * lib/poc/catalog-data.json (skriven av scripts/poc-import-catalog.ts), annars från platshållarna. Katalogen läses om
  * när filerna ändras, utan omstart (`pocCatalog`).
@@ -93,8 +96,8 @@ export const POC_BASES: NwProduct[] = [
   },
 ];
 
-/** Plaggets bas: Crafts egna plagg ovan, annars New Waves katalog. */
-export const baseById = (id: string): NwProduct | undefined => POC_BASES.find((p) => p.id === id) ?? nwProduct(id);
+/** Plaggets bas: New Waves blankplagg ur Merch API:et, Crafts egna plagg ovan, annars New Waves katalog. */
+export const baseById = (id: string): NwProduct | undefined => (id.startsWith(NWG_PREFIX) ? nwgBas(id) : (POC_BASES.find((p) => p.id === id) ?? nwProduct(id)));
 
 /** Fotot hör till Crafts egna plagg (public/poc/plagg/), inte New Waves katalog. */
 export const isPocBase = (p: Pick<NwProduct, "id">) => POC_BASES.some((b) => b.id === p.id);
@@ -118,6 +121,8 @@ const GARMENTS: [sku: string, name: string, baseId: string][] = [
  */
 export function pocDesign(base: NwProduct): Design | null {
   const d = defaultDesign(base);
+  // New Waves blankplagg: trycket får fylla huvudytans bredd. Hur stort det blir avgör motivets proportioner (nwgTryck).
+  if (isNwgBase(base)) return { ...d, sizeCm: base.printCm };
   if (d.method !== "brodyr") return d;
   for (const method of ["transfer", "screentryck"] as const) {
     const zone = zonesFor(base).find((z) => zoneMethods(base, z.id).includes(method));
@@ -264,8 +269,8 @@ function imported(): { products: CatalogProduct[]; importedAt: string } | null {
 
 // ── Katalogen medan servern kör ─────────────────────────────────────────────
 
-/** Var katalogen kommer ifrån: New Waves hubb, Crafts importerade produktdata eller platshållarna. "inbyggd" är halsduken när ingen källa har en. */
-export type CatalogSource = "hubb" | "import" | "platshållare" | "inbyggd";
+/** Var en produkt kommer ifrån: New Waves blankplagg ur Merch API:et ("nwg"), New Waves hubb, Crafts importerade produktdata eller platshållarna. "inbyggd" är halsduken när ingen källa har en. */
+export type CatalogSource = "nwg" | "hubb" | "import" | "platshållare" | "inbyggd";
 
 /** En produkt i katalogen: var den kommer ifrån och om den säljs (`active`). */
 export type CatalogEntry = CatalogProduct & { source: CatalogSource; active: boolean; updatedAt?: string };
@@ -273,7 +278,7 @@ export type CatalogEntry = CatalogProduct & { source: CatalogSource; active: boo
 /** Bara det som går att göra med tryck eller stickning; ett importerat plagg som bara kan broderas visas inte. */
 const printable = (p: CatalogProduct) => p.kind === "halsduk" || !p.baseId || Boolean(baseById(p.baseId) && pocDesign(baseById(p.baseId)!));
 
-type Snapshot = { key: string; checkedAt: number; source: Exclude<CatalogSource, "inbyggd">; updatedAt?: string; active: CatalogEntry[]; bySku: Map<string, CatalogEntry> };
+type Snapshot = { key: string; checkedAt: number; source: Exclude<CatalogSource, "inbyggd" | "nwg">; updatedAt?: string; nwg: { count: number; updatedAt?: string }; active: CatalogEntry[]; bySku: Map<string, CatalogEntry> };
 
 /**
  * Katalogen ur källorna, i ordning: hubbens produkter om hubben skickat några, annars Crafts importerade produktdata,
@@ -288,16 +293,21 @@ function build(key: string): Snapshot {
   const fromHub = hub?.products.length ? hub.products.map((p): CatalogEntry => ({ sku: p.sku, name: p.name, kind: p.kind, priceSek: p.priceSek, sizes: p.sizes, ...(p.baseId ? { baseId: p.baseId } : {}), ...(p.colors.length ? { colors: p.colors } : {}), placeholder: false, source: "hubb", active: p.active, updatedAt: p.updatedAt })) : null;
   const fromImport = imp?.products.map((p): CatalogEntry => ({ ...p, source: "import", active: true, updatedAt: imp.importedAt })) ?? null;
   const fromPlaceholders = PLACEHOLDERS.map((p): CatalogEntry => ({ ...p, source: "platshållare", active: true }));
+  // New Waves blankplagg: artikelnumret är blankplaggets produktnummer. Priset sätter New Wave (0 = inte känt här).
+  const synkad = sortiment()?.synkadAt;
+  const fromNwg = nwgBaser().map(
+    ({ plagg, bas, farger }): CatalogEntry => ({ sku: plagg.nr, name: bas.name, kind: "plagg", priceSek: 0, sizes: bas.sizes, baseId: bas.id, colors: farger.map((f) => ({ name: f.namn, hex: f.hex })), placeholder: false, source: "nwg", active: true, updatedAt: synkad }),
+  );
   const source: Snapshot["source"] = fromHub ? "hubb" : fromImport ? "import" : "platshållare";
   // Det hubben tagit bort säljs inte, ur vilken källa det än kommer – utom halsduken, som alltid finns.
   const primary = (fromHub ?? fromImport ?? fromPlaceholders).filter(printable).map((p) => (retired.has(p.sku) && p.sku !== SCARF_SKU ? { ...p, active: false } : p));
-  const active = primary.filter((p) => p.active);
+  const active = [...fromNwg, ...primary.filter((p) => p.active)];
   if (!active.some((p) => p.kind === "halsduk")) active.push({ ...SCARF, source: "inbyggd", active: true });
   const bySku = new Map<string, CatalogEntry>();
   for (const p of active) bySku.set(p.sku, p);
-  for (const list of [primary, fromHub ?? [], fromImport ?? [], fromPlaceholders, [{ ...SCARF, source: "inbyggd" as const, active: false }]])
+  for (const list of [primary, fromHub ?? [], fromImport ?? [], fromPlaceholders, [{ ...SCARF, source: "inbyggd" as const, active: false }], fromNwg])
     for (const p of list) if (!bySku.has(p.sku) && printable(p)) bySku.set(p.sku, { ...p, active: false });
-  return { key, checkedAt: Date.now(), source, updatedAt: source === "hubb" ? hub?.updatedAt : source === "import" ? imp?.importedAt : undefined, active, bySku };
+  return { key, checkedAt: Date.now(), source, updatedAt: source === "hubb" ? hub?.updatedAt : source === "import" ? imp?.importedAt : undefined, nwg: { count: fromNwg.length, updatedAt: synkad }, active, bySku };
 }
 
 /** Hur ofta filerna kontrolleras (ändringstiden), så att varje uppslag inte behöver fråga filsystemet. */
@@ -312,7 +322,7 @@ const stamp = (file: string) => {
 function snapshot(): Snapshot {
   const now = Date.now();
   if (current && now - current.checkedAt < CHECK_MS) return current;
-  const key = `${stamp(HUB_PRODUCTS_FILE)}|${stamp(CATALOG_DATA_FILE)}`;
+  const key = `${stamp(HUB_PRODUCTS_FILE)}|${stamp(CATALOG_DATA_FILE)}|${sortimentStamp()}`;
   if (current?.key === key) {
     current.checkedAt = now;
     return current;
@@ -342,9 +352,9 @@ export const catalogProduct = (sku: string): CatalogEntry | undefined => snapsho
 export const sellable = (sku: string) => snapshot().bySku.get(sku)?.active === true;
 
 /** Var katalogen kommer ifrån och när den senast ändrades, för Crafts sidor och integrationssidan. */
-export function catalogInfo(): { source: Snapshot["source"]; updatedAt?: string; count: number } {
+export function catalogInfo(): { source: Snapshot["source"]; updatedAt?: string; count: number; nwg: Snapshot["nwg"] } {
   const s = snapshot();
-  return { source: s.source, updatedAt: s.updatedAt, count: s.active.length };
+  return { source: s.source, updatedAt: s.updatedAt, count: s.active.length, nwg: s.nwg };
 }
 
 /** Plaggets bas: foto, tryckyta och tryckmetod. */

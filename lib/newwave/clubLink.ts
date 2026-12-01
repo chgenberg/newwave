@@ -23,7 +23,11 @@ const PAGE: Record<LinkScope, RegExp> = {
 };
 const INTERSPORT = /^\/intersport\/([a-z0-9-]{1,80})(?:\/[a-z0-9-]{1,120})?$/;
 /** Katalogens 3D-modeller, som produktsidorna och designstudion ritar. */
-const MODEL = /^\/newwave\/models\/P\d{3}\.glb$/;
+const MODEL = /^\/newwave\/models\/(?:P\d{3}|nwg-\d{4,10})\.glb$/;
+/** Klubbprodukterna på New Waves blankplagg: plaggets foto och klubbproduktens tryck, som produktsidan och 3D-vyn visar. */
+const NWG_BILD = /^\/api\/v1\/nwg\/(?:foto\/\d{4,10}\/\d{1,6}-[a-z]+\.jpg|tryck\/[A-Za-z0-9-]{1,60}\.png)$/;
+/** Crafts mockuper av klubbens egna produkter. */
+const CRAFT_MOCKUP = /^\/api\/v1\/craft\/(?:mockup|designs\/[A-Za-z0-9-]{1,60}\/mockup)$/;
 /** Det butiken visar ur Gräsrot 360-leveransen: herobilden, produktbilderna och märkena som trycks i 3D – inte tryckfilerna eller paketet. */
 const GRASROT_SHOP = /^(?:herobild\.jpg|mockup-[a-z]+-[a-z-]+\.jpg|(?:klubbmarke|ordmarke)-(?:original|solid|negativ)\.png)$/;
 
@@ -57,7 +61,8 @@ export async function clubLink(id: string, scope: LinkScope = "club") {
 
 /** Bilderna båda sidorna visar: wordmarks och mockups för klubben, klubbens märke, fotot i butiken och 3D-modellerna. */
 function images(id: string, p: string, q: URLSearchParams) {
-  if (p === `/api/v1/newwave/registry/${id}/logo.png` || p === `/api/v1/newwave/registry/${id}/bild.jpg` || MODEL.test(p)) return true;
+  if (p === `/api/v1/newwave/registry/${id}/logo.png` || p === `/api/v1/newwave/registry/${id}/bild.jpg` || MODEL.test(p) || NWG_BILD.test(p)) return true;
+  if (CRAFT_MOCKUP.test(p)) return q.get("c") === id;
   if (p.startsWith(`/api/v1/newwave/grasrot/${id}/`)) return GRASROT_SHOP.test(p.slice(`/api/v1/newwave/grasrot/${id}/`.length));
   if (p.startsWith(`/api/v1/newwave/clubshop/${id}/foto/`)) return /^foto-\d{13}\.jpg$/.test(p.slice(`/api/v1/newwave/clubshop/${id}/foto/`.length));
   if (p.startsWith(`/api/v1/newwave/clubshop/${id}/kollektion/`)) return /^[0-9a-f-]{36}\.(jpg|png)$/.test(p.slice(`/api/v1/newwave/clubshop/${id}/kollektion/`.length));

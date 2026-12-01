@@ -14,6 +14,7 @@ import { fitPlacement, METHOD_INFO, type Method, zoneLabel } from "@/lib/newwave
 import { fileSlug, isDarkHex, type MadeJob, makeJob } from "@/lib/newwave/printFiles";
 import { MOCKUP_VERSION, printFit, printOnPhoto } from "@/lib/newwave/printSurface";
 import { htmlToPdf } from "@/lib/pdf";
+import { isNwgBase, nwgMockup } from "@/lib/nwg/bas";
 import { type FontRole, FONTS, fontFor } from "@/lib/newwave/wordmark/fonts";
 import { wordmarkJob } from "@/lib/newwave/wordmark/printJob";
 import { paletteFor, renderWordmark, textFill, textsFor, type WordmarkClub, wordmarkPng } from "@/lib/newwave/wordmark/render";
@@ -605,7 +606,7 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
     const wordmark = wordmarkSpec(design.source.template);
     const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, design: { ...specDesign, type: "ordmall", wordmark, ...(variant ? { variant } : {}) } };
     // Butikens mockupväg ritar bara New Waves plagg med mallens egna texter; resten ritas av Crafts mockupväg.
-    const standard = asPhoto && !variant && !isPocBase(base) && wordmarkLook(color.hex, wm?.colors ?? club.colors).variant === (base.dark ? "dark" : "light");
+    const standard = asPhoto && !variant && !isPocBase(base) && !isNwgBase(base) && wordmarkLook(color.hex, wm?.colors ?? club.colors).variant === (base.dark ? "dark" : "light");
     return { ...common, mockupUrl: standard ? wordmarkMockupUrl(base, d, wordmark, club.id) : garmentMockupUrl({ template: design.source.template }, club.id, p.sku, color.hex, 800, variant), spec };
   }
   const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, design: { ...specDesign, type: "fil" } };
@@ -874,6 +875,8 @@ const photoOf = (p: NwProduct) => (POC_PHOTO.test(p.photo) ? readFile(path.join(
  * Med `garment` får plagget den färgen.
  */
 export async function artMockup(p: NwProduct, art: Buffer, size: number, zone?: string, garment = p.garmentHex): Promise<Buffer | null> {
+  // New Waves blankplagg har ett eget foto per färg, och trycket ligger i plaggets egna ytor.
+  if (isNwgBase(p)) return nwgMockup(p, art, size, zone, garment);
   const photoFile = await photoOf(p);
   if (!photoFile) return null;
   const recolor = !sameHex(garment, p.garmentHex);
@@ -1249,6 +1252,21 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
   const placement = fitPlacement(base, { method, colors, shape: "original" as const, zone: spec.print.zone, sizeCm }, (meta.width || 1) / (meta.height || 1));
   const job = await makeJob({ club: spec.club.name, palette: spec.club.colors, product: base, color: garment, placement, art: club, slug: `${fileSlug(spec.club.name)}-${fileSlug(spec.design.name) || "design"}` });
   return { files: job.files.map((f) => ({ name: f.name, label: f.label, data: f.data })), about: describe(job) };
+}
+
+/**
+ * Motivet som trycks, ritat för klubben och för plaggets färg: ordmallen som vektor och som bild, eller den uppladdade
+ * filen som bild. Samma motiv som mockupen visar (`garmentMockup`), i tryckstorlek.
+ */
+export async function garmentArt(spec: GarmentSpec, size = 3543): Promise<{ png: Buffer; svg?: string } | null> {
+  const garment = spec.product.garment;
+  if (spec.design.type === "ordmall") {
+    const art = await garmentWordmark(spec.design.wordmark.template, spec.club.id, garment, spec.print.sizeCm <= SMALL_PRINT_CM, size, spec.design.variant);
+    return art ? { png: art.png, svg: art.svg } : null;
+  }
+  const design = await designById(spec.design.id);
+  const art = design ? await designArt(design) : null;
+  return art ? { png: await clubArtwork(art, spec.club, garment, 3000) } : null;
 }
 
 const memo = new Map<string, Promise<BuiltFile[]>>();

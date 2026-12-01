@@ -1,0 +1,41 @@
+import { readSpec } from "@/lib/poc/build";
+import { baseById } from "@/lib/poc/catalog";
+import type { ClubProduct } from "@/lib/poc/types";
+import { isNwgBase, nwgHinder, nwgNr, nwgZon, nwgZoner } from "./bas";
+import type { Vinkel } from "./types";
+
+/** Det 3D-vyn behöver för en klubbprodukt på ett av New Waves blankplagg: modellen, plaggets färg och trycket i sin yta. */
+export type Tre = {
+  modell: string;
+  farg: string;
+  vy: Vinkel;
+  tryck: { url: string; zon: { vy: Vinkel; x: number; y: number; w: number; h: number }; overst: boolean }[];
+  /** Plaggets alla tillåtna ytor och hindren, för den som vill se dem. */
+  zoner: { vy: Vinkel; x: number; y: number; w: number; h: number }[];
+  hinder: { x: number; y: number; w: number; h: number }[];
+};
+
+export const tryckUrl = (clubProductId: string) => `/api/v1/nwg/tryck/${encodeURIComponent(clubProductId)}.png`;
+
+/**
+ * 3D-vyn för klubbprodukten, eller null när plagget inte är ett av New Waves eller saknar modell. Trycket läggs i samma
+ * yta som mockupen och tryckfilen (`nwgZon`): så stort som ytan tillåter, överst i ytan mitt på bröstet.
+ */
+export function nwgTre(p: Pick<ClubProduct, "id" | "kind" | "spec">): Tre | null {
+  const spec = p.kind === "plagg" ? readSpec(p.spec) : null;
+  if (!spec || spec.kind !== "plagg") return null;
+  const base = baseById(spec.product.baseId);
+  if (!base || !isNwgBase(base) || !base.model) return null;
+  const nr = nwgNr(base.id);
+  const z = nwgZon(nr, spec.print.zone);
+  if (!z) return null;
+  const ruta = ({ vy, x, y, w, h }: { vy: Vinkel; x: number; y: number; w: number; h: number }) => ({ vy, x, y, w, h });
+  return {
+    modell: base.model,
+    farg: spec.product.garment,
+    vy: z.vy,
+    tryck: [{ url: tryckUrl(p.id), zon: ruta(z), overst: z.id === "mitt" }],
+    zoner: nwgZoner(nr).map(ruta),
+    hinder: nwgHinder(nr).map(({ x, y, w, h }) => ({ x, y, w, h })),
+  };
+}

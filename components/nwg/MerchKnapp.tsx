@@ -1,0 +1,26 @@
+"use client";
+
+import { useActionState } from "react";
+import { forberedAction, type MerchState, synkaAction } from "./actions";
+
+const ACTIONS = { synka: { run: synkaAction, label: "Hämta sortimentet", busy: "Hämtar…" }, forbered: { run: forberedAction, label: "Förbered väntande", busy: "Förbereder…" } } as const;
+
+/** En knapp i Merch API-delen: hämtar sortimentet eller förbereder nästa omgång produkter, och säger hur det gick. */
+export function MerchKnapp({ vad, ghost, disabled }: { vad: keyof typeof ACTIONS; ghost?: boolean; disabled?: boolean }) {
+  const a = ACTIONS[vad];
+  const [state, action, running] = useActionState<MerchState>(a.run, {});
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <form action={action}>
+        <button type="submit" disabled={running || disabled} className={`nw-btn ${ghost ? "nw-btn-ghost" : ""} disabled:opacity-50`}>
+          {running ? a.busy : a.label}
+        </button>
+      </form>
+      {state.error || state.done ? (
+        <p role="status" className={`max-w-[52ch] text-[12.5px] ${state.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+          {state.error ?? state.done}
+        </p>
+      ) : null}
+    </div>
+  );
+}

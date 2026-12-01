@@ -144,6 +144,8 @@ export async function createOrder(input: NewOrder): Promise<{ order: OrderView; 
     if (!p) return issues.push({ path: `${path}.clubProductId`, message: "Produkten finns inte" });
     if (p.clubId !== n.clubId) return issues.push({ path: `${path}.clubProductId`, message: "Produkten hör till en annan klubb" });
     if (p.status !== "publicerad") return issues.push({ path: `${path}.clubProductId`, message: "Produkten är inte publicerad" });
+    // New Waves blankplagg har inget pris här: de säljs, prissätts och beställs i New Waves shoppar, inte genom oss.
+    if (!(p.priceSek > 0)) return issues.push({ path: `${path}.clubProductId`, message: "Produkten säljs i klubbens shop hos Intersport, inte här" });
     const sizes = catalogProduct(p.sku)?.sizes ?? [];
     let size = l.size;
     if (sizes.length) {

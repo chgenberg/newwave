@@ -792,7 +792,7 @@ export function CollectionBuilder({
                   </span>
                   <span className="mt-1.5 block truncate px-1 text-[12.5px] font-medium text-[var(--nw-ink)]">{p.name.replace(/^Craft\s+/, "")}</span>
                   <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
-                    {p.priceSek} kr · {p.kind === "halsduk" ? "Stickeriet" : p.method}
+                    {p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
                   </span>
                   {stock ? <StockNote label={stock} className="block truncate px-1 pb-0.5 text-[11.5px] font-medium" /> : null}
                   {on ? (

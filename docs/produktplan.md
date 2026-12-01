@@ -1,0 +1,164 @@
+# Produktplan: Next Wave som färdig tjänst mot New Waves Merch API
+
+Skriven 1 december 2026. Bygger på Robins besked samma dag, på förslaget "Klubbagenter för 2 000 klubbar"
+(5 oktober) och på en genomgång av koden. Detaljerna om API:et står i `docs/merch-api-plan.md`.
+
+## 1. Vad tjänsten är
+
+Robin har dragit gränsen: vi designar och laddar upp färdiga produkter med tryckfiler och marknadsmaterial. New Wave
+sköter priser, Intersports shoppar, ordrar och tryckeriet. Tjänsten blir därför fyra delar:
+
+| Del | Vad den gör | Finns i dag |
+| --- | --- | --- |
+| **Sortimentet** | New Waves blankplagg hämtas ur API:et, med bilder, mått och tryckytor. Varje plagg får en 3D-modell | Platshållare. 3D-modeller görs för hand |
+| **Kollektionen** | Craft gör en design, den blir varje klubbs egen och laddas upp till New Wave | Ja, fram till uppladdningen |
+| **Klubben** | Varje klubb får sitt material (inlägg, bilder, nyhetsbrev, affisch), godkänner och delar | Två halvor som inte hänger ihop, se avsnitt 2 |
+| **Agenten** | En körning i veckan per klubb: väljer tillfälle, tar fram produkt och material, mejlar klubben | Bara för en demoklubb |
+
+## 2. Läget i koden
+
+Koden har två generationer. Det avgör vad som är lättast.
+
+| | Oktober (`lib/newwave/**`) | November (`lib/poc/**`) |
+| --- | --- | --- |
+| Innehåll | Veckokörningen, materialstudion, klubbagentens chatt, varumärkesläsning, klubbens regler, godkännanden | Klubbkollektionen, innehållsutkast per produkt, säsonger, roller |
+| Klubbar | Hårdkodat till Åsa IF | Alla 4 920 i registret |
+| Lagring | Filer på volymen, en egen kopia per webbläsare | Postgres |
+| Utskick | Inget mejlas, inget publiceras | Utkast sparas, inget mejlas |
+
+Det som saknas helt: konton för klubbar, schemalagda körningar, utskick, publicering i sociala medier och all kod
+mot Tripo (`TRIPO_API_KEY` finns i `.env.local` men läses aldrig).
+
+## 3. Lättaste vägen
+
+1. **Bygg på novemberflödet och flytta över oktoberfunktionerna en i taget.** Skriv inte om något. Postgres, registret,
+   rollerna och kön finns redan där.
+2. **En kö för allt som är långsamt eller kan misslyckas:** synk mot New Wave, 3D-modeller, filbyggen, uppladdning,
+   veckopaket, mejl. Mönstret finns i utkorgen (`lib/poc/hub/outbox.ts`): lås, nya försök, larm.
+3. **Ordmallar före AI-motiv.** Ordmallarna ger rätt resultat varje gång och behöver ingen granskning. De bär volymen.
+   AI-motiven från veckokörningen blir ett tillval.
+4. **Magisk länk i stället för lösenord.** Klubben loggar in från mejlet. Adresser finns för 1 422 klubbar.
+5. **Dela först, publicera sedan.** Klubben får färdiga inlägg och delar dem från mobilen. Direkt publicering till
+   Instagram och Facebook kräver Metas granskning och att varje klubb kopplar sitt konto. Det kommer i ett senare steg.
+6. **Sluta äga det New Wave äger.** Ordrar, hubbkoppling, producentköer och priser blir demo eller tas bort.
+7. **Använd det API:et ger.** Plaggets längd och tryckytan står i bilderna. Med dem räknas skala och placering ut,
+   i stället för att ställas in för hand per plagg.
+
+## 4. Tre spår
+
+Spåren kan gå samtidigt. Spår 1 kräver inget svar från Robin.
+
+### Spår 1 – Sortimentet och 3D (kan börja nu)
+
+**Katalogen.** Klient mot API:et, tabellen `nwg_garments`, synk en gång per dygn och på knapp. Klubbkollektionen visar
+New Waves plagg, färger och storlekar. (Fas 1 i `merch-api-plan.md`, 1–2 dagar.)
+
+**3D genom Tripos API.** Alla 497 bilder är hämtade i originalstorlek (3000 × 4000) till `~/Desktop/NWG-blankplagg/`,
+och de 14 plaggen i svart ligger i `~/Desktop/Tripo-underlag-NWG/`. Så här görs det med API:et i stället för för hand:
+
+| Steg | Hur |
+| --- | --- |
+| 1. Underlag | Fram, vänster, bak och höger i svart. Tripo tar adresserna direkt, så inget behöver laddas upp |
+| 2. Jobb | `POST https://openapi.tripo3d.ai/v3/generation/multiview-to-model` med `Authorization: Bearer <nyckel>`, `model: "v3.1-20260211"`, `inputs: [{front}, {left}, {back}, {right}]`, `texture` och `pbr` på, `face_limit` cirka 30 000 för webben, `compress: "geometry"` (samma komprimering som dagens modeller) |
+| 3. Vänta | `GET /v3/tasks/{id}` tills `status` är `success`. Hämta `output.model_url` direkt, adressen kan sluta gälla efter några minuter |
+| 4. Efterarbete | Vrid modellen så att framsidan pekar rätt (visaren kräver Y upp och framsidan mot +Z), och gör texturerna till WebP. Samma verktyg som dagens modeller är byggda med (glTF-Transform) |
+| 5. Mått | Plaggets största mått räknas ur bildens måttlinje. Tryckets plats räknas ur ytan i bilden. Inget ställs in för hand |
+| 6. Granskning | Fyra stillbilder per modell med ett provtryck, på ett blad. En modell visas först när Christopher godkänt den. Annars används fotot |
+| 7. Lagring | Tabellen `nwg_models` och filen på volymen. Samma jobb körs av sig självt när ett nytt plagg dyker upp i API:et |
+
+Det börjar som ett skript som körs från datorn (`scripts/nwg-modeller.ts`). När det fungerar anropas samma funktion
+av servern.
+
+- **Kostnad på Christophers nyckel:** 0,30 dollar per modell med textur, 0,40 med skarpare textur. Alla 14 plagg kostar
+  alltså cirka 5 dollar. Påfyllning går från 1 dollar.
+- **Inte kontrollerat:** att nyckeln i `.env.local` gäller för Tripos nya API (v3) och har pengar på sig, och hur lång
+  tid ett jobb tar.
+- **Känd svaghet 1:** PF-plaggens modeller blev skrynkliga och visas inte för kunder. Därför granskningen i steg 6.
+- **Känd svaghet 2:** visaren kan bara färga mörka modeller, och vitt på en svart modell blir ljusgrått. Vitt är den
+  vanligaste plaggfärgen. Antingen justeras färgningen i visaren, eller så görs en vit modell till per plagg.
+- **Att rätta samtidigt:** klubbens länk släpper bara igenom modeller som heter `P000.glb`
+  (`lib/newwave/clubLink.ts`). Nya modeller måste släppas igenom.
+
+**Klart när:** klubbkollektionen visar New Waves plagg i foto och i 3D, och ett nytt plagg i API:et får bilder, mått
+och modell utan handarbete.
+
+### Spår 2 – Uppladdningen till New Wave (väntar delvis på Robin)
+
+Faserna 2–5 i `merch-api-plan.md`: tryckfil och placeringsbild som PDF, produktbilder, kontroll med `dryRun`,
+uppladdning med kö, Crafts gränssnitt och körning i volym. Cirka 8–12 arbetsdagar.
+
+Frågorna 1–7 till Robin behöver svar före första riktiga uppladdningen. Två av dem kan ändra designen: hur stort ett
+tryck får vara, och vilka plagg kollektionen ska byggas på.
+
+**Klart när:** en provprodukt ligger i New Waves katalog och tryckeriet har godkänt filerna, och Craft kan sedan
+ladda upp för tio klubbar utan vår hjälp.
+
+### Spår 3 – Klubben och agenten
+
+I den här ordningen, eftersom varje steg går att visa och använda för sig:
+
+| Steg | Vad | Bygger på | Nytt |
+| --- | --- | --- | --- |
+| 3a. Material per produkt | När en produkt laddats upp får klubben ett paket: inlägg till Instagram och Facebook, story, text till nyhetsbrevet, A4-affisch med QR-kod, miljöbild | `lib/poc/content.ts` gör redan allt det här för alla klubbar | Paketet mejlas (Resend finns i projektet). Länken i inlägget går till klubbens shop hos Intersport, vilket kräver adressen från New Wave |
+| 3b. Klubbens sida | En sida för mobilen: veckans material, knappen Dela, tidigare material | `/newwave/klubbar/[id]` fungerar redan för alla klubbar | Inloggning med magisk länk, tabeller för klubbkonton och sessioner i stället för en länk signerad med adminlösenordet |
+| 3c. Klubbens profil | Färger, märke, ton och egna regler per klubb | Registret, varumärkesläsningen och regeltolkningen från oktober | Profilen byggs ur registret för alla klubbar och sparas i Postgres. Åsa IF tas bort ur koden |
+| 3d. Veckokörningen | En gång i veckan per klubb: tillfälle ur kalendern, produkt ur ordmallarna, material, mejl med Godkänn, Neka och Egen idé | Söndagskörningen och godkännandena från oktober, säsongerna från november | Schemat, kön, tak för antal modellanrop per klubb, och att godkännandet laddar upp till New Wave i stället för till demoshoppen |
+| 3e. Chatten | Klubben ber agenten om ett inlägg efter en match eller en nyhet | Klubbagenten från oktober | Klubbens profil i stället för hårdkodade texter, sparad historik |
+| 3f. Publicering | Inlägg läggs upp direkt i klubbens kanaler på vald tid | – | Koppling mot Meta eller en publiceringstjänst. Störst och osäkrast, därför sist |
+
+**Klart när:** en klubb som aldrig varit i kontakt med oss får ett mejl, öppnar sin sida, ser sitt material och delar
+ett inlägg, och en vecka senare kommer nästa paket av sig självt.
+
+## 5. Beslut som är era
+
+1. **Vem släpper en produkt?** Lättast: Craft laddar upp för många klubbar på en gång, och klubben godkänner bara
+   materialet. I oktoberförslaget godkände klubben produkten först. Det går att lägga till i steg 3d.
+2. **Dela eller publicera?** Planen börjar med Dela-knappen. Direkt publicering i klubbens kanaler är steg 3f.
+3. **3D för alla 14 plagg nu?** Cirka 5 dollar. Ett prov på ett plagg först visar om kvaliteten håller.
+4. **Demon och filmen** visar order, tryckeri och stickeri hos oss. Ska de ligga kvar tills de första riktiga
+   produkterna är uppe, och sedan göras om?
+5. **Juniorstorlekar** finns i New Waves sortiment men inte i vårt flöde. Ska de med från början?
+
+## 6. Ordning och tid
+
+Uppskattningar i arbetsdagar. De förutsätter Robins svar på frågorna 1–7 under första veckan.
+
+| Vecka | Arbete |
+| --- | --- |
+| 49 (nu) | Frågorna till Robin. Katalogen från API:et. Prov med Tripo på ett plagg, sedan alla |
+| 50 | Tryckfil, placeringsbild och produktbilder. Kontroll med `dryRun`. Provprodukten upp |
+| 51 | Crafts gränssnitt för uppladdning. Körning i volym. Material mejlas till klubbarna (3a) |
+| 52–1 | Klubbens sida med magisk länk (3b), klubbens profil (3c) |
+| Januari | Veckokörningen med tio klubbar, sedan fler (3d). Chatten (3e). Därefter publicering (3f) |
+
+Till 1 januari hinner spår 1, spår 2 och steg 3a–3b, om Robins svar kommer i tid. Veckokörningen och chatten kommer i
+januari. Direkt publicering beror på Metas granskning och går inte att tidsätta än.
+
+## 7. Det som tas bort eller blir demo
+
+| Del | Vad händer |
+| --- | --- |
+| Ordrar, utkorg och inkorg mot hubben, lager (`lib/poc/orders.ts`, `lib/poc/hub/**`) | Bara demo. Kömönstret återanvänds |
+| Producenternas köer och API | Bara demo |
+| Demoshoppen i Intersports stil | Bara demo |
+| Rensningen av kunduppgifter | Behövs inte. Vi får aldrig några kunduppgifter |
+| Prisändring per shop | Tas bort. New Wave sätter priserna |
+| Platshållarplaggen | Byts mot New Waves blankplagg |
+| Åsa IF som hårdkodad klubb, kopian per webbläsare | Byts mot klubbprofil och konton i Postgres |
+
+## 8. Risker utöver dem i `merch-api-plan.md`
+
+| Risk | Hantering |
+| --- | --- |
+| 3D-modellerna håller inte kvaliteten | Granskning per modell. Fotot är alltid reserv, och det är New Waves eget |
+| Modellanropen drar iväg i veckokörningen | Ordmallar som grund, tak per klubb och vecka, bildmodellen bara på begäran |
+| Klubbarna öppnar inte mejlen | Mät öppningar och delningar från start. Craft ser vilka klubbar som är aktiva |
+| Mejl till föreningsadresser hamnar i skräpposten | Egen avsändardomän med rätt inställningar hos Resend, och utskick i små omgångar först |
+| Sortimentet eller tryckytan blir något annat än vi byggt för | Frågorna 6 och 7 till Robin. Ordmallarna har redan en liten version |
+| Klubbens konto hamnar hos fel person | Länken går bara till föreningens egen adress. Craft kan stänga ett konto |
+
+## 9. Först i tur
+
+1. Frågorna 1–7 till Robin.
+2. Katalogen från API:et (spår 1).
+3. Ett Tripo-prov på ett plagg, när Christopher sagt ja till kostnaden.

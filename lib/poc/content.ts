@@ -466,7 +466,8 @@ const and = (items: string[]) => {
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} och ${list.at(-1)}`;
 };
 const kr = (n: number) => `${new Intl.NumberFormat("sv-SE").format(n)} kr`;
-const priced = (products: DraftProduct[]) => and(products.map((p) => `${p.name} (${kr(p.priceSek)})`));
+/** Priset står med när det är känt. New Waves blankplagg har inget pris här: New Wave sätter det i shoppen. */
+const priced = (products: DraftProduct[]) => and(products.map((p) => (p.priceSek > 0 ? `${p.name} (${kr(p.priceSek)})` : p.name)));
 const tag = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").toLocaleLowerCase("sv-SE");
 
 /**

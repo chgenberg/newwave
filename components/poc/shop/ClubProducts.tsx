@@ -36,7 +36,7 @@ export function ClubProductTile({ product, href, scene, stock }: { product: Club
       <span className="mt-3 block truncate text-[15px] font-semibold">{product.title}</span>
       <span className="mt-0.5 flex items-baseline justify-between gap-2 text-[13.5px]">
         <span className="truncate text-[#6F6B63]">{base?.name ?? (product.kind === "halsduk" ? "Halsduk" : "Plagg")}</span>
-        <span className="shrink-0 font-semibold">{kr(product.priceSek)}</span>
+        {product.priceSek > 0 ? <span className="shrink-0 font-semibold">{kr(product.priceSek)}</span> : null}
       </span>
     </Link>
   );

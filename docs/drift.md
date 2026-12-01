@@ -65,12 +65,36 @@ Med `HUB_MODE=http` och en saknad eller ogiltig adress eller nyckel skickas inge
 ett larm går. Det faller aldrig tillbaka på simuleringen. Vad som saknas syns på Crafts integrationssida, utan
 nycklarnas värden.
 
+### Kopplingen mot New Waves Merch API
+
+Blankplaggen hämtas ur API:et, och produkterna förbereds hos oss (tryckfil, placeringsbild, produktbilder och JSON).
+New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan.md` och `docs/produktplan.md`.
+
+| Variabel | Vad |
+| --- | --- |
+| **`NWG_CLIENT_SECRET`** | Hemligheten för klienten `nextwave-merch`. Utan den går inget att hämta |
+| `NWG_SEND` | `1` slår på uppladdningen (`PUT /styles`). Allt annat betyder bara hämtning: stilarna byggs och kontrolleras, men inget lämnar oss |
+| `NWG_GRANSKA` | `0` stänger av bildgranskningen av tryckytorna. Standard: på, när `OPENAI_API_KEY` finns |
+| `NWG_TOKEN_URL`, `NWG_MERCH_URL`, `NWG_CLIENT_ID`, `NWG_SCOPE`, `NWG_SHOP_ID` | Har standardvärden i koden (`lib/nwg/config.ts`). Sätts bara om New Wave ändrar något |
+
+- **Sortimentet** hämtas med knappen "Hämta sortimentet" på Crafts integrationssida, eller i tjänstens skal:
+  `node node_modules/.bin/jiti scripts/nwg-synk.ts`. Det sparas på volymen (`.data/nwg/sortiment.json`), och fotona
+  hämtas dit första gången de visas (`.data/nwg/foto/`). Ett nytt bygge behöver alltså ingen ny hämtning.
+- **Det vi vet om plaggen utöver API:et** – skalan, tryckytorna, hindren (snören, dragkedja, ficka, sömmar) och
+  3D-modellen – ligger i koden: `lib/nwg/plagg.json` och `public/newwave/models/nwg-<produktnummer>.glb`. De görs med
+  verktygen i `~/Desktop/Newwave/nwg-modeller/` (utanför repot). Ett plagg som finns i API:et men inte där går inte att
+  välja, och står på integrationssidan.
+- **Bildgranskningen** anropar språkmodellen en gång per plagg, färg och yta, och sparar beskedet i databasen
+  (`nwg_granskningar`). Den anropas aldrig per klubb.
+- **Provet av hela flödet:** `node scripts/nwg-flode.mjs --base <adress> --ut <mapp>` med `CRAFT_PASSWORD` och
+  `DEMO_PASSWORD` i miljön. Det skapar en provdesign och dess klubbprodukter där det körs, och laddar inte upp något.
+
 ### Modeller och gränser
 
 | Variabel | Vad |
 | --- | --- |
-| `OPENAI_API_KEY` | Behövs för miljöbilderna och "Skriv om med AI". Inget annat i flödet anropar en modell |
-| `OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` | Modellerna och bildkvaliteten (standard `medium`). Kostnaden för varje anrop räknas ur svarets tokens och syns under Utskick |
+| `OPENAI_API_KEY` | Behövs för miljöbilderna, "Skriv om med AI" och bildgranskningen av tryckytorna. Inget annat i flödet anropar en modell |
+| `OPENAI_TEXT_MODEL`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY` | Modellerna och bildkvaliteten (standard `medium`). Kostnaden för varje anrop räknas ur svarets tokens och skrivs i loggen (`poc/content`); den visas inte i gränssnittet |
 | `POC_MILJOBILD_PER_HOUR`, `POC_SKRIV_OM_PER_HOUR` | Högst så många miljöbilder och omskrivningar i timmen, för alla tillsammans. Standard 30 |
 | `ERP_SIMULATE_FAIL` | Bara för test: får det simulerade affärssystemet att fallera. Får inte vara satt i produktion |
 

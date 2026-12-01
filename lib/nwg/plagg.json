@@ -1,0 +1,1652 @@
+{
+ "120160": {
+  "namn": "Tee Unisex 160 gsm",
+  "modell": "nwg-120160.glb",
+  "matt": "antaget efter 3410010",
+  "langdCm": null,
+  "hojdCm": 78.2,
+  "breddCm": 65.4,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.5866,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3507,
+    "y": 0.1419,
+    "w": 0.3176,
+    "h": 0.1298,
+    "breddCm": 20.2,
+    "hojdCm": 10.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med god marginal till halskant, ärmar och sömmar."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.3598,
+    "y": 0.2657,
+    "w": 0.3815,
+    "h": 0.0674,
+    "breddCm": 10.3,
+    "hojdCm": 5.3
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.2483,
+    "y": 0.286,
+    "w": 0.3801,
+    "h": 0.0616,
+    "breddCm": 10.2,
+    "hojdCm": 4.8
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.257,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda sömmar eller andra hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2859,
+    "y": 0.2279,
+    "w": 0.4281,
+    "h": 0.4092,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg med god marginal till halskant, ärmsömmar och plaggets kanter."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "120161": {
+  "namn": "Tee Junior 160 gsm",
+  "modell": "nwg-120161.glb",
+  "matt": "saknas",
+  "langdCm": null,
+  "hojdCm": null,
+  "breddCm": null,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.5866,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till halskant, ärmsöm och plaggets kanter."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3507,
+    "y": 0.1419,
+    "w": 0.3176,
+    "h": 0.1298,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på ryggstycket med god marginal till krage, ärmsömmar och plaggets kanter."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.3598,
+    "y": 0.2657,
+    "w": 0.3815,
+    "h": 0.0674,
+    "breddCm": null,
+    "hojdCm": null
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.2483,
+    "y": 0.286,
+    "w": 0.3801,
+    "h": 0.0616,
+    "breddCm": null,
+    "hojdCm": null
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.257,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till halskant, ärmsöm och plaggets kanter."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2829,
+    "y": 0.2279,
+    "w": 0.4341,
+    "h": 0.4092,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och plaggets kanter."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "120180": {
+  "namn": "Tee Unisex 180 gsm",
+  "modell": "nwg-120180.glb",
+  "matt": "antaget efter 3410010",
+  "langdCm": null,
+  "hojdCm": 78.2,
+  "breddCm": 65.4,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.5866,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3507,
+    "y": 0.1419,
+    "w": 0.3176,
+    "h": 0.1298,
+    "breddCm": 20.2,
+    "hojdCm": 10.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med god marginal till halskant och ärmsömmar."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.3598,
+    "y": 0.2657,
+    "w": 0.3815,
+    "h": 0.0674,
+    "breddCm": 10.3,
+    "hojdCm": 5.3
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.2483,
+    "y": 0.286,
+    "w": 0.3801,
+    "h": 0.0616,
+    "breddCm": 10.2,
+    "hojdCm": 4.8
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.257,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda sömmar eller andra hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2859,
+    "y": 0.2279,
+    "w": 0.4281,
+    "h": 0.4092,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, ärmsömmar och plaggets kanter."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "120181": {
+  "namn": "Tee Junior 180 gsm",
+  "modell": "nwg-120181.glb",
+  "matt": "saknas",
+  "langdCm": null,
+  "hojdCm": null,
+  "breddCm": null,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.5866,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till halskant, ärmsöm och plaggets kanter."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3507,
+    "y": 0.1419,
+    "w": 0.3176,
+    "h": 0.1298,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med god marginal till krage, ärmsömmar och plaggets kanter."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.3598,
+    "y": 0.2657,
+    "w": 0.3815,
+    "h": 0.0674,
+    "breddCm": null,
+    "hojdCm": null
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.2483,
+    "y": 0.286,
+    "w": 0.3801,
+    "h": 0.0616,
+    "breddCm": null,
+    "hojdCm": null
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.257,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till ärmsömmen och kragen."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2829,
+    "y": 0.2279,
+    "w": 0.4341,
+    "h": 0.4092,
+    "breddCm": null,
+    "hojdCm": null,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och plaggets kanter."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "120280": {
+  "namn": "Sweatshirt Unisex",
+  "modell": "nwg-120280.glb",
+  "matt": "antaget efter 3430010",
+  "langdCm": null,
+  "hojdCm": 81.3,
+  "breddCm": 63.1,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.6629,
+    "y": 0.2141,
+    "w": 0.1435,
+    "h": 0.053,
+    "breddCm": 9.1,
+    "hojdCm": 4.3,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3415,
+    "y": 0.161,
+    "w": 0.3575,
+    "h": 0.0877,
+    "breddCm": 22.2,
+    "hojdCm": 7.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket utan att nudda krage, sömmar eller andra hinder."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.5109,
+    "y": 0.213,
+    "w": 0.2702,
+    "h": 0.0472,
+    "breddCm": 8.2,
+    "hojdCm": 4.1
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.2314,
+    "y": 0.2159,
+    "w": 0.2671,
+    "h": 0.0473,
+    "breddCm": 8.1,
+    "hojdCm": 4.1
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.1936,
+    "y": 0.2141,
+    "w": 0.1435,
+    "h": 0.053,
+    "breddCm": 9.1,
+    "hojdCm": 4.3,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2781,
+    "y": 0.2141,
+    "w": 0.4437,
+    "h": 0.3936,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och nederkantens mudd."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "120282": {
+  "namn": "Hoodie Unisex",
+  "modell": "nwg-120282.glb",
+  "matt": "antaget efter 3440010",
+  "langdCm": null,
+  "hojdCm": 90.4,
+  "breddCm": 60.8,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "lånad",
+    "x": 0.712,
+    "y": 0.2589,
+    "w": 0.106,
+    "h": 0.0484,
+    "breddCm": 6.8,
+    "hojdCm": 4.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till snöret och ärmsömmen."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "lånad",
+    "x": 0.3453,
+    "y": 0.2993,
+    "w": 0.3655,
+    "h": 0.0832,
+    "breddCm": 22.7,
+    "hojdCm": 7.5,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med tydligt avstånd till huvan och sömmarna."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "lånad",
+    "x": 0.3636,
+    "y": 0.2993,
+    "w": 0.2215,
+    "h": 0.0407,
+    "breddCm": 8.1,
+    "hojdCm": 4
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "lånad",
+    "x": 0.399,
+    "y": 0.3129,
+    "w": 0.2225,
+    "h": 0.0404,
+    "breddCm": 8.1,
+    "hojdCm": 3.9
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.182,
+    "y": 0.2589,
+    "w": 0.101,
+    "h": 0.0484,
+    "breddCm": 6.5,
+    "hojdCm": 4.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till både ärmsömmen och snöret."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2697,
+    "y": 0.496,
+    "w": 0.4605,
+    "h": 0.097,
+    "breddCm": 28,
+    "hojdCm": 8.8,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket, med tydligt avstånd till snörena och fickans överkant."
+    }
+   }
+  ],
+  "hinder": [
+   {
+    "vad": "huvans öppning",
+    "x": 0.28,
+    "y": 0,
+    "w": 0.44,
+    "h": 0.21
+   },
+   {
+    "vad": "snöre",
+    "x": 0.295,
+    "y": 0.14,
+    "w": 0.035,
+    "h": 0.32
+   },
+   {
+    "vad": "snöre",
+    "x": 0.665,
+    "y": 0.125,
+    "w": 0.035,
+    "h": 0.33
+   },
+   {
+    "vad": "ficka",
+    "x": 0.22,
+    "y": 0.605,
+    "w": 0.56,
+    "h": 0.3
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.86,
+    "y": 0.2,
+    "w": 0.04,
+    "h": 0.05
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.84,
+    "y": 0.25,
+    "w": 0.03,
+    "h": 0.06
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.83,
+    "y": 0.31,
+    "w": 0.03,
+    "h": 0.14
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.1,
+    "y": 0.2,
+    "w": 0.04,
+    "h": 0.05
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.13,
+    "y": 0.25,
+    "w": 0.03,
+    "h": 0.06
+   },
+   {
+    "vad": "ärmsöm",
+    "x": 0.14,
+    "y": 0.31,
+    "w": 0.03,
+    "h": 0.14
+   }
+  ],
+  "utan": []
+ },
+ "3410010": {
+  "namn": "UM T-Shirt (OCS) Regular Fit Unisex",
+  "modell": "nwg-3410010.glb",
+  "matt": "api",
+  "langdCm": 75.5,
+  "hojdCm": 78.2,
+  "breddCm": 64.5,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.5866,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstyckets tyg med god marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3507,
+    "y": 0.1419,
+    "w": 0.3176,
+    "h": 0.1298,
+    "breddCm": 20.2,
+    "hojdCm": 10.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med god marginal till krage, sömmar och ärmar."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.3598,
+    "y": 0.2657,
+    "w": 0.3815,
+    "h": 0.0674,
+    "breddCm": 10.3,
+    "hojdCm": 5.3
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.2483,
+    "y": 0.286,
+    "w": 0.3801,
+    "h": 0.0616,
+    "breddCm": 10.2,
+    "hojdCm": 4.8
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.257,
+    "y": 0.2279,
+    "w": 0.1564,
+    "h": 0.0696,
+    "breddCm": 10.1,
+    "hojdCm": 5.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2829,
+    "y": 0.2279,
+    "w": 0.4341,
+    "h": 0.4092,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstyckets tyg utan att nudda sömmar, krage eller andra hinder."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "3410020": {
+  "namn": "UM T-Shirt (OCS) Loose Fit Unisex",
+  "modell": "nwg-3410020.glb",
+  "matt": "api",
+  "langdCm": 76.5,
+  "hojdCm": 79.3,
+  "breddCm": 69.4,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.5893,
+    "y": 0.1942,
+    "w": 0.1257,
+    "h": 0.0579,
+    "breddCm": 8.7,
+    "hojdCm": 4.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, ärmsöm och andra hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3571,
+    "y": 0.1509,
+    "w": 0.3156,
+    "h": 0.108,
+    "breddCm": 21.1,
+    "hojdCm": 8.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på ryggstyckets tyg med god marginal till krage, ärmsömmar och plaggets kanter."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.4088,
+    "y": 0.3656,
+    "w": 0.2996,
+    "h": 0.0737,
+    "breddCm": 8.6,
+    "hojdCm": 5.8
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.2317,
+    "y": 0.3831,
+    "w": 0.3025,
+    "h": 0.064,
+    "breddCm": 8.7,
+    "hojdCm": 5.1
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.2851,
+    "y": 0.1942,
+    "w": 0.1257,
+    "h": 0.0579,
+    "breddCm": 8.7,
+    "hojdCm": 4.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg med god marginal till krage, ärmsöm och andra hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2983,
+    "y": 0.1942,
+    "w": 0.4035,
+    "h": 0.4035,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstycket med god marginal till krage, ärmsömmar och plaggets kanter, och endast tygveck syns inom rutan."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "3420010": {
+  "namn": "UM Polo (OCS) Regular Fit Unisex",
+  "modell": "nwg-3420010.glb",
+  "matt": "api",
+  "langdCm": 75.5,
+  "hojdCm": 81.7,
+  "breddCm": 63.3,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.6086,
+    "y": 0.2346,
+    "w": 0.1438,
+    "h": 0.0504,
+    "breddCm": 9.1,
+    "hojdCm": 4.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till knappslå, krage och ärmsöm."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3605,
+    "y": 0.1819,
+    "w": 0.3268,
+    "h": 0.0884,
+    "breddCm": 20.5,
+    "hojdCm": 7.2,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med god marginal till krage och ärmsömmar."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.4575,
+    "y": 0.2939,
+    "w": 0.2912,
+    "h": 0.0496,
+    "breddCm": 8,
+    "hojdCm": 4.1
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.2745,
+    "y": 0.3014,
+    "w": 0.291,
+    "h": 0.0404,
+    "breddCm": 8,
+    "hojdCm": 3.3
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.2476,
+    "y": 0.2346,
+    "w": 0.1438,
+    "h": 0.0504,
+    "breddCm": 9.1,
+    "hojdCm": 4.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till ärmsömmen och knappslån."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2788,
+    "y": 0.341,
+    "w": 0.4423,
+    "h": 0.3917,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på framstycket med marginal till knappslå, sömmar och kanter, och endast tygveck syns inom rutan."
+    }
+   }
+  ],
+  "hinder": [
+   {
+    "vad": "krage",
+    "x": 0.28,
+    "y": 0,
+    "w": 0.44,
+    "h": 0.135
+   },
+   {
+    "vad": "knappslå",
+    "x": 0.45,
+    "y": 0.05,
+    "w": 0.1,
+    "h": 0.255
+   }
+  ],
+  "utan": []
+ },
+ "3430010": {
+  "namn": "UM Crewneck (OCS-RCS) Regular Fit Unisex",
+  "modell": "nwg-3430010.glb",
+  "matt": "api",
+  "langdCm": 76,
+  "hojdCm": 81.3,
+  "breddCm": 63.5,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.6629,
+    "y": 0.2141,
+    "w": 0.1435,
+    "h": 0.053,
+    "breddCm": 9.1,
+    "hojdCm": 4.3,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till ärmsömmen och andra hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3415,
+    "y": 0.161,
+    "w": 0.3575,
+    "h": 0.0877,
+    "breddCm": 22.2,
+    "hojdCm": 7.1,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med tydligt avstånd till krage, sömmar och ärmar."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.5109,
+    "y": 0.213,
+    "w": 0.2702,
+    "h": 0.0472,
+    "breddCm": 8.2,
+    "hojdCm": 4.1
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.2314,
+    "y": 0.2159,
+    "w": 0.2671,
+    "h": 0.0473,
+    "breddCm": 8.1,
+    "hojdCm": 4.1
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.1936,
+    "y": 0.2141,
+    "w": 0.1435,
+    "h": 0.053,
+    "breddCm": 9.1,
+    "hojdCm": 4.3,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med avstånd till ärmsömmen och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2795,
+    "y": 0.2141,
+    "w": 0.4409,
+    "h": 0.3936,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg med god marginal till halskant, ärmsömmar och nederkantens mudd."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "3430020": {
+  "namn": "UM Crewneck (OCS-RCS) Loose Fit Unisex",
+  "modell": "nwg-3430020.glb",
+  "matt": "api",
+  "langdCm": 73,
+  "hojdCm": 79.9,
+  "breddCm": 64.4,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.6546,
+    "y": 0.2236,
+    "w": 0.143,
+    "h": 0.057,
+    "breddCm": 9.2,
+    "hojdCm": 4.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda sömmar eller andra hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3352,
+    "y": 0.2091,
+    "w": 0.3532,
+    "h": 0.0957,
+    "breddCm": 22.4,
+    "hojdCm": 7.5,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket utan att nudda sömmar eller andra hinder."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.4334,
+    "y": 0.3183,
+    "w": 0.2556,
+    "h": 0.0492,
+    "breddCm": 8.3,
+    "hojdCm": 4.4
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.3097,
+    "y": 0.3348,
+    "w": 0.2635,
+    "h": 0.0488,
+    "breddCm": 8.2,
+    "hojdCm": 4.2
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.2024,
+    "y": 0.2236,
+    "w": 0.143,
+    "h": 0.057,
+    "breddCm": 9.2,
+    "hojdCm": 4.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till ärmsömmen och andra hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2826,
+    "y": 0.2236,
+    "w": 0.4348,
+    "h": 0.4005,
+    "breddCm": 28,
+    "hojdCm": 32,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, sömmar och nederkantens mudd."
+    }
+   }
+  ],
+  "hinder": [],
+  "utan": []
+ },
+ "3440010": {
+  "namn": "UM Hoodie (OCS-RCS) Regular Fit Unisex",
+  "modell": "nwg-3440010.glb",
+  "matt": "api",
+  "langdCm": 76,
+  "hojdCm": 90.4,
+  "breddCm": 64.4,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.667,
+    "y": 0.2589,
+    "w": 0.1411,
+    "h": 0.0484,
+    "breddCm": 9.1,
+    "hojdCm": 4.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till snöret och ärmsömmen."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3453,
+    "y": 0.2993,
+    "w": 0.3655,
+    "h": 0.0832,
+    "breddCm": 22.7,
+    "hojdCm": 7.5,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med tydligt avstånd till huvan och sömmarna."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.3636,
+    "y": 0.2993,
+    "w": 0.2215,
+    "h": 0.0407,
+    "breddCm": 8.1,
+    "hojdCm": 4
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.399,
+    "y": 0.3129,
+    "w": 0.2225,
+    "h": 0.0404,
+    "breddCm": 8.1,
+    "hojdCm": 3.9
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.1969,
+    "y": 0.2589,
+    "w": 0.1411,
+    "h": 0.0484,
+    "breddCm": 9.1,
+    "hojdCm": 4.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till snöret och ärmsömmen."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2826,
+    "y": 0.456,
+    "w": 0.4348,
+    "h": 0.137,
+    "breddCm": 28,
+    "hojdCm": 12.4,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till både fickans överkant och snörena."
+    }
+   }
+  ],
+  "hinder": [
+   {
+    "vad": "huvans öppning",
+    "x": 0.28,
+    "y": 0,
+    "w": 0.44,
+    "h": 0.18
+   },
+   {
+    "vad": "snöre",
+    "x": 0.335,
+    "y": 0.1,
+    "w": 0.035,
+    "h": 0.1
+   },
+   {
+    "vad": "snöre",
+    "x": 0.35,
+    "y": 0.2,
+    "w": 0.035,
+    "h": 0.08
+   },
+   {
+    "vad": "snöre",
+    "x": 0.365,
+    "y": 0.28,
+    "w": 0.035,
+    "h": 0.09
+   },
+   {
+    "vad": "snöre",
+    "x": 0.64,
+    "y": 0.13,
+    "w": 0.04,
+    "h": 0.08
+   },
+   {
+    "vad": "snöre",
+    "x": 0.615,
+    "y": 0.21,
+    "w": 0.04,
+    "h": 0.08
+   },
+   {
+    "vad": "snöre",
+    "x": 0.6,
+    "y": 0.29,
+    "w": 0.035,
+    "h": 0.07
+   },
+   {
+    "vad": "snöre",
+    "x": 0.588,
+    "y": 0.36,
+    "w": 0.03,
+    "h": 0.06
+   },
+   {
+    "vad": "ficka",
+    "x": 0.25,
+    "y": 0.605,
+    "w": 0.52,
+    "h": 0.285
+   }
+  ],
+  "utan": []
+ },
+ "3440020": {
+  "namn": "UM Hoodie (OCS-RCS) Loose Fit Unisex",
+  "modell": "nwg-3440020.glb",
+  "matt": "api",
+  "langdCm": 73,
+  "hojdCm": 85.3,
+  "breddCm": 60.8,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.622,
+    "y": 0.2537,
+    "w": 0.1297,
+    "h": 0.0548,
+    "breddCm": 7.9,
+    "hojdCm": 4.7,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till snöre, huva, ficka och ärmsöm."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.315,
+    "y": 0.2642,
+    "w": 0.391,
+    "h": 0.0605,
+    "breddCm": 23.3,
+    "hojdCm": 4.9,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på ryggstyckets tyg strax nedanför huvans kant utan att nudda huvan eller någon söm."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.3681,
+    "y": 0.3633,
+    "w": 0.2393,
+    "h": 0.0476,
+    "breddCm": 8.5,
+    "hojdCm": 4.3
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.3457,
+    "y": 0.3341,
+    "w": 0.2498,
+    "h": 0.0444,
+    "breddCm": 8.9,
+    "hojdCm": 4
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.2433,
+    "y": 0.2537,
+    "w": 0.1297,
+    "h": 0.0548,
+    "breddCm": 7.9,
+    "hojdCm": 4.7,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till snöret och utan att nudda något hinder."
+    }
+   },
+   {
+    "id": "mitt",
+    "yta": "Mitt på bröstet",
+    "vy": "fram",
+    "kalla": "förslag",
+    "x": 0.2697,
+    "y": 0.466,
+    "w": 0.4605,
+    "h": 0.112,
+    "breddCm": 28,
+    "hojdCm": 9.6,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till både snörändarna och fickans överkant."
+    }
+   }
+  ],
+  "hinder": [
+   {
+    "vad": "huvans öppning",
+    "x": 0.28,
+    "y": 0,
+    "w": 0.44,
+    "h": 0.165
+   },
+   {
+    "vad": "snöre",
+    "x": 0.355,
+    "y": 0.13,
+    "w": 0.045,
+    "h": 0.07
+   },
+   {
+    "vad": "snöre",
+    "x": 0.385,
+    "y": 0.2,
+    "w": 0.04,
+    "h": 0.23
+   },
+   {
+    "vad": "snöre",
+    "x": 0.6,
+    "y": 0.13,
+    "w": 0.05,
+    "h": 0.07
+   },
+   {
+    "vad": "snöre",
+    "x": 0.555,
+    "y": 0.2,
+    "w": 0.055,
+    "h": 0.23
+   },
+   {
+    "vad": "ficka",
+    "x": 0.26,
+    "y": 0.59,
+    "w": 0.48,
+    "h": 0.3
+   }
+  ],
+  "utan": []
+ },
+ "3450010": {
+  "namn": "UM Full Zip Hoodie (OCS-RCS) Regular Fit Unisex",
+  "modell": "nwg-3450010.glb",
+  "matt": "api",
+  "langdCm": 76,
+  "hojdCm": 88.6,
+  "breddCm": 62,
+  "zoner": [
+   {
+    "id": "vanster",
+    "yta": "Vänster bröst",
+    "vy": "fram",
+    "kalla": "api",
+    "x": 0.652,
+    "y": 0.2493,
+    "w": 0.1358,
+    "h": 0.0538,
+    "breddCm": 8.4,
+    "hojdCm": 4.8,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på samma framstycke med tydligt avstånd till snöre, ärmsöm och övriga hinder."
+    }
+   },
+   {
+    "id": "rygg",
+    "yta": "Rygg",
+    "vy": "bak",
+    "kalla": "api",
+    "x": 0.3307,
+    "y": 0.2661,
+    "w": 0.3543,
+    "h": 0.0993,
+    "breddCm": 21.7,
+    "hojdCm": 8.8,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på ryggstycket med tydligt avstånd till huvan och ärmsömmarna."
+    }
+   },
+   {
+    "id": "arm-v",
+    "yta": "Vänster ärm",
+    "vy": "vanster",
+    "kalla": "api",
+    "x": 0.3845,
+    "y": 0.3525,
+    "w": 0.2362,
+    "h": 0.048,
+    "breddCm": 8.3,
+    "hojdCm": 4.5
+   },
+   {
+    "id": "arm-h",
+    "yta": "Höger ärm",
+    "vy": "hoger",
+    "kalla": "api",
+    "x": 0.3556,
+    "y": 0.3001,
+    "w": 0.2275,
+    "h": 0.0527,
+    "breddCm": 8.1,
+    "hojdCm": 5
+   },
+   {
+    "id": "hoger",
+    "yta": "Höger bröst",
+    "vy": "fram",
+    "kalla": "härledd",
+    "x": 0.2172,
+    "y": 0.2493,
+    "w": 0.1358,
+    "h": 0.0538,
+    "breddCm": 8.4,
+    "hojdCm": 4.8,
+    "granskad": {
+     "godkand": true,
+     "motivering": "Hela tryckrutan ligger på slätt tyg på samma framstycke med tydligt avstånd till snöre, ärmsöm och övriga hinder."
+    }
+   }
+  ],
+  "hinder": [
+   {
+    "vad": "huvans öppning",
+    "x": 0.28,
+    "y": 0,
+    "w": 0.44,
+    "h": 0.17
+   },
+   {
+    "vad": "dragkedja",
+    "x": 0.48,
+    "y": 0.16,
+    "w": 0.04,
+    "h": 0.84
+   },
+   {
+    "vad": "snöre",
+    "x": 0.335,
+    "y": 0.12,
+    "w": 0.05,
+    "h": 0.09
+   },
+   {
+    "vad": "snöre",
+    "x": 0.365,
+    "y": 0.21,
+    "w": 0.04,
+    "h": 0.09
+   },
+   {
+    "vad": "snöre",
+    "x": 0.385,
+    "y": 0.3,
+    "w": 0.04,
+    "h": 0.085
+   },
+   {
+    "vad": "snöre",
+    "x": 0.615,
+    "y": 0.13,
+    "w": 0.045,
+    "h": 0.09
+   },
+   {
+    "vad": "snöre",
+    "x": 0.59,
+    "y": 0.22,
+    "w": 0.05,
+    "h": 0.09
+   },
+   {
+    "vad": "snöre",
+    "x": 0.575,
+    "y": 0.31,
+    "w": 0.04,
+    "h": 0.125
+   },
+   {
+    "vad": "ficka",
+    "x": 0.25,
+    "y": 0.62,
+    "w": 0.24,
+    "h": 0.25
+   },
+   {
+    "vad": "ficka",
+    "x": 0.525,
+    "y": 0.62,
+    "w": 0.235,
+    "h": 0.25
+   }
+  ],
+  "utan": [
+   "Mitt på bröstet"
+  ]
+ }
+}

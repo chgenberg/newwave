@@ -1,3 +1,4 @@
+import { MerchPanel } from "@/components/nwg/MerchPanel";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RunHubButton } from "@/components/poc/craft/integration/RunHubButton";
@@ -89,8 +90,13 @@ export default async function CraftIntegration() {
       <AutoRefresh seconds={15} />
       <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Integration</h1>
       <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Kopplingen mot New Waves hubb: ordrar och avbokningar ut till Crafts affärssystem, och orderstatus, lager och produkter tillbaka in.
+        Kopplingen mot New Wave: blankplaggen hämtas ur deras Merch API, och produkterna förbereds här innan de laddas upp.
       </p>
+
+      <MerchPanel />
+
+      <h2 className="mt-12 text-[18px] font-semibold text-[var(--nw-ink)]">Demoflödets hubb</h2>
+      <p className="mt-1 max-w-[64ch] text-[13.5px] text-[var(--nw-muted)]">Ordrarna i demon går genom den simulerade hubben nedan. I produktionen sköter New Wave ordrarna själva.</p>
 
       <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="min-w-0 rounded-[22px] border border-[var(--nw-line)] p-4 sm:p-5">
