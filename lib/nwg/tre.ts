@@ -22,7 +22,15 @@ export const tryckUrl = (clubProductId: string) => `/api/v1/nwg/tryck/${encodeUR
  * yta som mockupen och tryckfilen (`nwgZon`): så stort som ytan tillåter, överst i ytan mitt på bröstet.
  */
 export function nwgTre(p: Pick<ClubProduct, "id" | "kind" | "spec">): Tre | null {
-  const spec = p.kind === "plagg" ? readSpec(p.spec) : null;
+  return p.kind === "plagg" ? nwgTreSpec(p.spec, tryckUrl(p.id)) : null;
+}
+
+/** Tryckets bild för en produkt som inte är sparad än: specifikationen följer med i adressen (förhandsvisningen). */
+export const tryckUrlSpec = (spec: Record<string, unknown>) => `/api/v1/nwg/tryck/forhandsvisning.png?spec=${Buffer.from(JSON.stringify(spec)).toString("base64url")}`;
+
+/** 3D-vyn ur en specifikation och adressen till tryckets bild – för sparade produkter och för förhandsvisningen. */
+export function nwgTreSpec(raw: Record<string, unknown>, url: string): Tre | null {
+  const spec = readSpec(raw);
   if (!spec || spec.kind !== "plagg") return null;
   const base = baseById(spec.product.baseId);
   if (!base || !isNwgBase(base) || !base.model) return null;
@@ -34,7 +42,7 @@ export function nwgTre(p: Pick<ClubProduct, "id" | "kind" | "spec">): Tre | null
     modell: base.model,
     farg: spec.product.garment,
     vy: z.vy,
-    tryck: [{ url: tryckUrl(p.id), zon: ruta(z), overst: z.id === "mitt" }],
+    tryck: [{ url, zon: ruta(z), overst: z.id === "mitt" }],
     zoner: nwgZoner(nr).map(ruta),
     hinder: nwgHinder(nr).map(({ x, y, w, h }) => ({ x, y, w, h })),
   };

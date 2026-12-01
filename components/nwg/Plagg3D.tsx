@@ -40,7 +40,15 @@ export type Plagg3DProps = {
   snurra?: boolean;
   /** Bestämmer storleken (t.ex. "absolute inset-0" eller "h-full w-full"). Utan den: en ruta i 3:4 med full bredd. */
   className?: string;
+  /**
+   * Behåller den ritade bilden i duken, så att vyn går att spara som bild (`canvas.toBlob`). Läses när vyn skapas.
+   * Standard av: det kostar lite minne och behövs bara där bilden ska gå att ladda ner.
+   */
+  fangbar?: boolean;
 };
+
+/** En vy som ska gå att spara ritas tätare, så att bilden blir drygt 1 000 punkter bred också på en vanlig skärm. */
+const FANGBAR_DPR: [number, number] = [2.6, 3];
 
 const INGA_TRYCK: Plagg3DTryck[] = [];
 const INGA_ZONER: (Zon & { farg?: string })[] = [];
@@ -460,7 +468,7 @@ class Felgrans extends Component<{ modell: string; children: ReactNode }, { fel:
   }
 }
 
-export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZONER, visaHinder = INGA_HINDER, vy = "fram", snurra = false, className }: Plagg3DProps) {
+export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZONER, visaHinder = INGA_HINDER, vy = "fram", snurra = false, className, fangbar = false }: Plagg3DProps) {
   const [ritat, setRitat] = useState<{ modell: string; nyckel: string | null } | null>(null);
   const onRitat = useCallback((m: string, n: string | null) => setRitat({ modell: m, nyckel: n }), []);
   const nyckel = JSON.stringify([modell, farg, tryck, visaZoner, visaHinder]);
@@ -471,7 +479,7 @@ export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZON
       <div className="relative h-full w-full">
         <Felgrans modell={modell}>
           {/* Ritar bara när något ändras: en stillastående vy kostar ingenting. */}
-          <Canvas frameloop="demand" dpr={[1, 2]} gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping }} camera={{ fov: SYNFALT, near: 0.05, far: 40, position: [0, 0.5, 3.5] }}>
+          <Canvas frameloop="demand" dpr={fangbar ? FANGBAR_DPR : [1, 2]} gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping, preserveDrawingBuffer: fangbar }} camera={{ fov: SYNFALT, near: 0.05, far: 40, position: [0, 0.5, 3.5] }}>
             <Suspense fallback={null}>
               <Scen modell={modell} farg={farg} tryck={tryck} visaZoner={visaZoner} visaHinder={visaHinder} vy={vy} snurra={snurra} nyckel={nyckel} onRitat={onRitat} />
             </Suspense>

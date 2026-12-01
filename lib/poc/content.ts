@@ -1090,7 +1090,8 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
   return toJpg(`${svg}</svg>`);
 }
 
-const MEDIA_VERSION = 2;
+/** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". */
+const MEDIA_VERSION = 3;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 
 /** Ritar en bild en gång per innehåll och sparar den på disk. */

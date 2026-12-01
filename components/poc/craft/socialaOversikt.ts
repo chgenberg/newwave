@@ -1,0 +1,143 @@
+import { nwgTre, type Tre } from "@/lib/nwg/tre";
+import { pocClub } from "@/lib/poc/build";
+import { catalogProduct } from "@/lib/poc/catalog";
+import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
+import { FOTON_FRAN, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
+import { mejlLage } from "@/lib/poc/klubbmejl";
+import { getDesign, listClubProducts } from "@/lib/poc/store";
+import type { ClubProduct } from "@/lib/poc/types";
+
+/**
+ * Det som skapats när Craft godkänt en klubbkollektion, klubb för klubb: produkterna (med det 3D-vyn behöver),
+ * utkastet med texter och filer, och fotografierna som kön på servern gör. Underlag till steget Sociala medier
+ * (rutten /api/v1/craft/innehall/oversikt och sidan /newwave/craft/klubbkollektion/sociala-medier).
+ *
+ * Bara läsning: inget skapas, inget foto beställs och inget skickas härifrån. Svaret har inga e-postadresser.
+ */
+
+export const OVERSIKT_MAX_DESIGNER = 12;
+export const OVERSIKT_SIDA = 12;
+const OVERSIKT_MAX = 48;
+const UTAN_MAX = 2000;
+const ID = /^[a-z0-9-]{1,40}$/;
+const KLUBB = /^[a-z0-9-]{1,80}$/;
+
+export type OversiktProdukt = { id: string; sku: string; title: string; namn: string; mockupUrl: string; tre: Tre | null };
+export type OversiktUtkast = {
+  id: string;
+  status: ContentDraft["status"];
+  texts: { instagram: string; facebook: string };
+  mailSubject: string;
+  /** Klubben har en e-postadress att skicka till. Adressen själv följer aldrig med. */
+  harAdress: boolean;
+  filer: { story: string; affisch: string; paket: string; mejl: string };
+};
+/** `vantar`: fotografierna saknas men kön på servern gör dem – läs om en stund. */
+export type OversiktFoton = { miljo?: string; plagg?: string; vantar: boolean };
+export type OversiktKlubb = { clubId: string; clubName: string; logo: string; colors: string[]; draft: OversiktUtkast | null; foton: OversiktFoton; products: OversiktProdukt[] };
+export type Oversikt = {
+  designs: { id: string; name: string }[];
+  /** Antal klubbar och klubbprodukter i designerna, alla sidor. */
+  clubs: number;
+  products: number;
+  drafts: number;
+  /** Fotografier görs till klubbarnas material här (bildmodellen går att nå och är inte avstängd). */
+  fotonKravs: boolean;
+  mejl: { installt: boolean; pa: boolean; prov: boolean };
+  /**
+   * Klubbar som har produkter men inget utkast, per design – underlaget till knappen "Skapa inlägg och mejl".
+   * Högst `UTAN_MAX` klubbar per design; `fler` säger att det finns fler än så.
+   */
+  utanUtkast: { designId: string; clubIds: string[]; fler: boolean }[];
+  offset: number;
+  items: OversiktKlubb[];
+};
+
+/** Designernas id ur adressen (`design=a,b`), utan dubbletter och högst tolv. */
+export const designIdsOf = (raw: string | string[] | null | undefined): string[] =>
+  [...new Set(((Array.isArray(raw) ? raw[0] : raw) ?? "").slice(0, 2000).split(",").map((s) => s.trim()).filter((s) => ID.test(s)))].slice(0, OVERSIKT_MAX_DESIGNER);
+
+// Kön gör bara fotografier för utkast som skapats efter att de infördes (`FOTON_FRAN` i lib/poc/fotoko.ts). För äldre
+// utkast kommer inga av sig själva, så sidan ska inte vänta på dem.
+
+/**
+ * Översikten för designerna. `klubb` ger bara den klubben (sidan läser om en klubb medan fotografierna görs), annars
+ * klubbarna från `offset`, `limit` åt gången, i bokstavsordning. Null när ingen av designerna finns.
+ */
+export async function oversikt(designIds: string[], opts: { offset?: number; limit?: number; klubb?: string } = {}): Promise<Oversikt | null> {
+  const ids = designIds.filter((id) => ID.test(id)).slice(0, OVERSIKT_MAX_DESIGNER);
+  const designs = (await Promise.all(ids.map((id) => getDesign(id).catch(() => null)))).flatMap((d) => (d ? [{ id: d.id, name: d.name }] : []));
+  if (!designs.length) return null;
+  const [productLists, draftLists] = await Promise.all([
+    Promise.all(designs.map((d) => listClubProducts({ designId: d.id, status: "publicerad" }))),
+    Promise.all(designs.map((d) => listDrafts({ designId: d.id, limit: 5000 }))),
+  ]);
+  const products = productLists.flat();
+  const drafts = draftLists.flat();
+  const perKlubb = new Map<string, ClubProduct[]>();
+  for (const p of products) perKlubb.set(p.clubId, [...(perKlubb.get(p.clubId) ?? []), p]);
+  // En klubb har ett utkast per design; med flera designer gäller det första (designerna i adressens ordning).
+  const utkast = new Map<string, ContentDraft>();
+  for (const d of drafts) if (!utkast.has(d.clubId)) utkast.set(d.clubId, d);
+
+  const alla = [...perKlubb.keys()].sort((a, b) => a.localeCompare(b, "sv"));
+  const offset = Math.max(0, Math.floor(opts.offset ?? 0));
+  const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? OVERSIKT_SIDA)), OVERSIKT_MAX);
+  const valda = opts.klubb ? (KLUBB.test(opts.klubb) && perKlubb.has(opts.klubb) ? [opts.klubb] : []) : alla.slice(offset, offset + limit);
+
+  const kravs = fotonKravs();
+  const sidansUtkast = valda.flatMap((id) => (utkast.get(id) ? [utkast.get(id)!] : []));
+  const [klubbar, foton] = await Promise.all([Promise.all(valda.map((id) => pocClub(id).catch(() => null))), fotonFor(sidansUtkast)]);
+
+  const items = valda.map((clubId, i): OversiktKlubb => {
+    const club = klubbar[i];
+    const draft = utkast.get(clubId) ?? null;
+    const f = draft ? foton.get(draft.id) : undefined;
+    // Produkterna i den ordning utkastet har dem (den klubben får se), annars efter artikelnummer.
+    const ordning = new Map((draft?.products ?? []).map((p, n) => [p.id, n]));
+    const mine = [...(perKlubb.get(clubId) ?? [])].sort((a, b) => (ordning.get(a.id) ?? 999) - (ordning.get(b.id) ?? 999) || a.sku.localeCompare(b.sku) || a.title.localeCompare(b.title, "sv"));
+    const filer = draft ? draftUrls(draft.id) : null;
+    return {
+      clubId,
+      clubName: club?.name ?? draft?.clubName ?? clubId,
+      logo: club?.logo ?? "",
+      colors: club?.colors ?? [],
+      draft:
+        draft && filer
+          ? {
+              id: draft.id,
+              status: draft.status,
+              texts: { instagram: draft.texts.instagram, facebook: draft.texts.facebook },
+              mailSubject: draft.mail.subject,
+              harAdress: draft.mail.to.length > 0,
+              // Storyn och affischen ritas om när fotot i miljö finns: adressen byts då, så att webbläsaren hämtar den nya bilden.
+              filer: { story: `${filer.story}${f?.miljo ? "?foto=1" : ""}`, affisch: `${filer.poster}${f?.miljo ? "?foto=1" : ""}`, paket: filer.zip, mejl: `/api/v1/craft/innehall/${draft.id}/mejl` },
+            }
+          : null,
+      foton: {
+        ...(f?.miljo ? { miljo: f.miljo } : {}),
+        ...(f?.plagg ? { plagg: f.plagg } : {}),
+        vantar: Boolean(kravs && draft && f && !f.klara && draft.status === "utkast" && Date.parse(draft.updatedAt) >= FOTON_FRAN),
+      },
+      products: mine.map((p) => ({ id: p.id, sku: p.sku, title: p.title, namn: catalogProduct(p.sku)?.name ?? "", mockupUrl: p.mockupUrl, tre: nwgTre(p) })),
+    };
+  });
+
+  const utanUtkast = designs.flatMap((d, i) => {
+    const med = new Set(draftLists[i].map((x) => x.clubId));
+    const utan = [...new Set(productLists[i].map((p) => p.clubId))].filter((id) => !med.has(id)).sort((a, b) => a.localeCompare(b, "sv"));
+    return utan.length ? [{ designId: d.id, clubIds: utan.slice(0, UTAN_MAX), fler: utan.length > UTAN_MAX }] : [];
+  });
+  const lage = mejlLage();
+  return {
+    designs,
+    clubs: alla.length,
+    products: products.length,
+    drafts: drafts.length,
+    fotonKravs: kravs,
+    mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
+    utanUtkast,
+    offset: opts.klubb ? 0 : offset,
+    items,
+  };
+}

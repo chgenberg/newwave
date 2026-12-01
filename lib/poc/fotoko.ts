@@ -50,7 +50,7 @@ export async function produktMockup(product: ClubProduct, size = 1200): Promise<
  * Kön gör bara foton för utkast som skapats eller godkänts på nytt efter att fotografierna infördes. Äldre utkast –
  * prov och demo från tiden innan – får inga av sig själva; där gör Craft dem per produkt under Utskick.
  */
-const FRAN = Date.parse(process.env.KLUBBFOTON_FRAN || "2026-12-01T13:30:00Z");
+export const FOTON_FRAN = Date.parse(process.env.KLUBBFOTON_FRAN || "2026-12-01T13:30:00Z");
 
 const g = globalThis as unknown as { pocFotoKo?: boolean; pocFotoFel?: Map<string, number> };
 /** Ett foto som inte gick att göra provas igen först efter en halvtimme. */
@@ -69,7 +69,7 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
   const slut = Date.now() + (opts.maxMs ?? 45_000);
   const res: FotoResultat = { gjorda: 0, fel: 0, vantar: 0 };
   try {
-    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= FRAN);
+    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= FOTON_FRAN);
     const lage = await fotonFor(drafts);
     const kvar: { draft: ContentDraft; produktId: string; slag: PhotoKind }[] = [];
     for (const d of drafts) {

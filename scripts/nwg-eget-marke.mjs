@@ -1,6 +1,7 @@
 // Provar vägen från ett eget märke till en godkänd kollektion, i webbläsaren som Craft gör den:
-// ladda upp märket → agenten läser det → liknande design för valda klubbar → välj New Waves plagg → godkänn →
-// produkterna förbereds för New Wave. Inget laddas upp.
+// ladda upp märket → agenten läser det → liknande design för valda klubbar → guidens steg (produkter, klubbar, texter,
+// förhandsvisning med bildgranskning och 3D) → godkänn → sidan Sociala medier, där produkterna förbereds för New Wave.
+// Inget laddas upp.
 //
 //   node scripts/nwg-eget-marke.mjs --base http://localhost:3300 --fil <märke.svg> --ut <mapp>
 // Lösenorden läses ur miljön (CRAFT_PASSWORD, DEMO_PASSWORD) och skrivs aldrig ut. Skriptet skapar en mall, en design
@@ -24,7 +25,7 @@ const CRAFT = process.env.CRAFT_PASSWORD || (/localhost/.test(BASE) ? "demo-craf
 if (!FIL || !CRAFT) throw new Error("Ange --fil och sätt CRAFT_PASSWORD");
 await mkdir(UT, { recursive: true });
 
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-webgl", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" });
 if (process.env.DEMO_PASSWORD) await ctx.addCookies([{ name: "nw-access", value: createHash("sha256").update(`nw-access:${process.env.DEMO_PASSWORD}`).digest("hex"), domain: new URL(BASE).hostname, path: "/" }]);
 const page = await ctx.newPage();
@@ -74,25 +75,48 @@ steg(`Liknande design skapad för ${KLUBBAR.length} klubbar`);
 await page.waitForTimeout(1500);
 await bild("design-skapad");
 
-// 4. Vidare till klubbkollektionen med designen och klubbarna förvalda.
+// 4. Vidare till klubbkollektionen med designen och klubbarna förvalda: guiden öppnas på steget Produkter.
 await vidare.click();
 await page.waitForURL(/klubbkollektion\?mall=/, { timeout: 30_000 });
 await page.waitForLoadState("networkidle");
-const valda = await page.getByText(new RegExp(`${KLUBBAR.length} valda? av`)).first().isVisible().catch(() => false);
+const stegrad = page.getByRole("navigation", { name: "Stegen" });
+const valda = await stegrad.getByText(new RegExp(`${KLUBBAR.length} klubb`)).first().isVisible().catch(() => false);
 steg(valda ? `Klubbkollektionen öppnad med ${KLUBBAR.length} klubbar förvalda` : "OBS: klubbarna ser inte förvalda ut");
+const nasta = page.getByRole("button", { name: /^Nästa/ });
 for (const p of PLAGG) await page.getByRole("button", { name: new RegExp(p.replace(/[()]/g, "\\$&")) }).first().click();
-await page.waitForTimeout(2500);
-await bild("plagg-valda");
-const godkann = page.getByRole("button", { name: /Godkänn/ }).last();
-await godkann.scrollIntoViewIfNeeded();
-await page.waitForTimeout(6000);
-await bild("forhandsvisning");
-await godkann.click();
-await page.getByText(/finns nu i/).waitFor({ timeout: 240_000 });
-steg("Kollektionen är godkänd");
-await page.getByText(/förberedd[a]? för New Wave/).waitFor({ timeout: 300_000 });
+await page.waitForTimeout(800);
+await bild("steg-2-produkter");
+await nasta.click(); // → Klubbar
+await page.waitForTimeout(500);
+await bild("steg-3-klubbar");
+await nasta.click(); // → Texter
+await page.waitForTimeout(500);
+await nasta.click(); // → Förhandsvisning
+
+// 5. Förhandsvisningen: bildgranskaren går igenom varje plagg i sin färg innan något skapas.
+const besked = page.getByText(/Bildgranskaren har godkänt|skapas inte|kunde inte granskas/).first();
+await besked.waitFor({ timeout: 240_000 });
+steg(`Bildgranskaren: ${(await besked.innerText()).replace(/\s+/g, " ").slice(0, 110)}`);
+await page.waitForLoadState("networkidle");
+await page.waitForTimeout(1500);
+await bild("steg-5-forhandsvisning");
+// Ett plagg större, och i 3D.
+await page.getByRole("button", { name: /^Visa .* större och i 3D/ }).first().click();
+await page.getByRole("button", { name: "Vrid i 3D" }).click();
+const ritad = await page.locator('[data-klar="1"]').first().waitFor({ timeout: 60_000 }).then(() => true, () => false);
+await page.waitForTimeout(800);
+steg(ritad ? "Plagget går att vrida i 3D i förhandsvisningen" : "OBS: 3D-vyn ritades inte i förhandsvisningen");
+await bild("steg-5-3d");
+await page.getByRole("button", { name: "Stäng" }).click();
+
+// 6. Godkänn: produkterna skapas och sidan Sociala medier öppnas.
+await page.getByRole("button", { name: /Godkänn/ }).last().click();
+await page.waitForURL(/klubbkollektion\/sociala-medier\?design=/, { timeout: 240_000 });
+await page.getByText(/finns nu i/).first().waitFor({ timeout: 120_000 });
+steg("Kollektionen är godkänd och steget Sociala medier är öppet");
+await page.getByText(/förberedd[a]? för New Wave/).first().waitFor({ timeout: 300_000 });
 await page.waitForTimeout(1000);
 steg(await page.getByText(/förberedd[a]? för New Wave/).first().innerText());
-await bild("godkand");
+await bild("steg-6-sociala-medier");
 await browser.close();
 console.log(`klart · bilder i ${UT}`);

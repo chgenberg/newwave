@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { clubProductDrafts, ColorChoices, VariantChoices } from "@/lib/poc/build";
+import { clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
 import { sellable } from "@/lib/poc/catalog";
 import { getDesign, upsertClubProducts } from "@/lib/poc/store";
 
@@ -14,6 +14,8 @@ const Body = z.object({
   colors: ColorChoices.optional(),
   /** Ordmallens texter per klubb, en produkt per variant (se VariantChoices i lib/poc/build.ts). Saknas = mallens egna. */
   variants: VariantChoices.optional(),
+  /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
+  zones: ZoneChoices.optional(),
 });
 
 /**
@@ -21,6 +23,9 @@ const Body = z.object({
  * klubb, variant och artikel. Att publicera igen uppdaterar produkterna i stället för att skapa nya (och lägger
  * tillbaka borttagna), så en avbruten omgång kan skickas om. Ett pris som Craft satt i shoppen behålls. Kräver Crafts
  * inloggning.
+ *
+ * Före skapandet granskas tryckets yta på New Waves blankplagg av bildgranskaren, i plaggets färg. Det som inte är
+ * godkänt skapas inte och kommer tillbaka i `stoppade` med skälet.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att publicera." }, { status: 401 });
@@ -34,11 +39,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const design = await getDesign(id);
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-    const drafts = await clubProductDrafts(design, parsed.data.clubIds, parsed.data.skus, { colors: parsed.data.colors, variants: parsed.data.variants });
-    if (!drafts.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
-    const rows = await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const })));
+    const all = await clubProductDrafts(design, parsed.data.clubIds, parsed.data.skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
+    if (!all.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
+    const { ok: drafts, stoppade } = godkandaUtkast(all);
+    const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
     const clubIds = [...new Set(rows.map((r) => r.clubId))];
-    return Response.json({ design, published: rows.length, clubs: clubIds.length, clubIds, skus: [...new Set(rows.map((r) => r.sku))] });
+    return Response.json({ design, published: rows.length, clubs: clubIds.length, clubIds, skus: [...new Set(rows.map((r) => r.sku))], stoppade: stoppade.slice(0, 200), stoppadeAntal: stoppade.length });
   } catch (e) {
     console.error("craft/designs/publish", id, e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte publicera designen." }, { status: 500 });

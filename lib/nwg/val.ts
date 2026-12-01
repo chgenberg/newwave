@@ -1,40 +1,72 @@
 import { nwgFarg, nwgMotorId, nwgZoner } from "./bas";
-import { granskaZon } from "./granska";
+import { granskarenPa, granskaZon } from "./granska";
 import type { NwgZon } from "./types";
 
 /**
- * Vilken yta trycket får på plagget i en viss färg. Snören och knappslå hänger olika på varje foto, så en yta som går
- * fri i en färg kan vara stoppad i en annan. Ytorna provas i ordning – mitt på bröstet, sedan vänster och höger bröst –
- * och den första som bildgranskaren inte stoppat i den färgen väljs. Beskeden sparas (lib/nwg/granska.ts), så
- * granskaren anropas en gång per plagg, färg och yta.
+ * Vilken yta trycket får på plagget i en viss färg – och bildgranskarens besked om den, innan något skapas.
  *
- * Valet görs när klubbprodukten skapas och sparas i dess specifikation. Mockupen, 3D-vyn och filerna följer sedan
- * specifikationen, så att de alltid visar samma yta.
+ * Snören och knappslå hänger olika på varje foto, så en yta som går fri i en färg kan vara stoppad i en annan. Ytorna
+ * provas i ordning och den första som bildgranskaren godkänt i just den färgen väljs. Beskeden sparas
+ * (lib/nwg/granska.ts), så granskaren anropas en gång per plagg, färg och yta.
+ *
+ * Valet görs när klubbprodukten skapas och sparas i dess specifikation tillsammans med beskedet. Mockupen, 3D-vyn och
+ * filerna följer sedan specifikationen, så att de alltid visar samma yta. En produkt vars yta är stoppad eller inte
+ * gick att granska skapas inte (`godkandaUtkast` i lib/poc/build.ts).
  */
 
-const ORDNING = ["mitt", "vanster", "hoger"];
-const val = new Map<string, Promise<{ zon: NwgZon; motorId: string; bytt: boolean } | null>>();
+/** Ytorna Craft kan välja för ett plagg: vårt förslag mitt på bröstet, eller New Waves egna ytor. */
+export const VALBARA_YTOR = ["mitt", "vanster", "rygg"] as const;
+export type ValbarYta = (typeof VALBARA_YTOR)[number];
 
-export function nwgValjZon(nr: string, hex: string): Promise<{ zon: NwgZon; motorId: string; bytt: boolean } | null> {
+/** Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ryggen har ingen annan. */
+const ORDNING: Record<ValbarYta, string[]> = { mitt: ["mitt", "vanster", "hoger"], vanster: ["vanster", "hoger"], rygg: ["rygg"] };
+
+/**
+ * - "godkänd": bildgranskaren har godkänt den önskade ytan i färgen.
+ * - "flyttad": den önskade ytan är stoppad i färgen, och trycket ligger i nästa yta som är godkänd.
+ * - "stoppad": ingen av ytorna går fri i färgen. Produkten skapas inte.
+ * - "ogranskad": granskaren gick inte att nå just nu. Produkten skapas inte förrän granskningen är gjord.
+ * - "mått": granskaren är avstängd här (ingen modellnyckel); ytan är kontrollerad mot måtten och grundfotot.
+ */
+export type ZonBesked = "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått";
+export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonBesked; skal?: string };
+
+const val = new Map<string, Promise<ZonVal | null>>();
+
+export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"): Promise<ZonVal | null> {
   const farg = nwgFarg(nr, hex);
+  const ordning = ORDNING[onskad] ?? ORDNING.mitt;
   const kandidater = nwgZoner(nr)
-    .filter((z) => ORDNING.includes(z.id))
-    .sort((a, b) => ORDNING.indexOf(a.id) - ORDNING.indexOf(b.id));
+    .filter((z) => ordning.includes(z.id))
+    .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
   if (!farg || !kandidater.length) return Promise.resolve(null);
   const key = `${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
   let hit = val.get(key);
   if (!hit) {
-    hit = (async () => {
+    hit = (async (): Promise<ZonVal> => {
+      const av = (zon: NwgZon, besked: ZonBesked, skal?: string): ZonVal => ({ zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0], besked, ...(skal ? { skal } : {}) });
+      let stopp = "";
       for (const zon of kandidater) {
         const g = await granskaZon(nr, farg.kod, zon).catch(() => null);
-        if (g?.godkand !== false) return { zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0] };
+        if (g?.godkand) return av(zon, zon === kandidater[0] ? "godkänd" : "flyttad", stopp || undefined);
+        if (g) {
+          stopp ||= g.motivering || `Ytan ${zon.yta.toLowerCase()} är stoppad i ${farg.namn}`;
+          continue;
+        }
+        // Inget besked. Är granskaren avstängd gäller måtten och ytans granskning på grundfotot; annars väntar produkten.
+        if (granskarenPa()) return av(zon, "ogranskad", "Bildgranskaren gick inte att nå");
+        if (zon.granskad?.godkand !== false) return av(zon, "mått");
+        stopp ||= zon.granskad?.motivering ?? "";
       }
-      // Alla ytor är stoppade i färgen: huvudytan står kvar, och stilen får en anmärkning när den förbereds.
-      return { zon: kandidater[0], motorId: nwgMotorId(kandidater[0]), bytt: false };
+      return av(kandidater[0], "stoppad", stopp || undefined);
     })();
     val.set(key, hit);
-    // Ett misslyckat val ska inte ligga kvar; ett lyckat gäller tills processen startar om eller ytorna ändras.
-    hit.catch(() => val.delete(key));
+    // Ett besked som saknas ska inte ligga kvar: nästa försök frågar granskaren igen. Övriga gäller tills processen
+    // startar om eller ytorna ändras.
+    hit.then((v) => v?.besked === "ogranskad" && val.delete(key)).catch(() => val.delete(key));
   }
   return hit;
 }
+
+/** Får produkten skapas med det här beskedet? */
+export const beskedOk = (b: ZonBesked | undefined) => b === undefined || b === "godkänd" || b === "flyttad" || b === "mått";

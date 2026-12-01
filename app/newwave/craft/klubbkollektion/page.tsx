@@ -33,8 +33,9 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     }),
   );
   await requireRole("craft", `/newwave/craft/klubbkollektion${here.size ? `?${here}` : ""}`);
-  // Katalogen och lagret från New Waves hubb när hubben skickat dem, annars Crafts produktdata eller platshållarna.
-  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns().catch(() => []), designUsage().catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480) })]);
+  // New Waves blankplagg ur deras Merch API, och halsduken. Platshållarplaggen går inte att välja här: de har inga
+  // tryckytor att följa och ingen bildgranskning.
+  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns().catch(() => []), designUsage().catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg" })]);
   const saved: SavedDesign[] = designs.map((d) => ({
     id: d.id,
     name: d.name,
@@ -65,7 +66,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
       <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
         Gör en design en gång – en ordmall eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
       </p>
-      <CollectionBuilder templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote()} />
+      <CollectionBuilder templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} />
     </div>
   );
 }

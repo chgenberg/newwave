@@ -158,6 +158,7 @@ Nya funktioner från A (signaturerna i `lib/poc/auth.ts` och `lib/poc/orders.ts`
 
 Kontraktet mellan D och E:
 - Klubbkollektionen (D) läser förval ur adressen: `?mall=<ordmall>&design=<designId>&produkter=<sku,sku>&namn=<designnamn>&sport=&lan=&kommun=&sasong=<id>` och visar säsongen överst när `sasong` finns.
+  Sidan är en guide i sex steg (se "Stegen i klubbkollektionen" i `produktplan.md`); med en förvald design öppnas den på steget Produkter. Förhandsvisningen och publiceringen tar också `zones` (tryckets plats per artikelnummer: `mitt`, `vanster` eller `rygg`), och publiceringen svarar med `stoppade` – produkterna som bildgranskaren stoppade och som därför inte skapades.
 - Efter varje omgång som publiceras anropar klubbkollektionen (D), om rutan "Skapa innehåll och mejlutkast till klubbarna" är ikryssad, `POST /api/v1/craft/innehall` med `{ designId, clubIds }` (högst 250 klubbar) och visar hur många utkast som skapats. E bygger routen.
 - Miljöbilden: `POST /api/v1/craft/innehall/miljobild` med `{ clubProductId }` ger `{ url }`. E sparar den i en egen tabell och visar den i shoppens produktvy.
 - Varje del skapar sina egna tabeller idempotent med `query` ur `lib/poc/db.ts`; E rör inte `db.ts` eller `store.ts`.

@@ -125,6 +125,32 @@ vägen vidare till klubbkollektionen med designen och klubbarna förvalda, förb
 kö på servern, `lib/nwg/ko.ts`), ytan vald per färg (`lib/nwg/val.ts`) och mejlet till klubben (`lib/poc/klubbmejl.ts`,
 avstängt tills mejltjänsten är inställd och `KLUBBMEJL_SEND=1`). Provas med `scripts/nwg-eget-marke.mjs`.
 
+**Stegen i klubbkollektionen (1 december, kväll).** Sidan är en guide med flikar, ett steg i taget
+(`components/poc/craft/CollectionBuilder.tsx`, stegraden i `Stegrad.tsx`):
+
+| Steg | Vad Craft gör |
+|---|---|
+| 1. Design | Väljer ordmallar, en egen fil eller sparade designer – eller laddar upp ett eget märke |
+| 2. Produkter | Väljer plagg. Vid varje valt plagg: plaggets färg och tryckets plats, med ytans mått och var regeln kommer ifrån |
+| 3. Klubbar | Söker och väljer klubbar |
+| 4. Texter | Ordmallens texter och fördelningen av flera designer |
+| 5. Förhandsvisning | Ser varje klubbs produkter med bildgranskarens besked, kan vrida plagget i 3D, och godkänner |
+| 6. Sociala medier | Egen sida (`/newwave/craft/klubbkollektion/sociala-medier?design=`): fotografierna, produkterna i 3D, story, affisch och texter per klubb |
+
+Tre regler som gäller i guiden:
+
+- **Bara New Waves plagg går att välja** (och halsduken). Platshållarplaggen ("Craft Hoodie" med flera) har inga
+  tryckytor och ingen bildgranskning – där kunde trycket hamna över snörena. De finns kvar i den guidade demon
+  (`lib/poc/demo.ts`), som visar orderflödet.
+- **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et (120-serien lånar
+  systerplaggens, eftersom API:et saknar mått för den). Mitt på bröstet är vårt förslag och förvalet; New Wave har inte
+  bekräftat den ytan (fråga 6 i `merch-api-plan.md`). Trycket blir aldrig större än ytan.
+- **Bildgranskaren ser varje plagg i sin färg innan något skapas** (`lib/nwg/val.ts`, `godkandaUtkast` i
+  `lib/poc/build.ts`). Beskedet sparas i produktens specifikation (`review`): godkänd, flyttad till en annan yta,
+  stoppad eller inte granskad. Stoppade och ogranskade produkter skapas inte – i klubbkollektionen, i shopparnas
+  "lägg till produkt" och i säsongernas planerade publicering. Är en automatiskt vald färg stoppad provas de närmaste
+  färgerna där trycket syns.
+
 Det som stod här förut – klubbens sida med magisk länk, veckokörningen per klubb och chatten – utgår eller väntar:
 
 ### Tidigare tanke, sparad som referens

@@ -8,7 +8,7 @@ type Stil = { status: "förberedd" | "anmärkning" | "fel" | "uppladdad" };
 
 /**
  * Efter godkännandet: produkterna på New Waves blankplagg förbereds – tryckfil i exakt storlek, placeringsbild,
- * produktbilder – och kontrolleras, design för design. Sidan driver på medan den är öppen; stängs den tar serverns kö
+ * produktbild – och kontrolleras, design för design. Sidan driver på medan den är öppen; stängs den tar serverns kö
  * resten (lib/nwg/ko.ts). Läget läses ur det som faktiskt är förberett, vem som än gjorde det. Visar inget för designer
  * utan New Waves plagg.
  */
@@ -58,7 +58,7 @@ export function EfterGodkannande({ designIds }: { designIds: string[] }) {
         {lage.klar ? `${lage.forberedda} ${lage.forberedda === 1 ? "produkt är förberedd" : "produkter är förberedda"} för New Wave` : `Förbereder för New Wave… ${antal} klara${lage.kvar ? `, ${lage.kvar} kvar` : ""}`}
       </p>
       <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">
-        Tryckfil i exakt storlek, placeringsbild och produktbilder, kontrollerade mot plaggets tryckytor. Inget skickas till New Wave förrän uppladdningen slås på.
+        Tryckfil i exakt storlek, placeringsbild och produktbild, kontrollerade mot plaggets tryckytor. Inget skickas till New Wave förrän uppladdningen slås på.
       </p>
       {avvikande ? (
         <p className="mt-1.5 text-[13px] text-[#9B1C1C]">

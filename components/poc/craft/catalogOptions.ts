@@ -1,15 +1,32 @@
+import { isNwgBase, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
+import { VALBARA_YTOR } from "@/lib/nwg/val";
 import { garmentOptions, recolorable } from "@/lib/poc/build";
 import { baseProduct, catalogInfo, methodLabelOf, pocCatalog } from "@/lib/poc/catalog";
 import { stockMap } from "@/lib/poc/hub/stock";
 import type { SkuStock } from "@/lib/poc/hub/stock-rules";
-import type { ProductOption } from "./CollectionBuilder";
+import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
 
 /**
  * Katalogen för Crafts sidor (klubbkollektionen och shopparna): produkterna som säljs, med foto, tryckmetod, färgerna
  * plagget kan få och lagret i New Waves hubb. Går lagret inte att läsa visas produkterna utan det.
+ *
+ * New Waves blankplagg får `nwg`, ett foto per färg och ytorna trycket kan ligga i (`zones`), med måtten och var
+ * regeln kommer ifrån. `bara: "nwg"` ger bara dem och halsduken: i klubbkollektionen väljs inga platshållarplagg när
+ * New Waves sortiment är hämtat – de har inga ytor att följa och ingen bildgranskning.
  */
-export async function productOptions(opts: { scarfPhoto?: string } = {}): Promise<ProductOption[]> {
-  const catalog = pocCatalog();
+export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" } = {}): Promise<ProductOption[]> {
+  const all = pocCatalog();
+  const nwgFinns = all.some((p) => {
+    const b = baseProduct(p);
+    return b && isNwgBase(b);
+  });
+  const catalog =
+    opts.bara === "nwg" && nwgFinns
+      ? all.filter((p) => {
+          const b = baseProduct(p);
+          return p.kind === "halsduk" || (b && isNwgBase(b));
+        })
+      : all;
   let stock = new Map<string, SkuStock>();
   try {
     stock = await stockMap(catalog.map((p) => p.sku));
@@ -23,19 +40,35 @@ export async function productOptions(opts: { scarfPhoto?: string } = {}): Promis
     const base = baseProduct(p);
     if (!base) return { ...p, ...(opts.scarfPhoto ? { photo: opts.scarfPhoto } : {}), ...(s ? { stock: s } : {}) };
     // Klubbens mörkaste färg går när tryckkedjan klarar färgade plagg och Craft inte har egna färger för plagget.
-    return { ...p, photo: base.photo, method: methodLabelOf(base), colorOptions: garmentOptions(p, base), clubColor: recolorable(base) && !(p.colors && p.colors.length >= 2), ...(s ? { stock: s } : {}) };
+    const common = { ...p, photo: base.photo, method: methodLabelOf(base), clubColor: recolorable(base) && !(p.colors && p.colors.length >= 2), ...(s ? { stock: s } : {}) };
+    if (!isNwgBase(base)) return { ...common, colorOptions: garmentOptions(p, base) };
+    const nr = nwgNr(base.id);
+    const zones = nwgZoner(nr)
+      .filter((z) => (VALBARA_YTOR as readonly string[]).includes(z.id))
+      .sort((a, b) => VALBARA_YTOR.indexOf(a.id as PrintZoneOption["id"]) - VALBARA_YTOR.indexOf(b.id as PrintZoneOption["id"]))
+      .map((z): PrintZoneOption => ({ id: z.id as PrintZoneOption["id"], yta: z.yta, ...(z.breddCm && z.hojdCm ? { breddCm: z.breddCm, hojdCm: z.hojdCm } : {}), kalla: z.kalla }));
+    return {
+      ...common,
+      nwg: true,
+      zones,
+      colorOptions: garmentOptions(p, base).map((c) => {
+        const farg = nwgFarg(nr, c.hex);
+        return farg ? { ...c, photo: nwgFotoUrl(nr, farg.kod, "fram", 480) } : c;
+      }),
+    };
   });
 }
 
 const when = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
 
-/** Var produkterna kommer ifrån, för rubriken över produktvalet. */
-export function catalogNote(): string {
+/** Var produkterna kommer ifrån, för rubriken över produktvalet. `bara: "nwg"` när listan bara har New Waves plagg. */
+export function catalogNote(opts: { bara?: "nwg" } = {}): string {
   const { source, updatedAt, nwg } = catalogInfo();
   const tid = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? when.format(new Date(v)) : null);
   const at = tid(updatedAt);
   const rest = source === "hubb" ? `produkter och lager från New Waves hubb${at ? `, uppdaterade ${at}` : ""}` : source === "import" ? `Crafts produktdata${at ? `, importerad ${at}` : ""}` : nwg.count ? "övriga plagg är demoflödets" : "plaggen är platshållare tills New Waves sortiment hämtats";
   if (!nwg.count) return rest;
   const hamtad = tid(nwg.updatedAt);
-  return `${nwg.count} plagg ur New Waves sortiment${hamtad ? `, hämtade ${hamtad}` : ""} · ${rest}`;
+  const egna = `${nwg.count} plagg ur New Waves sortiment${hamtad ? `, hämtade ${hamtad}` : ""}`;
+  return opts.bara === "nwg" ? egna : `${egna} · ${rest}`;
 }

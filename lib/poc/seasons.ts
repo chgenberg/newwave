@@ -1,7 +1,7 @@
 import { craftCalendar, SEASON_OF, seasonProducts, TEMPLATES } from "@/lib/newwave/craftCalendar";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
 import type { Season } from "@/lib/scarfScene";
-import { clubProductDrafts } from "./build";
+import { clubProductDrafts, godkandaUtkast } from "./build";
 import { pocCatalog, sellable } from "./catalog";
 import { ContentError, type ContentSeason, createDrafts } from "./content";
 import { iso, newId, query, tx } from "./db";
@@ -425,7 +425,8 @@ export async function runPlan(id: string, origin: string): Promise<SeasonPlan> {
     const season = plan.season ? await seasonById(plan.season) : null;
     for (let i = 0; i < plan.clubIds.length; i += BATCH) {
       const part = plan.clubIds.slice(i, i + BATCH);
-      const drafts = await clubProductDrafts(design, part, plan.skus);
+      // Bara det bildgranskaren godkänt skapas (tryckets yta i plaggets färg, på New Waves blankplagg).
+      const { ok: drafts } = godkandaUtkast(await clubProductDrafts(design, part, plan.skus));
       const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
       const clubs = [...new Set(rows.map((r) => r.clubId))];
       result.published += rows.length;

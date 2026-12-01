@@ -95,6 +95,8 @@ const designId = d.json?.design?.id;
 kolla(Boolean(designId), `Designen "${namn}" skapad`, d.json?.error);
 const pub = await api("POST", `/api/v1/craft/designs/${designId}/publish`, { clubIds: CLUBS, skus: SKUS });
 kolla(pub.status === 200 && pub.json?.published === CLUBS.length * SKUS.length, `Publicerad: ${pub.json?.published} klubbprodukter för ${pub.json?.clubs} klubbar`, pub.json?.error ?? String(pub.status));
+// Bildgranskaren ser varje plagg i sin färg innan något skapas; det den stoppar skapas inte och redovisas här.
+kolla(!pub.json?.stoppadeAntal, "Bildgranskaren stoppade ingen produkt", (pub.json?.stoppade ?? []).map((s) => `${s.title}: ${s.skal ?? s.besked}`).join(" | "));
 
 // ── 3. Stilarna förbereds för New Wave ───────────────────────────────────────────────────────────────────────
 let kvar = 1;

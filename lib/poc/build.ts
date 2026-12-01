@@ -15,7 +15,7 @@ import { fileSlug, isDarkHex, type MadeJob, makeJob } from "@/lib/newwave/printF
 import { MOCKUP_VERSION, printFit, printOnPhoto } from "@/lib/newwave/printSurface";
 import { htmlToPdf } from "@/lib/pdf";
 import { isNwgBase, nwgMockup, nwgNr } from "@/lib/nwg/bas";
-import { nwgValjZon } from "@/lib/nwg/val";
+import { beskedOk, nwgValjZon, VALBARA_YTOR, type ZonBesked } from "@/lib/nwg/val";
 import { type FontRole, FONTS, fontFor } from "@/lib/newwave/wordmark/fonts";
 import { wordmarkJob } from "@/lib/newwave/wordmark/printJob";
 import { paletteFor, renderWordmark, textFill, textsFor, type WordmarkClub, wordmarkPng } from "@/lib/newwave/wordmark/render";
@@ -139,6 +139,11 @@ export type GarmentSpec = {
   /** Hur färgen valdes. Saknas i produkter publicerade innan färgen gick att välja. */
   color?: GarmentColor;
   print: { method: Method; zone: string; sizeCm: number };
+  /**
+   * Bildgranskarens besked om tryckets yta på plagget i den här färgen (lib/nwg/val.ts), för New Waves blankplagg:
+   * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
+   */
+  review?: { besked: ZonBesked; yta: string; skal?: string };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant }) | (SpecDesign & { type: "fil" });
 };
 
@@ -528,11 +533,22 @@ export function garmentColor(p: CatalogProduct, base: NwProduct, design: Design,
   if (pick === CLUB_COLOR && dark) return { ...dark, how: "vald" };
   const chosen = pick && options.find((o) => sameHex(o.hex, pick));
   if (chosen) return { ...chosen, how: "vald" };
+  return garmentColorRanking(p, base, design, colors)[0];
+}
+
+/**
+ * Plaggets färger i den ordning de väljs automatiskt: först den som `garmentColor` tar, sedan de övriga efter hur bra
+ * trycket syns. Används när tryckets yta är stoppad i den första färgen – då provas nästa.
+ */
+export function garmentColorRanking(p: CatalogProduct, base: NwProduct, design: Design, colors: readonly string[]): GarmentColor[] {
+  const dark = clubDark(p, base, colors);
+  const options = [...garmentOptions(p, base), ...(dark ? [dark] : [])];
   const scored = options.map((o) => ({ o, ...inkScore(inksOn(design, colors, o.hex), o.hex, colors) }));
-  const best = [...scored].sort((x, y) => Number(y.ok) - Number(x.ok) || y.score - x.score)[0];
+  const ranked = [...scored].sort((x, y) => Number(y.ok) - Number(x.ok) || y.score - x.score);
+  const best = ranked[0];
   const own = scored.find((s) => sameHex(s.o.hex, base.garmentHex)) ?? scored[0];
   const won = own.ok && own.score >= best.score - 0.45 ? own : best;
-  return { ...won.o, how: "auto" };
+  return [won, ...ranked.filter((s) => s !== won)].map((s) => ({ ...s.o, how: "auto" as const }));
 }
 
 // ── Förhandsbilder och mockuper ─────────────────────────────────────────────
@@ -566,7 +582,9 @@ const wordmarkMockupUrl = (base: NwProduct, d: Article["d"] & {}, spec: Wordmark
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * ordmallens texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]> };
+export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]> };
+/** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst och rygg. Saknas = mitt på bröstet. */
+export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
 export const ColorChoices = z.record(z.string().max(40), z.union([z.literal(AUTO_COLOR), z.literal(CLUB_COLOR), z.string().regex(/^#[0-9A-Fa-f]{6}$/)]));
 
@@ -600,21 +618,33 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   if (!base || !d) return null;
   // Färgen väljs mot ordmallens färger (klubbens godkända), eller mot klubbens färger för en uppladdad fil.
   const colors = design.source.type === "ordmall" && wm ? clubColors(wm.colors) : club.colors;
-  const color = garmentColor(p, base, design, colors, opts.colors?.[p.sku]);
+  let color = garmentColor(p, base, design, colors, opts.colors?.[p.sku]);
+  // New Waves blankplagg: ytan väljs och bildgranskas för just den färgen, eftersom snören och knappslå hänger olika
+  // på varje foto. Är ytan stoppad i en färg som valts automatiskt provas de närmaste färgerna där trycket syns.
+  const nr = isNwgBase(base) ? nwgNr(base.id) : null;
+  let vald = nr ? await nwgValjZon(nr, color.hex, opts.zones?.[p.sku]) : null;
+  if (nr && vald?.besked === "stoppad" && color.how === "auto") {
+    for (const annan of garmentColorRanking(p, base, design, colors).slice(1, 4)) {
+      const v = await nwgValjZon(nr, annan.hex, opts.zones?.[p.sku]);
+      if (v && beskedOk(v.besked)) {
+        [color, vald] = [annan, v];
+        break;
+      }
+    }
+  }
   const product = { sku: p.sku, baseId: base.id, name: base.name, garment: color.hex };
-  // New Waves blankplagg: ytan väljs för just den färgen, eftersom snören och knappslå hänger olika på varje foto.
-  const vald = isNwgBase(base) ? await nwgValjZon(nwgNr(base.id), color.hex) : null;
   const print = vald ? { method: d.method, zone: vald.motorId, sizeCm: vald.zon.breddCm ?? d.sizeCm } : { method: d.method, zone: d.zone, sizeCm: d.sizeCm };
+  const review = vald ? { review: { besked: vald.besked, yta: vald.zon.yta, ...(vald.skal ? { skal: vald.skal } : {}) } } : {};
   const z = vald?.motorId;
   const asPhoto = sameHex(color.hex, base.garmentHex);
   if (design.source.type === "ordmall") {
     const wordmark = wordmarkSpec(design.source.template);
-    const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, design: { ...specDesign, type: "ordmall", wordmark, ...(variant ? { variant } : {}) } };
+    const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, ...review, design: { ...specDesign, type: "ordmall", wordmark, ...(variant ? { variant } : {}) } };
     // Butikens mockupväg ritar bara New Waves plagg med mallens egna texter; resten ritas av Crafts mockupväg.
     const standard = asPhoto && !variant && !isPocBase(base) && !isNwgBase(base) && wordmarkLook(color.hex, wm?.colors ?? club.colors).variant === (base.dark ? "dark" : "light");
     return { ...common, mockupUrl: standard ? wordmarkMockupUrl(base, d, wordmark, club.id) : garmentMockupUrl({ template: design.source.template }, club.id, p.sku, color.hex, 800, variant, z), spec };
   }
-  const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, design: { ...specDesign, type: "fil" } };
+  const spec: GarmentSpec = { v: 1, kind: "plagg", club: specClub, product, color, print, ...review, design: { ...specDesign, type: "fil" } };
   return { ...common, mockupUrl: asPhoto ? fileMockupUrl(design.id, club.id, p.sku, 800, z) : garmentMockupUrl({ designId: design.id }, club.id, p.sku, color.hex, 800, undefined, z), spec };
 }
 
@@ -669,6 +699,26 @@ export async function clubProductDrafts(design: Design, clubIds: string[], skus:
 }
 
 /** Läser `spec` från databasen; ger null om den inte är en av våra. */
+/** En produkt som inte skapas: bildgranskaren har stoppat tryckets yta i plaggets färg, eller har inte kunnat granska den. */
+export type StoppatUtkast = { clubId: string; sku: string; title: string; besked: ZonBesked; yta: string; farg: string; skal?: string };
+
+/**
+ * Granskningen före skapandet: bara utkast vars tryckyta är godkänd av bildgranskaren går vidare. Resten kommer
+ * tillbaka med skälet, så att Craft kan välja en annan färg eller yta. Plagg utan regler från New Wave (halsduken)
+ * har ingen granskning och går vidare.
+ */
+export function godkandaUtkast<T extends Pick<ClubProductDraft, "clubId" | "sku" | "title" | "spec">>(drafts: T[]): { ok: T[]; stoppade: StoppatUtkast[] } {
+  const ok: T[] = [];
+  const stoppade: StoppatUtkast[] = [];
+  for (const d of drafts) {
+    const spec = readSpec(d.spec);
+    const r = spec?.kind === "plagg" ? spec.review : undefined;
+    if (!r || beskedOk(r.besked)) ok.push(d);
+    else stoppade.push({ clubId: d.clubId, sku: d.sku, title: d.title, besked: r.besked, yta: r.yta, farg: (spec as GarmentSpec).color?.name ?? "", ...(r.skal ? { skal: r.skal } : {}) });
+  }
+  return { ok, stoppade };
+}
+
 export function readSpec(spec: Record<string, unknown>): ProductSpec | null {
   const s = spec as Partial<ProductSpec>;
   if (s.v !== 1 || !s.club || (s.kind !== "plagg" && s.kind !== "halsduk")) return null;

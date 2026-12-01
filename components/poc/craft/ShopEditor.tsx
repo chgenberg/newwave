@@ -190,10 +190,11 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </p>
       ) : null}
 
+      {/* Nya produkter läggs bara på New Waves plagg (och halsduken) när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning. */}
       <AddProduct
         clubId={clubId}
         designs={designs}
-        products={products}
+        products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.kind === "halsduk") : products}
         catalogNote={catalogNote}
         sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
         onAdded={(p, existed) => {

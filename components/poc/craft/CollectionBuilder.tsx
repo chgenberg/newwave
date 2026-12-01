@@ -1,21 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { Produkt3D } from "@/components/nwg/Produkt3D";
+import type { Tre } from "@/lib/nwg/tre";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
 import type { CatalogProduct } from "@/lib/poc/types";
+import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
 
 /**
  * Klubbkollektionen: Craft gör en eller flera designer en gång och publicerar dem som varje vald klubbs egna i
  * klubbarnas Intersport-shoppar – med klubbens namn, färger och märke. Flera designer fördelas så att klubbar i samma
- * kommun får olika design, och ordmallarnas texter kan bli varianter per klubb (smeknamn, ort, stadsdel). Designer,
- * produkter, klubbar, texter och fördelning, förhandsvisning, publicera.
+ * kommun får olika design, och ordmallarnas texter kan bli varianter per klubb (smeknamn, ort, stadsdel).
+ *
+ * Stegen är flikar, ett i taget: design, produkter (med plaggets färg och tryckets plats vid varje plagg), klubbar,
+ * texter och fördelning, förhandsvisning. I förhandsvisningen syns bildgranskarens besked om varje tryck, och varje
+ * plagg går att vrida i 3D. När Craft godkänner skapas produkterna och sidan Sociala medier öppnas (steg 6).
  */
 
 export type TemplateOption = { id: string; name: string; style: string; own: boolean };
@@ -23,7 +29,15 @@ export type TemplateOption = { id: string; name: string; style: string; own: boo
  * `colorOptions` är färgerna plagget kan få, `clubColor` att klubbens mörkaste färg också går (tryckkedjan klarar den).
  * `stock` är lagret i New Waves hubb; saknas det säljs plagget obegränsat.
  */
-export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string }[]; clubColor?: boolean; stock?: SkuStock };
+export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string; photo?: string }[]; clubColor?: boolean; stock?: SkuStock; nwg?: boolean; zones?: PrintZoneOption[] };
+/**
+ * En yta trycket kan ligga i på ett av New Waves blankplagg. `kalla` säger var regeln kommer ifrån: New Waves API,
+ * lånad från systerplagget (120-serien saknar ytor i API:et), speglad, eller vårt eget förslag.
+ */
+export type PrintZoneOption = { id: "mitt" | "vanster" | "rygg"; yta: string; breddCm?: number; hojdCm?: number; kalla: "api" | "lånad" | "härledd" | "förslag" };
+/** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string };
+const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
 export function stockLabelOf(p: Pick<ProductOption, "stock" | "sizes" | "colors">, color?: { name?: string; hex?: string } | null): StockLabel | null {
@@ -47,7 +61,7 @@ export type Preset = { templates?: string[]; designIds?: string[]; name?: string
 /** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version och grundandeåret. */
 type Row = [string, string, string, string, string, string, string, string?];
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; text: string };
-type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string };
+type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
 /** En vald design: en ordmall som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
@@ -56,16 +70,18 @@ type Run = {
   groups: Group[];
   skus: string[];
   colors: Record<string, string>;
+  zones: Record<string, string>;
   variants: Record<string, VariantChoice[]>;
   content: boolean;
   published: number;
+  /** Produkter som inte skapades: bildgranskaren stoppade tryckets yta i plaggets färg. */
+  stopped: number;
   okClubs: string[];
   okSkus: string[];
   drafts: number;
   draftsKnown: boolean;
   contentFailed: boolean;
 };
-type Published = { names: string[]; designIds: string[]; published: number; clubIds: string[]; skus: string[]; content: boolean; drafts: number; draftsKnown: boolean; contentFailed: boolean };
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
@@ -125,15 +141,38 @@ function draftCount(json: unknown): number | null {
   return null;
 }
 
+/** Stegen i guiden, i ordning. Det sjätte – sociala medier – är sidan som öppnas när kollektionen är godkänd. */
+const ORDER = KOLLEKTION_STEG.slice(0, 5).map((s) => s.id) as StegId[];
+const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as Record<StegId, string>;
+const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
+/** Var ytans mått kommer ifrån, som Craft ska kunna läsa det. */
+const ZONE_SOURCE: Record<PrintZoneOption["kalla"], string> = {
+  api: "New Waves yta, ur deras API.",
+  lånad: "New Waves yta, lånad från systerplagget – API:et har inga mått för det här plagget än.",
+  härledd: "Speglad från New Waves yta.",
+  förslag: "Vårt förslag – New Wave har inte bekräftat en yta mitt på bröstet än.",
+};
+const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
+/** Bildgranskarens besked som en mening. */
+function reviewText(r: Review, color?: string): string {
+  const i = color ? ` i ${color}` : "";
+  if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
+  if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
+  if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
+  if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
+  return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
+}
+
 const chip = (on: boolean) => `nw-chip h-8 px-3 ${on ? "border-[var(--nw-ink)] bg-[var(--nw-ink)] text-white" : "hover:border-[var(--nw-ink)]"}`;
 const small = (url: string) => url.replace("&s=800", "&s=480");
 const plural = (n: number, one: string, many: string) => `${fmtN(n)} ${n === 1 ? one : many}`;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} och ${names.at(-1)}` : (names[0] ?? ""));
 const isStandard = (v: VariantChoice[]) => v.length === 1 && sameChoice(v[0], STANDARD_VARIANT);
 
-function Step({ n, title, sub, children, aside }: { n: number; title: string; sub?: string; children: React.ReactNode; aside?: React.ReactNode }) {
+function Step({ show, n, title, sub, children, aside }: { show: boolean; n: number; title: string; sub?: string; children: React.ReactNode; aside?: React.ReactNode }) {
+  if (!show) return null;
   return (
-    <section>
+    <section className="nw-fade">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">
@@ -266,6 +305,8 @@ export function CollectionBuilder({
   });
   /** Plaggets färg per artikelnummer: "auto", "klubb" eller en färg. */
   const [colors, setColors] = useState<Record<string, string>>({});
+  /** Tryckets plats per artikelnummer på New Waves plagg; saknas = mitt på bröstet. */
+  const [zones, setZones] = useState<Record<string, PrintZoneOption["id"]>>({});
   // 3. Klubbarna
   const [clubs, setClubs] = useState<Club[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -287,8 +328,17 @@ export function CollectionBuilder({
   const [content, setContent] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<Published | null>(null);
   const [run, setRun] = useState<Run | null>(null);
+  /** Kollektionen är godkänd och sidan Sociala medier öppnas. */
+  const [leaving, setLeaving] = useState(false);
+  /** Steget som visas. Med en förvald design börjar guiden på produkterna. */
+  const [steg, setSteg] = useState<StegId>(() => (chosen.length ? "produkter" : "design"));
+  const [seen, setSeen] = useState<StegId[]>([]);
+  /** Produkten som visas stor, med foto och 3D. */
+  const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
+  /** Höjs för att fråga bildgranskaren igen när ett besked saknades. */
+  const [again, setAgain] = useState(0);
+  const router = useRouter();
 
   useEffect(() => {
     let live = true;
@@ -364,20 +414,22 @@ export function CollectionBuilder({
   // Förhandsvisningen: de första klubbarna, en förfrågan per design.
   const previewClubs = picked.slice(0, PREVIEW_MAX);
   const chosenColors = Object.fromEntries(Object.entries(colors).filter(([sku, c]) => c !== "auto" && skus.includes(sku)));
+  const chosenZones = Object.fromEntries(Object.entries(zones).filter(([sku, z]) => z !== "mitt" && skus.includes(sku) && products.find((p) => p.sku === sku)?.zones?.some((x) => x.id === z)));
   const variantPayload = (ids: string[]) => Object.fromEntries(ids.filter((id) => appliesTo(id) && !isStandard(variantsOf(id))).map((id) => [id, variantsOf(id)]));
   const previewBodies = chosen.length && skus.length && previewClubs.length
     ? chosen.flatMap((c) => {
         const ids = previewClubs.filter((id) => assigned[id] === c.key);
-        return ids.length ? [{ designId: c.designId, template: c.designId ? undefined : c.template, clubIds: ids, skus, colors: chosenColors, variants: variantPayload(ids) }] : [];
+        return ids.length ? [{ designId: c.designId, template: c.designId ? undefined : c.template, clubIds: ids, skus, colors: chosenColors, zones: chosenZones, variants: variantPayload(ids) }] : [];
       })
     : [];
-  const previewKey = previewBodies.length ? JSON.stringify(previewBodies) : "";
+  // Förhandsvisningen hämtas först när steget öppnas: då granskar bildgranskaren varje plagg, färg och yta.
+  const previewKey = previewBodies.length && steg === "forhandsvisning" ? JSON.stringify([again, previewBodies]) : "";
 
   useEffect(() => {
     if (!previewKey) return;
     let live = true;
     const t = setTimeout(() => {
-      Promise.all((JSON.parse(previewKey) as unknown[]).map((body) => post<{ items: PreviewItem[] }>("/api/v1/craft/preview", body).then((r) => r.items).catch(() => [] as PreviewItem[])))
+      Promise.all(((JSON.parse(previewKey) as [number, unknown[]])[1]).map((body) => post<{ items: PreviewItem[] }>("/api/v1/craft/preview", body).then((r) => r.items).catch(() => [] as PreviewItem[])))
         .then((parts) => live && setPreview({ key: previewKey, items: parts.flat() }))
         .catch(() => live && setPreview({ key: previewKey, items: [] }));
     }, 250);
@@ -386,6 +438,13 @@ export function CollectionBuilder({
       clearTimeout(t);
     };
   }, [previewKey]);
+
+  useEffect(() => {
+    if (!view) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setView(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [view]);
 
   const chooseFile = (f: File | undefined) => {
     if (!f) return;
@@ -445,9 +504,11 @@ export function CollectionBuilder({
         }),
         skus: [...skus],
         colors: chosenColors,
+        zones: chosenZones,
         variants: variantPayload(picked),
         content,
         published: 0,
+        stopped: 0,
         okClubs: [],
         okSkus: [],
         drafts: 0,
@@ -469,14 +530,15 @@ export function CollectionBuilder({
         while (group.done < group.clubIds.length) {
           const part = group.clubIds.slice(group.done, group.done + BATCH);
           const vars = Object.fromEntries(part.filter((id) => job.variants[id]).map((id) => [id, job.variants[id]]));
-          const res = await post<{ published: number; clubIds: string[]; skus: string[] }>(`/api/v1/craft/designs/${group.designId}/publish`, {
+          const res = await post<{ published: number; clubIds: string[]; skus: string[]; stoppadeAntal?: number }>(`/api/v1/craft/designs/${group.designId}/publish`, {
             clubIds: part,
             skus: job.skus,
             colors: job.colors,
+            ...(Object.keys(job.zones).length ? { zones: job.zones } : {}),
             ...(Object.keys(vars).length ? { variants: vars } : {}),
           });
           group = { ...group, done: group.done + part.length };
-          job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)), published: job.published + res.published, okClubs: [...new Set([...job.okClubs, ...res.clubIds])], okSkus: [...new Set([...job.okSkus, ...res.skus])] };
+          job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)), published: job.published + res.published, stopped: job.stopped + (res.stoppadeAntal ?? 0), okClubs: [...new Set([...job.okClubs, ...res.clubIds])], okSkus: [...new Set([...job.okSkus, ...res.skus])] };
           // Innehåll och mejlutkast till klubbarna i omgången (del E). Går det inte står publiceringen ändå kvar.
           if (job.content && res.clubIds.length) {
             const made = await fetch("/api/v1/craft/innehall", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ designId: group.designId, clubIds: res.clubIds, ...(preset.season ? { season: preset.season.id } : {}) }) })
@@ -488,9 +550,12 @@ export function CollectionBuilder({
         }
         job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)) };
       }
-      setDone({ names: job.groups.map((x) => x.name), designIds: job.groups.flatMap((x) => (x.designId ? [x.designId] : [])), published: job.published, clubIds: job.okClubs, skus: job.okSkus, content: job.content, drafts: job.drafts, draftsKnown: job.draftsKnown, contentFailed: job.contentFailed });
+      if (!job.published) throw new Error(job.stopped ? "Inget skapades: bildgranskaren stoppade tryckets yta på alla produkter. Välj en annan färg eller yta i steg 2." : "Inget skapades.");
+      // Steg 6: det som skapats, klubb för klubb – fotografier, produkterna i 3D, story, affisch och texter.
+      const ids = job.groups.flatMap((x) => (x.designId ? [x.designId] : []));
       setRun(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      setLeaving(true);
+      router.push(`/newwave/craft/klubbkollektion/sociala-medier?design=${ids.map(encodeURIComponent).join(",")}${job.stopped ? `&stoppade=${job.stopped}` : ""}${job.content && !job.contentFailed ? "" : "&utan=1"}`);
     } catch (e) {
       setRun(job);
       const why = e instanceof Error ? e.message : "Kunde inte publicera.";
@@ -502,76 +567,76 @@ export function CollectionBuilder({
     }
   };
 
-  if (done) {
-    const shown = done.clubIds.slice(0, 30);
-    return (
-      <div className="nw-fade mt-6 rounded-[28px] bg-[var(--nw-soft)] p-6 sm:p-8">
-        <p className="text-[12.5px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">Godkänd</p>
-        <h2 className="nw-club-heading mt-2 text-[24px] leading-tight text-[var(--club)] sm:text-[28px]">
-          {list(done.names.map((n) => `”${n}”`))} finns nu i {plural(done.clubIds.length, "klubbshop", "klubbshoppar")}
-        </h2>
-        <p className="mt-2 max-w-[600px] text-[14.5px] text-[var(--nw-muted)]">
-          {plural(done.published, "produkt", "produkter")}: {done.skus.map((s) => products.find((p) => p.sku === s)?.name ?? s).join(", ")}. Varje klubb har fått sin design med sitt eget namn, sina färger och sitt märke.
-        </p>
-        {done.content ? (
-          <p className={`mt-2 text-[14px] ${done.contentFailed ? "text-[#9B1C1C]" : "text-[var(--nw-ink)]"}`} role="status">
-            {done.contentFailed
-              ? "Innehållet kunde inte skapas – produkterna är publicerade ändå."
-              : done.draftsKnown
-                ? `${plural(done.drafts, "inlägg", "inlägg")} med mejl till klubbarna är skapade. De skickas från Utskick.`
-                : "Inlägg och mejl till klubbarna är skapade. De skickas från Utskick."}
-          </p>
-        ) : null}
-        <EfterGodkannande designIds={done.designIds} />
-        <div className="mt-5 flex flex-wrap gap-2">
-          {shown.map((id) => {
-            const c = byId.get(id);
-            return (
-              <a key={id} href={`/intersport/${id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-[13px] text-[var(--nw-ink)] transition hover:shadow-[0_6px_16px_-10px_rgba(17,17,17,0.45)]">
-                <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={24} />
-                {c?.name ?? id}
-                <span aria-hidden className="text-[var(--nw-muted)]">
-                  ↗
-                </span>
-              </a>
-            );
-          })}
-          {done.clubIds.length > shown.length ? <span className="self-center text-[13px] text-[var(--nw-muted)]">+{fmtN(done.clubIds.length - shown.length)} klubbar till</span> : null}
-        </div>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <a href={`/intersport/${done.clubIds[0]}`} target="_blank" rel="noreferrer" className="nw-btn">
-            Öppna {byId.get(done.clubIds[0])?.name ?? "första klubbens"} shop
-          </a>
-          <Link href={`/newwave/craft/shoppar?klubb=${encodeURIComponent(done.clubIds[0] ?? "")}`} className="nw-btn nw-btn-ghost">
-            Ändra i shoppen
-          </Link>
-          {done.content && !done.contentFailed && done.designIds[0] ? (
-            <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(done.designIds[0])}`} className="nw-btn nw-btn-ghost">
-              Skicka inlägget till klubbarna
-            </Link>
-          ) : null}
-          <button
-            type="button"
-            className="nw-btn nw-btn-ghost"
-            onClick={() => {
-              setDone(null);
-              setPicked([]);
-              setClubVariants({});
-              setFixed({});
-            }}
-          >
-            Ny kollektion
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const previewItems = preview?.key === previewKey ? preview.items : null;
-  const chosenGarments = products.filter((p) => p.kind === "plagg" && skus.includes(p.sku) && (p.colorOptions?.length || p.clubColor));
   /** Klubbarna i förhandsvisningen vars halsduk inte kan bära ordmallen. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
+  const at = ORDER.indexOf(steg);
+  /** Ett steg går att öppna när stegen före det har det som krävs: en design, en produkt och en klubb. */
+  const open5 = (id: StegId | undefined) => {
+    const i = id ? ORDER.indexOf(id) : -1;
+    return i >= 0 && (i < 1 || chosen.length > 0) && (i < 2 || skus.length > 0) && (i < 3 || picked.length > 0);
+  };
+  const go = (id: StegId) => {
+    if (!open5(id) || busy || leaving || id === steg) return;
+    setSeen((s) => (s.includes(steg) ? s : [...s, steg]));
+    setSteg(id);
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const was = (id: StegId) => seen.includes(id) || ORDER.indexOf(id) < at;
+  const stegrad = KOLLEKTION_STEG.map((s) => {
+    const id = s.id as StegId;
+    if (id === "sociala-medier") return { ...s, locked: true };
+    const note =
+      id === "design" ? (chosen.length === 1 ? chosen[0].name : chosen.length ? `${chosen.length} designer` : undefined) : id === "produkter" ? (skus.length ? plural(skus.length, "produkt", "produkter") : undefined) : id === "klubbar" ? (picked.length ? plural(picked.length, "klubb", "klubbar") : undefined) : undefined;
+    const done = id === "design" ? chosen.length > 0 : id === "produkter" ? skus.length > 0 && was(id) : id === "klubbar" ? picked.length > 0 : id === "texter" ? was(id) : false;
+    return { ...s, note, done, locked: !open5(id) };
+  });
+  /** Det som står i raden nederst: vad som är valt i steget, eller vad som saknas. */
+  const missing =
+    steg === "design"
+      ? chosen.length ? list(chosen.map((c) => c.name)) : "Välj minst en design"
+      : steg === "produkter"
+        ? skus.length ? `${plural(skus.length, "produkt", "produkter")} valda` : "Välj minst en produkt"
+        : steg === "klubbar"
+          ? picked.length ? `${plural(picked.length, "klubb", "klubbar")} valda` : "Välj minst en klubb"
+          : "Välj designer, produkter och klubbar";
+  // Bildgranskarens besked om det som visas: allt som inte är godkänt stoppas innan något skapas.
+  const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
+  const reviewed = (previewItems ?? []).filter((i) => i.review);
+  const stopped = reviewed.filter((i) => i.review?.besked === "stoppad");
+  const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
+  const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
+  const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review));
+  const reviewNote = !ready ? null : reviewing ? (
+    <p className="mb-3 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-muted)]" role="status">
+      Bildgranskaren tittar på varje plagg i sin färg, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar. Första gången för en färg tar det en liten stund.
+    </p>
+  ) : stopped.length || unreviewed.length ? (
+    <div className="mb-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#7A1414]" role="alert">
+      {stopped.length ? (
+        <p>
+          <span className="font-semibold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> Bildgranskaren har stoppat tryckets yta i den färgen: {stopped[0].review?.skal ?? "trycket ligger över ett hinder."} Välj en annan färg eller yta för plagget i steg 2.
+        </p>
+      ) : null}
+      {unreviewed.length ? (
+        <p className={stopped.length ? "mt-1.5" : ""}>
+          {plural(unreviewed.length, "produkt kunde inte granskas", "produkter kunde inte granskas")} just nu och skapas inte förrän granskningen är gjord.{" "}
+          <button type="button" onClick={() => setAgain((n) => n + 1)} className="font-medium underline underline-offset-4">
+            Granska igen
+          </button>
+        </p>
+      ) : null}
+    </div>
+  ) : reviewed.length ? (
+    <p className="mb-3 flex items-start gap-2 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-ink)]" role="status">
+      <Tick on />
+      <span>
+        Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`} som visas{moved.length ? ` – ${plural(moved.length, "ligger", "ligger")} i en annan yta än den valda, eftersom snöret hänger över den i den färgen` : ""}. Varje produkt granskas på samma sätt innan den skapas.
+      </span>
+    </p>
+  ) : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
   const thumb = (c: Pick<Chosen, "art" | "template">) => c.art ?? (c.template ? wordmarkUrl({ template: c.template, icon: true, ornament: true }, sample, "light", 480) : undefined);
   const perDesign = chosen.map((c) => ({ c, n: picked.filter((id) => assigned[id] === c.key).length }));
@@ -582,9 +647,11 @@ export function CollectionBuilder({
   const doneClubs = run ? run.groups.reduce((n, x) => n + x.done, 0) : 0;
 
   return (
-    <div className="mt-6 flex flex-col gap-9">
+    <div className="mt-5 flex flex-col gap-6">
       {preset.season ? <SeasonBanner season={preset.season} /> : null}
+      <Stegrad steg={stegrad} aktivt={steg} onValj={(id) => go(id as StegId)} />
       <Step
+        show={steg === "design"}
         n={1}
         title="Designerna"
         sub="En eller flera: ordmallar som sätter in klubbens namn, egna filer eller sparade designer. Flera designer fördelas över klubbarna."
@@ -791,28 +858,35 @@ export function CollectionBuilder({
         ) : null}
       </Step>
 
-      <Step n={2} title="Produkterna" sub={`${skus.length ? `${skus.length} valda` : "Välj vad klubbarna ska sälja"} · ${catalogNote}`}>
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+      <Step show={steg === "produkter"} n={2} title="Produkterna" sub={`${skus.length ? `${skus.length} valda` : "Välj vad klubbarna ska sälja"} · ${catalogNote}`}>
+        <ul className="grid grid-cols-2 items-start gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {products.map((p) => {
             const on = skus.includes(p.sku);
             const stock = stockLabelOf(p);
+            const value = colors[p.sku] ?? "auto";
+            const pick = (v: string) => setColors((c) => ({ ...c, [p.sku]: v }));
+            const shown = (p.colorOptions ?? []).find((c) => c.hex === value);
+            const zone = p.zones?.find((x) => x.id === (zones[p.sku] ?? "mitt")) ?? p.zones?.[0];
+            // Lagret i hubben för varje färg, när någon storlek är slut eller har få kvar.
+            const low = on
+              ? (p.colorOptions ?? []).flatMap((c) => {
+                  const label = stockLabelOf(p, c);
+                  return label ? [{ name: c.name, label }] : [];
+                })
+              : [];
+            const photo = (on && shown?.photo) || p.photo;
             return (
-              <li key={p.sku}>
-                <button
-                  type="button"
-                  onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))}
-                  aria-pressed={on}
-                  className={`relative w-full rounded-2xl border p-1.5 text-left transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}
-                >
+              <li key={p.sku} className={`flex min-w-0 flex-col rounded-2xl border p-1.5 transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>
+                <button type="button" onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))} aria-pressed={on} className="relative w-full text-left">
                   <span className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)]">
-                    {p.photo ? (
+                    {photo ? (
                       /* eslint-disable-next-line @next/next/no-img-element -- produktfoto */
-                      <img src={p.photo} alt="" loading="lazy" className="h-full w-full object-contain" />
+                      <img src={photo} alt="" loading="lazy" className="h-full w-full object-contain" />
                     ) : (
                       <ScarfIcon />
                     )}
                   </span>
-                  <span className="mt-1.5 block truncate px-1 text-[12.5px] font-medium text-[var(--nw-ink)]">{p.name.replace(/^Craft\s+/, "")}</span>
+                  <span className="mt-1.5 block truncate px-1 text-[13px] font-medium text-[var(--nw-ink)]">{p.name}</span>
                   <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
                     {p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
                   </span>
@@ -823,64 +897,74 @@ export function CollectionBuilder({
                     </span>
                   ) : null}
                 </button>
+                {on && p.kind === "plagg" && (p.colorOptions?.length || p.clubColor) ? (
+                  <div className="mt-1.5 border-t border-[var(--nw-line)] px-1 pb-1 pt-2.5">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">Plaggets färg</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
+                      <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={`${chip(value === "auto")} h-7 px-2.5 text-[12px]`}>
+                        Automatiskt
+                      </button>
+                      {(p.colorOptions ?? []).map((c) => (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={() => pick(c.hex)}
+                          aria-pressed={value === c.hex}
+                          aria-label={c.name}
+                          title={c.name}
+                          className={`h-6 w-6 rounded-full transition-shadow ${value === c.hex ? "ring-2 ring-[var(--nw-ink)] ring-offset-2" : "hover:ring-1 hover:ring-[#bdbdb8] hover:ring-offset-1"}`}
+                          style={{ background: c.hex, boxShadow: value === c.hex ? undefined : "inset 0 0 0 1px rgba(0,0,0,0.18)" }}
+                        />
+                      ))}
+                      {p.clubColor ? (
+                        <button type="button" onClick={() => pick("klubb")} aria-pressed={value === "klubb"} className={`${chip(value === "klubb")} h-7 px-2.5 text-[12px]`}>
+                          Klubbens mörkaste
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="mt-1.5 text-[12px] leading-snug text-[var(--nw-muted)]">
+                      {value === "auto" ? "Varje klubb får färgen där trycket syns bäst." : value === "klubb" ? "Klubbens mörkaste färg." : (shown?.name ?? "")}
+                    </p>
+                    {low.length ? (
+                      <p className="mt-1 text-[12px] text-[var(--nw-muted)]">
+                        Lager:{" "}
+                        {low.map((l, i) => (
+                          <span key={l.name}>
+                            {i ? " · " : ""}
+                            {l.name} – <StockNote label={{ ...l.label, text: l.label.text.charAt(0).toLowerCase() + l.label.text.slice(1) }} />
+                          </span>
+                        ))}
+                      </p>
+                    ) : null}
+                    {zone && p.zones ? (
+                      <>
+                        <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">Tryckets plats</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label={`Tryckets plats på ${p.name}`}>
+                          {p.zones.map((x) => (
+                            <button key={x.id} type="button" onClick={() => setZones((z) => ({ ...z, [p.sku]: x.id }))} aria-pressed={zone.id === x.id} className={`${chip(zone.id === x.id)} h-7 px-2.5 text-[12px]`}>
+                              {x.yta}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-1.5 text-[12px] leading-snug text-[var(--nw-muted)]">
+                          {zone.breddCm && zone.hojdCm ? `Högst ${cm(zone.breddCm)} × ${cm(zone.hojdCm)} cm. ` : ""}
+                          {ZONE_SOURCE[zone.kalla]}
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             );
           })}
         </ul>
-        {chosenGarments.length ? (
-          <div className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-3 sm:p-4">
-            <p className="text-[13.5px] font-medium text-[var(--nw-ink)]">Plaggets färg</p>
-            <p className="mt-0.5 text-[12.5px] text-[var(--nw-muted)]">Automatiskt får varje klubb den färg där trycket syns bäst – en svart hoodie med mörkblått tryck blir till exempel vit.</p>
-            <ul className="mt-2.5 flex flex-col gap-2">
-              {chosenGarments.map((p) => {
-                const value = colors[p.sku] ?? "auto";
-                const pick = (v: string) => setColors((c) => ({ ...c, [p.sku]: v }));
-                // Lagret i hubben för varje färg, när någon storlek är slut eller har få kvar.
-                const low = (p.colorOptions ?? []).flatMap((c) => {
-                  const label = stockLabelOf(p, c);
-                  return label ? [{ name: c.name, label }] : [];
-                });
-                return (
-                  <li key={p.sku} className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
-                    <span className="w-40 shrink-0 truncate text-[13px] text-[var(--nw-ink)]">{p.name}</span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
-                        <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={chip(value === "auto")}>
-                          Automatiskt
-                        </button>
-                        {(p.colorOptions ?? []).map((c) => (
-                          <button key={c.hex} type="button" onClick={() => pick(c.hex)} aria-pressed={value === c.hex} className={`${chip(value === c.hex)} inline-flex items-center gap-1.5`}>
-                            <span className="h-3 w-3 rounded-full" style={{ background: c.hex, boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.18)" }} aria-hidden />
-                            {c.name}
-                          </button>
-                        ))}
-                        {p.clubColor ? (
-                          <button type="button" onClick={() => pick("klubb")} aria-pressed={value === "klubb"} className={chip(value === "klubb")}>
-                            Klubbens mörkaste färg
-                          </button>
-                        ) : null}
-                      </div>
-                      {low.length ? (
-                        <p className="mt-1 text-[12px] text-[var(--nw-muted)]">
-                          Lager:{" "}
-                          {low.map((l, i) => (
-                            <span key={l.name}>
-                              {i ? " · " : ""}
-                              {l.name} – <StockNote label={{ ...l.label, text: l.label.text.charAt(0).toLowerCase() + l.label.text.slice(1) }} />
-                            </span>
-                          ))}
-                        </p>
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
+        <p className="mt-3 max-w-[70ch] text-[12.5px] leading-snug text-[var(--nw-muted)]">
+          Trycket läggs i plaggets egna ytor och håller sig inom deras mått. Innan något skapas tittar bildgranskaren på varje plagg i den valda färgen, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar.
+        </p>
       </Step>
 
       <Step
+        show={steg === "klubbar"}
         n={3}
         title="Klubbarna"
         sub={clubs ? `${plural(picked.length, "vald", "valda")} av ${fmtN(clubs.length)} i klubbregistret` : loadError ? "Klubbregistret gick inte att läsa." : "Läser klubbregistret…"}
@@ -962,6 +1046,7 @@ export function CollectionBuilder({
       </Step>
 
       <Step
+        show={steg === "texter"}
         n={4}
         title="Texterna och fördelningen"
         sub={
@@ -1094,16 +1179,18 @@ export function CollectionBuilder({
       </Step>
 
       <Step
+        show={steg === "forhandsvisning"}
         n={5}
         title="Förhandsvisning"
         sub={
           picked.length > PREVIEW_MAX
-            ? `Visar de ${PREVIEW_MAX} första av ${fmtN(picked.length)} valda – alla ${fmtN(picked.length)} publiceras.`
+            ? `Visar de ${PREVIEW_MAX} första av ${fmtN(picked.length)} valda – alla ${fmtN(picked.length)} skapas. Klicka på ett plagg för att se det större och vrida det i 3D.`
             : picked.length
-              ? "Så blir designen hos varje klubb, i klubbens färger och med klubbens märke."
+              ? "Så blir designen hos varje klubb, i klubbens färger och med klubbens märke. Klicka på ett plagg för att se det större och vrida det i 3D."
               : "Välj klubbar för att se designen hos dem."
         }
       >
+        {reviewNote}
         {!chosen.length || !skus.length || !picked.length ? (
           <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">{!chosen.length ? "Välj en design först." : !skus.length ? "Välj minst en produkt." : "Välj minst en klubb."}</p>
         ) : (
@@ -1124,22 +1211,34 @@ export function CollectionBuilder({
                   </div>
                   <div className="flex flex-col gap-2">
                     {keys.map((k) => {
-                      const items: Pick<PreviewItem, "sku" | "title" | "mockupUrl" | "color" | "note">[] = mine ? mine.filter((i) => (i.variant ?? "") === k.key) : skus.map((sku) => ({ sku, title: "", mockupUrl: "" }));
+                      const items: (Partial<PreviewItem> & Pick<PreviewItem, "sku" | "title" | "mockupUrl">)[] = mine ? mine.filter((i) => (i.variant ?? "") === k.key) : skus.map((sku) => ({ sku, title: "", mockupUrl: "" }));
                       return (
                         <div key={k.key}>
                           {keys.length > 1 || k.label ? <p className="mb-1 truncate px-0.5 text-[11.5px] font-medium text-[var(--nw-ink)]">{k.label || "Mallens texter"}</p> : null}
                           <div className="grid grid-cols-3 gap-1.5">
                             {items.map((i) => (
                               <figure key={i.sku} className="min-w-0">
-                                <div className="aspect-square overflow-hidden rounded-xl bg-[var(--nw-soft)]">
+                                <button
+                                  type="button"
+                                  disabled={!i.mockupUrl}
+                                  onClick={() => setView({ clubId: id, kind: "plagg", priceSek: 0, variant: "", label: "", ...i, clubName: c?.name ?? id })}
+                                  aria-label={i.title ? `Visa ${i.title} större${i.tre ? " och i 3D" : ""}` : undefined}
+                                  className={`block aspect-square w-full overflow-hidden rounded-xl bg-[var(--nw-soft)] transition hover:ring-1 hover:ring-[#bdbdb8] disabled:hover:ring-0 ${reviewOk(i.review) ? "" : "opacity-50"}`}
+                                >
                                   {/* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */}
                                   {i.mockupUrl ? <img src={small(i.mockupUrl)} alt={i.title} loading="lazy" className="h-full w-full object-contain" /> : null}
-                                </div>
+                                </button>
                                 {i.title ? (
                                   <figcaption className="mt-1 truncate px-0.5 text-[11px] text-[var(--nw-muted)]" title={i.note ?? (i.color ? (i.color.how === "auto" ? `${i.color.name}, vald efter kontrasten mot trycket` : `${i.color.name}, vald av Craft`) : undefined)}>
-                                    {(products.find((p) => p.sku === i.sku)?.name ?? i.sku).replace(/^Craft\s+/, "").replace(/^Stickad klubbhalsduk$/, "Halsduk")}
+                                    {(products.find((p) => p.sku === i.sku)?.name ?? i.sku).replace(/^Stickad klubbhalsduk$/, "Halsduk")}
                                     {i.color ? ` · ${i.color.name}` : i.note ? " · klassisk" : ""}
                                   </figcaption>
+                                ) : null}
+                                {i.review ? (
+                                  <p className={`truncate px-0.5 text-[11px] [text-wrap:nowrap] ${reviewOk(i.review) ? "text-[var(--nw-muted)]" : i.review.besked === "ogranskad" ? "text-[#8A4B00]" : "font-medium text-[#9B1C1C]"}`} title={reviewText(i.review, i.color?.name)}>
+                                    {REVIEW_LABEL[i.review.besked]}
+                                    {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
+                                  </p>
                                 ) : null}
                               </figure>
                             ))}
@@ -1160,32 +1259,46 @@ export function CollectionBuilder({
         ) : null}
       </Step>
 
-      <div className="-mb-5 flex items-start gap-2.5 px-1">
-        <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-start gap-2.5 text-left">
-          <Tick on={content} />
-          <span>
-            <span className="block text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
-            <span className="block text-[12.5px] text-[var(--nw-muted)]">Inlägg till sociala medier och ett mejl per klubb. De skickas från Utskick.</span>
-          </span>
-        </button>
-      </div>
+      {steg === "forhandsvisning" ? (
+        <div className="-mb-2 flex items-start gap-2.5 px-1">
+          <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-start gap-2.5 text-left">
+            <Tick on={content} />
+            <span>
+              <span className="block text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
+              <span className="block text-[12.5px] text-[var(--nw-muted)]">Fotografier, texter till sociala medier, story och affisch per klubb. De visas i nästa steg och skickas från Utskick.</span>
+            </span>
+          </button>
+        </div>
+      ) : null}
 
       <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-10 overflow-hidden rounded-[24px] border border-[var(--nw-line)] bg-white/90 shadow-[var(--nw-shadow)] backdrop-blur min-[900px]:bottom-4">
-        <div className="flex items-center justify-between gap-3 p-2 pl-4 sm:p-3 sm:pl-5">
-          <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--nw-muted)] sm:text-[13.5px]" aria-live="polite">
-            {busy && run ? (
+        <div className="flex items-center justify-between gap-2 p-2 max-[899px]:pr-[68px] sm:gap-3 sm:p-3">
+          {at > 0 ? (
+            <button type="button" disabled={busy || leaving} onClick={() => go(ORDER[at - 1])} className="nw-btn nw-btn-ghost shrink-0 disabled:opacity-40">
+              Tillbaka
+            </button>
+          ) : null}
+          <p className={`min-w-0 flex-1 truncate text-[13px] text-[var(--nw-muted)] [text-wrap:nowrap] sm:text-[13.5px] ${at > 0 ? "" : "pl-2 sm:pl-3"}`} aria-live="polite">
+            {leaving ? (
+              <span className="text-[var(--nw-ink)]">Godkänd – öppnar sociala medier…</span>
+            ) : busy && run ? (
               <span className="text-[var(--nw-ink)]">
-                Publicerar {fmtN(Math.min(doneClubs + BATCH, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
+                Skapar {fmtN(Math.min(doneClubs + BATCH, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
               </span>
             ) : error ? (
               <span className="text-[#9B1C1C]">{error}</span>
             ) : ready ? (
-              `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${plural(productCount, "produkt", "produkter")} i shopparna`
+              at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${plural(productCount, "produkt", "produkter")}`
             ) : (
-              "Välj designer, produkter och klubbar"
+              missing
             )}
           </p>
-          {run && !busy ? (
+          {steg !== "forhandsvisning" ? (
+            <button type="button" disabled={!open5(ORDER[at + 1])} onClick={() => go(ORDER[at + 1])} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
+              <span className="sm:hidden">Nästa</span>
+              <span className="hidden sm:inline">Nästa: {TITLE[ORDER[at + 1]]}</span>
+            </button>
+          ) : run && !busy && !leaving ? (
             <>
               <button type="button" onClick={() => setRun(null)} className="nw-hit shrink-0 text-[13px] font-medium text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
                 Avbryt
@@ -1195,24 +1308,51 @@ export function CollectionBuilder({
               </button>
             </>
           ) : (
-            <button type="button" disabled={!ready || busy} onClick={() => publish()} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
-              {busy ? (
+            <button type="button" disabled={!ready || busy || leaving || reviewing || !creatable} onClick={() => publish()} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
+              {busy || leaving ? (
                 "Godkänner…"
               ) : (
                 <>
                   <span className="sm:hidden">Godkänn</span>
-                  <span className="hidden sm:inline">Godkänn och publicera</span>
+                  <span className="hidden sm:inline">Godkänn och skapa</span>
                 </>
               )}
             </button>
           )}
         </div>
         {run ? (
-          <div className="h-1 bg-[var(--nw-soft)]" role="progressbar" aria-label="Publiceringen" aria-valuemin={0} aria-valuemax={totalClubs} aria-valuenow={doneClubs}>
+          <div className="h-1 bg-[var(--nw-soft)]" role="progressbar" aria-label="Skapandet" aria-valuemin={0} aria-valuemax={totalClubs} aria-valuenow={doneClubs}>
             <div className="h-full bg-[var(--nw-ink)] transition-[width] duration-500" style={{ width: `${totalClubs ? (doneClubs / totalClubs) * 100 : 0}%` }} />
           </div>
         ) : null}
       </div>
+
+      {view ? (
+        <div role="dialog" aria-modal="true" aria-label={view.title} className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/45 p-3 sm:p-6" onClick={() => setView(null)}>
+          <div className="nw-fade w-full max-w-[560px] rounded-[28px] bg-white p-3 shadow-2xl sm:p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 px-1 pb-3">
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-[var(--nw-ink)] [text-wrap:nowrap]">{view.title}</p>
+                <p className="truncate text-[12.5px] text-[var(--nw-muted)] [text-wrap:nowrap]">{[view.clubName, view.color?.name, view.review?.yta].filter(Boolean).join(" · ")}</p>
+              </div>
+              <button type="button" onClick={() => setView(null)} aria-label="Stäng" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px] leading-none text-[var(--nw-ink)] hover:bg-[#e7e6e1]">
+                ×
+              </button>
+            </div>
+            {view.tre ? (
+              <Produkt3D tre={view.tre} bild={view.mockupUrl} alt={view.title} />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */
+              <img src={view.mockupUrl} alt={view.title} className="aspect-square w-full rounded-[24px] bg-[var(--nw-soft)] object-contain" />
+            )}
+            {view.review ? (
+              <p className={`mt-3 px-1 text-[13px] leading-snug ${reviewOk(view.review) ? "text-[var(--nw-muted)]" : "text-[#9B1C1C]"}`}>
+                <span className="font-medium text-[var(--nw-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
