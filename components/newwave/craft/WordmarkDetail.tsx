@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BARA_API_PLAGG } from "@/lib/poc/urval";
 import { Info } from "@/components/poc/craft/Info";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { artZone, maxCmIn, METHOD_INFO, methodsFor } from "@/lib/newwave/marking";
@@ -11,13 +12,14 @@ import type { LabClub } from "./WordmarkLab";
 type Ink = { hex: string; name: string; pantone: string; detail?: string };
 type PrintInfo = { method: string; placement: string; sizeMm: number[]; inks: Ink[]; facts: { label: string; value: string }[]; notes: string[]; colors: number; prices: { qty: number; each: number; setup: number }[]; files: { name: string; label: string; format: string }[] };
 
+// Kepsen broderas, och broderat är dolt i flödet just nu (lib/poc/urval.ts): den och brodyrfilen visas inte, men finns kvar.
 const GARMENTS = [
   { product: "p001", label: "Vit t-shirt" },
   { product: "p002", label: "Svart t-shirt" },
   { product: "p004", label: "Svart hoodie" },
-  { product: "p011", label: "Keps" },
+  ...(BARA_API_PLAGG ? [] : [{ product: "p011", label: "Keps" }]),
 ];
-const EXPORTS = ["screentryck", "brodyr", "transfer", "dtg"] as const;
+const EXPORTS = (["screentryck", "brodyr", "transfer", "dtg"] as const).filter((m) => !(BARA_API_PLAGG && m === "brodyr"));
 const SOCIAL: { kind: SocialKind; label: string }[] = [
   { kind: "profil", label: "Profilbild" },
   { kind: "banner", label: "Omslagsbild" },

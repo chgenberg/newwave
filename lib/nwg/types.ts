@@ -74,6 +74,11 @@ export type NwgZon = Ruta & {
   hojdCm: number | null;
   /** Bildgranskarens besked om ytan: ligger den fri från snören, dragkedja, ficka och sömmar? */
   granskad?: { godkand: boolean; motivering: string };
+  /**
+   * Huvans snören hänger över ytan (brösttrycket på en hoodie): plagget trycks med snörena undanlagda, och i bilden
+   * läggs de tillbaka ovanpå trycket (lib/nwg/snoren.ts). Snörena är då inget hinder för ytan.
+   */
+  snorenOvanpa?: boolean;
 };
 
 /** Något ett tryck inte får ligga över (snöre, dragkedja, ficka …), i andelar av plaggets ruta framifrån. */

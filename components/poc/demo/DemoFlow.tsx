@@ -1,21 +1,31 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 
 type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string };
 type Template = { id: string; name: string };
-type Sku = { sku: string; name: string };
+type Kind = "plagg" | "halsduk";
+type Sku = { sku: string; name: string; kind: Kind };
+/** Bildgranskarens besked om tryckytan på New Waves plagg; en produkt som är stoppad eller ogranskad skapas inte. */
+type Review = { besked: string; yta: string; skal?: string };
+type Stopped = { clubId: string; sku: string; name: string; besked: string; yta: string; farg: string; skal?: string };
 type Design = { kind: "mall"; template: string; name: string } | { kind: "fil"; designId: string; art: string; name: string };
-type PreviewItem = { clubId: string; sku: string; title: string; mockupUrl: string; priceSek: number };
-type Published = { designId: string; clubs: { clubId: string; products: { id: string; title: string; sku: string; priceSek: number; mockupUrl: string }[] }[] };
+type PreviewItem = { clubId: string; sku: string; title: string; mockupUrl: string; priceSek: number; review?: Review };
+type Published = { designId: string; clubs: { clubId: string; products: { id: string; title: string; sku: string; priceSek: number; mockupUrl: string }[] }[]; stoppade: Stopped[] };
 type Job = { producer: "tryckeri" | "stickeri"; status: string; tracking: string | null; files: { name: string; label: string; url: string }[] };
-type Status = { status: string; erpRef: string | null; lines: { title: string; size: string | null; qty: number; unitSek: number }[]; totalSek: number; jobs: Job[] };
+/** `unitSek` 0: priset sätts av New Wave (deras blankplagg har inget pris här). */
+type Status = { status: string; erpRef: string | null; lines: { title: string; size: string | null; qty: number; unitSek: number; kind: Kind }[]; totalSek: number; jobs: Job[] };
 type Order = Status & { orderId: string; number: string; statusPath: string };
 
 const STATUS: Record<string, string> = { ny: "Ny", accepterad: "Accepterad", "i produktion": "I produktion", skickad: "Skickad", fel: "Problem", mottagen: "Mottagen", bekräftad: "Bekräftad", "delvis skickad": "Delvis skickad", avbruten: "Avbruten" };
 const NEXT: Record<string, string | null> = { ny: "Acceptera", accepterad: "Starta produktionen", "i produktion": "Markera som skickad", skickad: null, fel: null };
-const PRODUCER = { tryckeri: { name: "Tryckeriet", text: "Plaggen: tryckfiler per färg, korrektur och arbetsorder." }, stickeri: { name: "Stickeriet", text: "Halsduken: stickfilen i stickeriets format, med stickorder." } };
+const PRODUCER = { tryckeri: { name: "Tryckeriet", kind: "plagg", text: "Plaggen: tryckfiler, korrektur och arbetsorder." }, stickeri: { name: "Stickeriet", kind: "halsduk", text: "Halsduken: stickfilen i stickeriets format, med stickorder." } } as const;
+const NO_PRICE = "Pris sätts av New Wave";
+const stopped = (r?: Review) => r?.besked === "stoppad" || r?.besked === "ogranskad";
+/** "t-shirt, hoodie och crewneck". */
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} och ${names.at(-1)}` : (names[0] ?? ""));
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const res = await fetch("/api/v1/poc/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -24,13 +34,13 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return json as T;
 }
 
-/** Filens namn utan klubbens: "Linghems Sportklubb T-shirt: Korrektur" blir "T-shirt: Korrektur". */
-const shortLabel = (label: string) => label.replace(/^.*?\b(T-shirt|Hoodie|Sweatshirt|Joggingbyxor|Softshelljacka|Halsduk)\b/, "$1");
-
 /** Designen för en klubb, som den trycks: ordmallen med klubbens namn, eller filen i klubbens färger med märket. */
 const artFor = (d: Design, clubId: string, size = 800) => (d.kind === "mall" ? wordmarkUrl({ template: d.template, icon: true, ornament: true }, clubId, "light", size) : `/api/v1/craft/designs/${d.designId}/art?c=${encodeURIComponent(clubId)}`);
 
-/** Den guidade demon: tre klubbar, tre designer (eller en egen), och hela vägen till kunden. */
+/**
+ * Den guidade demon: tre klubbar, tre designer (eller en egen), och hela vägen till kunden. `skus` är New Waves
+ * blankplagg – och halsduken när stickat är med i flödet (lib/poc/urval.ts); utan den visas varken halsduk eller stickeri.
+ */
 export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boolean; clubs: Club[]; templates: Template[]; skus: Sku[] }) {
   const [authed, setAuthed] = useState(loggedIn);
   const [password, setPassword] = useState("");
@@ -103,6 +113,17 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
     });
   }
 
+  // New Waves sortiment är inte hämtat: demon har inga plagg, och säger det i stället för att visa tomma steg.
+  if (!skus.length)
+    return (
+      <p className="mt-8 max-w-[640px] rounded-2xl bg-[#F7F6F3] px-4 py-3 text-[14px] text-[#4A4740]">
+        New Waves sortiment är inte hämtat, så demon har inga plagg att visa.{" "}
+        <a href="/newwave/craft/integration" className="font-medium text-[#111] underline underline-offset-4">
+          Hämta sortimentet
+        </a>
+      </p>
+    );
+
   if (!authed)
     return (
       <form
@@ -129,6 +150,12 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
   const items = preview?.key === previewKey ? preview.items : null;
   const jobs = order?.jobs ?? [];
   const allShipped = jobs.length > 0 && jobs.every((j) => j.status === "skickad");
+  // Halsduken och stickeriet syns bara när halsduken är med i demon; i ordern bara producenterna som har något att göra.
+  const [scarf, garments] = [skus.some((s) => s.kind === "halsduk"), skus.some((s) => s.kind === "plagg")];
+  const producers = (["tryckeri", "stickeri"] as const).filter((p) => (order ? order.lines : skus).some((x) => x.kind === PRODUCER[p].kind));
+  const unpriced = order?.lines.some((l) => !(l.unitSek > 0)) ?? false;
+  /** Klubbarna som fick produkter i shoppen: bara där går provordern att lägga. */
+  const shops = published?.clubs.filter((p) => p.products.length) ?? [];
 
   return (
     <div className="mt-10 flex flex-col gap-4">
@@ -216,7 +243,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         </div>
       </Step>
 
-      <Step n={3} title="Samma design – för varje klubb" text="Plattformen gör designen till varje klubbs egen och ritar den på plaggen och halsduken, i den plaggfärg där trycket syns bäst." disabled={!design}>
+      <Step n={3} title="Samma design – för varje klubb" text={`Plattformen gör designen till varje klubbs egen och ritar den på ${scarf && garments ? "plaggen och halsduken, i den plaggfärg där trycket syns bäst" : scarf ? "halsduken, i klubbens garner" : "plaggen, i den plaggfärg där trycket syns bäst"}.`} disabled={!design}>
         {design && (
           <div className="grid gap-4 lg:grid-cols-3">
             {chosen.map((c) => (
@@ -230,7 +257,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={artFor(design, c.id)} alt={`${design.name} för ${c.name}`} className="absolute inset-0 h-full w-full object-contain p-[8%]" />
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
+                <div className={`mt-2 grid gap-2 ${skus.length % 2 ? "grid-cols-3" : "grid-cols-2"}`}>
                   {skus.map((s) => {
                     const item = items?.find((i) => i.clubId === c.id && i.sku === s.sku);
                     return (
@@ -245,7 +272,8 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                         </div>
                         <p className="truncate px-2 pb-1.5 text-[11.5px] text-[#4A4740]">
                           {s.name}
-                          {item ? ` · ${item.priceSek} kr` : ""}
+                          {item && item.priceSek > 0 ? ` · ${item.priceSek} kr` : ""}
+                          {stopped(item?.review) ? <span className="block text-[#9B1C1C]">Stoppad</span> : null}
                         </p>
                       </div>
                     );
@@ -257,21 +285,37 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         )}
       </Step>
 
-      <Step n={4} title="Publicera i klubbarnas shoppar" text="Ett klick lägger ut produkterna i varje klubbs Intersport-shop." disabled={!design}>
+      <Step n={4} title="Publicera i klubbarnas shoppar" text="Ett klick lägger ut produkterna i varje klubbs Intersport-shop. Bildgranskaren ser varje tryckyta först." disabled={!design}>
         {published ? (
-          <ul className="grid gap-2 sm:grid-cols-3">
-            {published.clubs.map((p) => (
-              <li key={p.clubId} className="flex items-center justify-between gap-2 rounded-2xl bg-[#F7F6F3] px-4 py-3">
-                <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-semibold">{byId.get(p.clubId)?.name}</span>
-                  <span className="block text-[12.5px] text-[#6F6B63]">{p.products.length} produkter i shoppen</span>
-                </span>
-                <a href={`/intersport/${p.clubId}`} target="_blank" rel="noreferrer" className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.2)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.5)]">
-                  Öppna shoppen ↗
-                </a>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="grid gap-2 sm:grid-cols-3">
+              {published.clubs.map((p) => (
+                <li key={p.clubId} className="flex items-center justify-between gap-2 rounded-2xl bg-[#F7F6F3] px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-semibold">{byId.get(p.clubId)?.name}</span>
+                    <span className="block text-[12.5px] text-[#6F6B63]">
+                      {p.products.length} {p.products.length === 1 ? "produkt" : "produkter"} i shoppen
+                    </span>
+                  </span>
+                  <a href={`/intersport/${p.clubId}`} target="_blank" rel="noreferrer" className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.2)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.5)]">
+                    Öppna shoppen ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+            {published.stoppade.length ? (
+              <p className="mt-3 flex items-center gap-2 text-[13.5px] text-[#9B1C1C]">
+                Bildgranskaren stoppade {published.stoppade.length} {published.stoppade.length === 1 ? "produkt" : "produkter"} – {published.stoppade.length === 1 ? "den" : "de"} skapades inte.
+                <Info label="Om de stoppade produkterna">
+                  {published.stoppade.map((x) => (
+                    <span key={`${x.clubId}-${x.sku}`} className="block">
+                      {byId.get(x.clubId)?.name} · {x.name}, {x.farg.toLowerCase()}: {x.skal ?? (x.besked === "ogranskad" ? "bildgranskaren gick inte att nå" : `ytan ${x.yta.toLowerCase()} är stoppad`)}
+                    </span>
+                  ))}
+                </Info>
+              </p>
+            ) : null}
+          </>
         ) : (
           <Primary
             busy={busy === "publicera"}
@@ -288,7 +332,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         )}
       </Step>
 
-      <Step n={5} title="En kund handlar" text="I shoppen väljer kunden storlek och betalar. Provordern: t-shirt, hoodie, softshelljacka och halsduk, hämtas i butik. Ordern går till Crafts affärssystem, som bekräftar den." disabled={!published}>
+      <Step n={5} title="En kund handlar" text={`I shoppen väljer kunden storlek och betalar. Provordern: ${listed(skus.map((s) => s.name.toLowerCase()))}, hämtas i butik. Ordern går till Crafts affärssystem, som bekräftar den.`} disabled={!published}>
         {order ? (
           <div className="rounded-2xl bg-[#F7F6F3] p-4">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -300,17 +344,18 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
               {order.lines.map((l) => (
                 <li key={l.title}>
                   {l.qty} × {l.title}
-                  {l.size ? `, ${l.size}` : ""} – {l.unitSek} kr
+                  {l.size ? `, ${l.size}` : ""}
+                  {l.unitSek > 0 ? ` – ${l.unitSek} kr` : ""}
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-[13.5px] font-semibold">Totalt {order.totalSek} kr</p>
+            <p className="mt-1 text-[13.5px] font-semibold">{order.totalSek > 0 ? `Totalt ${order.totalSek} kr${unpriced ? " · plaggens pris sätts av New Wave" : ""}` : NO_PRICE}</p>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            {published && published.clubs.length > 1 && (
-              <select value={buyer} onChange={(e) => setBuyer(e.target.value)} aria-label="Klubbens shop" className="h-11 rounded-full bg-[#F2F1EE] px-4 text-[14px]">
-                {published.clubs.map((p) => (
+            {shops.length > 1 && (
+              <select value={shops.some((p) => p.clubId === buyer) ? buyer : shops[0].clubId} onChange={(e) => setBuyer(e.target.value)} aria-label="Klubbens shop" className="h-11 rounded-full bg-[#F2F1EE] px-4 text-[14px]">
+                {shops.map((p) => (
                   <option key={p.clubId} value={p.clubId}>
                     {byId.get(p.clubId)?.name}
                   </option>
@@ -321,8 +366,9 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
               busy={busy === "order"}
               onClick={() =>
                 published &&
+                shops.length > 0 &&
                 void run("order", async () => {
-                  const club = published.clubs.some((p) => p.clubId === buyer) ? buyer : published.clubs[0].clubId;
+                  const club = shops.some((p) => p.clubId === buyer) ? buyer : shops[0].clubId;
                   setOrder(await call<Order>({ action: "order", clubId: club, designId: published.designId }));
                 })
               }
@@ -333,9 +379,18 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         )}
       </Step>
 
-      <Step n={6} title="Tryckeriet och stickeriet" text="Ordern delas: plaggen till tryckeriet och halsduken till stickeriet, var och en med sina filer. Producenten för jobbet framåt – här med knappen." disabled={!order}>
-        <div className="grid gap-3 md:grid-cols-2">
-          {(["tryckeri", "stickeri"] as const).map((p) => {
+      <Step
+        n={6}
+        title={producers.length > 1 ? "Tryckeriet och stickeriet" : PRODUCER[producers[0] ?? "tryckeri"].name}
+        text={
+          producers.length > 1
+            ? "Ordern delas: plaggen till tryckeriet och halsduken till stickeriet, var och en med sina filer. Producenten för jobbet framåt – här med knappen."
+            : `Ordern går till ${PRODUCER[producers[0] ?? "tryckeri"].name.toLowerCase()} med sina filer, som för jobbet framåt – här med knappen.`
+        }
+        disabled={!order}
+      >
+        <div className={`grid gap-3 ${producers.length > 1 ? "md:grid-cols-2" : "max-w-[560px]"}`}>
+          {producers.map((p) => {
             const job = jobs.find((j) => j.producer === p);
             const proof = job?.files.find((f) => /korrektur/i.test(f.name) && /\.png$/i.test(f.name));
             const next = job ? NEXT[job.status] : null;
@@ -358,7 +413,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                       {job.files.slice(0, 6).map((f) => (
                         <li key={f.name}>
                           <a href={f.url} target="_blank" rel="noreferrer" className="inline-block max-w-[240px] truncate rounded-full bg-white px-2.5 py-1 text-[12px] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
-                            ↓ {shortLabel(f.label)}
+                            ↓ {f.label}
                           </a>
                         </li>
                       ))}

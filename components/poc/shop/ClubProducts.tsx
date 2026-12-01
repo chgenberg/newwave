@@ -47,9 +47,9 @@ export async function ClubProductsSection({ products, href }: { products: ClubPr
   if (!products.length) return null;
   const [scenes, stock] = await Promise.all([shopScenes(products), shopStock(products)]);
   return (
-    <section id="craft" aria-labelledby="craft-rubrik" className="scroll-mt-20 pt-10">
+    <section id="klubbkollektionen" aria-labelledby="klubbkollektionen-rubrik" className="scroll-mt-20 pt-10">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--shop-line)] pb-3">
-        <h2 id="craft-rubrik" className="text-[24px] font-black tracking-[-0.02em] sm:text-[28px]">
+        <h2 id="klubbkollektionen-rubrik" className="text-[24px] font-black tracking-[-0.02em] sm:text-[28px]">
           Klubbkollektionen
         </h2>
         <p className="text-[14px] text-[#6F6B63]">Designat av Craft, i klubbens färger och med klubbens märke</p>

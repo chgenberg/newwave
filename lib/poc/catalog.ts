@@ -102,16 +102,20 @@ export const baseById = (id: string): NwProduct | undefined => (id.startsWith(NW
 /** Fotot hör till Crafts egna plagg (public/poc/plagg/), inte New Waves katalog. */
 export const isPocBase = (p: Pick<NwProduct, "id">) => POC_BASES.some((b) => b.id === p.id);
 
-/** Platshållarplaggen: artikelnummer, namn och plagget som de lånar foto och tryckyta av. */
+/**
+ * Platshållarplaggen: artikelnummer, namn och plagget som de lånar foto och tryckyta av. De väljs inte längre – den
+ * guidade demon, säsongsförslagen och klubbkollektionen tar New Waves blankplagg – men ligger kvar så att äldre
+ * klubbprodukter och ordrar har namn, foto och tryckyta. Plaggen har inget varumärke: namnen börjar aldrig med "Craft".
+ * Artikelnumren är nycklar i databasen och ändras inte.
+ */
 const GARMENTS: [sku: string, name: string, baseId: string][] = [
-  ["craft-t-shirt", "Craft T-shirt", "p001"],
-  ["craft-hoodie", "Craft Hoodie", "p004"],
-  ["craft-sweatshirt", "Craft Sweatshirt", "poc-sweatshirt"],
-  ["craft-joggingbyxor", "Craft Joggingbyxor", "poc-joggingbyxor"],
-  // Softshelljackans bröst tar bara broderi enligt New Waves Bilaga 2, så den trycks med transfer på ärmen – en av
-  // Stefans tre provordrar är en jacka. Västen (p010) och mössan (p012) är borta: flödet har inget broderi. Mössan kan
-  // komma tillbaka som stickad hos stickeriet.
-  ["craft-softshelljacka", "Craft Softshelljacka", "p006"],
+  ["craft-t-shirt", "T-shirt", "p001"],
+  ["craft-hoodie", "Hoodie", "p004"],
+  ["craft-sweatshirt", "Sweatshirt", "poc-sweatshirt"],
+  ["craft-joggingbyxor", "Joggingbyxor", "poc-joggingbyxor"],
+  // Softshelljackans bröst tar bara broderi enligt New Waves Bilaga 2, så den trycks med transfer på ärmen. Västen
+  // (p010) och mössan (p012) är borta: flödet har inget broderi. Mössan kan komma tillbaka som stickad hos stickeriet.
+  ["craft-softshelljacka", "Softshelljacka", "p006"],
 ];
 
 /**
@@ -359,3 +363,27 @@ export function catalogInfo(): { source: Snapshot["source"]; updatedAt?: string;
 
 /** Plaggets bas: foto, tryckyta och tryckmetod. */
 export const baseProduct = (p: Pick<CatalogProduct, "baseId">) => (p.baseId ? baseById(p.baseId) : undefined);
+
+// ── Plaggtyper ──────────────────────────────────────────────────────────────
+
+/** Plaggets typ, läst ur namnet: "UM Full Zip Hoodie (OCS-RCS) Regular Fit" är en zip-hoodie, "Tee 160 gsm" en t-shirt. */
+export type GarmentType = "t-shirt" | "piké" | "crewneck" | "hoodie" | "zip-hoodie";
+export const GARMENT_TYPE_LABEL: Record<GarmentType, string> = { "t-shirt": "T-shirt", piké: "Piké", crewneck: "Crewneck", hoodie: "Hoodie", "zip-hoodie": "Zip-hoodie" };
+
+export function garmentType(name: string): GarmentType | null {
+  const n = name.toLowerCase();
+  if (/hood/.test(n)) return /zip/.test(n) ? "zip-hoodie" : "hoodie";
+  if (/crew\s?neck|sweatshirt/.test(n)) return "crewneck";
+  if (/polo|pik[ée]|pique/.test(n)) return "piké";
+  if (/t-?shirt|\btee\b/.test(n)) return "t-shirt";
+  return null;
+}
+
+/**
+ * New Waves blankplagg av typen, ur sortimentet som det är hämtat: vuxenmodellen med flest färger (så att plaggets färg
+ * kan väljas efter klubbens), vid lika den som står först. Undefined när sortimentet saknar typen eller inte är hämtat.
+ */
+export function nwgOfType(type: GarmentType): CatalogEntry | undefined {
+  const of = pocCatalog().filter((p) => p.source === "nwg" && garmentType(p.name) === type && !/\bjunior\b/i.test(p.name));
+  return of.reduce<CatalogEntry | undefined>((best, p) => (!best || (p.colors?.length ?? 0) > (best.colors?.length ?? 0) ? p : best), undefined);
+}

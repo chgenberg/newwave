@@ -84,15 +84,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2859,
+    "x": 0.3318,
     "y": 0.2279,
-    "w": 0.4281,
-    "h": 0.4092,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3364,
+    "h": 0.3325,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg med god marginal till halskant, ärmsömmar och plaggets kanter."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda sömmar, krage eller andra hinder."
     }
    }
   ],
@@ -184,15 +184,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2829,
+    "x": 0.3295,
     "y": 0.2279,
-    "w": 0.4341,
-    "h": 0.4092,
+    "w": 0.3411,
+    "h": 0.3325,
     "breddCm": null,
     "hojdCm": null,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och plaggets kanter."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda krage, sömmar eller andra hinder."
     }
    }
   ],
@@ -284,15 +284,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2859,
+    "x": 0.3318,
     "y": 0.2279,
-    "w": 0.4281,
-    "h": 0.4092,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3364,
+    "h": 0.3325,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, ärmsömmar och plaggets kanter."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda sömmar, krage eller andra hinder."
     }
    }
   ],
@@ -384,15 +384,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2829,
+    "x": 0.3295,
     "y": 0.2279,
-    "w": 0.4341,
-    "h": 0.4092,
+    "w": 0.3411,
+    "h": 0.3325,
     "breddCm": null,
     "hojdCm": null,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och plaggets kanter."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, ärmsömmar och plaggets kanter."
     }
    }
   ],
@@ -484,15 +484,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2781,
+    "x": 0.3257,
     "y": 0.2141,
-    "w": 0.4437,
-    "h": 0.3936,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3487,
+    "h": 0.3198,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till halskant, ärmsömmar och nederkantens mudd."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, sömmar, ärmar och mudd."
     }
    }
   ],
@@ -584,15 +584,16 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2697,
-    "y": 0.496,
-    "w": 0.4605,
-    "h": 0.097,
-    "breddCm": 28,
-    "hojdCm": 8.8,
+    "x": 0.3191,
+    "y": 0.2589,
+    "w": 0.3618,
+    "h": 0.2876,
+    "breddCm": 22,
+    "hojdCm": 26,
+    "snorenOvanpa": true,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela rutan ligger på slätt tyg på framstycket, med tydligt avstånd till snörena och fickans överkant."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med avstånd till huvan, fickan och sömmarna."
     }
    }
   ],
@@ -755,15 +756,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2829,
+    "x": 0.3295,
     "y": 0.2279,
-    "w": 0.4341,
-    "h": 0.4092,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3411,
+    "h": 0.3325,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på framstyckets tyg utan att nudda sömmar, krage eller andra hinder."
+     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg utan att nudda krage, sömmar eller andra hinder."
     }
    }
   ],
@@ -855,15 +856,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2983,
+    "x": 0.3415,
     "y": 0.1942,
-    "w": 0.4035,
-    "h": 0.4035,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.317,
+    "h": 0.3279,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på framstycket med god marginal till krage, ärmsömmar och plaggets kanter, och endast tygveck syns inom rutan."
+     "motivering": "Hela tryckrutan ligger på framstyckets tyg utan att nudda krage, sömmar eller andra hinder."
     }
    }
   ],
@@ -955,15 +956,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2788,
+    "x": 0.3262,
     "y": 0.341,
-    "w": 0.4423,
-    "h": 0.3917,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3476,
+    "h": 0.3182,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela rutan ligger på framstycket med marginal till knappslå, sömmar och kanter, och endast tygveck syns inom rutan."
+     "motivering": "Hela rutan ligger på framstyckets tyg nedanför knappslån och nuddar inga hinder; de synliga vecken är inget hinder."
     }
    }
   ],
@@ -1070,15 +1071,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2795,
+    "x": 0.3268,
     "y": 0.2141,
-    "w": 0.4409,
-    "h": 0.3936,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3465,
+    "h": 0.3198,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på framstyckets släta tyg med god marginal till halskant, ärmsömmar och nederkantens mudd."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, sömmar och mudd."
     }
    }
   ],
@@ -1170,15 +1171,15 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2826,
+    "x": 0.3292,
     "y": 0.2236,
-    "w": 0.4348,
-    "h": 0.4005,
-    "breddCm": 28,
-    "hojdCm": 32,
+    "w": 0.3416,
+    "h": 0.3254,
+    "breddCm": 22,
+    "hojdCm": 26,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med god marginal till krage, sömmar och nederkantens mudd."
+     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket utan att nudda krage, sömmar eller andra hinder."
     }
    }
   ],
@@ -1270,15 +1271,16 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2826,
-    "y": 0.456,
-    "w": 0.4348,
-    "h": 0.137,
-    "breddCm": 28,
-    "hojdCm": 12.4,
+    "x": 0.3292,
+    "y": 0.2589,
+    "w": 0.3416,
+    "h": 0.2876,
+    "breddCm": 22,
+    "hojdCm": 26,
+    "snorenOvanpa": true,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela rutan ligger på slätt tyg på framstycket med tydligt avstånd till både fickans överkant och snörena."
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med avstånd till fickan och sömmarna, och huvans snören är inget hinder eftersom de läggs undan vid tryckning."
     }
    }
   ],
@@ -1434,15 +1436,16 @@
     "yta": "Mitt på bröstet",
     "vy": "fram",
     "kalla": "förslag",
-    "x": 0.2697,
-    "y": 0.466,
-    "w": 0.4605,
-    "h": 0.112,
-    "breddCm": 28,
-    "hojdCm": 9.6,
+    "x": 0.3191,
+    "y": 0.2537,
+    "w": 0.3618,
+    "h": 0.3048,
+    "breddCm": 22,
+    "hojdCm": 26,
+    "snorenOvanpa": true,
     "granskad": {
      "godkand": true,
-     "motivering": "Hela tryckrutan ligger på slätt tyg på framstycket med tydligt avstånd till både snörändarna och fickans överkant."
+     "motivering": "Hela rutan ligger på slätt tyg på framstycket med marginal till fickan, huvan och sömmarna, och snörena läggs undan vid tryckning."
     }
    }
   ],

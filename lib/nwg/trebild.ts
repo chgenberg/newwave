@@ -3,7 +3,7 @@ import type { Browser } from "playwright-core";
 import sharp from "sharp";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { catalogProduct } from "@/lib/poc/catalog";
-import { type ContentDraft, listDrafts } from "@/lib/poc/content";
+import { type DraftProduct, koUtkast } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
 import { getClubProduct, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
@@ -293,14 +293,24 @@ export const TREBILDER_FRAN = Date.parse(process.env.TREBILDER_FRAN || "2026-12-
 export const TREBILDER_PER_UTKAST = 4;
 
 /** Utkastets plagg som får 3D-bild, i den ordning klubben ser dem. */
-export const treProdukter = (draft: Pick<ContentDraft, "products">) => draft.products.filter((p) => catalogProduct(p.sku)?.kind === "plagg").slice(0, TREBILDER_PER_UTKAST);
+export const treProdukter = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P[] => draft.products.filter((p) => catalogProduct(p.sku)?.kind === "plagg").slice(0, TREBILDER_PER_UTKAST);
 
 export type TreResultat = { gjorda: number; fel: number; vantar: number };
+
+/** Så många av de nyaste utkasten kontrolleras varje varv mot produktens specifikation (har trycket, färgen eller ytan ändrats?). */
+const TRE_NYA = 300;
+/** Så många produkter utan bild slås upp per varv. */
+const TRE_SLA_UPP = 40;
+/** Produkter som saknar 3D-modell får aldrig någon bild: kön kommer ihåg dem, så att de inte står i vägen för andra. */
+const utanModell = new Set<string>();
 
 /**
  * Gör 3D-bilderna som saknas, eller som är äldre än produktens specifikation, för utkast som inte är skickade –
  * nyaste först, några per varv och inom en tidsgräns, så att kön inte tar över servern. Null när kön redan går eller
  * 3D-bilderna är avstängda eller vilar.
+ *
+ * Kön går igenom alla utkast, inte bara de senaste: en produkt utan bild hittas var den än ligger. Bilder som redan
+ * finns kontrolleras mot specifikationen för de nyaste utkasten – en kollektion som godkänns på nytt hamnar där.
  */
 export async function korTreKo(opts: { maxMs?: number; max?: number } = {}): Promise<TreResultat | null> {
   const l = lage();
@@ -311,18 +321,27 @@ export async function korTreKo(opts: { maxMs?: number; max?: number } = {}): Pro
   const res: TreResultat = { gjorda: 0, fel: 0, vantar: 0 };
   try {
     await ready();
-    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= TREBILDER_FRAN);
-    const ids = [...new Set(drafts.flatMap((d) => treProdukter(d).map((p) => p.id)))];
+    const utkast = await koUtkast(TREBILDER_FRAN);
+    const idsAv = (lista: typeof utkast) => [...new Set(lista.flatMap((d) => treProdukter(d).map((p) => p.id)))];
+    const ids = idsAv(utkast);
     if (!ids.length) return res;
     const rows = await query("SELECT club_product_id, stampel FROM nwg_trebilder WHERE club_product_id = ANY($1)", [ids]);
     const finns = new Map(rows.map((r) => [r.club_product_id as string, r.stampel as string]));
-    const produkter = new Map((await listClubProducts({ ids })).map((p) => [p.id, p]));
+    const vilar = (id: string) => (l.fel.get(id) ?? 0) > Date.now();
+    const saknas = ids.filter((id) => !finns.has(id) && !utanModell.has(id) && !vilar(id));
+    const kolla = [...new Set([...saknas.slice(0, TRE_SLA_UPP), ...idsAv(utkast.slice(0, TRE_NYA)).filter((id) => finns.has(id) && !vilar(id))])];
+    const produkter = new Map((await listClubProducts({ ids: kolla })).map((p) => [p.id, p]));
     // Det som ska ritas: produkter med 3D-modell vars bild saknas eller inte längre stämmer med specifikationen.
-    const kvar = ids.filter((id) => {
+    const kvar = kolla.filter((id) => {
       const p = produkter.get(id);
-      return p && nwgTre(p) && finns.get(id) !== stampelAv(p) && (l.fel.get(id) ?? 0) <= Date.now();
+      if (!p || !nwgTre(p)) {
+        if (!finns.has(id)) utanModell.add(id);
+        return false;
+      }
+      return finns.get(id) !== stampelAv(p);
     });
-    res.vantar = kvar.length;
+    // Resten av dem som saknar bild är inte uppslagna än; de räknas som väntande tills de visat sig sakna modell.
+    res.vantar = kvar.length + Math.max(0, saknas.length - TRE_SLA_UPP);
     for (const id of kvar) {
       if (res.gjorda + res.fel >= (opts.max ?? 4) || Date.now() > slut || !trebilderPa()) break;
       const bild = await treBild(id);

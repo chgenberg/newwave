@@ -147,12 +147,21 @@ Fyra regler som gäller i guiden:
 - **Bara klubbar med vektoriserat märke går att välja**, än så länge: de 2 811 vars märke är omritat som vektor och
   godkänt (`vector.k === "godkand"` i klubbregistret). Övriga visas gråa med texten "Ej vektoriserad logga ännu",
   i steget Klubbar och i klubbväljaren för eget märke.
-- **Bara New Waves plagg går att välja** (och halsduken). Platshållarplaggen ("Craft Hoodie" med flera) har inga
-  tryckytor och ingen bildgranskning – där kunde trycket hamna över snörena. De finns kvar i den guidade demon
-  (`lib/poc/demo.ts`), som visar orderflödet.
-- **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et (120-serien lånar
-  systerplaggens, eftersom API:et saknar mått för den). Mitt på bröstet är vårt förslag och förvalet; New Wave har inte
-  bekräftat den ytan (fråga 6 i `merch-api-plan.md`). Trycket blir aldrig större än ytan.
+- **Bara New Waves plagg går att välja**: de fjorton blankplaggen ur Merch API:et. Stickat (halsduken) och broderat
+  (kepsen) är dolda i flödet tills vidare, inte borttagna (`lib/poc/urval.ts`, Christophers besked 1 december). De
+  gamla platshållarplaggen har inga tryckytor och ingen bildgranskning och väljs ingenstans: också den guidade demon och
+  säsongsförslagen använder New Waves plagg, och platshållarnas namn börjar inte längre med "Craft".
+- **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et, med deras mått
+  (cirka 9 × 4,5 cm och 22 × 7 cm; 120-serien lånar systerplaggens, eftersom API:et saknar mått för den). Mitt på
+  bröstet är förvalet: API:et tillåter placeringen ("Chest") men ger ingen storlek för den, så måttet är vårt –
+  högst 22 × 26 cm på alla plagg, bredden ordmallarna är gjorda för (fråga 6 i `merch-api-plan.md`; förut 28 × 32 cm,
+  vilket fyllde hela framstycket på en t-shirt). Trycket blir aldrig större än ytan.
+- **På en hoodie ligger brösttrycket under snörena.** Plagget trycks med snörena undanlagda, och i bilden hänger de
+  ovanpå trycket. Snörena hänger olika i varje färgs foto, så de är uppletade i vart och ett
+  (`nwg-modeller/snoren.mjs` → `lib/nwg/snoren.json`, bladen `snoren-N.jpg` i `~/Desktop/NWG-tryckytor`), och mockupen
+  lägger tillbaka dem ovanpå trycket (`lib/newwave/inFront.ts`, samma metod som Gräsrot 360). I 3D-vyn får trycket hål
+  där snörena sticker ut. Ett bröstmärke (vänster bröst) får fortfarande inte nudda ett snöre. Zip-hoodien har
+  dragkedjan mitt på bröstet och ingen sådan yta.
 - **Bildgranskaren ser varje plagg i sin färg innan något skapas** (`lib/nwg/val.ts`, `godkandaUtkast` i
   `lib/poc/build.ts`). Beskedet sparas i produktens specifikation (`review`): godkänd, flyttad till en annan yta,
   stoppad eller inte granskad. Stoppade och ogranskade produkter skapas inte – i klubbkollektionen, i shopparnas

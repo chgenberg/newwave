@@ -127,7 +127,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   // Platsen: ytan ska vara granskad och trycket får inte röra ett hinder.
   if (tryck.zon.granskad?.godkand === false) problem.push(`Ytan ${tryck.zon.yta.toLowerCase()} är stoppad i bildgranskningen: ${tryck.zon.granskad.motivering}`);
   if (tryck.zon.vy === "fram") {
-    const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h));
+    // Över ett brösttryck på en hoodie hänger snörena: plagget trycks med dem undanlagda, så de är inget hinder där.
+    const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h) && !(tryck.zon.snorenOvanpa && h.vad === "snöre"));
     if (hit.length) problem.push(`Trycket ligger över ${[...new Set(hit.map((h) => h.vad))].join(", ")}`);
   }
 

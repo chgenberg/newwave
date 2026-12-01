@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
@@ -16,17 +16,27 @@ import { KOLLEKTION_STEG, Stegrad } from "./Stegrad";
  *
  * Sidan visar rubriker, bilder och knappar. Förklaringarna ligger bakom frågetecknen (`Info`).
  *
- * Fotografierna görs av kön på servern. Saknas de läser sidan om klubben var tolfte sekund tills de finns, i högst tio
- * minuter. Sidan beställer aldrig några foton själv. Filmen klipps när Craft ber om den (ingen bildmodell).
+ * Fotografierna görs av kön på servern, högst ett visst antal i timmen. Sidan visar köläget som det är: hur många
+ * klubbar som har sina fotografier, ungefär hur länge resten dröjer, och var den valda klubben står i kön. Den läser om
+ * läget medan kön arbetar – var tolfte sekund när klubbens fotografier är på väg, annars en gång i minuten – och
+ * beställer aldrig några foton själv. Filmen klipps av kön när fotografierna är klara, eller när Craft ber om den.
  */
 
 const SIDA = 12;
+/** Hur ofta sidan läser om: tätt när den valda klubbens fotografier görs nu, glest medan den står i kö. */
 const LAS_OM_MS = 12_000;
-const GE_UPP_MS = 10 * 60_000;
+const LAS_OM_KO_MS = 60_000;
+/** Så nära kön räknas som "görs nu". */
+const NU_MIN = 4;
+/** En sida som stått öppen så här länge slutar läsa om. */
+const GE_UPP_MS = 12 * 3_600_000;
 /** Klubbar per anrop när inlägg skapas i efterhand (samma tak som rutten har). */
 const OMGANG = 250;
 
 const plural = (n: number, one: string, many: string) => `${fmtN(n)} ${n === 1 ? one : many}`;
+/** En uppskattad väntetid: "cirka 25 min", "cirka 1,5 tim", "cirka 6 tim". */
+const tid = (min: number) =>
+  min < 55 ? `cirka ${min <= 10 ? min : Math.round(min / 5) * 5} min` : `cirka ${(min < 170 ? Math.round(min / 30) / 2 : Math.round(min / 60)).toLocaleString("sv-SE")} tim`;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} och ${names.at(-1)}` : (names[0] ?? ""));
 const slug = (s: string) =>
   s
@@ -226,36 +236,49 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
   const [items, setItems] = useState(initial.items);
   const [valdId, setValdId] = useState(initial.items[0]?.clubId ?? "");
   const [laddar, setLaddar] = useState(false);
-  /** Klubbar där sidan slutat vänta på fotografierna. */
-  const [gavUpp, setGavUpp] = useState<string[]>([]);
+  /** Sidan har stått öppen så länge att den slutat läsa om köläget. */
+  const [gavUpp, setGavUpp] = useState(false);
   const [skapar, setSkapar] = useState(false);
   const [fel, setFel] = useState("");
 
   const vald = items.find((k) => k.clubId === valdId) ?? items[0];
-  const vantar = Boolean(vald?.foton.vantar) && !gavUpp.includes(vald?.clubId ?? "");
   const valdKlubb = vald?.clubId;
+  const ko = data.fotoKo;
+  /** Kön har fotografier kvar att göra för kollektionen. */
+  const koGar = Boolean(ko && ko.klara < ko.klubbar);
+  /** Den valda klubbens fotografier: på väg (`vantar`), och i så fall görs de nu eller står i kö. */
+  const vantar = Boolean(vald?.foton.vantar);
+  const nu = vantar && !vald?.foton.vilar && (vald?.foton.minuter ?? 0) <= NU_MIN;
+  const lasOm = (vantar || koGar) && !gavUpp;
+  /** När sidan började läsa om köläget (sätts i effekten – renderingen får inte läsa klockan). */
+  const oppnad = useRef(0);
+  const forsta = useRef(true);
 
-  // Fotografierna görs av kön på servern: läs om den valda klubben tills de finns.
+  // Kön på servern gör fotografierna: läs om den valda klubben och köläget medan den arbetar.
   useEffect(() => {
-    if (!vantar || !valdKlubb) return;
+    if (!lasOm || !valdKlubb) return;
+    if (!oppnad.current) oppnad.current = Date.now();
     let stop = false;
-    const start = Date.now();
-    const t = setInterval(async () => {
-      if (Date.now() - start > GE_UPP_MS) {
-        clearInterval(t);
-        if (!stop) setGavUpp((l) => [...l, valdKlubb]);
-        return;
-      }
-      const ny = (await las(designs, { klubb: valdKlubb }))?.items[0];
-      if (stop || !ny) return;
+    const las1 = async () => {
+      // En flik som ligger i bakgrunden frågar inte servern.
+      if (document.hidden) return;
+      if (Date.now() - oppnad.current > GE_UPP_MS) return setGavUpp(true);
+      const svar = await las(designs, { klubb: valdKlubb });
+      const ny = svar?.items[0];
+      if (stop || !svar || !ny) return;
+      setData((d) => (JSON.stringify(d.fotoKo) === JSON.stringify(svar.fotoKo) ? d : { ...d, fotoKo: svar.fotoKo }));
       // Bara fotona och utkastet byts, så att 3D-vyn inte ritas om medan någon vrider på plagget.
       setItems((l) => l.map((k) => (k.clubId === ny.clubId && JSON.stringify([k.foton, k.draft]) !== JSON.stringify([ny.foton, ny.draft]) ? { ...k, foton: ny.foton, draft: ny.draft } : k)));
-    }, LAS_OM_MS);
+    };
+    // En klubb som väljs senare kan ha fått sina fotografier sedan sidan lästes: läs om den direkt.
+    if (forsta.current) forsta.current = false;
+    else void las1();
+    const t = setInterval(las1, nu ? LAS_OM_MS : LAS_OM_KO_MS);
     return () => {
       stop = true;
       clearInterval(t);
     };
-  }, [vantar, valdKlubb, designs]);
+  }, [lasOm, nu, valdKlubb, designs]);
 
   const visaFler = async () => {
     setLaddar(true);
@@ -282,7 +305,8 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
       if (ny) {
         setData(ny);
         setItems(ny.items);
-        setGavUpp([]);
+        setGavUpp(false);
+        oppnad.current = Date.now();
       }
     } catch (e) {
       setFel(e instanceof Error ? e.message : "Kunde inte skapa innehållet.");
@@ -295,10 +319,10 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
   const filmKlar = (clubId: string) => setItems((l) => l.map((k) => (k.clubId === clubId && k.draft ? { ...k, draft: { ...k.draft, film: { ...k.draft.film, finns: true } } } : k)));
 
   const utan = data.utanUtkast.reduce((n, d) => n + d.clubIds.length, 0);
-  const forsta = items[0];
+  const forstaKlubb = items[0];
   const kvar = data.clubs - items.length;
   const draft = vald?.draft ?? null;
-  const fotoText = vantar ? "Görs nu" : undefined;
+  const fotoText = !vantar ? undefined : vald?.foton.vilar ? "Nytt försök senare" : nu ? "Görs nu" : "I kön";
   const i3d = Boolean(vald?.products.some((x) => x.tre));
 
   return (
@@ -318,6 +342,18 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
             {data.drafts && !data.mejl.pa ? (data.mejl.prov ? " Utskicket är i provläge: mejlen går till provadressen, inte till klubbarna." : " Inget skickas till klubbarna än – utskicket är inte påslaget.") : ""}
           </Info>
         </p>
+        {ko && koGar ? (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--nw-ink)]" role="status">
+            <span>
+              Fotografier klara för {fmtN(ko.klara)} av {plural(ko.klubbar, "klubb", "klubbar")}
+              {ko.minuter ? ` · ${tid(ko.minuter)} kvar` : ""}
+            </span>
+            <Info label="Om fotografierna">
+              Varje klubb får två fotografier gjorda med bildmodellen. Kön gör högst {fmtN(ko.perTimme)} i timmen, nyaste kollektionen först, och går på servern – sidan behöver inte vara öppen. Filmen klipps när klubbens fotografier är klara.
+              {ko.vilar ? ` För ${plural(ko.vilar, "klubb", "klubbar")} gick fotografierna inte att göra; de provas igen inom en halvtimme.` : ""}
+            </Info>
+          </p>
+        ) : null}
         {stoppade > 0 ? (
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--nw-ink)]" role="status">
             <span>{plural(stoppade, "produkt skapades inte", "produkter skapades inte")}</span>
@@ -331,9 +367,9 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
               Skicka inlägget till klubbarna
             </Link>
           ) : null}
-          {forsta ? (
-            <a href={`/intersport/${forsta.clubId}`} target="_blank" rel="noreferrer" className={`nw-btn ${data.drafts ? "nw-btn-ghost" : ""}`}>
-              Öppna {forsta.clubName} shop
+          {forstaKlubb ? (
+            <a href={`/intersport/${forstaKlubb.clubId}`} target="_blank" rel="noreferrer" className={`nw-btn ${data.drafts ? "nw-btn-ghost" : ""}`}>
+              Öppna {forstaKlubb.clubName} shop
             </a>
           ) : null}
           <Link href="/newwave/craft/klubbkollektion" className="nw-btn nw-btn-ghost">
@@ -401,7 +437,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                   info={
                     <>
                       Två fotografier gjorda med bildmodellen – plagget på en person i klubbens miljö och plagget för sig – och storyn och affischen. Klicka på en bild för att öppna den i full storlek.
-                      {!vantar && !vald.foton.vantar && (!vald.foton.miljo || !vald.foton.plagg)
+                      {!vantar && (!vald.foton.miljo || !vald.foton.plagg)
                         ? data.fotonKravs
                           ? " Det här inlägget är äldre än fotografierna, så de görs inte av sig själva. De går att göra per produkt under Utskick."
                           : " Fotografier görs inte här: bildmodellen är inte inställd på servern."
@@ -419,11 +455,11 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                 </div>
                 {vantar ? (
                   <p className="mt-2 text-[13px] text-[var(--nw-muted)]" role="status">
-                    Fotografierna görs nu – ett par minuter.
-                  </p>
-                ) : vald.foton.vantar ? (
-                  <p className="mt-2 text-[13px] text-[var(--nw-muted)]" role="status">
-                    Fotografierna är inte klara än.
+                    {vald.foton.vilar
+                      ? "Fotografierna gick inte att göra. Nytt försök inom en halvtimme."
+                      : nu
+                        ? "Fotografierna görs nu – ett par minuter."
+                        : `Fotografierna står i kö – ${tid(vald.foton.minuter ?? 0)}.`}
                   </p>
                 ) : null}
               </div>

@@ -254,7 +254,7 @@ håller.
 | Tusentals uppladdningar tar för lång tid | Mät i fas 5. Skicka bara det som ändrats |
 | Ytorna i API:et skiljer sig från Bilaga 2 | Tryckets storlek räknas om per plagg i fas 1 och granskas i förhandsvisningen |
 | Våra designer är för stora för de rekommenderade ytorna | Fråga 6 före fas 2. Blir svaret små tryck används ordmallarnas lilla version, som redan finns för tryck upp till 10 cm |
-| Sortimentet är ett annat än det vi har visat (inga Craft-plagg, inga byxor eller jackor) | Fråga 7. Demon och filmen visar platshållarna tills vi vet |
+| Sortimentet är ett annat än det vi har visat (inga Craft-plagg, inga byxor eller jackor) | Fråga 7. Demon och klubbkollektionen använder New Waves plagg sedan 1 december; filmen görs om |
 | Hemligheten läcker | Bara i lösenordshanteraren, `.env.local` och Railway. Aldrig i repot eller i chattar |
 
 ## 8. Först i tur

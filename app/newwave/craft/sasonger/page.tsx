@@ -11,6 +11,7 @@ import { allTemplates } from "@/lib/newwave/wordmark/store";
 import { requireRole } from "@/lib/poc/auth";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { listPlans, type PastDesign, pastDesigns, type PlanStatus, type SeasonPlan, type SeasonRow, seasonRows } from "@/lib/poc/seasons";
+import { doldIFlodet } from "@/lib/poc/urval";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ const PILL: Record<PlanStatus, string> = {
 };
 const NATURE: Record<SeasonRow["nature"], string> = { vinter: "Vinter", vår: "Vår", sommar: "Sommar", höst: "Höst" };
 
-function PlanRow({ plan, names, today }: { plan: SeasonPlan; names: Map<string, string>; today: string }) {
+function PlanRow({ plan, names, dolda, today }: { plan: SeasonPlan; names: Map<string, string>; dolda: Set<string>; today: string }) {
   const due = plan.status === "planerad" && plan.runAt.slice(0, 10) <= today;
   return (
     <li className="rounded-[22px] border border-[var(--nw-line)] p-4">
@@ -43,7 +44,7 @@ function PlanRow({ plan, names, today }: { plan: SeasonPlan; names: Map<string, 
           </p>
           <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">
             {plan.status === "publicerad" ? `Publicerad ${fmtWhen(plan.doneAt ?? plan.updatedAt)}` : `Publiceras ${fmtWhen(plan.runAt)}${due ? " – dagen har kommit" : ""}`} · {fmtN(plan.clubIds.length)} {plan.clubIds.length === 1 ? "klubb" : "klubbar"} ·{" "}
-            {plan.skus.map((s) => names.get(s) ?? s).join(", ")}
+            {plan.skus.filter((s) => !dolda.has(s)).map((s) => names.get(s) ?? s).join(", ")}
             {plan.content ? " · med mejlutkast" : ""}
           </p>
           {plan.result && (plan.status === "publicerad" || plan.result.published) ? (
@@ -82,6 +83,14 @@ export default async function CraftSeasons() {
     failed = true;
   }
   const names = new Map(pocCatalog().map((p) => [p.sku, p.name.replace(/^Craft\s+/i, "")]));
+  // Det som är dolt i flödet (halsduken) skapas inte av en plan och skrivs inte ut i planens rad.
+  const dolda = new Set(pocCatalog().filter(doldIFlodet).map((p) => p.sku));
+  // "Replikera förra säsongen" erbjuder samma produkter som klubbkollektionen: New Waves blankplagg när sortimentet är
+  // hämtat (aldrig platshållarna då), och inget som är dolt i flödet just nu (lib/poc/urval.ts).
+  const nwgFinns = pocCatalog().some((p) => p.source === "nwg");
+  const offered = pocCatalog()
+    .filter((p) => !doldIFlodet(p) && (!nwgFinns || p.source === "nwg" || p.kind === "halsduk"))
+    .map((p) => ({ sku: p.sku, name: names.get(p.sku) ?? p.name }));
   const shownTemplates = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name }));
   const sources = past.map((d) => ({ id: d.id, name: d.name, type: d.type, template: d.template, clubIds: d.clubIds, skus: d.skus, season: d.season }));
   const open = plans.filter((p) => p.status !== "publicerad");
@@ -106,7 +115,7 @@ export default async function CraftSeasons() {
           </div>
           <ul className="mt-3 flex flex-col gap-2">
             {[...open, ...doneList].map((plan) => (
-              <PlanRow key={plan.id} plan={plan} names={names} today={today} />
+              <PlanRow key={plan.id} plan={plan} names={names} dolda={dolda} today={today} />
             ))}
           </ul>
         </section>
@@ -150,7 +159,7 @@ export default async function CraftSeasons() {
                   <Link href={r.href} className="nw-btn">
                     Skapa kollektion
                   </Link>
-                  <Replicate season={{ id: r.id, key: r.key, label: r.label, date: r.date, name: r.name, template: r.template }} sources={sources} templates={shownTemplates} products={pocCatalog().map((p) => ({ sku: p.sku, name: names.get(p.sku) ?? p.name }))} today={today} />
+                  <Replicate season={{ id: r.id, key: r.key, label: r.label, date: r.date, name: r.name, template: r.template, skus: r.skus }} sources={sources} templates={shownTemplates} products={offered} today={today} />
                 </div>
               </li>
             );

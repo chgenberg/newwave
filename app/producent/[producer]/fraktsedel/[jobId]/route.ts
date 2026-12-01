@@ -83,7 +83,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   </div>
   <div class="row">
     <p class="k">Från</p>
-    <div>${esc(PRODUCER_NAME[producer].The)} för Craft × ${esc(job.clubName)}, via Intersport</div>
+    <div>${esc(PRODUCER_NAME[producer].The)} – klubbkollektionen för ${esc(job.clubName)}, via Intersport</div>
   </div>
   <div class="row"><dl>${meta.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
   <div class="row"><p class="k">Innehåll</p><ul>${contents}</ul></div>

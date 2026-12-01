@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BARA_API_PLAGG } from "@/lib/poc/urval";
 import type { ShopProductView } from "@/app/api/v1/craft/products/view";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
@@ -189,11 +190,11 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </p>
       ) : null}
 
-      {/* Nya produkter läggs bara på New Waves plagg (och halsduken) när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning. */}
+      {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
       <AddProduct
         clubId={clubId}
         designs={designs}
-        products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.kind === "halsduk") : products}
+        products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
         catalogNote={catalogNote}
         sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
         onAdded={(p, existed) => {
@@ -206,7 +207,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Produkterna</h2>
         {loadError ? <p className="mt-3 text-[13.5px] text-[#9B1C1C]">{loadError}</p> : null}
         {!items && !loadError ? <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">Läser shoppen…</p> : null}
-        {items && !items.length ? <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inga produkter från Craft än. Lägg till en ovan, eller publicera en kollektion.</p> : null}
+        {items && !items.length ? <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inga produkter i klubbkollektionen än. Lägg till en ovan, eller publicera en kollektion.</p> : null}
         <ul className="mt-3 flex flex-col gap-2">
           {sorted.map((p) => {
             const gone = p.status !== "publicerad";

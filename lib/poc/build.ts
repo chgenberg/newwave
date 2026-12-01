@@ -146,7 +146,8 @@ export type GarmentSpec = {
    * Bildgranskarens besked om tryckets yta på plagget i den här färgen (lib/nwg/val.ts), för New Waves blankplagg:
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
-  review?: { besked: ZonBesked; yta: string; skal?: string };
+  /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant }) | (SpecDesign & { type: "fil" });
 };
 
@@ -637,7 +638,7 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   }
   const product = { sku: p.sku, baseId: base.id, name: base.name, garment: color.hex };
   const print = vald ? { method: d.method, zone: vald.motorId, sizeCm: vald.zon.breddCm ?? d.sizeCm } : { method: d.method, zone: d.zone, sizeCm: d.sizeCm };
-  const review = vald ? { review: { besked: vald.besked, yta: vald.zon.yta, ...(vald.skal ? { skal: vald.skal } : {}) } } : {};
+  const review = vald ? { review: { besked: vald.besked, yta: vald.zon.yta, ...(vald.skal ? { skal: vald.skal } : {}), ...(vald.zon.snorenOvanpa ? { snoren: true } : {}) } } : {};
   const z = vald?.motorId;
   const asPhoto = sameHex(color.hex, base.garmentHex);
   if (design.source.type === "ordmall") {

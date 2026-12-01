@@ -29,7 +29,7 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
           {clubName}
         </Link>
         {" / "}
-        <Link href={`${home}#craft`} className="hover:text-[#111]">
+        <Link href={`${home}#klubbkollektionen`} className="hover:text-[#111]">
           Klubbkollektionen
         </Link>
         {" / "}

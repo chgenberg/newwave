@@ -37,7 +37,7 @@ export type ProductOption = CatalogProduct & { photo?: string; method?: string; 
  */
 export type PrintZoneOption = { id: "mitt" | "vanster" | "rygg"; yta: string; breddCm?: number; hojdCm?: number; kalla: "api" | "lånad" | "härledd" | "förslag" };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -153,12 +153,13 @@ const ZONE_SOURCE: Record<PrintZoneOption["kalla"], string> = {
   api: "New Waves yta, ur deras API.",
   lånad: "New Waves yta, lånad från systerplagget – API:et har inga mått för det här plagget än.",
   härledd: "Speglad från New Waves yta.",
-  förslag: "Vårt förslag – New Wave har inte bekräftat en yta mitt på bröstet än.",
+  förslag: "Vårt förslag: API:et tillåter tryck mitt på bröstet men ger ingen storlek för det. New Wave har inte bekräftat måtten än.",
 };
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
 /** Bildgranskarens besked som en mening. */
 function reviewText(r: Review, color?: string): string {
   const i = color ? ` i ${color}` : "";
+  if (r.besked === "godkänd" && r.snoren) return `${r.yta} är godkänd${i} – trycket ligger fritt från fickor och sömmar. Snörena hänger ovanpå trycket, som på det färdiga plagget.`;
   if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
@@ -619,10 +620,19 @@ export function CollectionBuilder({
   const stopped = reviewed.filter((i) => i.review?.besked === "stoppad");
   const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
+  // Antalet i nedersta raden: det som faktiskt skapas. Förhandsvisningen visar bara de första klubbarna, så med fler
+  // klubbar än så är antalet ett tak – resten granskas när kollektionen skapas.
+  const blocked = stopped.length + unreviewed.length;
+  const createCount =
+    steg === "forhandsvisning" && blocked
+      ? picked.length <= previewClubs.length
+        ? plural(Math.max(0, productCount - blocked), "produkt", "produkter")
+        : `högst ${plural(productCount, "produkt", "produkter")}`
+      : plural(productCount, "produkt", "produkter");
   const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review));
   const reviewInfo = (
     <Info label="Om bildgranskningen">
-      Bildgranskaren tittar på varje plagg i sin färg, mot New Waves foto, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar. Är ytan stoppad i en färg läggs trycket i nästa yta som går fri. Alla produkter granskas på samma sätt innan de skapas – också de som inte visas här – och det som inte är godkänt skapas inte.
+      Bildgranskaren tittar på varje plagg i sin färg, mot New Waves foto, så att trycket inte hamnar över dragkedja, fickor eller sömmar. På en hoodie ligger brösttrycket under snörena, som på det färdiga plagget; ett bröstmärke får inte nudda dem. Är ytan stoppad i en färg läggs trycket i nästa yta som går fri. Alla produkter granskas på samma sätt innan de skapas – också de som inte visas här – och det som inte är godkänt skapas inte.
     </Info>
   );
   const reviewNote = !ready ? null : reviewing ? (
@@ -1338,7 +1348,7 @@ export function CollectionBuilder({
             ) : error ? (
               <span className="text-[#9B1C1C]">{error}</span>
             ) : ready ? (
-              at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${plural(productCount, "produkt", "produkter")}`
+              at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
             ) : (
               missing
             )}

@@ -68,6 +68,9 @@ export function OrderStatusView({ order, clubName, home }: { order: OrderView; c
   const delayed = o.status === "avbruten" ? [] : o.jobs.filter((j) => j.status === "fel");
   const delayedTitles = delayed.flatMap((j) => j.lineIds.map((id) => lineById.get(id)?.title)).filter(Boolean);
   const where = deliveryText(o);
+  // New Waves blankplagg har inget pris här (0 = priset sätts av New Wave, bara i den guidade demons provorder): raden
+  // visas utan belopp, och summan bara när något i ordern har ett pris.
+  const unpriced = o.lines.some((l) => !(l.unitSek > 0));
   const texts = [
     "Vi har tagit emot din beställning.",
     "Craft har bekräftat ordern och lämnat den till tillverkningen.",
@@ -151,26 +154,30 @@ export function OrderStatusView({ order, clubName, home }: { order: OrderView; c
               <p className="text-[15px] font-semibold">{l.title}</p>
               <p className="mt-0.5 text-[13px] text-[#6F6B63]">
                 {l.size ? `Storlek ${l.size} · ` : ""}
-                {l.qty} st{l.qty > 1 ? ` à ${kr(l.unitSek)}` : ""}
+                {l.qty} st{l.qty > 1 && l.unitSek > 0 ? ` à ${kr(l.unitSek)}` : ""}
               </p>
             </div>
-            <span className="shrink-0 text-[15px] font-semibold">{kr(l.unitSek * l.qty)}</span>
+            {l.unitSek > 0 || !unpriced ? <span className="shrink-0 text-[15px] font-semibold">{kr(l.unitSek * l.qty)}</span> : null}
           </li>
         ))}
       </ul>
-      <dl className="mt-3 grid gap-1.5">
-        {o.shipping ? (
-          <div className="flex justify-between text-[14.5px]">
-            <dt>Frakt · {o.shipping.label}</dt>
-            <dd>{kr(o.shipping.priceSek)}</dd>
+      {o.totalSek > 0 || !unpriced ? (
+        <dl className="mt-3 grid gap-1.5">
+          {o.shipping ? (
+            <div className="flex justify-between text-[14.5px]">
+              <dt>Frakt · {o.shipping.label}</dt>
+              <dd>{kr(o.shipping.priceSek)}</dd>
+            </div>
+          ) : null}
+          <div className="flex justify-between text-[18px] font-bold">
+            <dt>Summa</dt>
+            <dd>{kr(o.totalSek)}</dd>
           </div>
-        ) : null}
-        <div className="flex justify-between text-[18px] font-bold">
-          <dt>Summa</dt>
-          <dd>{kr(o.totalSek)}</dd>
-        </div>
-      </dl>
-      <p className="mt-1 text-[12.5px] text-[#6F6B63]">{o.shipping ? "Inklusive moms och frakt." : "Inklusive moms, exklusive frakt."}</p>
+        </dl>
+      ) : null}
+      <p className={`text-[12.5px] text-[#6F6B63] ${o.totalSek > 0 || !unpriced ? "mt-1" : "mt-3"}`}>
+        {unpriced ? (o.totalSek > 0 ? "Plaggens pris sätts av New Wave." : "Pris sätts av New Wave.") : o.shipping ? "Inklusive moms och frakt." : "Inklusive moms, exklusive frakt."}
+      </p>
 
       {where && (o.status !== "avbruten" || customerRemoved(o.customer)) ? <p className="mt-6 text-[14px] text-[#4A4740]">{where}</p> : null}
       <Link href={home} className="mt-6 inline-flex h-12 items-center rounded-full bg-[var(--shop)] px-6 text-[15px] font-semibold text-[var(--shop-on)]">

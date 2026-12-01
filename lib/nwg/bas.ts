@@ -1,9 +1,11 @@
 import sharp from "sharp";
 import type { Bilaga2Zone } from "@/lib/newwave/bilaga2";
 import type { NwProduct } from "@/lib/newwave/catalog";
+import { inFront } from "@/lib/newwave/inFront";
 import { printOnPhoto, surface } from "@/lib/newwave/printSurface";
 import { nwgFotoKvadrat } from "./foto";
 import raw from "./plagg.json";
+import { snorenIBild } from "./snoren";
 import { nwgPlagg, sortiment, sortimentStamp } from "./sortiment";
 import type { NwgBild, NwgFarg, NwgHinder, NwgPlagg, NwgPlaggData, NwgZon, Ruta, Vinkel } from "./types";
 
@@ -232,6 +234,7 @@ export function nwgEjKlara(): { nr: string; namn: string; skal: string }[] {
 /**
  * Plaggets eget foto i färgen `garment`, i zonens vinkel, med trycket på – som JPEG i `size` punkter. Trycket ligger
  * där `nwgTryck` säger och är så stort som det trycks. Fotots ljus och veck syns i trycket, som i övriga mockuper.
+ * Hänger huvans snören över ytan läggs de tillbaka ovanpå trycket, som de hänger på plagget (lib/nwg/snoren.ts).
  */
 export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon: string | undefined, garment: string): Promise<Buffer | null> {
   const nr = nwgNr(base.id);
@@ -255,6 +258,8 @@ export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon:
       .toBuffer({ resolveWithObject: true }),
   ]);
   const out = printOnPhoto(s, { data: photo, width: size, height: size }, { data: logo.data, width: logo.info.width, height: logo.info.height }, { dark: isDark(farg.hex), soft: true });
+  const snoren = t.zon.snorenOvanpa && vy === "fram" ? snorenIBild(nr, farg.kod, foto.ruta, size) : null;
+  if (snoren) await inFront(new Uint8ClampedArray(out.buffer, out.byteOffset, out.byteLength), new Uint8ClampedArray(photo.buffer, photo.byteOffset, photo.byteLength), size, size, snoren);
   return sharp(Buffer.from(out.buffer, out.byteOffset, out.byteLength), { raw: { width: size, height: size, channels: 4 } })
     .jpeg({ quality: 86 })
     .toBuffer();

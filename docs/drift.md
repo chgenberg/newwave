@@ -119,6 +119,18 @@ produkterna och klubbens märke (`lib/poc/film.ts`), en i taget och utan modella
 fotografier är klara; den går också att skapa från steget Sociala medier. Filmen följer med i paketet och som bilaga
 i mejlet när den väger högst 2,2 MB. Utan ffmpeg (finns i Dockerfilen) görs ingen film, och inget annat påverkas.
 
+**Köerna och stora kollektioner.** De tre köerna (fotografier, 3D-bilder, film) går igenom alla utkast som inte är
+skickade – inte bara de senaste – så också den sista klubben i en kollektion för tusen klubbar får sitt material.
+Fotografierna är det som tar tid: med gränsen 30 i timmen blir det 15 klubbar i timmen, alltså runt sju timmar för 100
+klubbar. Steget Sociala medier visar köläget som det är: hur många klubbar som har sina fotografier, ungefär hur länge
+resten dröjer och var den valda klubben står i kön. Kön tar nyaste kollektionen först. Ett fotografi som inte gick att
+göra provas igen efter en halvtimme.
+
+**Vad som finns med i flödet.** Bara New Waves blankplagg ur Merch API:et. Stickat (halsduken) och broderat (kepsen) är
+dolda, inte borttagna (`lib/poc/urval.ts`): de går inte att välja i klubbkollektionen, läggs inte till i shopparna,
+föreslås inte i säsongerna, följer inte med i den guidade demon och visas inte i ordmärkets förhandsvisning.
+`NEXT_PUBLIC_ANDRA_PRODUKTER=1` visar dem igen – värdet bakas in när sajten byggs, så det kräver en ny driftsättning.
+
 Knappen i mejlet går till klubbens shop. I dag är det demoshoppen på vår sajt, som ligger bakom sajtlösenordet: före
 ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.
 

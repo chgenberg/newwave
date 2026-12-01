@@ -3,7 +3,7 @@ import { pocClub } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
 import { filmLage, filmUrl, hasFfmpeg } from "@/lib/poc/film";
-import { FOTON_FRAN, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
+import { FOTON_FRAN, fotoKoLage, fotoMinuter, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
 import { mejlLage } from "@/lib/poc/klubbmejl";
 import { getDesign, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
@@ -38,8 +38,17 @@ export type OversiktUtkast = {
    */
   film: { url: string; finns: boolean };
 };
-/** `vantar`: fotografierna saknas men kön på servern gör dem – läs om en stund. */
-export type OversiktFoton = { miljo?: string; plagg?: string; vantar: boolean };
+/**
+ * `vantar`: fotografierna saknas men kön på servern gör dem. `minuter`: ungefär hur länge det dröjer, efter klubbens
+ * plats i kön. `vilar`: de gick inte att göra och provas igen inom en halvtimme.
+ */
+export type OversiktFoton = { miljo?: string; plagg?: string; vantar: boolean; minuter?: number; vilar?: boolean };
+/**
+ * Fotokön för designernas klubbar: hur många som ska ha fotografier (`klubbar`), hur många som har dem (`klara`),
+ * ungefär hur många minuter det dröjer tills den sista är klar (`minuter`, null när inget väntar), timmens gräns
+ * (`perTimme`) och hur många klubbar vars fotografier vilar efter ett misslyckat försök.
+ */
+export type OversiktFotoKo = { klubbar: number; klara: number; minuter: number | null; perTimme: number; vilar: number };
 export type OversiktKlubb = { clubId: string; clubName: string; logo: string; colors: string[]; draft: OversiktUtkast | null; foton: OversiktFoton; products: OversiktProdukt[] };
 export type Oversikt = {
   designs: { id: string; name: string }[];
@@ -49,6 +58,8 @@ export type Oversikt = {
   drafts: number;
   /** Fotografier görs till klubbarnas material här (bildmodellen går att nå och är inte avstängd). */
   fotonKravs: boolean;
+  /** Köläget för fotografierna, alla sidor. Null när fotografier inte görs här. */
+  fotoKo: OversiktFotoKo | null;
   mejl: { installt: boolean; pa: boolean; prov: boolean };
   /** Filmer går att göra här (ffmpeg finns på servern). */
   filmGar: boolean;
@@ -95,13 +106,23 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
 
   const kravs = fotonKravs();
   const sidansUtkast = valda.flatMap((id) => (utkast.get(id) ? [utkast.get(id)!] : []));
-  const [klubbar, foton, filmer, filmGar] = await Promise.all([
+  // Fotografierna för alla klubbars utkast, inte bara sidans: köläget gäller hela kollektionen.
+  const [klubbar, foton, ko, filmer, filmGar] = await Promise.all([
     Promise.all(valda.map((id) => pocClub(id).catch(() => null))),
-    fotonFor(sidansUtkast),
+    fotonFor([...utkast.values()]),
+    kravs ? fotoKoLage().catch(() => null) : null,
     Promise.all(sidansUtkast.map(async (d) => [d.id, await filmLage(d).catch(() => ({ finns: false, v: "" }))] as const)),
     hasFfmpeg(),
   ]);
   const film = new Map(filmer);
+  const iKo = new Map((ko?.rader ?? []).map((r) => [r.id, r]));
+  /** Väntar utkastet på fotografier? Köns egen lista gäller; gick den inte att läsa gäller samma villkor som kön har. */
+  const vantarPa = (d: ContentDraft) => (ko ? iKo.has(d.id) : Boolean(kravs && foton.get(d.id)?.klara === false && d.status === "utkast" && Date.parse(d.updatedAt) >= FOTON_FRAN));
+  const egna = [...utkast.values()];
+  const koRader = egna.flatMap((d) => (iKo.get(d.id) ? [iKo.get(d.id)!] : []));
+  const sist = Math.max(0, ...koRader.filter((r) => !r.vilar).map((r) => ko?.fore.get(r.id) ?? 0));
+  const klara = egna.filter((d) => foton.get(d.id)?.produktId && foton.get(d.id)?.klara).length;
+  const fotoKo: OversiktFotoKo | null = kravs ? { klubbar: klara + egna.filter(vantarPa).length, klara, minuter: ko && sist ? fotoMinuter(sist, ko) : null, perTimme: ko?.perTimme ?? 0, vilar: koRader.filter((r) => r.vilar).length } : null;
 
   const items = valda.map((clubId, i): OversiktKlubb => {
     const club = klubbar[i];
@@ -132,7 +153,8 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
       foton: {
         ...(f?.miljo ? { miljo: f.miljo } : {}),
         ...(f?.plagg ? { plagg: f.plagg } : {}),
-        vantar: Boolean(kravs && draft && f && !f.klara && draft.status === "utkast" && Date.parse(draft.updatedAt) >= FOTON_FRAN),
+        vantar: Boolean(draft && vantarPa(draft)),
+        ...(draft && ko && iKo.get(draft.id) ? (iKo.get(draft.id)!.vilar ? { vilar: true } : { minuter: fotoMinuter(ko.fore.get(draft.id) ?? 0, ko) }) : {}),
       },
       products: mine.map((p) => ({ id: p.id, sku: p.sku, title: p.title, namn: catalogProduct(p.sku)?.name ?? "", mockupUrl: p.mockupUrl, tre: nwgTre(p) })),
     };
@@ -150,6 +172,7 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
     products: products.length,
     drafts: drafts.length,
     fotonKravs: kravs,
+    fotoKo,
     mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
     filmGar,
     utanUtkast,

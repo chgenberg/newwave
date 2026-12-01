@@ -204,7 +204,7 @@ export function Checkout({ clubId, clubName, home }: { clubId: string; clubName:
           </button>
           <p className="mt-3 text-[12px] leading-snug text-[#6F6B63]">
             {craft.length
-              ? "Det här är en demo av Intersports klubbshop: varorna från Craft skickas som en order till tillverkningen, men inget mejl går iväg och inga pengar dras."
+              ? "Det här är en demo av Intersports klubbshop: varorna ur klubbkollektionen skickas som en order till tillverkningen, men inget mejl går iväg och inga pengar dras."
               : "Det här är en demo av Intersports klubbshop: ingen beställning skickas, inget mejl går iväg och inga pengar dras."}
           </p>
         </div>
@@ -279,13 +279,13 @@ function FollowOrder({ platform, mixed, home }: { platform: PlatformOrder; mixed
           <p className="text-[15px] font-semibold">Ordernummer {platform.number}</p>
           {platform.totalSek !== undefined ? (
             <p className="text-[13.5px] text-[#4A4740]">
-              {mixed ? "Varorna från Craft: " : "Summa "}
+              {mixed ? "Klubbkollektionen: " : "Summa "}
               <span className="font-semibold text-[#111]">{kr(platform.totalSek)}</span>
               {platform.shipping ? ` inklusive frakt (${platform.shipping.label.toLowerCase()}, ${platform.shipping.priceSek ? kr(platform.shipping.priceSek) : "fri frakt"})` : ""}
             </p>
           ) : null}
           <p className="text-[13.5px] text-[#6F6B63]">
-            Följ ordern från bekräftad till skickad, med spårningsnummer.{mixed ? " Statussidan visar varorna från Craft." : ""}
+            Följ ordern från bekräftad till skickad, med spårningsnummer.{mixed ? " Statussidan visar varorna ur klubbkollektionen." : ""}
           </p>
         </div>
         <Link href={platform.statusUrl} className="inline-flex h-11 shrink-0 items-center rounded-full bg-[var(--shop)] px-5 text-[14.5px] font-semibold text-[var(--shop-on)]">

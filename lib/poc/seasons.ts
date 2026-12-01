@@ -1,28 +1,29 @@
-import { craftCalendar, SEASON_OF, seasonProducts, TEMPLATES } from "@/lib/newwave/craftCalendar";
+import { craftCalendar, SEASON_OF, TEMPLATES } from "@/lib/newwave/craftCalendar";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
 import type { Season } from "@/lib/scarfScene";
 import { clubProductDrafts, godkandaUtkast } from "./build";
-import { pocCatalog, sellable } from "./catalog";
+import { baseById, catalogProduct, type GarmentType, garmentType, nwgOfType, pocCatalog, sellable } from "./catalog";
 import { ContentError, type ContentSeason, createDrafts } from "./content";
 import { iso, newId, query, tx } from "./db";
 import { getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { Design } from "./types";
+import { doldIFlodet } from "./urval";
 
 /**
  * Säsongerna kopplade till klubbkollektionen (del E i steg 3, se docs/poc-flode.md). Stefan i mötet: "nu är det höst…
  * regnperiod… nu är det maj… och då vill vi snabbt replikera den".
  *
  * - Raderna: kampanjkalenderns tillfällen (lib/newwave/craftCalendar.ts) och Crafts egna säsonger – säsongsstart,
- *   cupsäsong, sommarlov, regnperiod och jul. Varje rad föreslår produkter ur POC-katalogen och en ordmall, och
- *   länkar till klubbkollektionen med förvalen.
+ *   cupsäsong, sommarlov, regnperiod och jul. Varje rad föreslår New Waves blankplagg efter årstiden och en ordmall,
+ *   och länkar till klubbkollektionen med förvalen.
  * - Planerna: en design, klubbarna, produkterna och dagen den ska publiceras. `runDuePlans` publicerar planerna vars
  *   dag kommit (routen POST /api/v1/craft/sasong/kor), `runPlan` en plan direkt ("Publicera nu").
  */
 
 // ── Säsongerna ──────────────────────────────────────────────────────────────
 
-/** `products` är plaggen säsongen gärna lyfter, som basplagg i New Waves katalog (samma som kampanjmallarnas). */
-type Own = { key: string; label: string; month: number; day: number; nature: Season; hook: string; line: string; brief: string; template: string; products?: string[] };
+/** `lift` är plaggtyperna säsongen gärna lyfter; de föreslås före årstidens övriga. */
+type Own = { key: string; label: string; month: number; day: number; nature: Season; hook: string; line: string; brief: string; template: string; lift?: GarmentType[] };
 
 /** Crafts egna säsonger: när kollektionen ska ligga ute, och orden som följer med i klubbarnas texter. */
 const OWN: Own[] = [
@@ -36,7 +37,7 @@ const OWN: Own[] = [
     line: "Lagom till vårens första träningar och matcher utomhus.",
     brief: "Fotboll, friidrott och de andra utomhussporterna drar igång. T-shirt och hoodie till spelare, ledare och föräldrar.",
     template: "stadion",
-    products: ["p001", "p004"],
+    lift: ["t-shirt", "hoodie"],
   },
   {
     key: "cupsasong",
@@ -48,7 +49,7 @@ const OWN: Own[] = [
     line: "Samma tröja på hela laget – och på föräldrarna och syskonen vid sidlinjen.",
     brief: "Maj och juni är cupernas tid. T-shirt till hela laget och något varmt till de tidiga morgnarna.",
     template: "college-bage",
-    products: ["p001", "p004"],
+    lift: ["t-shirt", "hoodie"],
   },
   {
     key: "sommarlov",
@@ -58,9 +59,9 @@ const OWN: Own[] = [
     nature: "sommar",
     hook: "Sommarlov i klubbens färger",
     line: "Till lägret, cuperna och de långa kvällarna vid planen.",
-    brief: "Läger och sommarträning. Lätta plagg, och något till de svala kvällarna.",
+    brief: "Läger och sommarträning. T-shirt och piké till de varma dagarna.",
     template: "solnedgang",
-    products: ["p001", "poc-joggingbyxor"],
+    lift: ["t-shirt"],
   },
   {
     key: "sasongsstart-inne",
@@ -72,7 +73,7 @@ const OWN: Own[] = [
     line: "Lagom till säsongsstarten i hallen och de första matcherna.",
     brief: "Innebandy, handboll, basket och ishockey drar igång. Hoodie och t-shirt till träningen och läktaren.",
     template: "kapsel",
-    products: ["p004", "p001"],
+    lift: ["hoodie", "t-shirt"],
   },
   {
     key: "regnperiod",
@@ -82,9 +83,9 @@ const OWN: Own[] = [
     nature: "höst",
     hook: "Regnet kommer – klubbkänslan stannar",
     line: "Varma lager för regniga kvällar på läktaren och vägen till träningen.",
-    brief: "Hösten blir blöt. Softshelljacka, hoodie och joggingbyxor som håller värmen, och halsduken till läktaren.",
+    brief: "Hösten blir blöt. Hoodie, crewneck och zip-hoodie som håller värmen.",
     template: "hjalmen",
-    products: ["p006", "p004", "poc-joggingbyxor"],
+    lift: ["hoodie"],
   },
   {
     key: "jul",
@@ -94,9 +95,9 @@ const OWN: Own[] = [
     nature: "vinter",
     hook: "En julklapp i klubbens färger",
     line: "Till spelaren, ledaren och den som står på läktaren varje helg.",
-    brief: "Julklapparna säljer i december: halsduk, mössa och hoodie i klubbens färger.",
+    brief: "Julklapparna säljer i december: crewneck och hoodie i klubbens färger.",
     template: "lagerkrans",
-    products: ["poc-sweatshirt", "p004"],
+    lift: ["crewneck", "hoodie"],
   },
 ];
 
@@ -130,7 +131,7 @@ export type SeasonRow = ContentSeason & {
   year: number;
   kind: "egen" | "kalender";
   brief: string;
-  /** Föreslagna produkter ur POC-katalogen. */
+  /** Föreslagna produkter: New Waves blankplagg (artikelnumret är New Waves produktnummer), och halsduken när den är med i flödet. */
   skus: string[];
   /** Föreslagen ordmall och dess namn. */
   template: string;
@@ -152,28 +153,33 @@ const slug = (s: string) =>
 
 const ymd = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
+/** Plaggtyperna per årstid, i den ordning de föreslås: lätt på sommaren, varmt på hösten och vintern. */
+const NATURE_TYPES: Record<Season, GarmentType[]> = {
+  vår: ["t-shirt", "crewneck", "hoodie"],
+  sommar: ["t-shirt", "piké"],
+  höst: ["hoodie", "crewneck", "zip-hoodie"],
+  vinter: ["hoodie", "crewneck", "zip-hoodie"],
+};
+
+/** Plaggtyperna bland kampanjmallens produkter (basplagg i den äldre katalogen, t.ex. p004 Hoodie), lästa ur namnen. */
+const typesOf = (baseIds: string[] = []): GarmentType[] => baseIds.flatMap((id) => garmentType(baseById(id)?.name ?? "") ?? []);
+
 /**
- * Produkterna för säsongen: kampanjmallens produkter som finns i POC-katalogen, sedan säsongens plagg ur
- * `seasonProducts` (katalogens årstider via plaggets basplagg), och halsduken när det är kallt. Högst fyra.
+ * Produkterna för säsongen: New Waves blankplagg, aldrig platshållarna. Först plaggtyperna som säsongen eller
+ * kampanjmallen lyfter (`lift`), sedan årstidens – ett plagg per typ ur New Waves sortiment (`nwgOfType`). Halsduken
+ * följer med på hösten och vintern när stickat är med i flödet (lib/poc/urval.ts). Högst fyra. Är sortimentet inte
+ * hämtat blir förslaget tomt (eller bara halsduken), och klubbkollektionen visar då sina egna förval.
  */
-export function suggestSkus(nature: Season, templateProducts: string[] = []): string[] {
-  const garments = pocCatalog().filter((p) => p.kind === "plagg" && p.baseId);
-  const skuOf = (baseId: string) => garments.filter((p) => p.baseId === baseId).map((p) => p.sku);
-  const fromTemplate = templateProducts.flatMap(skuOf);
-  const seasonal = seasonProducts(
-    nature,
-    garments.map((p) => p.baseId!),
-    4,
-  ).flatMap(skuOf);
-  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk").map((p) => p.sku) : [];
-  const list = [...new Set([...fromTemplate, ...seasonal])].slice(0, scarf.length ? 3 : 4);
-  return [...list, ...scarf];
+export function suggestSkus(nature: Season, lift: GarmentType[] = []): string[] {
+  const garments = [...new Set([...lift, ...NATURE_TYPES[nature]])].flatMap((type) => nwgOfType(type)?.sku ?? []);
+  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk" && !doldIFlodet(p)).map((p) => p.sku) : [];
+  return [...garments.slice(0, scarf.length ? 3 : 4), ...scarf];
 }
 
 type Base = Omit<SeasonRow, "templateName" | "href" | "template"> & { wanted: string };
 
 function ownRow(o: Own, year: number): Base {
-  return { id: `${o.key}-${year}`, key: o.key, label: o.label, nature: o.nature, hook: o.hook, line: o.line, brief: o.brief, date: ymd(year, o.month, o.day), year, kind: "egen", skus: suggestSkus(o.nature, o.products), name: `${o.label} ${year}`, wanted: o.template };
+  return { id: `${o.key}-${year}`, key: o.key, label: o.label, nature: o.nature, hook: o.hook, line: o.line, brief: o.brief, date: ymd(year, o.month, o.day), year, kind: "egen", skus: suggestSkus(o.nature, o.lift), name: `${o.label} ${year}`, wanted: o.template };
 }
 
 function calendarRow(occasion: string, date: string): Base {
@@ -191,7 +197,7 @@ function calendarRow(occasion: string, date: string): Base {
     date,
     year,
     kind: "kalender",
-    skus: suggestSkus(nature, t?.products),
+    skus: suggestSkus(nature, typesOf(t?.products)),
     name: `${occasion} ${year}`,
     wanted: OCCASION_TEMPLATE[occasion] ?? NATURE_TEMPLATE[nature],
   };
@@ -422,11 +428,15 @@ export async function runPlan(id: string, origin: string): Promise<SeasonPlan> {
     if (!design) throw new Error("Designen finns inte längre.");
     const unknown = plan.skus.filter((s) => !sellable(s));
     if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
+    // Det som är dolt i flödet just nu (stickat, lib/poc/urval.ts) skapas inte, också när en äldre plan ber om det –
+    // som i klubbkollektionens publiceringsroute. Planen i databasen ändras inte.
+    const skus = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }));
+    if (!skus.length) throw new Error("Planens produkter finns inte med i flödet just nu.");
     const season = plan.season ? await seasonById(plan.season) : null;
     for (let i = 0; i < plan.clubIds.length; i += BATCH) {
       const part = plan.clubIds.slice(i, i + BATCH);
       // Bara det bildgranskaren godkänt skapas (tryckets yta i plaggets färg, på New Waves blankplagg).
-      const { ok: drafts } = godkandaUtkast(await clubProductDrafts(design, part, plan.skus));
+      const { ok: drafts } = godkandaUtkast(await clubProductDrafts(design, part, skus));
       const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
       const clubs = [...new Set(rows.map((r) => r.clubId))];
       result.published += rows.length;

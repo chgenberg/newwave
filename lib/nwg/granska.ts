@@ -5,6 +5,7 @@ import { iBild } from "./bas";
 import { nwgFoto } from "./foto";
 import { nwgPlagg } from "./sortiment";
 import type { NwgZon } from "./types";
+import { nwgSnoren } from "./snoren";
 
 /**
  * Bildgranskaren: en bildmodell tittar på en tryckyta inritad på New Waves eget foto – i just den färgen – och bedömer
@@ -74,6 +75,15 @@ Godkänn bara om hela rutan ligger på slätt tyg på en och samma del av plagge
 Underkänn också om rutan går ut på en ärm eller utanför plagget. Ett veck i tyget är inget hinder.
 Var noga i närbilden: titta längs hela rutans kant. Är du osäker på om rutan nuddar ett hinder, underkänn och säg vad du ser.`;
 
+/**
+ * För en yta som huvans snören hänger över (brösttrycket på en hoodie): plagget trycks med snörena undanlagda, och i
+ * bilden ligger de ovanpå trycket (lib/nwg/snoren.ts). Snörena är då inget hinder – allt annat gäller som vanligt.
+ */
+const SYSTEM_SNOREN = SYSTEM.replace("- snöre (också snörets ände), dragkedja, knappar eller knappslå", "- dragkedja, knappar eller knappslå").replace(
+  "Underkänn också om rutan går ut på en ärm",
+  "Huvans snören får hänga över rutan: plagget trycks med snörena undanlagda, och i bilden ligger de ovanpå trycket. Snören och snörändar är alltså inget hinder här, och ska inte stå i listan över hinder.\nUnderkänn också om rutan går ut på en ärm",
+);
+
 const W = 1000;
 
 /** De tre bilderna till granskaren: hela plagget med rutan, närbilden med och utan. Mörka plagg ljusas. */
@@ -104,7 +114,10 @@ export const granskarenPa = () => hasOpenAIKey() && process.env.NWG_GRANSKA !== 
  * köra (ingen nyckel, avstängd, fotot saknas) eller anropet misslyckas – då gäller måtten och ytans grundgranskning.
  */
 export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Promise<(Granskning & { sparad: boolean }) | null> {
-  const nyckel = `${nr}|${fargkod}|${zon.id}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}`;
+  // Snörena får bara hänga över ytan där de är uppletade i färgens foto – annars går de inte att lägga tillbaka
+  // ovanpå trycket i bilden, och då gäller den vanliga regeln.
+  const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
+  const nyckel = `${nr}|${fargkod}|${zon.id}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}`;
   await ready();
   const [hit] = await query("SELECT * FROM nwg_granskningar WHERE nyckel = $1", [nyckel]);
   if (hit) return { godkand: Boolean(hit.godkand), hinder: (hit.hinder as string[]) ?? [], utanfor: Boolean(hit.utanfor), motivering: String(hit.motivering), sparad: true };
@@ -117,7 +130,7 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   if (!foto) return null;
   try {
     const svar = await generateJson<{ hinder: string[]; utanforKroppen: boolean; godkand: boolean; motivering: string }>({
-      system: SYSTEM,
+      system: snorenOver ? SYSTEM_SNOREN : SYSTEM,
       user: `Plagg: ${plagg.namn}, ${vald.namn}, sett ${zon.vy === "fram" ? "framifrån" : zon.vy === "bak" ? "bakifrån" : "från sidan"}. Ytan: ${zon.yta.toLowerCase()}${zon.breddCm ? `, ${zon.breddCm} × ${zon.hojdCm} cm` : ""}. Är placeringen godkänd?`,
       schemaName: "placering",
       schema: JSON_SCHEMA,

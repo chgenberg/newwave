@@ -1,7 +1,7 @@
 import { hasOpenAIKey } from "@/lib/openai";
 import { designById, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
-import { type ContentDraft, ContentError, garmentPhoto, garmentPhotos, internCtx, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft } from "./content";
+import { type ContentDraft, ContentError, type DraftProduct, garmentPhoto, garmentPhotos, getDraft, internCtx, type KoUtkast, koUtkast, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft, scenesPerHour } from "./content";
 import { filmLage, hasFfmpeg, klubbFilm } from "./film";
 import { getClubProduct } from "./store";
 import type { ClubProduct } from "./types";
@@ -18,13 +18,16 @@ import type { ClubProduct } from "./types";
 /** Fotona krävs för klubbens mejl när bildmodellen går att nå; `KLUBBFOTON=0` stänger av dem. */
 export const fotonKravs = () => hasOpenAIKey() && process.env.KLUBBFOTON !== "0";
 
+/** Det köerna behöver veta om ett utkast: id och produkternas id och artikelnummer (hela utkastet eller köns lätta rad). */
+type Latt = { id: string; products: Pick<DraftProduct, "id" | "sku">[] };
+
 /** Produkten vars fotografier följer med klubbens material: utkastets första plagg. */
-export const fotoProdukt = (draft: Pick<ContentDraft, "products">) => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
+export const fotoProdukt = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P | null => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
 
 export type FotoLage = { produktId: string | null; miljo: string | null; plagg: string | null; klara: boolean };
 
 /** Vilka fotografier som finns för varje utkast. Ett utkast utan plagg behöver inga och räknas som klart. */
-export async function fotonFor(drafts: Pick<ContentDraft, "id" | "products">[]): Promise<Map<string, FotoLage>> {
+export async function fotonFor(drafts: Latt[]): Promise<Map<string, FotoLage>> {
   const valda = drafts.map((d) => ({ id: d.id, produkt: fotoProdukt(d) }));
   const ids = valda.flatMap((v) => (v.produkt ? [v.produkt.id] : []));
   const [miljo, plagg] = await Promise.all([scenePhotos(ids), garmentPhotos(ids)]);
@@ -53,9 +56,76 @@ export async function produktMockup(product: ClubProduct, size = 1200): Promise<
  */
 export const FOTON_FRAN = Date.parse(process.env.KLUBBFOTON_FRAN || "2026-12-01T13:30:00Z");
 
-const g = globalThis as unknown as { pocFotoKo?: boolean; pocFotoFel?: Map<string, number>; pocFilmKo?: boolean; pocFilmFel?: Map<string, number> };
+const g = globalThis as unknown as {
+  pocFotoKo?: boolean;
+  pocFotoFel?: Map<string, number>;
+  pocFilmKo?: boolean;
+  pocFilmFel?: Map<string, number>;
+  pocFilmKlar?: Map<string, string>;
+  pocFotoLage?: { at: number; lage: Promise<FotoKoLage> };
+};
 /** Ett foto som inte gick att göra provas igen först efter en halvtimme. */
 const VILA_MS = 30 * 60_000;
+
+/** Ett utkast i fotokön: vilka fotografier som saknas, och om de vilar efter ett misslyckat försök. */
+export type FotoKoRad = { id: string; designId: string; clubId: string; produktId: string; saknas: PhotoKind[]; vilar: boolean };
+
+/**
+ * Fotokön som den är just nu: alla utkast som saknar fotografier, i den ordning kön tar dem – nyaste först. Tom när
+ * fotografier inte görs här. Kön själv och sidan Sociala medier läser samma lista, så det sidan säger om kön är det
+ * kön gör.
+ */
+export async function fotoKo(): Promise<FotoKoRad[]> {
+  if (!fotonKravs()) return [];
+  const utkast = await koUtkast(FOTON_FRAN);
+  const lage = await fotonFor(utkast);
+  const fel = g.pocFotoFel;
+  const nu = Date.now();
+  return utkast.flatMap((d) => {
+    const l = lage.get(d.id);
+    if (!l?.produktId || l.klara) return [];
+    const saknas = (["plagg", "miljo"] as const).filter((slag) => !l[slag]);
+    return [{ id: d.id, designId: d.designId, clubId: d.clubId, produktId: l.produktId, saknas, vilar: saknas.every((slag) => (fel?.get(`${slag}:${l.produktId}`) ?? 0) > nu) }];
+  });
+}
+
+/**
+ * Köläget till sidan: raderna, hur många fotografier kön gör till och med varje utkasts egna (`fore`), timmens gräns
+ * och hur många som går att göra just nu.
+ */
+export type FotoKoLage = { rader: FotoKoRad[]; fore: Map<string, number>; foton: number; perTimme: number; kvarNu: number };
+
+/** Köläget, sparat några sekunder: sidan läser om det medan fotografierna görs. */
+export function fotoKoLage(): Promise<FotoKoLage> {
+  const hit = g.pocFotoLage;
+  if (hit && Date.now() - hit.at < 5000) return hit.lage;
+  const lage = (async (): Promise<FotoKoLage> => {
+    const [rader, kvarNu] = await Promise.all([fotoKo(), scenesLeft()]);
+    const fore = new Map<string, number>();
+    let n = 0;
+    for (const r of rader) {
+      if (!r.vilar) n += r.saknas.length;
+      fore.set(r.id, n);
+    }
+    return { rader, fore, foton: n, perTimme: scenesPerHour(), kvarNu };
+  })();
+  g.pocFotoLage = { at: Date.now(), lage };
+  lage.catch(() => (g.pocFotoLage = undefined));
+  return lage;
+}
+
+/** Fotografier kön hinner per minut när timmens gräns inte bromsar (se `korFotoKo`, som går en gång i minuten). */
+const PER_VARV = 2;
+
+/**
+ * Ungefär hur många minuter det dröjer tills kön har gjort `n` fotografier: två i minuten så länge timmens gräns
+ * räcker, därefter i gränsens takt (`POC_MILJOBILD_PER_HOUR`). En uppskattning – sidan skriver "cirka".
+ */
+export function fotoMinuter(n: number, l: Pick<FotoKoLage, "perTimme" | "kvarNu">): number {
+  if (n <= 0) return 0;
+  if (n <= l.kvarNu) return Math.max(2, Math.ceil(n / PER_VARV) + 1);
+  return Math.ceil((n / Math.max(1, Math.min(l.perTimme, PER_VARV * 60))) * 60);
+}
 
 export type FotoResultat = { gjorda: number; fel: number; vantar: number };
 
@@ -70,25 +140,22 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
   const slut = Date.now() + (opts.maxMs ?? 45_000);
   const res: FotoResultat = { gjorda: 0, fel: 0, vantar: 0 };
   try {
-    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= FOTON_FRAN);
-    const lage = await fotonFor(drafts);
-    const kvar: { draft: ContentDraft; produktId: string; slag: PhotoKind }[] = [];
-    for (const d of drafts) {
-      const l = lage.get(d.id);
-      if (!l?.produktId || l.klara) continue;
-      for (const slag of ["plagg", "miljo"] as const) if (!l[slag] && (fel.get(`${slag}:${l.produktId}`) ?? 0) < Date.now()) kvar.push({ draft: d, produktId: l.produktId, slag });
-    }
+    const kvar = (await fotoKo()).flatMap((k) => k.saknas.filter((slag) => (fel.get(`${slag}:${k.produktId}`) ?? 0) < Date.now()).map((slag) => ({ id: k.id, produktId: k.produktId, slag })));
     res.vantar = kvar.length;
     let mockup = null as { id: string; bild: Buffer | null } | null;
+    let utkast = null as ContentDraft | null;
     for (const k of kvar) {
-      if (res.gjorda >= (opts.max ?? 2) || Date.now() > slut || (await scenesLeft()) <= 0) break;
+      if (res.gjorda >= (opts.max ?? PER_VARV) || Date.now() > slut || (await scenesLeft()) <= 0) break;
       try {
+        if (utkast?.id !== k.id) utkast = await getDraft(k.id);
+        // Utkastet kan ha tagits bort eller skickats sedan listan lästes.
+        if (!utkast) continue;
         if (mockup?.id !== k.produktId) {
           const product = await getClubProduct(k.produktId);
           mockup = { id: k.produktId, bild: product ? await produktMockup(product) : null };
         }
         if (!mockup.bild) throw new Error("produktens bild gick inte att rita");
-        await (k.slag === "plagg" ? garmentPhoto : scenePhoto)(k.produktId, { mockup: mockup.bild, season: k.draft.season });
+        await (k.slag === "plagg" ? garmentPhoto : scenePhoto)(k.produktId, { mockup: mockup.bild, season: utkast.season });
         res.gjorda++;
         res.vantar--;
       } catch (e) {
@@ -98,36 +165,66 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
         console.error(`poc/foton ${k.slag} ${k.produktId}: ${e instanceof Error ? e.message : e}`);
       }
     }
-    if (res.gjorda || res.fel) console.log(`poc/foton: ${res.gjorda} gjorda, ${res.fel} fel, ${res.vantar} väntar`);
+    if (res.gjorda || res.fel) {
+      g.pocFotoLage = undefined;
+      console.log(`poc/foton: ${res.gjorda} gjorda, ${res.fel} fel, ${res.vantar} väntar`);
+    }
     return res;
   } finally {
     g.pocFotoKo = false;
   }
 }
 
+/** Så många utkast kön kontrollerar åt gången, och hur länge ett varv får leta efter en film att göra. */
+const FILM_OMGANG = 25;
+const FILM_LETA_MS = 15_000;
+
 /**
  * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade: en per varv, eftersom ffmpeg tar
  * tio–tjugo sekunder. Den görs när fotografierna är klara, så att den klipps en gång och med dem i. Kostar inga pengar.
  * Null när kön redan går eller ffmpeg saknas; annars antalet filmer som gjordes.
+ *
+ * Kön går igenom alla utkast, inte bara de senaste. Utkast vars film redan finns kommer den ihåg (tills utkastet eller
+ * dess fotografier ändras), så att ett varv inte behöver fråga filsystemet om tusentals filmer.
  */
 export async function korFilmKo(): Promise<number | null> {
   if (g.pocFilmKo || !(await hasFfmpeg())) return null;
   g.pocFilmKo = true;
   const fel = (g.pocFilmFel ??= new Map());
+  const klar = (g.pocFilmKlar ??= new Map());
+  const slut = Date.now() + FILM_LETA_MS;
   try {
-    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= FOTON_FRAN && (fel.get(d.id) ?? 0) < Date.now());
-    const foton = fotonKravs() ? await fotonFor(drafts) : null;
-    for (const d of drafts) {
+    const utkast = await koUtkast(FOTON_FRAN);
+    const foton = fotonKravs() ? await fotonFor(utkast) : null;
+    const stampel = (d: KoUtkast) => `${d.updatedAt}|${foton?.get(d.id)?.miljo ?? ""}|${foton?.get(d.id)?.plagg ?? ""}`;
+    const kvar = utkast.filter((d) => {
       const l = foton?.get(d.id);
-      if (l?.produktId && !l.klara) continue;
-      if ((await filmLage(d)).finns) continue;
-      try {
-        if (!(await klubbFilm(d, await internCtx()))) fel.set(d.id, Date.now() + VILA_MS);
-      } catch (e) {
-        fel.set(d.id, Date.now() + VILA_MS);
-        console.error(`poc/film ${d.clubId} ${d.designId}: ${e instanceof Error ? e.message : e}`);
+      return !(l?.produktId && !l.klara) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
+    });
+    // Minnet ska inte växa med utkast som inte längre finns i kön.
+    if (klar.size > utkast.length + 500) {
+      const finns = new Set(utkast.map((d) => d.id));
+      for (const id of klar.keys()) if (!finns.has(id)) klar.delete(id);
+    }
+    for (let i = 0; i < kvar.length && Date.now() < slut; i += FILM_OMGANG) {
+      const omgang = kvar.slice(i, i + FILM_OMGANG);
+      const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), status: "utkast", limit: FILM_OMGANG })).map((d) => [d.id, d]));
+      for (const k of omgang) {
+        const d = hela.get(k.id);
+        if (!d) continue;
+        if ((await filmLage(d)).finns) {
+          klar.set(k.id, stampel(k));
+          continue;
+        }
+        try {
+          if (await klubbFilm(d, await internCtx())) klar.set(k.id, stampel(k));
+          else fel.set(d.id, Date.now() + VILA_MS);
+        } catch (e) {
+          fel.set(d.id, Date.now() + VILA_MS);
+          console.error(`poc/film ${d.clubId} ${d.designId}: ${e instanceof Error ? e.message : e}`);
+        }
+        return 1;
       }
-      return 1;
     }
     return 0;
   } finally {

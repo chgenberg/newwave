@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
-import { sellable } from "@/lib/poc/catalog";
+import { catalogProduct, sellable } from "@/lib/poc/catalog";
 import { getDesign, upsertClubProducts } from "@/lib/poc/store";
+import { doldIFlodet } from "@/lib/poc/urval";
 
 export const maxDuration = 120;
 
@@ -36,10 +37,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // En produkt som inte säljs längre (hubben har tagit bort den) går inte heller att publicera.
   const unknown = parsed.data.skus.filter((sku) => !sellable(sku));
   if (unknown.length) return Response.json({ error: `Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}. Se /api/v1/catalog.` }, { status: 400 });
+  // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts): bara New Waves blankplagg skapas, också när en
+  // äldre länk eller plan ber om halsduken.
+  const skus = parsed.data.skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
+  if (!skus.length) return Response.json({ error: "Produkterna finns inte med i flödet just nu. Välj plagg ur New Waves sortiment." }, { status: 400 });
   try {
     const design = await getDesign(id);
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-    const all = await clubProductDrafts(design, parsed.data.clubIds, parsed.data.skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
+    const all = await clubProductDrafts(design, parsed.data.clubIds, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
     if (!all.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
     const { ok: drafts, stoppade } = godkandaUtkast(all);
     const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];

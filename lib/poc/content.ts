@@ -737,13 +737,45 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
   return { drafts: rows.length, clubIds: [...done], skipped: ids.filter((id) => !done.has(id)), missingEmail: rows.filter((r) => !r.mail.to.length).length };
 }
 
-export async function listDrafts(f: { designId?: string; status?: DraftStatus; limit?: number } = {}): Promise<ContentDraft[]> {
+export async function listDrafts(f: { designId?: string; status?: DraftStatus; limit?: number; ids?: string[] } = {}): Promise<ContentDraft[]> {
+  if (f.ids && !f.ids.length) return [];
   const rows = await q(
     `SELECT * FROM poc_content_drafts WHERE ($1::text IS NULL OR design_id = $1) AND ($2::text IS NULL OR status = $2)
+       AND ($4::text[] IS NULL OR id = ANY($4))
      ORDER BY updated_at DESC, club_name LIMIT $3`,
-    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000)],
+    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000), f.ids ?? null],
   );
   return rows.map(toDraft);
+}
+
+/** Ett utkast som köerna ser det: bara det som behövs för att hitta arbete. */
+export type KoUtkast = { id: string; designId: string; clubId: string; updatedAt: string; products: Pick<DraftProduct, "id" | "sku">[] };
+
+/** Så många utkast köerna går igenom. Fler än så har ingen kollektion: registret har knappt fem tusen klubbar. */
+const KO_MAX = 20_000;
+
+/**
+ * Utkasten som serverns köer arbetar med (fotografierna, 3D-bilderna och filmen): de som inte är skickade och som
+ * ändrats efter `fran`, i köernas ordning – nyaste först. Alla, inte bara de senaste: i en kollektion för tusen klubbar
+ * ska den sista klubben också få sitt material. Därför läses bara id:n och produkternas artikelnummer här; hela
+ * utkastet hämtas först när kön ska göra något med det (`listDrafts({ ids })`).
+ */
+export async function koUtkast(fran: number): Promise<KoUtkast[]> {
+  const rows = await q(
+    `SELECT d.id, d.design_id, d.club_id, d.updated_at,
+       (SELECT coalesce(jsonb_agg(jsonb_build_array(e->>'id', e->>'sku') ORDER BY n), '[]'::jsonb)
+          FROM jsonb_array_elements(d.products) WITH ORDINALITY AS t(e, n)) AS p
+     FROM poc_content_drafts d WHERE d.status = 'utkast' AND d.updated_at >= $1
+     ORDER BY d.updated_at DESC, d.club_name LIMIT $2`,
+    [new Date(fran), KO_MAX],
+  );
+  return rows.map((r) => ({
+    id: r.id as string,
+    designId: r.design_id as string,
+    clubId: r.club_id as string,
+    updatedAt: iso(r.updated_at as Date)!,
+    products: ((r.p as [string, string][]) ?? []).map(([id, sku]) => ({ id, sku })),
+  }));
 }
 
 /** Utkasten per design: hur många, hur många skickade och hur många utan e-post. */

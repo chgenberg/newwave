@@ -6,12 +6,15 @@ import { Info } from "@/components/poc/craft/Info";
 
 /**
  * "Replikera förra säsongen": en tidigare publicerad design förs över till den nya säsongen som en ny design – samma
- * mall eller en ny – till samma klubbar och produkter. Designen skapas och publiceras med klubbkollektionens routes
+ * mall eller en ny – till samma klubbar och produkter. Går förra designens produkter inte att välja längre (äldre
+ * designer ligger på platshållarplagg; nu väljs bara New Waves blankplagg) förväljs säsongens förslag i stället.
+ * Designen skapas och publiceras med klubbkollektionens routes
  * (POST /api/v1/craft/designs och /api/v1/craft/designs/[id]/publish, i omgångar om 250 klubbar). "Planera" sparar i
  * stället en plan som publiceras när dagen kommer.
  */
 
-export type ReplicateSeason = { id: string; key: string; label: string; date: string; name: string; template: string };
+/** `skus`: säsongens föreslagna produkter (New Waves blankplagg). */
+export type ReplicateSeason = { id: string; key: string; label: string; date: string; name: string; template: string; skus: string[] };
 export type ReplicateSource = { id: string; name: string; type: "ordmall" | "fil"; template?: string; clubIds: string[]; skus: string[]; season?: string };
 
 const SAME = "samma";
@@ -43,7 +46,13 @@ export function Replicate({ season, sources, templates, products, today }: { sea
   const [sourceId, setSourceId] = useState(first?.id ?? "");
   const source = sources.find((s) => s.id === sourceId);
   const [template, setTemplate] = useState(SAME);
-  const [skus, setSkus] = useState<string[]>(first?.skus ?? []);
+  /** Förra designens produkter som går att välja nu, annars säsongens förslag. */
+  const startSkus = (s?: ReplicateSource) => {
+    const offered = (list: string[]) => list.filter((sku) => products.some((p) => p.sku === sku));
+    const own = offered(s?.skus ?? []);
+    return own.length ? own : offered(season.skus);
+  };
+  const [skus, setSkus] = useState<string[]>(() => startSkus(first));
   const [name, setName] = useState(season.name);
   const [date, setDate] = useState(season.date > today ? season.date : today);
   const [content, setContent] = useState(true);
@@ -56,7 +65,7 @@ export function Replicate({ season, sources, templates, products, today }: { sea
 
   const pick = (id: string) => {
     setSourceId(id);
-    setSkus(sources.find((s) => s.id === id)?.skus ?? []);
+    setSkus(startSkus(sources.find((s) => s.id === id)));
   };
 
   /** Den nya designen, med klubbkollektionens route. Samma uppladdade fil laddas upp igen som en ny design. */

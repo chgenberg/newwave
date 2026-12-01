@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { type FrontLine, inFront } from "@/lib/newwave/inFront";
 import { printFit, printOnPhoto, type Surface, surface } from "@/lib/newwave/printSurface";
 import { type Flat, recolor, toSvg } from "@/lib/newwave/vector/svg";
 import { emblemSet } from "./emblem";
@@ -12,6 +13,8 @@ import { grasrotWordmark } from "./wordmark";
  * Produktbilderna: fotot av den tomma produkten färgas i plaggfärgen och klubbens grafik läggs på tryckytan i exakt
  * storlek med fotots ljus och veck. Grafiken är alltid tryckfilernas egen vektor – ingen bildmodell ritar om märket.
  */
+
+export { type FrontLine, inFront };
 
 export const MOCKUP_SIZE = 1024;
 /** Lasergravyren tar fram det borstade stålet under lacken. */
@@ -157,27 +160,6 @@ export async function productMockup(id: string, product: GrasrotProduct, color: 
   const out = await printOn({ data: px.slice(), size: S }, s, flat, { dark: color.dark, soft: ph.body === "fabric" });
   if (ph.front) await inFront(out, px, S, S, ph.front);
   return sharp(Buffer.from(out.buffer), { raw: { width: S, height: S, channels: 4 } }).jpeg({ quality, mozjpeg: true }).toBuffer();
-}
-
-/** Det som hänger framför ett tryck (hoodiens snören och hylsor): linjer i bildpunkter med sin bredd. */
-export type FrontLine = { width: number; line: [number, number][] };
-
-/** Linjerna som gråskala `width` × `height`, med mjuk kant; `dx`, `dy` och `blur` ger deras skugga. */
-async function lineMask(front: FrontLine[], width: number, height: number, o: { dx?: number; dy?: number; blur?: number } = {}) {
-  const lines = front.map((f) => `<polyline points="${f.line.map(([x, y]) => `${x + (o.dx ?? 0)},${y + (o.dy ?? 0)}`).join(" ")}" stroke-width="${f.width}"/>`).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">${lines}</g></svg>`;
-  const raw = await sharp(Buffer.from(svg)).blur(o.blur ?? 0.6).greyscale().raw().toBuffer();
-  return Float32Array.from(raw, (v) => v / 255);
-}
-
-/** Lägger tillbaka det som hänger framför trycket (`base` är fotot utan tryck, RGBA), med en svag skugga på trycket. */
-export async function inFront(out: Uint8ClampedArray, base: Uint8ClampedArray, width: number, height: number, front: FrontLine[]) {
-  const [mask, shadow] = await Promise.all([lineMask(front, width, height), lineMask(front, width, height, { dx: 2.5, dy: 3, blur: 3 })]);
-  for (let i = 0; i < mask.length; i++) {
-    const printed = clamp((Math.abs(out[i * 4] - base[i * 4]) + Math.abs(out[i * 4 + 1] - base[i * 4 + 1]) + Math.abs(out[i * 4 + 2] - base[i * 4 + 2])) / 60);
-    const dim = 1 - 0.4 * shadow[i] * printed;
-    for (let k = 0; k < 3; k++) out[i * 4 + k] = out[i * 4 + k] * dim * (1 - mask[i]) + base[i * 4 + k] * mask[i];
-  }
 }
 
 /** Halsduken snett över bilden med fransar och vävstruktur. */

@@ -94,7 +94,7 @@ export default async function ClubPreviewPage({ params }: Props) {
           </span>
         ) : null}
         <div className="min-w-0">
-          <p className="text-[13px] font-medium uppercase tracking-[0.16em] text-[#6F6B63]">Craft × {club.name}</p>
+          <p className="text-[13px] font-medium uppercase tracking-[0.16em] text-[#6F6B63]">Klubbkollektionen · {club.name}</p>
           <h1 className="mt-1 text-[32px] font-semibold leading-[1.05] tracking-[-0.03em] min-[760px]:text-[44px]">{club.name} i vintagestil</h1>
           <p className="mt-2 max-w-[640px] text-[15.5px] leading-relaxed text-[#4A4740]">
             Så kan klubbens egna kläder se ut – med {genitive(club.name)} namn, färger och märke, ritade i samma stil som amerikanska college- och NFL-tryck. Inget är tryckt än: välj favoriter, rätta det som inte stämmer och godkänn.

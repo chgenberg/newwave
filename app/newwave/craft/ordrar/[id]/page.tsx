@@ -52,8 +52,12 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
   const canCancel = order.status !== "avbruten" && !order.jobs.some((j) => j.status === "i produktion" || j.status === "skickad" || j.tracking);
   // Samma regel som resendToHub: ordern väntar på bekräftelse och skickas inte just nu.
   const canRetry = order.status === "mottagen" && !submit?.sending;
+  // New Waves blankplagg har inget pris här (0 = priset sätts av New Wave, bara i den guidade demons provorder): raden
+  // visas utan belopp i stället för "0 kr", och en order utan något pris alls säger vem som sätter det.
+  const unpriced = order.lines.some((l) => !(l.unitSek > 0));
+  const priced = order.totalSek > 0 || !unpriced;
   const facts = [
-    { label: "Summa", value: fmtKr(order.totalSek) },
+    { label: "Summa", value: priced ? fmtKr(order.totalSek) : "Sätts av New Wave" },
     { label: "Crafts affärssystem", value: order.erpRef ?? (submit?.status === "misslyckad" ? "Kom inte fram" : order.status === "avbruten" ? "–" : "Väntar på bekräftelse") },
     { label: "Kanal", value: `${order.channel === "intersport" ? "Intersport" : order.channel}${order.externalRef ? ` · ${order.externalRef}` : ""}` },
     { label: "Lagd", value: fmtWhen(order.createdAt) },
@@ -105,17 +109,16 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
                     <span className="block truncate font-medium text-[var(--nw-ink)]">{l.title}</span>
                     <span className="block truncate text-[12px] text-[var(--nw-muted)]">
                       {l.sku} · {l.size ?? "One size"} · {l.kind === "halsduk" ? "stickas" : "trycks"}
+                      {l.unitSek > 0 ? "" : " · pris sätts av New Wave"}
                     </span>
                   </span>
-                  <span className="shrink-0 text-right tabular-nums text-[var(--nw-muted)]">
-                    {l.qty} × {fmtKr(l.unitSek)}
-                  </span>
-                  <span className="w-20 shrink-0 text-right font-semibold tabular-nums text-[var(--nw-ink)]">{fmtKr(l.qty * l.unitSek)}</span>
+                  <span className="shrink-0 text-right tabular-nums text-[var(--nw-muted)]">{l.unitSek > 0 ? `${l.qty} × ${fmtKr(l.unitSek)}` : `${l.qty} st`}</span>
+                  {priced ? <span className="w-20 shrink-0 text-right font-semibold tabular-nums text-[var(--nw-ink)]">{l.unitSek > 0 ? fmtKr(l.qty * l.unitSek) : ""}</span> : null}
                 </li>
               ))}
               <li className="flex items-center justify-between px-4 py-3 text-[13.5px]">
                 <span className="text-[var(--nw-muted)]">Totalt</span>
-                <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{fmtKr(order.totalSek)}</span>
+                <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{priced ? fmtKr(order.totalSek) : "Pris sätts av New Wave"}</span>
               </li>
             </ul>
           </section>

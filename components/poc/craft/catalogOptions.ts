@@ -3,6 +3,7 @@ import { VALBARA_YTOR } from "@/lib/nwg/val";
 import { garmentOptions, recolorable } from "@/lib/poc/build";
 import { baseProduct, catalogInfo, methodLabelOf, pocCatalog } from "@/lib/poc/catalog";
 import { stockMap } from "@/lib/poc/hub/stock";
+import { BARA_API_PLAGG, doldIFlodet } from "@/lib/poc/urval";
 import type { SkuStock } from "@/lib/poc/hub/stock-rules";
 import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
 
@@ -11,8 +12,9 @@ import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
  * plagget kan få och lagret i New Waves hubb. Går lagret inte att läsa visas produkterna utan det.
  *
  * New Waves blankplagg får `nwg`, ett foto per färg och ytorna trycket kan ligga i (`zones`), med måtten och var
- * regeln kommer ifrån. `bara: "nwg"` ger bara dem och halsduken: i klubbkollektionen väljs inga platshållarplagg när
- * New Waves sortiment är hämtat – de har inga ytor att följa och ingen bildgranskning.
+ * regeln kommer ifrån. `bara: "nwg"` ger bara dem (och halsduken, när stickat inte är dolt – lib/poc/urval.ts): i
+ * klubbkollektionen väljs inga platshållarplagg när New Waves sortiment är hämtat – de har inga ytor att följa och
+ * ingen bildgranskning.
  */
 export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" } = {}): Promise<ProductOption[]> {
   const all = pocCatalog();
@@ -24,9 +26,13 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" }
     opts.bara === "nwg" && nwgFinns
       ? all.filter((p) => {
           const b = baseProduct(p);
-          return p.kind === "halsduk" || (b && isNwgBase(b));
+          // Halsduken hör till stickeriet och är dold i flödet just nu (lib/poc/urval.ts).
+          return (!BARA_API_PLAGG && p.kind === "halsduk") || (b && isNwgBase(b));
         })
-      : all;
+      : // Utan New Waves sortiment visas platshållarna – men det som är dolt i flödet väljs inte där heller.
+        opts.bara === "nwg"
+        ? all.filter((p) => !doldIFlodet(p))
+        : all;
   let stock = new Map<string, SkuStock>();
   try {
     stock = await stockMap(catalog.map((p) => p.sku));

@@ -123,8 +123,13 @@ const stockLines = (lines: OrderLine[], products: Map<string, ClubProduct>): Sto
  *
  * Med `externalRef` (butikens ordernummer) ger samma nummer igen den befintliga ordern (`existing: true`) i stället för
  * en ny, och samma nummer med ett annat innehåll 409. Varor som är slut i lagret ger 409 med raderna i `issues`.
+ *
+ * `opts.allowUnpriced` sätts bara av den guidade demons provorder (`orderDemo` i lib/poc/demo.ts): då får ordern
+ * innehålla New Waves blankplagg, som inte har något pris här – raden får priset 0, som betyder "sätts av New Wave".
+ * Flaggan är ett eget argument och läses aldrig ur `input`, så varken shoppens kassa eller POST /api/v1/orders kan
+ * sätta den.
  */
-export async function createOrder(input: NewOrder): Promise<{ order: OrderView; token: string; existing: boolean }> {
+export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boolean } = {}): Promise<{ order: OrderView; token: string; existing: boolean }> {
   const parsed = NewOrderSchema.safeParse(input);
   if (!parsed.success) throw new PocError("Ordern är ogiltig", 400, zodIssues(parsed.error));
   const n = parsed.data;
@@ -145,7 +150,8 @@ export async function createOrder(input: NewOrder): Promise<{ order: OrderView; 
     if (p.clubId !== n.clubId) return issues.push({ path: `${path}.clubProductId`, message: "Produkten hör till en annan klubb" });
     if (p.status !== "publicerad") return issues.push({ path: `${path}.clubProductId`, message: "Produkten är inte publicerad" });
     // New Waves blankplagg har inget pris här: de säljs, prissätts och beställs i New Waves shoppar, inte genom oss.
-    if (!(p.priceSek > 0)) return issues.push({ path: `${path}.clubProductId`, message: "Produkten säljs i klubbens shop hos Intersport, inte här" });
+    // Undantaget är den guidade demons provorder (`opts.allowUnpriced`).
+    if (!(p.priceSek > 0) && opts.allowUnpriced !== true) return issues.push({ path: `${path}.clubProductId`, message: "Produkten säljs i klubbens shop hos Intersport, inte här" });
     const sizes = catalogProduct(p.sku)?.sizes ?? [];
     let size = l.size;
     if (sizes.length) {

@@ -129,7 +129,8 @@ export default async function CraftOrders({ searchParams }: { searchParams: Prom
                       </div>
                     </div>
                     <div className="flex items-baseline gap-4 text-[13px] lg:block">
-                      <p className="text-[15px] font-semibold tabular-nums text-[var(--nw-ink)]">{fmtKr(o.totalSek)}</p>
+                      {/* New Waves blankplagg har inget pris här (0): då står det vem som sätter priset, inte "0 kr". */}
+                      <p className="text-[15px] font-semibold tabular-nums text-[var(--nw-ink)]">{o.totalSek > 0 || o.lines.every((l) => l.unitSek > 0) ? fmtKr(o.totalSek) : "Pris sätts av New Wave"}</p>
                       <p className="truncate text-[12.5px] text-[var(--nw-muted)]">
                         {qty} st · Affärssystem: <span className={`font-medium ${erp.bad ? "text-[#9B1C1C]" : "text-[var(--nw-ink)]"}`}>{erp.text}</span>
                       </p>

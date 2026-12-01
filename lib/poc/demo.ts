@@ -4,12 +4,13 @@
  * handlar, och ordern går till tryckeriet och stickeriet. Allt går genom samma funktioner som de riktiga sidorna och
  * API:erna. Demons ordrar märks "Guidad demo".
  */
-import { clubProductDrafts, pocClub } from "./build";
-import { catalogProduct, SCARF_SKU, sellable } from "./catalog";
+import { clubProductDrafts, godkandaUtkast, pocClub } from "./build";
+import { catalogProduct, GARMENT_TYPE_LABEL, garmentType, SCARF_SKU, sellable } from "./catalog";
 import { runHub } from "./hub/outbox";
 import { createOrder, customerStatusPath, ensureJobFiles, setJobStatus } from "./orders";
 import { getDesign, getOrderView, insertDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { JobStatus, Producer } from "./types";
+import { doldIFlodet } from "./urval";
 
 /** Tre klubbar i samma kommun (Linköping, där Stefan nämnde Linghem). */
 export const DEMO_CLUB_IDS = ["linghems-sportklubb", "stangebro-united", "ik-ostria-lambohov"] as const;
@@ -21,9 +22,32 @@ export const DEMO_TEMPLATES = [
   { id: "stadion", name: "Stadion" },
 ] as const;
 
-/** Stefans provorder: t-shirt, hoodie och jacka till tryckeriet, och halsduken till stickeriet. */
-export const DEMO_SKUS = ["craft-t-shirt", "craft-hoodie", "craft-softshelljacka", SCARF_SKU];
-export const demoSkus = () => DEMO_SKUS.filter((s) => sellable(s));
+/**
+ * Provordern: tre av New Waves blankplagg till tryckeriet – UM-seriens t-shirt (3410010), hoodie (3440010) och crewneck
+ * (3430010), artikelnumret är New Waves produktnummer – och halsduken till stickeriet. Plaggen har inget varumärke, och
+ * de har tryckytor, mått och 3D-modell hos oss (lib/nwg/plagg.json).
+ */
+export const DEMO_SKUS = ["3410010", "3440010", "3430010", SCARF_SKU];
+
+/**
+ * Det av provordern som finns med just nu: produkterna som säljs och inte är dolda i flödet (lib/poc/urval.ts – så
+ * länge bara New Waves plagg är med följer halsduken inte med, och då har demon inget stickeri). Är New Waves sortiment
+ * inte hämtat finns plaggen inte i katalogen; listan kan då vara tom, och demon säger det i stället för att krascha.
+ */
+export const demoSkus = () =>
+  DEMO_SKUS.filter((s) => {
+    const p = catalogProduct(s);
+    return Boolean(p) && sellable(s) && !doldIFlodet(p!);
+  });
+
+/** Produktens korta namn i demon: plaggets typ ("T-shirt", "Hoodie", "Crewneck") eller "Halsduk". */
+export function demoName(sku: string) {
+  const p = catalogProduct(sku);
+  if (!p) return sku;
+  if (p.kind === "halsduk") return "Halsduk";
+  const type = garmentType(p.name);
+  return type ? GARMENT_TYPE_LABEL[type] : p.name;
+}
 
 const DESIGN_PREFIX = "Guidad demo · ";
 const CUSTOMER = { name: "Guidad demo", email: "demo@example.com", phone: "0700000000" };
@@ -51,24 +75,41 @@ async function designFor(choice: { template?: string; designId?: string }) {
   return found ?? (await insertDesign({ name, source: { type: "ordmall", template: t.id } }));
 }
 
-/** Publicerar designen i de valda klubbarnas shoppar: samma design, gjord till varje klubbs egen. */
+/**
+ * Publicerar designen i de valda klubbarnas shoppar: samma design, gjord till varje klubbs egen. Som i klubbkollektionen
+ * går varje produkt genom bildgranskarens spärr (`godkandaUtkast`): en produkt vars tryckyta är stoppad eller ogranskad
+ * i plaggets färg skapas inte, och kommer tillbaka i `stoppade`.
+ */
 export async function publishDemo(choice: { template?: string; designId?: string }, clubIds: string[]) {
   const ids = clubIds.filter(isDemoClub);
   if (!ids.length) throw new DemoError("Välj minst en klubb.");
+  const skus = demoSkus();
+  if (!skus.length) throw new DemoError("New Waves sortiment är inte hämtat – demon har inga plagg att publicera.");
   const design = await designFor(choice);
-  const drafts = await clubProductDrafts(design, ids, demoSkus());
+  const { ok: drafts, stoppade } = godkandaUtkast(await clubProductDrafts(design, ids, skus));
+  if (!drafts.length) {
+    if (stoppade.some((s) => s.besked === "ogranskad")) throw new DemoError("Bildgranskaren gick inte att nå just nu – försök igen om en stund.");
+    throw new DemoError(stoppade.length ? "Bildgranskaren stoppade alla produkter – välj andra klubbar eller en annan design." : "Inga av klubbarna eller produkterna finns.");
+  }
   const rows = await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const })));
   return {
     designId: design.id,
     clubs: ids.map((id) => ({ clubId: id, products: rows.filter((r) => r.clubId === id).map((r) => ({ id: r.id, title: r.title, sku: r.sku, priceSek: r.priceSek, mockupUrl: r.mockupUrl })) })),
+    stoppade: stoppade.map((s) => ({ clubId: s.clubId, sku: s.sku, name: demoName(s.sku), besked: s.besked, yta: s.yta, farg: s.farg, ...(s.skal ? { skal: s.skal } : {}) })),
   };
 }
 
-/** Lägger provordern i klubbens shop (hämtas i butik) med designens produkter, och låter hubben bekräfta den. */
+/**
+ * Lägger provordern i klubbens shop (hämtas i butik) med designens produkter, och låter hubben bekräfta den. New Waves
+ * blankplagg har inget pris här (New Wave sätter det) och går inte att beställa i shoppen eller genom API:et – bara
+ * den här provordern får innehålla dem (`allowUnpriced`), så att demon kan visa vägen till tryckeriet.
+ */
 export async function orderDemo(clubId: string, designId: string) {
   if (!isDemoClub(clubId)) throw new DemoError("Välj en av demons klubbar.");
-  const products = (await listClubProducts({ clubId, designId, status: "publicerad" })).filter((p) => DEMO_SKUS.includes(p.sku));
-  const lines = DEMO_SKUS.flatMap((sku) => {
+  // Bara det som är med i demon just nu: en halsduk från en tidigare körning följer inte med när stickat är dolt.
+  const skus = demoSkus();
+  const products = (await listClubProducts({ clubId, designId, status: "publicerad" })).filter((p) => skus.includes(p.sku));
+  const lines = skus.flatMap((sku) => {
     const p = products.find((x) => x.sku === sku);
     if (!p) return [];
     const sizes = catalogProduct(sku)?.sizes ?? [];
@@ -76,7 +117,7 @@ export async function orderDemo(clubId: string, designId: string) {
     return [{ clubProductId: p.id, ...(size ? { size } : {}), qty: 1 }];
   });
   if (!lines.length) throw new DemoError("Publicera designen i klubbens shop först.");
-  const { order, token } = await createOrder({ clubId, externalRef: `DEMO-${Date.now()}`, delivery: "butik", customer: CUSTOMER, lines });
+  const { order, token } = await createOrder({ clubId, externalRef: `DEMO-${Date.now()}`, delivery: "butik", customer: CUSTOMER, lines }, { allowUnpriced: true });
   await runHub({ all: true }).catch(() => null);
   return { orderId: order.id, number: order.number, statusPath: customerStatusPath(order, token), ...(await demoStatus(order.id)) };
 }
@@ -94,16 +135,26 @@ export async function advanceDemo(orderId: string, producer: Producer) {
   return demoStatus(orderId);
 }
 
-/** Orderns status, affärssystemets ordernummer och varje producents jobb med filerna (som byggs första gången). */
+/**
+ * Orderns status, affärssystemets ordernummer och varje producents jobb med filerna (som byggs första gången).
+ * `unitSek` 0 betyder att priset sätts av New Wave. Filernas namn kortas: produktens titel ("Linghems Sportklubb UM
+ * T-Shirt (OCS) Regular Fit") blir produktens korta namn ("T-shirt").
+ */
 export async function demoStatus(orderId: string) {
   const order = await getOrderView(orderId);
   if (!order) throw new DemoError("Ordern finns inte.");
   const jobs = await Promise.all(order.jobs.map(async (j) => (j.files.length ? j : { ...j, files: (await ensureJobFiles(j.id))?.files ?? [] })));
+  // Längsta titeln först, så att en titel som börjar som en annan inte tar dess filer.
+  const titles = [...order.lines].sort((a, b) => b.title.length - a.title.length);
+  const short = (label: string) => {
+    const l = titles.find((x) => label.startsWith(`${x.title}: `));
+    return l ? `${demoName(l.sku)}: ${label.slice(l.title.length + 2)}` : label;
+  };
   return {
     status: order.status,
     erpRef: order.erpRef ?? null,
     lines: order.lines.map((l) => ({ title: l.title, size: l.size ?? null, qty: l.qty, unitSek: l.unitSek, kind: l.kind })),
     totalSek: order.totalSek,
-    jobs: jobs.map((j) => ({ producer: j.producer, status: j.status, tracking: j.tracking ?? null, files: j.files.map((f) => ({ name: f.name, label: f.label, url: f.url })) })),
+    jobs: jobs.map((j) => ({ producer: j.producer, status: j.status, tracking: j.tracking ?? null, files: j.files.map((f) => ({ name: f.name, label: short(f.label), url: f.url })) })),
   };
 }
