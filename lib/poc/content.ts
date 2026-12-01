@@ -61,6 +61,19 @@ CREATE TABLE IF NOT EXISTS poc_scene_photos (
 );
 CREATE INDEX IF NOT EXISTS poc_scene_photos_club ON poc_scene_photos (club_id);
 
+CREATE TABLE IF NOT EXISTS poc_garment_photos (
+  club_product_id text PRIMARY KEY,
+  club_id text NOT NULL,
+  design_id text NOT NULL,
+  url text NOT NULL,
+  season text NOT NULL,
+  place text NOT NULL,
+  model text NOT NULL,
+  cost_sek numeric(10, 4) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS poc_garment_photos_club ON poc_garment_photos (club_id);
+
 CREATE TABLE IF NOT EXISTS poc_content_drafts (
   id text PRIMARY KEY,
   design_id text NOT NULL,
@@ -287,6 +300,19 @@ export async function scenePhotos(ids: string[]): Promise<Map<string, string>> {
   return new Map(rows.map((r) => [r.club_product_id as string, r.url as string]));
 }
 
+/** Fotografierna av själva plagget (utan person), per klubbprodukt. */
+export async function garmentPhotos(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await q("SELECT club_product_id, url FROM poc_garment_photos WHERE club_product_id = ANY($1)", [ids]);
+  return new Map(rows.map((r) => [r.club_product_id as string, r.url as string]));
+}
+
+/** Ett sparat fotos bild, eller null om filen inte finns kvar. */
+export async function photoFile(url: string): Promise<Buffer | null> {
+  const file = FILE_URL.exec(url);
+  return file ? ((await loadFile(file[1]))?.data ?? null) : null;
+}
+
 /** Hur många miljöbilder som går att göra den här timmen. */
 export async function scenesLeft() {
   return Math.max(0, scenesPerHour() - (await callsLastHour("miljobild")) - making.size);
@@ -331,7 +357,13 @@ async function flatScarf(preview: Buffer) {
 
 type Shot = { files: { buf: Buffer; name: string; type: string }[]; prompt: string; place: string };
 
-async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, nature: Season | null): Promise<Shot> {
+/** Vad fotot visar: plagget på en person i klubbens miljö, eller plagget för sig. */
+export type PhotoKind = "miljo" | "plagg";
+
+/** Plaggen är alltid utan varumärke: inget märke, ingen logga och ingen etikett utöver klubbens tryck. */
+const NO_BRAND = "The garment is unbranded: no brand name, no manufacturer logo and no label anywhere on it – the club's print is the only thing printed on the garment.";
+
+async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, nature: Season | null, kind: PhotoKind = "miljo"): Promise<Shot> {
   const scene = settingOf({ sport: club.sport, date: nature ? new Date(NATURE_DATE[nature]) : new Date() });
   if (product.kind === "halsduk") {
     // Samma beställning som halsdukens fotostudio: ändarna som de hänger, hela halsduken liggande och hur den bärs.
@@ -349,6 +381,19 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
   }
   const at = scene.at("stand");
   const word = garmentWord(catalogProduct(product.sku)?.name ?? product.title);
+  if (kind === "plagg")
+    return {
+      files: [{ buf: await sharp(mockup).jpeg({ quality: 92 }).toBuffer(), name: "garment.jpg", type: "image/jpeg" }],
+      prompt: [
+        GARMENT_SNAPSHOT,
+        `Image 1 is the product photo of a custom ${word} for the sports club ${club.name}: the garment's colour and its print exactly as they are made.`,
+        `A photograph of this exact ${word} with no person in the picture: the ${word} hangs on a plain wooden hanger on a hook on the wall of a bright club changing room, above a wooden bench, seen straight from the front. The whole garment is in the picture, hanging naturally.`,
+        "The print (strict): exactly the same print as in Image 1 – the same letters in the same order, the same crest, the same colours, the same size and the same place on the garment. Do NOT add, move, repeat or remove any text, crest or logo, and do not redraw the crest.",
+        `Realistic fabric texture, real seams and soft natural folds. ${NO_BRAND} No text or logos anywhere else in the room.`,
+        "Vertical picture; the whole print is clearly visible, sharp and readable.",
+      ].join("\n"),
+      place: `omklädningsrum/${scene.season}`,
+    };
   // Ansiktet ur fotostudions personer; kläderna står plagget för.
   const face = people([at.wear])[0].split(", in ")[0];
   const cold = at.wear === "vinter" || at.wear === "höst" || at.wear === "vår";
@@ -359,7 +404,7 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
       `Image 1 is the product photo of a custom ${word} for the sports club ${club.name}: the garment's colour and its print exactly as they are made.`,
       `Photo from the hips up, facing the camera: ${face}, ${at.where} The person ${wearing(word, cold, at.wear === "vinter")}.`,
       "The print (strict): exactly the same print as in Image 1 – the same letters in the same order, the same crest, the same colours, the same size and the same place on the garment. Do NOT add, move, repeat or remove any text, crest or logo, and the garment carries no other text or logos. The garment has the same colour and cut as in Image 1.",
-      "Realistic fabric texture. Fictional generic person, no other brand logos.",
+      `Realistic fabric texture. Fictional generic person, no other brand logos. ${NO_BRAND}`,
       "Vertical picture; the whole print is clearly visible, sharp and readable.",
     ].join("\n"),
     place: `${scene.place}/${scene.season}`,
@@ -367,28 +412,34 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
 }
 
 const making = new Map<string, Promise<{ url: string; cached: boolean; costSek: number }>>();
+const PHOTO_TABLE: Record<PhotoKind, string> = { miljo: "poc_scene_photos", plagg: "poc_garment_photos" };
+
+/** `mockup`: produktens bild, när anroparen redan har den (kön på servern, som inte har någon webbläsares kaka att hämta den med). */
+export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?: Buffer };
 
 /**
- * Miljöbilden för en klubbprodukt. Finns den redan ges den sparade, utan nytt anrop. Annars gör bildmodellen den
- * utifrån produktens mockup – en bild, utan granskning eller omtagning, så att den kostar så lite som möjligt.
- * Kastar ContentError med status 404, 429, 502 eller 503.
+ * Fotografiet för en klubbprodukt: miljöbilden (plagget på en person i klubbens miljö) eller plaggfotot (plagget för
+ * sig). Finns det redan ges det sparade, utan nytt anrop. Annars gör bildmodellen det utifrån produktens mockup – en
+ * bild, utan granskning eller omtagning. Kastar ContentError med status 404, 429, 502 eller 503.
  */
-export async function scenePhoto(clubProductId: string, opts: { ctx: FetchCtx; season?: ContentSeason | null }): Promise<{ url: string; cached: boolean; costSek: number }> {
-  const [hit] = await q("SELECT url FROM poc_scene_photos WHERE club_product_id = $1", [clubProductId]);
+async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts): Promise<{ url: string; cached: boolean; costSek: number }> {
+  const table = PHOTO_TABLE[kind];
+  const key = `${kind}:${clubProductId}`;
+  const [hit] = await q(`SELECT url FROM ${table} WHERE club_product_id = $1`, [clubProductId]);
   if (hit && (await fileExists(hit.url as string))) return { url: hit.url as string, cached: true, costSek: 0 };
-  const busy = making.get(clubProductId);
+  const busy = making.get(key);
   if (busy) return busy;
   if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
   const product = await getClubProduct(clubProductId);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
-  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} miljöbilder i timmen är nådd. Försök igen om en stund.`, 429);
+  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} foton i timmen är nådd. Försök igen om en stund.`, 429);
 
   const job = (async () => {
     const club = await pocClub(product.clubId);
     if (!club) throw new ContentError("Klubben finns inte i registret.", 404);
-    const mockup = await fetchImage(product.mockupUrl, opts.ctx);
+    const mockup = opts.mockup ?? (opts.ctx ? await fetchImage(product.mockupUrl, opts.ctx) : null);
     if (!mockup) throw new ContentError("Produktens mockup gick inte att hämta.", 502);
-    const shot = await shotFor(product, club, mockup, opts.season?.nature ?? null);
+    const shot = await shotFor(product, club, mockup, opts.season?.nature ?? null, kind);
     let b64: string | undefined;
     let usage: unknown;
     try {
@@ -406,27 +457,32 @@ export async function scenePhoto(clubProductId: string, opts: { ctx: FetchCtx; s
     } catch (e) {
       // Ett svar utan bild kan ändå ha kostat: då finns tokens i svaret.
       await logCall({ what: "miljobild", model: IMAGE_MODEL, ref: clubProductId, ok: false, costSek: imageCostSek(usage as ImageUsage) ?? 0, usage, error: errorMessage(e) });
-      throw new ContentError("Bildmodellen kunde inte göra miljöbilden just nu.", 502);
+      throw new ContentError("Bildmodellen kunde inte göra fotot just nu.", 502);
     }
     // Kostnaden ur svarets tokens; saknas de används uppskattningen.
     const cost = imageCostSek(usage as ImageUsage) ?? sceneSek(product.kind);
     const jpg = await sharp(Buffer.from(b64, "base64")).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
     const { url } = await saveFile(jpg, "jpg");
     await q(
-      `INSERT INTO poc_scene_photos (club_product_id, club_id, design_id, url, season, place, model, cost_sek) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO ${table} (club_product_id, club_id, design_id, url, season, place, model, cost_sek) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = EXCLUDED.cost_sek, created_at = now()`,
       [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost],
     );
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
     return { url, cached: false, costSek: cost };
   })();
-  making.set(clubProductId, job);
+  making.set(key, job);
   try {
     return await job;
   } finally {
-    making.delete(clubProductId);
+    making.delete(key);
   }
 }
+
+/** Miljöbilden för en klubbprodukt: plagget på en person i klubbens miljö. */
+export const scenePhoto = (clubProductId: string, opts: PhotoOpts) => photoOf("miljo", clubProductId, opts);
+/** Plaggfotot för en klubbprodukt: plagget för sig, fotograferat som det ser ut på riktigt. */
+export const garmentPhoto = (clubProductId: string, opts: PhotoOpts) => photoOf("plagg", clubProductId, opts);
 
 // ── Texterna ────────────────────────────────────────────────────────────────
 
@@ -454,9 +510,22 @@ export type ContentDraft = {
   updatedAt: string;
 };
 
+/** New Waves blankplagg heter som i deras sortiment ("UM Full Zip Hoodie (OCS-RCS) Regular Fit"). I texterna till klubben får de vardagsnamn. */
+const VARDAGSNAMN: [RegExp, string][] = [
+  [/full zip hoodie/i, "ziphoodie"],
+  [/hoodie/i, "hoodie"],
+  [/polo/i, "piké"],
+  [/crewneck|sweatshirt/i, "sweatshirt"],
+  [/junior/i, "t-shirt för barn"],
+  [/t-shirt|\btee\b/i, "t-shirt"],
+];
 /** Produktens namn i löptext: "t-shirt", "hoodie", "stickad klubbhalsduk". */
 const inText = (name: string) => {
   const n = name.replace(/^Craft\s+/i, "").trim();
+  if (/^UM\s|\bgsm\b|\((?:OCS|RCS)/i.test(n) || /^(?:Tee|Sweatshirt|Hoodie) (?:Unisex|Junior)/i.test(n)) {
+    const hit = VARDAGSNAMN.find(([re]) => re.test(n));
+    if (hit) return hit[1];
+  }
   return n.charAt(0).toLocaleLowerCase("sv-SE") + n.slice(1);
 };
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase("sv-SE") + s.slice(1);
@@ -559,7 +628,7 @@ export function contentMail(input: { club: string; to: string[]; products: Draft
       `Hej ${club}!`,
       `Nu finns Craft × ${club} i er klubbshop hos Intersport: ${priced(products)}. Allt har ert namn, era färger och ert märke, och görs först när någon beställer – ni behöver inte hålla något lager.`,
       `Er klubbshop: ${shopUrl}`,
-      `Vi har gjort ett innehållspaket som ni gärna får använda${season ? ` nu inför ${season.label.toLocaleLowerCase("sv-SE")}` : ""}: texter till Instagram, Facebook och nyhetsbrevet, en story i rätt format, en affisch med QR-kod till shoppen att sätta upp i klubbstugan och bilder på produkterna. Det ligger som bilaga.`,
+      `Vi har gjort färdigt material som ni gärna får använda${season ? ` nu inför ${season.label.toLocaleLowerCase("sv-SE")}` : ""}: bilder på produkterna, texter till Instagram och Facebook, en story i rätt format och en affisch med QR-kod till shoppen att sätta upp i klubbstugan.`,
       "Hör av er om ni vill ändra något.",
       "Hälsningar\nCraft",
     ].join("\n\n"),

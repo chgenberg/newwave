@@ -3,6 +3,24 @@
 Skriven 1 december 2026. Bygger på Robins besked samma dag, på förslaget "Klubbagenter för 2 000 klubbar"
 (5 oktober) och på en genomgång av koden. Detaljerna om API:et står i `docs/merch-api-plan.md`.
 
+## Läget 1 december 2026
+
+Spår 1 och det mesta av spår 2 är byggt och ligger i produktionen, med uppladdningen avstängd: vi hämtar från New
+Wave men skickar inget. Provat i produktionen med `scripts/nwg-flode.mjs` (29 kontroller).
+
+| Del | Läge |
+| --- | --- |
+| Sortimentet ur API:et, i katalogen och klubbkollektionen | Klart. 14 plagg, 1 212 varianter, egna foton per färg |
+| Tryckytor och hinder per plagg, bildgranskning per färg | Klart. Ytorna för 120-serien är lånade och juniormåtten antagna |
+| 3D-modeller och 3D-vy på produktsidan | Klart för alla 14 plagg |
+| Tryckfil (PDF i exakt storlek, vektor), placeringsbild, produktbilder, JSON | Klart. Fältnamnen i JSON:en är delvis antagna (`lib/nwg/mappning.ts`) |
+| Förberedda produkter på Crafts integrationssida, med paketet att ladda ner | Klart |
+| Uppladdningen (`PUT /styles`) | Byggd men avstängd (`NWG_SEND`). Aldrig körd, inte ens med `dryRun` |
+| Kön för uppladdning i volym, och knappen i klubbkollektionen | Kvar |
+| Klubbens sida med magisk länk, veckokörningen, chatten (spår 3) | Kvar. Materialet per produkt (3a) finns redan under Utskick |
+
+Nästa steg: Robins svar på frågorna 1–7 i `docs/merch-api-plan.md`, sedan en `dryRun` mot New Wave för en provprodukt.
+
 ## 1. Vad tjänsten är
 
 Robin har dragit gränsen: vi designar och laddar upp färdiga produkter med tryckfiler och marknadsmaterial. New Wave
@@ -93,7 +111,23 @@ tryck får vara, och vilka plagg kollektionen ska byggas på.
 **Klart när:** en provprodukt ligger i New Waves katalog och tryckeriet har godkänt filerna, och Craft kan sedan
 ladda upp för tio klubbar utan vår hjälp.
 
-### Spår 3 – Klubben och agenten
+### Spår 3 – Från Crafts märke till klubbens inlägg (ändrat 1 december)
+
+Christophers besked 1 december: **klubbarna har inget inlogg.** Allt görs från Crafts inloggning:
+
+1. Craft laddar upp ett eget märke, gjort för en klubb.
+2. Agenten läser märket (namn, märke, dekor, färger) och gör en liknande design för de klubbar Craft väljer.
+3. Craft väljer plagg, ser varje klubbs produkter och godkänner.
+4. Produkterna förbereds för New Wave, och inlägget till sociala medier skapas och mejlas till klubben.
+
+Byggt 1 december: ingången "Ladda upp eget märke" i klubbkollektionen, läsningen (fanns sedan oktober under Designa),
+vägen vidare till klubbkollektionen med designen och klubbarna förvalda, förberedelsen efter godkännandet (också som
+kö på servern, `lib/nwg/ko.ts`), ytan vald per färg (`lib/nwg/val.ts`) och mejlet till klubben (`lib/poc/klubbmejl.ts`,
+avstängt tills mejltjänsten är inställd och `KLUBBMEJL_SEND=1`). Provas med `scripts/nwg-eget-marke.mjs`.
+
+Det som stod här förut – klubbens sida med magisk länk, veckokörningen per klubb och chatten – utgår eller väntar:
+
+### Tidigare tanke, sparad som referens
 
 I den här ordningen, eftersom varje steg går att visa och använda för sig:
 

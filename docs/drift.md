@@ -89,6 +89,28 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
 - **Provet av hela flödet:** `node scripts/nwg-flode.mjs --base <adress> --ut <mapp>` med `CRAFT_PASSWORD` och
   `DEMO_PASSWORD` i miljön. Det skapar en provdesign och dess klubbprodukter där det körs, och laddar inte upp något.
 
+### Mejlet till klubbarna
+
+När Craft har godkänt en kollektion får varje klubb ett mejl med färdigt material: bilder på produkterna, texter till
+Instagram och Facebook, en story och en affisch (`lib/poc/klubbmejl.ts`, sidan Utskick). Klubbarna har inget inlogg –
+mejlet är hela leveransen till klubben.
+
+| Variabel | Vad |
+| --- | --- |
+| **`RESEND_API_KEY`**, **`KLUBBMEJL_FROM`** | Mejltjänstens nyckel och avsändaren, t.ex. `Craft Klubbmerch <klubb@er-domän.se>`. Domänen måste vara verifierad hos Resend. Utan båda går inget att skicka |
+| `KLUBBMEJL_SEND` | `1` slår på utskicket till klubbarna. Allt annat: inget skickas till klubbar |
+| `KLUBBMEJL_PROV_TILL` | En provadress. När den är satt går varje mejl dit i stället för till klubben, med klubbens adresser utskrivna överst – också när `KLUBBMEJL_SEND` är `1` |
+| `KLUBBMEJL_REPLY_TO`, `KLUBBMEJL_BCC` | Valfria: svarsadress och en kopia av varje skarpt mejl |
+
+**Fotografierna.** Klubbens material är fotografier gjorda av bildmodellen: plagget för sig och plagget på en person
+i klubbens miljö, för klubbens första plagg (`lib/poc/fotoko.ts`). Serverns kö gör dem efter godkännandet, högst
+`POC_MILJOBILD_PER_HOUR` i timmen (standard 30 – höj den inför en stor omgång), och ett skarpt mejl går inte ut förrän
+de finns. `KLUBBFOTON=0` stänger av dem. Fotona går aldrig till New Wave eller Intersport: dit går bara plagget med
+trycket.
+
+Knappen i mejlet går till klubbens shop. I dag är det demoshoppen på vår sajt, som ligger bakom sajtlösenordet: före
+ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.
+
 ### Modeller och gränser
 
 | Variabel | Vad |

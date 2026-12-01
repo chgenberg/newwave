@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
 import { useEffect, useMemo, useState } from "react";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
@@ -40,7 +41,8 @@ export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; t
 /** Säsongen klubbkollektionen öppnades från (lib/poc/seasons.ts): id, namn, datum och budskap. */
 export type PresetSeason = { id: string; label?: string; date?: string; hook?: string };
 /** Förval ur adressen (se docs/poc-flode.md, kontraktet mellan D och E). */
-export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
+/** `clubIds`: klubbarna som redan är valda, t.ex. efter att ett eget märke gjorts till en design för dem. */
+export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
 
 /** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version och grundandeåret. */
 type Row = [string, string, string, string, string, string, string, string?];
@@ -63,7 +65,7 @@ type Run = {
   draftsKnown: boolean;
   contentFailed: boolean;
 };
-type Published = { names: string[]; published: number; clubIds: string[]; skus: string[]; content: boolean; drafts: number; draftsKnown: boolean; contentFailed: boolean };
+type Published = { names: string[]; designIds: string[]; published: number; clubIds: string[]; skus: string[]; content: boolean; drafts: number; draftsKnown: boolean; contentFailed: boolean };
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
@@ -75,7 +77,12 @@ const DIST_PAGE = 60;
 /** Ordmallarna som syns innan Craft vill se alla: två rader. */
 const TEMPLATES_SHOWN = 10;
 /** Förvalda produkter: de två första plaggen och halsduken. */
-const defaultSkus = (products: ProductOption[]) => [...products.filter((p) => p.kind === "plagg").slice(0, 2), ...products.filter((p) => p.kind === "halsduk")].map((p) => p.sku);
+/** New Waves t-shirt och hoodie (de med mått och ytor ur API:et) när sortimentet är hämtat; annars de två första plaggen och halsduken. */
+const NWG_FORVAL = ["3410010", "3440010"];
+const defaultSkus = (products: ProductOption[]) => {
+  const nwg = NWG_FORVAL.filter((sku) => products.some((p) => p.sku === sku));
+  return nwg.length ? nwg : [...products.filter((p) => p.kind === "plagg").slice(0, 2), ...products.filter((p) => p.kind === "halsduk")].map((p) => p.sku);
+};
 /** Klubben som ordmallarna visas med innan någon klubb är vald. */
 const SAMPLE = "storvreta-ibk";
 
@@ -267,7 +274,7 @@ export function CollectionBuilder({
   const [county, setCounty] = useState(preset.county ?? "");
   const [municipality, setMunicipality] = useState(preset.municipality ?? "");
   const [onlyPicked, setOnlyPicked] = useState(false);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(preset.clubIds ?? []);
   const [limit, setLimit] = useState(PAGE);
   // 4. Texterna och fördelningen
   const [variants, setVariants] = useState<VariantChoice[]>([STANDARD_VARIANT]);
@@ -287,7 +294,14 @@ export function CollectionBuilder({
     let live = true;
     fetch("/api/v1/craft/clubs")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((json: { clubs: Row[] }) => live && setClubs(json.clubs.map(toClub)))
+      .then((json: { clubs: Row[] }) => {
+        if (!live) return;
+        const list = json.clubs.map(toClub);
+        setClubs(list);
+        // Förvalda klubbar som inte finns i registret faller bort.
+        const known = new Set(list.map((c) => c.id));
+        setPicked((p) => (p.every((id) => known.has(id)) ? p : p.filter((id) => known.has(id))));
+      })
       .catch(() => live && setLoadError(true));
     return () => {
       live = false;
@@ -474,7 +488,7 @@ export function CollectionBuilder({
         }
         job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)) };
       }
-      setDone({ names: job.groups.map((x) => x.name), published: job.published, clubIds: job.okClubs, skus: job.okSkus, content: job.content, drafts: job.drafts, draftsKnown: job.draftsKnown, contentFailed: job.contentFailed });
+      setDone({ names: job.groups.map((x) => x.name), designIds: job.groups.flatMap((x) => (x.designId ? [x.designId] : [])), published: job.published, clubIds: job.okClubs, skus: job.okSkus, content: job.content, drafts: job.drafts, draftsKnown: job.draftsKnown, contentFailed: job.contentFailed });
       setRun(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
@@ -492,23 +506,23 @@ export function CollectionBuilder({
     const shown = done.clubIds.slice(0, 30);
     return (
       <div className="nw-fade mt-6 rounded-[28px] bg-[var(--nw-soft)] p-6 sm:p-8">
-        <p className="text-[12.5px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">Publicerad i Intersport</p>
+        <p className="text-[12.5px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">Godkänd</p>
         <h2 className="nw-club-heading mt-2 text-[24px] leading-tight text-[var(--club)] sm:text-[28px]">
           {list(done.names.map((n) => `”${n}”`))} finns nu i {plural(done.clubIds.length, "klubbshop", "klubbshoppar")}
         </h2>
         <p className="mt-2 max-w-[600px] text-[14.5px] text-[var(--nw-muted)]">
-          {plural(done.published, "produkt", "produkter")}: {done.skus.map((s) => products.find((p) => p.sku === s)?.name ?? s).join(", ")}. Varje klubb har fått sin design med sitt eget namn, sina färger och sitt märke. Ordrarna syns i
-          Crafts ordervy.
+          {plural(done.published, "produkt", "produkter")}: {done.skus.map((s) => products.find((p) => p.sku === s)?.name ?? s).join(", ")}. Varje klubb har fått sin design med sitt eget namn, sina färger och sitt märke.
         </p>
         {done.content ? (
           <p className={`mt-2 text-[14px] ${done.contentFailed ? "text-[#9B1C1C]" : "text-[var(--nw-ink)]"}`} role="status">
             {done.contentFailed
               ? "Innehållet kunde inte skapas – produkterna är publicerade ändå."
               : done.draftsKnown
-                ? `${plural(done.drafts, "utkast", "utkast")} med innehåll och mejl till klubbarna – inget skickas förrän Craft godkänner.`
-                : "Innehåll och mejlutkast till klubbarna är skapade – inget skickas förrän Craft godkänner."}
+                ? `${plural(done.drafts, "inlägg", "inlägg")} med mejl till klubbarna är skapade. De skickas från Utskick.`
+                : "Inlägg och mejl till klubbarna är skapade. De skickas från Utskick."}
           </p>
         ) : null}
+        <EfterGodkannande designIds={done.designIds} />
         <div className="mt-5 flex flex-wrap gap-2">
           {shown.map((id) => {
             const c = byId.get(id);
@@ -531,9 +545,11 @@ export function CollectionBuilder({
           <Link href={`/newwave/craft/shoppar?klubb=${encodeURIComponent(done.clubIds[0] ?? "")}`} className="nw-btn nw-btn-ghost">
             Ändra i shoppen
           </Link>
-          <Link href="/newwave/craft/ordrar" className="nw-btn nw-btn-ghost">
-            Ordrarna
-          </Link>
+          {done.content && !done.contentFailed && done.designIds[0] ? (
+            <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(done.designIds[0])}`} className="nw-btn nw-btn-ghost">
+              Skicka inlägget till klubbarna
+            </Link>
+          ) : null}
           <button
             type="button"
             className="nw-btn nw-btn-ghost"
@@ -590,6 +606,12 @@ export function CollectionBuilder({
       >
         {mode === "ordmall" ? (
           <>
+            <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-muted)]">
+              <span>Har ni ett eget märke gjort för en klubb? Ladda upp det, så görs en liknande design för varje klubb ni väljer.</span>
+              <Link href="/newwave/craft/designa/ordmarken?flik=import" className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-4">
+                Ladda upp eget märke
+              </Link>
+            </p>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
               {(allTemplates ? templates : templates.slice(0, TEMPLATES_SHOWN)).map((t) => {
                 const on = chosenBy.has(`t:${t.id}`);
@@ -1142,8 +1164,8 @@ export function CollectionBuilder({
         <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-start gap-2.5 text-left">
           <Tick on={content} />
           <span>
-            <span className="block text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa innehåll och mejlutkast till klubbarna</span>
-            <span className="block text-[12.5px] text-[var(--nw-muted)]">Inlägg till sociala medier och ett mejl per klubb, sparade som utkast. Inget skickas automatiskt.</span>
+            <span className="block text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
+            <span className="block text-[12.5px] text-[var(--nw-muted)]">Inlägg till sociala medier och ett mejl per klubb. De skickas från Utskick.</span>
           </span>
         </button>
       </div>
@@ -1175,11 +1197,11 @@ export function CollectionBuilder({
           ) : (
             <button type="button" disabled={!ready || busy} onClick={() => publish()} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
               {busy ? (
-                "Publicerar…"
+                "Godkänner…"
               ) : (
                 <>
-                  <span className="sm:hidden">Publicera</span>
-                  <span className="hidden sm:inline">Publicera till Intersport</span>
+                  <span className="sm:hidden">Godkänn</span>
+                  <span className="hidden sm:inline">Godkänn och publicera</span>
                 </>
               )}
             </button>

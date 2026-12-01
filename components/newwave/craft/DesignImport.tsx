@@ -518,6 +518,21 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
   if (step.kind === "saved")
     return (
       <>
+        {/* Nästa steg i flödet: plaggen väljs och kollektionen godkänns i klubbkollektionen, med designen och klubbarna förvalda. */}
+        <div className="mb-4 flex flex-col gap-3 rounded-[16px] bg-[var(--nw-soft)] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[14.5px] font-semibold text-[var(--nw-ink)]">
+              Designen är klar{step.clubs.length ? ` för ${step.clubs.length} ${step.clubs.length === 1 ? "klubb" : "klubbar"}` : ""}
+            </p>
+            <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Välj plagg, se varje klubbs produkter och godkänn. Då förbereds produkterna för New Wave och inlägget till klubben skapas.</p>
+          </div>
+          <a
+            href={`/newwave/craft/klubbkollektion?mall=${encodeURIComponent(step.template.id)}${step.clubs.length ? `&klubbar=${step.clubs.slice(0, 300).map((c) => encodeURIComponent(c.id)).join(",")}` : ""}`}
+            className="nw-btn h-10 shrink-0"
+          >
+            Välj plagg och godkänn
+          </a>
+        </div>
         <ClubBatch
           template={step.template}
           variant={variant}

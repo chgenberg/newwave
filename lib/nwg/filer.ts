@@ -7,7 +7,7 @@ import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
 import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
 import { iBild, isNwgBase, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
-import { nwgFoto, nwgFotoKvadrat } from "./foto";
+import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
 import { nwgPlagg } from "./sortiment";
 import type { NwgFarg, Ruta, Vinkel } from "./types";
@@ -149,14 +149,12 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     avstand: { franOverkantCm: tryck.franOverkantCm, franMittenCm: tryck.franMittenCm },
   });
 
-  // Produktbilderna: plagget i färgen från varje sida, med trycket på den sida där det sitter.
+  // Produktbilden: plagget i färgen med trycket på, i den vy där trycket sitter – och ingenting annat. New Wave och
+  // Intersport får aldrig 3D-bilder eller fotografier från bildmodellen (Christophers besked 1 december 2026).
   const bilder: NwgFil[] = [];
-  for (const v of ["fram", "bak", "vanster", "hoger"] as Vinkel[]) {
-    if (!farg.bilder[v]) continue;
-    const data = v === tryck.zon.vy ? await nwgMockup(base, art.png, 1600, spec.print.zone, farg.hex) : (await nwgFotoKvadrat(nr, farg.kod, v, 1600))?.data;
-    if (data) bilder.push({ namn: `${slug}_${VY_NAMN[v]}.jpg`, etikett: `Produktbild, ${v === "fram" ? "framifrån" : v === "bak" ? "bakifrån" : v === "vanster" ? "vänster sida" : "höger sida"}`, typ: "produktbild", mime: "image/jpeg", data });
-  }
-  if (!bilder.some((b) => b.namn.endsWith("_front.jpg"))) problem.push("Produktbilden framifrån saknas");
+  const mockup = await nwgMockup(base, art.png, 1600, spec.print.zone, farg.hex);
+  if (mockup) bilder.push({ namn: `${slug}_${VY_NAMN[vy]}.jpg`, etikett: `Produktbild med trycket, ${vy === "fram" ? "framifrån" : vy === "bak" ? "bakifrån" : vy === "vanster" ? "vänster sida" : "höger sida"}`, typ: "produktbild", mime: "image/jpeg", data: mockup });
+  else problem.push("Produktbilden med trycket gick inte att rita");
 
   const filer: NwgFil[] = [
     { namn: `${slug}-tryck.pdf`, etikett: `Tryckfil, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm${vektor ? ", vektor" : ""}`, typ: "tryck", mime: "application/pdf", data: pdf },

@@ -15,16 +15,23 @@ export const metadata: Metadata = { title: "Craft · Klubbkollektion" };
 const SAMPLE = "storvreta-ibk";
 
 /** Förvalen i adressen: kontraktet med säsongerna i docs/poc-flode.md. */
-const PARAMS = ["mall", "design", "produkter", "namn", "sport", "lan", "kommun", "sasong"] as const;
+const PARAMS = ["mall", "design", "produkter", "namn", "klubbar", "sport", "lan", "kommun", "sasong"] as const;
 type Params = Partial<Record<(typeof PARAMS)[number], string | string[]>>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
+/** Klubbar som redan är valda (`klubbar=id,id`), högst 300: från ett eget märke som gjorts till en design för dem. */
+const clubIds = (v: string | string[] | undefined) => [...new Set(((Array.isArray(v) ? v[0] : v) ?? "").slice(0, 16_000).split(",").filter((s) => /^[a-z0-9-]{1,80}$/.test(s)))].slice(0, 300);
 const many = (v: string | string[] | undefined) =>
   [...new Set((one(v) ?? "").split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 12);
 
 export default async function CraftCollection({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
-  const here = new URLSearchParams(PARAMS.flatMap((k) => (one(p[k]) ? [[k, one(p[k])!] as [string, string]] : [])));
+  const here = new URLSearchParams(
+    PARAMS.flatMap((k) => {
+      const v = k === "klubbar" ? clubIds(p.klubbar).join(",") : one(p[k]);
+      return v ? [[k, v] as [string, string]] : [];
+    }),
+  );
   await requireRole("craft", `/newwave/craft/klubbkollektion${here.size ? `?${here}` : ""}`);
   // Katalogen och lagret från New Waves hubb när hubben skickat dem, annars Crafts produktdata eller platshållarna.
   const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns().catch(() => []), designUsage().catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480) })]);
@@ -46,6 +53,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     designIds: many(p.design).filter((id) => saved.some((d) => d.id === id)),
     name: one(p.namn)?.slice(0, 60),
     skus: many(p.produkter),
+    clubIds: clubIds(p.klubbar),
     sport: one(p.sport),
     county: one(p.lan),
     municipality: one(p.kommun),
@@ -55,7 +63,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     <div className="nw-page">
       <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Klubbkollektion</h1>
       <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Gör designerna en gång och publicera dem som varje klubbs egna i klubbarnas Intersport-shoppar – med klubbens namn, färger och märke. Plaggen trycks hos tryckeriet och halsduken stickas hos stickeriet när kunderna beställer.
+        Gör en design en gång – en ordmall eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
       </p>
       <CollectionBuilder templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote()} />
     </div>

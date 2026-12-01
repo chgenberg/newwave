@@ -93,7 +93,8 @@ function Variant({ value, onChange }: { value: WordmarkVariant; onChange: (v: Wo
   );
 }
 
-export function WordmarkLab({ clubs }: { clubs: LabClub[] }) {
+/** `open`: verktygen står utfällda från början, när någon kommer hit för att ladda upp ett eget märke. */
+export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: boolean }) {
   const [list, setList] = useState<Listed[] | null>(null);
   const [variant, setVariant] = useState<WordmarkVariant>("light");
   const [worn, setWorn] = useState(false);
@@ -165,7 +166,7 @@ export function WordmarkLab({ clubs }: { clubs: LabClub[] }) {
   return (
     <div className="mt-6 flex flex-col gap-3">
       {/* Alla tre verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
-      <Fold title="Skapa och granska wordmarks" summary="Flera klubbar · Inspirationsbank · Granskningskö">
+      <Fold title="Skapa och granska wordmarks" summary="Flera klubbar · Inspirationsbank · Granskningskö" defaultOpen={open}>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Verktyg">
           {TOOLS.map((t) => (
             <button key={t.id} type="button" aria-pressed={tool === t.id} onClick={() => setTool(t.id)} className={PRESSED}>

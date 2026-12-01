@@ -18,7 +18,8 @@ async function makeScene(clubProductId: string): Promise<{ ok: boolean; status: 
 }
 
 /** Produkten med sin mockup, och miljöbilden när den finns – annars knappen som skapar den. */
-export function SceneCard({ product, scene }: { product: { id: string; title: string; mockupUrl: string }; scene?: string }) {
+/** `garment`: fotografiet av plagget för sig, när det är gjort – det följer med klubbens mejl tillsammans med miljöbilden. */
+export function SceneCard({ product, scene, garment }: { product: { id: string; title: string; mockupUrl: string }; scene?: string; garment?: string }) {
   const router = useRouter();
   const [url, setUrl] = useState(scene);
   const [busy, setBusy] = useState(false);
@@ -39,10 +40,15 @@ export function SceneCard({ product, scene }: { product: { id: string; title: st
   };
   return (
     <li className="min-w-0">
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className={`grid gap-1.5 ${garment ? "grid-cols-3" : "grid-cols-2"}`}>
         <a href={product.mockupUrl} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[#F3F2EF]">
           <img src={product.mockupUrl.replace("&s=800", "&s=480")} alt={product.title} loading="lazy" className="h-full w-full object-contain p-2" />
         </a>
+        {garment ? (
+          <a href={garment} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
+            <img src={garment} alt={`${product.title} – fotografi av plagget`} loading="lazy" className="h-full w-full object-cover" />
+          </a>
+        ) : null}
         {url ? (
           <a href={url} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
             <img src={url} alt={`${product.title} – miljöbild`} loading="lazy" className="h-full w-full object-cover" />

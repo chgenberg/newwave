@@ -224,14 +224,14 @@ håller.
    10 × 4 cm, övre ryggen cirka 21 × 6 cm). Våra designer är gjorda för ett tryck på cirka 22 cm mitt på bröstet. Går
    det, eller är tanken små tryck? Ytorna skiljer sig också mellan färgerna på samma plagg (höjden 3–6 cm), så de
    verkar vara ritade för hand per foto. Vilket mått gäller?
-7. Vilka av de 14 plaggen ska Crafts klubbkollektion byggas på? Inget av dem är ett Craft-plagg, och joggingbyxor och
-   softshelljacka saknas. Kommer fler?
+7. Vilka av de 14 plaggen ska klubbkollektionen byggas på, och kommer fler (byxor, jackor)? Plaggen är omärkta, och
+   det är meningen: Craft står bakom, men det är aldrig Craft-plagg.
 
 **Kan vänta tills första provprodukten är uppe:**
 
 8. Färger i tryckfilen: går RGB bra, eller vill tryckeriet ha CMYK eller dekorfärger? Är `color` bara upplysning?
-9. Produktbilderna: måste de finnas, i vilket format och vilken storlek, och räcker en uppsättning per färg? Finns
-   blankplaggens bilder i högre upplösning än 750 × 1 000?
+9. Produktbilden: vi skickar en enda bild per produkt, plagget med trycket (inga 3D-bilder och inga fotografier).
+   Vilket format och vilken storlek vill ni ha?
 10. 120-serien saknar mått och yta i bilderna. Kommer de, eller ska vi mäta själva?
 11. Marknadsmaterialet: är det produktbilderna, eller vill ni ha mer (miljöbilder, texter) och i så fall vart?
 12. Halsduken: när läggs den upp, och vilka namn på fransens färg godtas?

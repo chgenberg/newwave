@@ -24,6 +24,8 @@ export async function register() {
 
   let running = false;
   let lastError = "";
+  let lastNwg = "";
+  let lastFoto = "";
   const tick = async () => {
     if (running) return;
     running = true;
@@ -38,6 +40,27 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastError) console.error("poc/hubb timern:", msg);
       lastError = msg;
+    }
+    // Kön mot New Waves Merch API: förbereder publicerade produkter som väntar (lib/nwg/ko.ts). Egen felhantering,
+    // så att den inte stoppar eller stoppas av utkorgen.
+    try {
+      const { korNwgKo } = await import("./lib/nwg/ko");
+      await korNwgKo();
+      lastNwg = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastNwg) console.error("nwg/kö timern:", msg);
+      lastNwg = msg;
+    }
+    // Fotografierna till klubbarnas material (lib/poc/fotoko.ts): de som saknas för utkast som inte är skickade.
+    try {
+      const { korFotoKo } = await import("./lib/poc/fotoko");
+      await korFotoKo();
+      lastFoto = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastFoto) console.error("poc/foton timern:", msg);
+      lastFoto = msg;
     } finally {
       running = false;
     }

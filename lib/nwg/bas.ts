@@ -53,6 +53,8 @@ export function nwgData(nr: string): NwgPlaggData | undefined {
 /** Ytornas namn i motorn (lib/newwave/marking.ts och bilaga2.ts). */
 const MOTOR_ID: Record<string, string> = { mitt: "brost", vanster: "vanster", hoger: "hoger", rygg: "rygg", "arm-v": "arm", "arm-h": "arm-hoger" };
 const ZON_ID = Object.fromEntries(Object.entries(MOTOR_ID).map(([k, v]) => [v, k]));
+/** Ytans namn i motorn: "mitt" heter "brost" där. */
+export const nwgMotorId = (z: Pick<NwgZon, "id">) => MOTOR_ID[z.id] ?? z.id;
 const DIR: Record<Vinkel, [number, number, number]> = { fram: [0, 0, 1], bak: [0, 0, -1], vanster: [1, 0, 0], hoger: [-1, 0, 0] };
 
 /** Ytorna ett tryck får ligga i: de med mått, utom dem bildgranskaren stoppat. Huvudytan (mitt på bröstet, annars vänster bröst) först. */

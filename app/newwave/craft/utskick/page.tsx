@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { DraftActions, CreateDrafts } from "@/components/poc/craft/content/DraftActions";
 import { SceneBulk, SceneCard } from "@/components/poc/craft/content/SceneButtons";
+import { SendMail } from "@/components/poc/craft/content/SendMail";
 import { fmtWhen } from "@/components/poc/craft/orderParts";
 import { requireRole } from "@/lib/poc/auth";
 import { pocClub } from "@/lib/poc/build";
@@ -14,9 +15,11 @@ import {
   listDrafts,
   mailText,
   modelCosts,
+  garmentPhotos,
   scenePhotos,
   scenesLeft,
 } from "@/lib/poc/content";
+import { mejlLage, mejlUtskick, PROV_MAX, utskickKo } from "@/lib/poc/klubbmejl";
 import { pastDesigns } from "@/lib/poc/seasons";
 
 export const dynamic = "force-dynamic";
@@ -74,13 +77,17 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const design = designs.find((d) => d.designId === p.design);
   const selected = drafts.find((d) => d.id === p.utkast) ?? drafts[0] ?? null;
   const shown = drafts.slice(0, SHOWN);
-  const [clubs, scenes] = await Promise.all([
+  const [clubs, scenes, garments] = await Promise.all([
     Promise.all(shown.map((d) => pocClub(d.clubId).catch(() => null))).then((list) => new Map(list.flatMap((c) => (c ? [[c.id, c] as const] : [])))),
     scenePhotos(drafts.flatMap((d) => d.products.map((x) => x.id))).catch(() => new Map<string, string>()),
+    garmentPhotos(drafts.flatMap((d) => d.products.map((x) => x.id))).catch(() => new Map<string, string>()),
   ]);
   const missing = [...new Set(drafts.flatMap((d) => d.products.map((x) => x.id)))].filter((id) => !scenes.get(id));
   const club = selected ? (clubs.get(selected.clubId) ?? (await pocClub(selected.clubId).catch(() => null))) : null;
   const files = selected ? draftUrls(selected.id) : null;
+  // Mejlen: läget i miljön (utan adresser), designens kö och vad som redan skickats för det valda utkastet.
+  const lage = mejlLage();
+  const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);
   const total = designs.reduce((n, d) => n + d.drafts, 0);
   const stats = [
     { label: "Utkast", value: fmtN(total - designs.reduce((n, d) => n + d.sent, 0)) },
@@ -93,7 +100,8 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
     <div className="nw-page">
       <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Utskick</h1>
       <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        När en design publiceras får varje klubb ett innehållspaket till sina sociala medier och ett mejlutkast från Craft. Inget skickas av sig självt: ladda ner paketet, kopiera mejlet till ditt e-postprogram och markera det som skickat.
+        När en design publiceras får varje klubb ett innehållspaket till sina sociala medier och ett mejlutkast från Craft. Inget skickas av sig självt:{" "}
+        {lage.pa && !lage.prov ? "titta på mejlet och skicka det till klubben, eller till alla klubbar i en design på en gång." : "ladda ner paketet, kopiera mejlet till ditt e-postprogram och markera det som skickat."}
       </p>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -143,7 +151,12 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                 </Link>
               ))}
             </div>
-            {design ? <SceneBulk ids={missing} left={left} label={`”${design.designName}”`} /> : null}
+            {design ? (
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-end">
+                {ko ? <SendMail designId={design.designId} antal={lage.prov ? Math.min(ko.kvar, PROV_MAX) : ko.kvar} saknarAdress={ko.saknarAdress} lage={lage} /> : null}
+                <SceneBulk ids={missing} left={left} label={`”${design.designName}”`} />
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.5fr)] lg:items-start">
@@ -190,7 +203,18 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                 </div>
 
                 <div className="mt-4">
-                  <DraftActions id={selected.id} zip={files.zip} mail={mailText(selected.mail)} status={selected.status} rewritten={!!selected.ai} />
+                  <DraftActions
+                    id={selected.id}
+                    zip={files.zip}
+                    mail={mailText(selected.mail)}
+                    status={selected.status}
+                    rewritten={!!selected.ai}
+                    klubb={selected.clubName}
+                    till={selected.mail.to}
+                    amne={selected.mail.subject}
+                    lage={lage}
+                    utskick={utskick ? { nar: fmtWhen(utskick.at), till: utskick.till, prov: utskick.prov } : undefined}
+                  />
                 </div>
 
                 <h3 className="mt-6 text-[13px] font-semibold uppercase tracking-[0.08em] text-[var(--nw-muted)]">Mejlet till klubben</h3>
@@ -247,7 +271,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                 </div>
                 <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
                   {selected.products.map((x) => (
-                    <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} />
+                    <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} />
                   ))}
                 </ul>
                 <div className="mt-3">

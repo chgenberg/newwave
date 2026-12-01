@@ -135,7 +135,9 @@ kolla(storst <= 1, `Alla tryckfiler är PDF med sidan i tryckets storlek (störs
 const en = stilar.find((x) => x.produktnummer === "3440010" && x.status !== "fel") ?? stilar.find((x) => x.status !== "fel");
 if (en) {
   const id = encodeURIComponent(en.clubProductId);
-  for (const [vad, typ] of [["tryck", "pdf"], ["placering", "pdf"], ["front", "jpeg"], ["back", "jpeg"]]) {
+  // New Wave får tryckfilen, placeringsbilden och en enda bild: plagget med trycket. Ingen annan bild följer med.
+  kolla((en.filer ?? []).filter((f) => f.typ === "produktbild").length === 1, `Paketet har en enda produktbild (plagget med trycket)`, (en.filer ?? []).map((f) => f.namn).join(", "));
+  for (const [vad, typ] of [["tryck", "pdf"], ["placering", "pdf"], ["front", "jpeg"]]) {
     const f = await fil(`/api/v1/craft/nwg/stil/${id}/fil/${vad}`);
     kolla(f.status === 200 && f.type.includes(typ) && f.bytes > 2000, `Filen ${vad} för ${en.referens}/${en.produktnummer}: ${f.type}, ${Math.round(f.bytes / 1024)} kB`, String(f.status));
     if (f.data) await writeFile(path.join(UT, `${en.produktnummer}-${vad}.${typ === "pdf" ? "pdf" : "jpg"}`), f.data);

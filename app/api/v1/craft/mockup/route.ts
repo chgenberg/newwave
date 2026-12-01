@@ -20,12 +20,14 @@ export async function GET(req: Request) {
   if (!SIZES.has(size) || catalogProduct(sku)?.kind !== "plagg" || !COLOR.test(g) || (!t && !d) || (t && !TEMPLATE.test(t))) return new Response("Ogiltig förfrågan", { status: 400 });
   const garment = `#${g.toUpperCase()}`;
   const variant = t ? variantFromQuery(q) : undefined;
+  // Ytan trycket ligger i, när den är vald för plaggets färg (New Waves blankplagg).
+  const zon = /^[a-z-]{1,12}$/.test(q.get("z") ?? "") ? q.get("z")! : undefined;
   const [club, design] = await Promise.all([pocClub(q.get("c") ?? ""), d ? designById(d).catch(() => null) : null]);
   if (!club || (d && design?.source.type !== "fil")) return new Response("Hittades inte", { status: 404 });
   try {
     const source = design ? { design } : { template: t! };
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];
-    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku)], () => garmentMockup(source, club.id, sku, garment, size, variant));
+    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {
