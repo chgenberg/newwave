@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { type Mail, type MailResult, sendMail } from "@/lib/mail";
 import { esc } from "@/lib/newwave/newsletterHtml";
+import { treBilder, treBildFil, treProdukter } from "@/lib/nwg/trebild";
 import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, photoFile, setDraftStatus } from "./content";
+import { filmNamn, sparadFilm } from "./film";
 import { fotonFor, fotonKravs } from "./fotoko";
 import { iso, query, tx } from "./db";
 
 /**
  * Mejlet till klubben när Craft godkänt en kollektion: texterna till Instagram och Facebook i mejlet, produkternas
  * bilder inbäddade, och storyn och affischen som bilagor. Klubbarna har ingen inloggning – mejlet är hela leveransen.
+ *
+ * Fotografierna från bildmodellen ligger överst, och under dem plaggen i 3D (lib/nwg/trebild.ts) när de bilderna
+ * finns. Fotografierna krävs för att mejlet ska skickas; 3D-bilderna gör det inte – saknas de går mejlet ändå.
  *
  * Inget går till en klubb av misstag:
  * - `RESEND_API_KEY` och `KLUBBMEJL_FROM` måste finnas, annars skickas ingenting.
@@ -122,7 +127,11 @@ const STEG = [
 const PROV_PLATS = "<!--prov-->";
 
 const AVSLUT = "Vill ni inte ha fler mejl från oss? Svara på det här mejlet så tar vi bort er.";
-const BILAGOR = "Fotografierna, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna.";
+/** Stycket om bilagorna. `tre`: plaggen i 3D är med. `film`: filmen till Stories och TikTok är med. */
+const bilagorna = (tre: boolean, film = false) =>
+  `Fotografierna${film ? ", filmen" : ""}, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna${tre ? " – också i 3D" : ""}.${film ? " Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok." : ""}`;
+/** Filmen följer med som bilaga upp till den här storleken; större filmer finns i paketet hos Craft. */
+const MAX_FILM_BYTES = 2_200_000;
 const TIPS = "Kopiera texterna som de är, eller ändra så att de låter som ni.";
 
 const stor = (s: string) => s.charAt(0).toLocaleUpperCase("sv-SE") + s.slice(1);
@@ -151,14 +160,14 @@ const LANK = "\u0000klubbshoppen";
  * utkastets nuvarande länk), och stycket om innehållspaketet mot ett som stämmer med det här mejlet: texterna står i
  * mejlet, nyhetsbrevet är inte med och inget ligger i en zip.
  */
-function stycken(draft: ContentDraft) {
+function stycken(draft: ContentDraft, tre = false, film = false) {
   const alla = draft.mail.body
     .split(/\n{2,}/)
     .map((s) => s.trim())
     .filter(Boolean);
   const slut = alla.findIndex((s, i) => i > 0 && /^(Hör av er|Hälsningar|Vänliga hälsningar|Med vänlig)/i.test(s));
   const infor = draft.season ? ` nu inför ${draft.season.label.toLocaleLowerCase("sv-SE")}` : "";
-  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: fotografier, bilder på produkterna, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
+  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: fotografier, ${film ? "en film till Stories och TikTok, " : ""}bilder på produkterna${tre ? " (också i 3D)" : ""}, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
   const gammalt = /^Vi har gjort (?:ett innehållspaket|färdigt material)/;
   const fore = (slut < 0 ? alla : alla.slice(0, slut)).map((s) => (s.includes(draft.shopUrl) || /^Er klubbshop:\s*\S+$/i.test(s) ? LANK : gammalt.test(s) ? material : s));
   const halsning = fore.length && fore[0] !== LANK && fore[0].length <= 80 && !fore[0].includes("\n") ? fore.shift()! : null;
@@ -166,8 +175,8 @@ function stycken(draft: ContentDraft) {
   return { halsning, fore, efter: slut < 0 ? [] : alla.slice(slut) };
 }
 
-function mejlText(draft: ContentDraft) {
-  const s = stycken(draft);
+function mejlText(draft: ContentDraft, tre = false, film = false) {
+  const s = stycken(draft, tre, film);
   const del = (rubrik: string, text: string) => `${rubrik}\n${"-".repeat(rubrik.length)}\n${text.trim()}`;
   return [
     ...(s.halsning ? [s.halsning] : []),
@@ -175,14 +184,14 @@ function mejlText(draft: ContentDraft) {
     `\nFÄRDIGT ATT LÄGGA UPP\n${TIPS}`,
     del("Instagram", draft.texts.instagram),
     del("Facebook", draft.texts.facebook),
-    `\n${BILAGOR}`,
+    `\n${bilagorna(tre, film)}`,
     ...s.efter,
     `\n${AVSLUT}`,
   ].join("\n\n");
 }
 
-function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string }[] = []) {
-  const s = stycken(draft);
+function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string }[] = [], tre: { cid: string; text: string }[] = [], film = false) {
+  const s = stycken(draft, tre.length > 0, film);
   const p = (text: string, top = 14) => `<p style="margin:${top}px 0 0;${stil(16, 25, INK)}">${rik(text)}</p>`;
   // Luften i knappen ligger på länken, så att hela knappen går att trycka på; Outlook läser den från cellen.
   const knapp = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 4px"><tr><td bgcolor="${INK}" style="border-radius:999px;background:${INK};mso-padding-alt:13px 24px"><a href="${esc(draft.shopUrl)}" target="_blank" style="display:inline-block;padding:13px 24px;${stil(15, 20, "#FFFFFF", 600)};text-decoration:none;border-radius:999px">Till klubbshoppen</a></td></tr></table>`;
@@ -199,6 +208,15 @@ function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProd
     ? `<tr><td style="padding:18px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${foton
         .map((f) => `<td width="${Math.round(100 / foton.length)}%" valign="top" style="padding:6px"><img src="cid:${f.cid}" width="${foton.length > 1 ? 264 : 552}" alt="${esc(f.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"></td>`)
         .join("")}</tr></table></td></tr>`
+    : "";
+  // Plaggen i 3D, på en rad under fotografierna: lika breda, med plaggets namn under.
+  const trerad = tre.length
+    ? `<tr><td style="padding:10px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tre
+        .map((b) => {
+          const andel = Math.round(100 / Math.max(2, tre.length));
+          return `<td width="${andel}%" valign="top" style="padding:6px"><img src="cid:${b.cid}" width="${Math.round((552 * andel) / 100) - 12}" alt="${esc(b.text)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"><p style="margin:8px 2px 0;${stil(13, 18, MUTED)}">${esc(b.text)}</p></td>`;
+        })
+        .join("")}${tre.length === 1 ? '<td width="50%" style="padding:6px">&nbsp;</td>' : ""}</tr></table></td></tr>`
     : "";
   const rader: string[] = [];
   for (let i = 0; i < celler.length; i += 2) rader.push(`<tr>${celler[i]}${celler[i + 1] ?? '<td width="50%" style="padding:6px">&nbsp;</td>'}</tr>`);
@@ -221,6 +239,7 @@ ${s.halsning ? `<h1 style="margin:10px 0 0;${stil(24, 30, INK, 700)}">${esc(s.ha
 ${inledning}
 </td></tr>
 ${fotorad}
+${trerad}
 ${rader.length ? `<tr><td style="padding:18px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rader.join("")}</table>${fler > 0 ? `<p style="margin:8px 8px 0;${stil(13, 18, MUTED)}">Och ${fler} till i klubbshoppen.</p>` : ""}</td></tr>` : ""}
 <tr><td style="padding:30px 24px 0">
 <h2 style="margin:0;${stil(19, 25, INK, 700)}">Färdigt att lägga upp</h2>
@@ -228,7 +247,7 @@ ${rader.length ? `<tr><td style="padding:18px 18px 0"><table role="presentation"
 </td></tr>
 ${ruta("Instagram", draft.texts.instagram)}
 ${ruta("Facebook", draft.texts.facebook)}
-<tr><td style="padding:22px 24px 0">${p(BILAGOR, 0)}</td></tr>
+<tr><td style="padding:22px 24px 0">${p(bilagorna(tre.length > 0, film), 0)}</td></tr>
 <tr><td style="padding:4px 24px 30px">${s.efter.map((x) => p(x)).join("")}</td></tr>
 </table>
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:16px 24px 20px;${stil(12.5, 19, MUTED)}">${AVSLUT}</td></tr></table>
@@ -241,6 +260,17 @@ async function produktbild(url: string, ctx: FetchCtx) {
   const storre = url.replace(/([?&]s=)800(?=&|$)/, "$11200");
   return (storre !== url ? await fetchImage(storre, ctx) : null) ?? fetchImage(url, ctx);
 }
+
+/** Ett filnamn utan å, ä, ö och mellanslag: "t-shirt för barn" → "t-shirt-for-barn". */
+const filnamnAv = (s: string) =>
+  s
+    .toLocaleLowerCase("sv-SE")
+    .replace(/[åä]/g, "a")
+    .replace(/ö/g, "o")
+    .normalize("NFD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
 
 const somJpg = (bild: Buffer, sida: number, kvalitet: number) =>
   sharp(bild).rotate().resize({ width: sida, height: sida, fit: "inside", withoutEnlargement: true }).flatten({ background: "#FFFFFF" }).jpeg({ quality: kvalitet, mozjpeg: true }).toBuffer();
@@ -265,8 +295,34 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
     )
   ).flatMap((f) => (f ? [f] : []));
 
-  const text = mejlText(draft);
-  const html = mejlHtml(draft, bilder, draft.products.length - produkter.length, foton);
+  // Plaggen i 3D, de som redan är ritade (kön i lib/nwg/trebild.ts gör dem). Inget ritas här, och saknas de – eller
+  // går de inte att läsa – skickas mejlet utan dem.
+  const trePlagg = treProdukter(draft);
+  const treAdresser = await treBilder(trePlagg.map((x) => x.id)).catch(() => new Map<string, string>());
+  const namn = new Map<string, number>();
+  const tre = (
+    await Promise.all(
+      trePlagg.map(async (produkt) => {
+        const url = treAdresser.get(produkt.id);
+        const fil = url ? await treBildFil(url).catch(() => null) : null;
+        return fil ? { produkt, data: await somJpg(fil, 1000, 84) } : null;
+      }),
+    )
+  )
+    .flatMap((x) => (x ? [x] : []))
+    .map((x, i) => {
+      // Filnamnet efter plagget ("3d-hoodie.jpg"), med en siffra när två plagg heter lika.
+      const bas = filnamnAv(x.produkt.name) || "plagg";
+      const n = (namn.get(bas) ?? 0) + 1;
+      namn.set(bas, n);
+      return { cid: `tre${i + 1}`, filnamn: `3d-${bas}${n > 1 ? `-${n}` : ""}.jpg`, text: `${stor(x.produkt.name)} i 3D`, data: x.data };
+    });
+
+  // Filmen till Stories och TikTok, om den är klippt (kön gör den när fotografierna är klara) och inte för tung.
+  const sparad = await sparadFilm(draft).catch(() => null);
+  const film = sparad && sparad.length <= MAX_FILM_BYTES ? sparad : null;
+  const text = mejlText(draft, tre.length > 0, Boolean(film));
+  const html = mejlHtml(draft, bilder, draft.products.length - produkter.length, foton, tre, Boolean(film));
   const mejl = (jpg: Buffer[], affischen: Buffer): Klubbmejl => ({
     till: [...draft.mail.to],
     amne: draft.mail.subject,
@@ -274,6 +330,8 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
     html,
     bilagor: [
       ...foton.map((f) => ({ filnamn: f.filnamn, data: f.data, cid: f.cid })),
+      ...tre.map((b) => ({ filnamn: b.filnamn, data: b.data, cid: b.cid })),
+      ...(film ? [{ filnamn: filmNamn(draft), data: film }] : []),
       { filnamn: "story-1080x1920.jpg", data: story },
       { filnamn: "affisch-A4.jpg", data: affischen },
       ...bilder.map((b, i) => ({ filnamn: b.filnamn, data: jpg[i], cid: b.cid })),

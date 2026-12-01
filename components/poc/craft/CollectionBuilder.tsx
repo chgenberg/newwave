@@ -10,6 +10,7 @@ import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
 import type { CatalogProduct } from "@/lib/poc/types";
+import { Info } from "./Info";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
@@ -169,16 +170,21 @@ const plural = (n: number, one: string, many: string) => `${fmtN(n)} ${n === 1 ?
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} och ${names.at(-1)}` : (names[0] ?? ""));
 const isStandard = (v: VariantChoice[]) => v.length === 1 && sameChoice(v[0], STANDARD_VARIANT);
 
-function Step({ show, n, title, sub, children, aside }: { show: boolean; n: number; title: string; sub?: string; children: React.ReactNode; aside?: React.ReactNode }) {
+/**
+ * Ett steg i guiden. `sub` är kort och säger bara vad som är valt; `info` är förklaringen, som ligger bakom ett
+ * frågetecken vid rubriken så att sidan hålls ren.
+ */
+function Step({ show, n, title, sub, info, children, aside }: { show: boolean; n: number; title: string; sub?: string; info?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }) {
   if (!show) return null;
   return (
     <section className="nw-fade">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
           <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">
             {n}. {title}
           </h2>
-          {sub ? <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">{sub}</p> : null}
+          {info ? <Info label={`Om steget ${title.toLowerCase()}`}>{info}</Info> : null}
+          {sub ? <p className="text-[13px] text-[var(--nw-muted)]">{sub}</p> : null}
         </div>
         {aside}
       </div>
@@ -598,9 +604,9 @@ export function CollectionBuilder({
     steg === "design"
       ? chosen.length ? list(chosen.map((c) => c.name)) : "Välj minst en design"
       : steg === "produkter"
-        ? skus.length ? `${plural(skus.length, "produkt", "produkter")} valda` : "Välj minst en produkt"
+        ? skus.length ? plural(skus.length, "produkt vald", "produkter valda") : "Välj minst en produkt"
         : steg === "klubbar"
-          ? picked.length ? `${plural(picked.length, "klubb", "klubbar")} valda` : "Välj minst en klubb"
+          ? picked.length ? plural(picked.length, "klubb vald", "klubbar valda") : "Välj minst en klubb"
           : "Välj designer, produkter och klubbar";
   // Bildgranskarens besked om det som visas: allt som inte är godkänt stoppas innan något skapas.
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
@@ -609,20 +615,25 @@ export function CollectionBuilder({
   const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
   const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review));
+  const reviewInfo = (
+    <Info label="Om bildgranskningen">
+      Bildgranskaren tittar på varje plagg i sin färg, mot New Waves foto, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar. Är ytan stoppad i en färg läggs trycket i nästa yta som går fri. Alla produkter granskas på samma sätt innan de skapas – också de som inte visas här – och det som inte är godkänt skapas inte.
+    </Info>
+  );
   const reviewNote = !ready ? null : reviewing ? (
-    <p className="mb-3 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-muted)]" role="status">
-      Bildgranskaren tittar på varje plagg i sin färg, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar. Första gången för en färg tar det en liten stund.
+    <p className="mb-3 flex items-center gap-2 text-[13.5px] text-[var(--nw-muted)]" role="status">
+      Bildgranskaren tittar på plaggen… {reviewInfo}
     </p>
   ) : stopped.length || unreviewed.length ? (
     <div className="mb-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#7A1414]" role="alert">
       {stopped.length ? (
         <p>
-          <span className="font-semibold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> Bildgranskaren har stoppat tryckets yta i den färgen: {stopped[0].review?.skal ?? "trycket ligger över ett hinder."} Välj en annan färg eller yta för plagget i steg 2.
+          <span className="font-semibold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.
         </p>
       ) : null}
       {unreviewed.length ? (
         <p className={stopped.length ? "mt-1.5" : ""}>
-          {plural(unreviewed.length, "produkt kunde inte granskas", "produkter kunde inte granskas")} just nu och skapas inte förrän granskningen är gjord.{" "}
+          {plural(unreviewed.length, "produkt kunde inte granskas", "produkter kunde inte granskas")} just nu.{" "}
           <button type="button" onClick={() => setAgain((n) => n + 1)} className="font-medium underline underline-offset-4">
             Granska igen
           </button>
@@ -630,11 +641,13 @@ export function CollectionBuilder({
       ) : null}
     </div>
   ) : reviewed.length ? (
-    <p className="mb-3 flex items-start gap-2 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-ink)]" role="status">
+    <p className="mb-3 flex items-center gap-2 text-[13.5px] text-[var(--nw-ink)]" role="status">
       <Tick on />
       <span>
-        Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`} som visas{moved.length ? ` – ${plural(moved.length, "ligger", "ligger")} i en annan yta än den valda, eftersom snöret hänger över den i den färgen` : ""}. Varje produkt granskas på samma sätt innan den skapas.
+        Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}
+        {moved.length ? ` · ${fmtN(moved.length)} i en annan yta` : ""}
       </span>
+      {reviewInfo}
     </p>
   ) : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
@@ -654,7 +667,11 @@ export function CollectionBuilder({
         show={steg === "design"}
         n={1}
         title="Designerna"
-        sub="En eller flera: ordmallar som sätter in klubbens namn, egna filer eller sparade designer. Flera designer fördelas över klubbarna."
+        info={
+          <>
+            Välj en eller flera. En ordmall sätter in klubbens namn, färger och märke; en egen fil trycks som den är i klubbens färger. Väljer ni flera fördelas de över klubbarna, så att klubbar i samma kommun får olika. Mallarna visas här med {byId.get(sample)?.name ?? "en klubb"} som exempel.
+          </>
+        }
         aside={
           <div className="flex rounded-full bg-[var(--nw-soft)] p-0.5" role="group" aria-label="Designens källa">
             {(
@@ -673,11 +690,11 @@ export function CollectionBuilder({
       >
         {mode === "ordmall" ? (
           <>
-            <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-[var(--nw-soft)] px-4 py-3 text-[13.5px] text-[var(--nw-muted)]">
-              <span>Har ni ett eget märke gjort för en klubb? Ladda upp det, så görs en liknande design för varje klubb ni väljer.</span>
-              <Link href="/newwave/craft/designa/ordmarken?flik=import" className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-4">
+            <p className="mb-3 flex items-center gap-2 text-[13.5px]">
+              <Link href="/newwave/craft/designa/ordmarken?flik=import" className="font-medium text-[var(--nw-ink)] underline underline-offset-4">
                 Ladda upp eget märke
               </Link>
+              <Info label="Om eget märke">Har ni ett eget märke gjort för en klubb? Ladda upp det, så läser agenten av det och gör en liknande design för varje klubb ni väljer.</Info>
             </p>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
               {(allTemplates ? templates : templates.slice(0, TEMPLATES_SHOWN)).map((t) => {
@@ -712,12 +729,9 @@ export function CollectionBuilder({
                   {allTemplates ? "Visa färre mallar" : `Visa alla ${templates.length} mallar`}
                 </button>
               ) : null}
-              <p className="text-[12.5px] text-[var(--nw-muted)]">
-                Visas med {byId.get(sample)?.name ?? "en klubb"}.{" "}
-                <Link href="/newwave/craft/designa/ordmarken" className="font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  Gör en egen ordmall av en fil
-                </Link>
-              </p>
+              <Link href="/newwave/craft/designa/ordmarken" className="text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+                Gör en egen ordmall av en fil
+              </Link>
             </div>
           </>
         ) : mode === "fil" ? (
@@ -742,8 +756,9 @@ export function CollectionBuilder({
                 <span className="px-4 text-center text-[12.5px] text-[var(--nw-muted)]">{file ? file.name : "Släpp en fil här"}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] leading-snug text-[var(--nw-muted)]">
-                  PNG, JPG, WEBP eller SVG, högst 10 MB. En vit bakgrund blir genomskinlig. Motivet trycks i klubbens färger – mörka partier i den första färgen som syns på plagget, ljusa i den andra – med klubbens märke ovanför.
+                <p className="flex items-center gap-2 text-[13.5px] leading-snug text-[var(--nw-muted)]">
+                  PNG, JPG, WEBP eller SVG
+                  <Info label="Om egen fil">Högst 10 MB. En vit bakgrund blir genomskinlig. Motivet trycks i klubbens färger – mörka partier i den första färgen som syns på plagget, ljusa i den andra – med klubbens märke ovanför.</Info>
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <label className="nw-btn nw-btn-ghost cursor-pointer">
@@ -858,7 +873,17 @@ export function CollectionBuilder({
         ) : null}
       </Step>
 
-      <Step show={steg === "produkter"} n={2} title="Produkterna" sub={`${skus.length ? `${skus.length} valda` : "Välj vad klubbarna ska sälja"} · ${catalogNote}`}>
+      <Step
+        show={steg === "produkter"}
+        n={2}
+        title="Produkterna"
+        sub={skus.length ? `${skus.length} ${skus.length === 1 ? "vald" : "valda"}` : undefined}
+        info={
+          <>
+            Välj vad klubbarna ska sälja – {catalogNote}. Vid varje valt plagg väljer ni färg och var trycket ska sitta. Trycket håller sig inom plaggets ytor, och innan något skapas tittar bildgranskaren på varje plagg i den valda färgen, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar.
+          </>
+        }
+      >
         <ul className="grid grid-cols-2 items-start gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {products.map((p) => {
             const on = skus.includes(p.sku);
@@ -899,7 +924,10 @@ export function CollectionBuilder({
                 </button>
                 {on && p.kind === "plagg" && (p.colorOptions?.length || p.clubColor) ? (
                   <div className="mt-1.5 border-t border-[var(--nw-line)] px-1 pb-1 pt-2.5">
-                    <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">Plaggets färg</p>
+                    <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">
+                      Plaggets färg{shown ? <span className="normal-case tracking-normal text-[var(--nw-ink)]">· {shown.name}</span> : value === "klubb" ? <span className="normal-case tracking-normal text-[var(--nw-ink)]">· klubbens mörkaste</span> : null}
+                      <Info label="Om plaggets färg">Automatiskt får varje klubb den färg där trycket syns bäst – en svart hoodie med mörkblått tryck blir till exempel vit. Välj en färg om alla klubbar ska ha samma.</Info>
+                    </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
                       <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={`${chip(value === "auto")} h-7 px-2.5 text-[12px]`}>
                         Automatiskt
@@ -922,9 +950,6 @@ export function CollectionBuilder({
                         </button>
                       ) : null}
                     </div>
-                    <p className="mt-1.5 text-[12px] leading-snug text-[var(--nw-muted)]">
-                      {value === "auto" ? "Varje klubb får färgen där trycket syns bäst." : value === "klubb" ? "Klubbens mörkaste färg." : (shown?.name ?? "")}
-                    </p>
                     {low.length ? (
                       <p className="mt-1 text-[12px] text-[var(--nw-muted)]">
                         Lager:{" "}
@@ -938,7 +963,13 @@ export function CollectionBuilder({
                     ) : null}
                     {zone && p.zones ? (
                       <>
-                        <p className="mt-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">Tryckets plats</p>
+                        <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">
+                          Tryckets plats
+                          <Info label="Om tryckets plats">
+                            {zone.yta}
+                            {zone.breddCm && zone.hojdCm ? `: högst ${cm(zone.breddCm)} × ${cm(zone.hojdCm)} cm.` : "."} {ZONE_SOURCE[zone.kalla]}
+                          </Info>
+                        </p>
                         <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label={`Tryckets plats på ${p.name}`}>
                           {p.zones.map((x) => (
                             <button key={x.id} type="button" onClick={() => setZones((z) => ({ ...z, [p.sku]: x.id }))} aria-pressed={zone.id === x.id} className={`${chip(zone.id === x.id)} h-7 px-2.5 text-[12px]`}>
@@ -946,10 +977,6 @@ export function CollectionBuilder({
                             </button>
                           ))}
                         </div>
-                        <p className="mt-1.5 text-[12px] leading-snug text-[var(--nw-muted)]">
-                          {zone.breddCm && zone.hojdCm ? `Högst ${cm(zone.breddCm)} × ${cm(zone.hojdCm)} cm. ` : ""}
-                          {ZONE_SOURCE[zone.kalla]}
-                        </p>
                       </>
                     ) : null}
                   </div>
@@ -958,9 +985,6 @@ export function CollectionBuilder({
             );
           })}
         </ul>
-        <p className="mt-3 max-w-[70ch] text-[12.5px] leading-snug text-[var(--nw-muted)]">
-          Trycket läggs i plaggets egna ytor och håller sig inom deras mått. Innan något skapas tittar bildgranskaren på varje plagg i den valda färgen, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar.
-        </p>
       </Step>
 
       <Step
@@ -1049,22 +1073,24 @@ export function CollectionBuilder({
         show={steg === "texter"}
         n={4}
         title="Texterna och fördelningen"
-        sub={
+        info={
           chosen.length > 1
-            ? "Klubbar i samma kommun får olika designer så långt det går. Ändra design och texter per klubb."
-            : "Ordmallens texter för alla klubbar, och per klubb om någon ska ha ett smeknamn eller en stadsdel."
+            ? "Klubbar i samma kommun får olika designer så långt det går. Här ändrar ni design och texter för en enskild klubb."
+            : "Ordmallens texter gäller alla klubbar. Här ändrar ni dem för en enskild klubb, till exempel om den ska ha ett smeknamn eller en stadsdel."
         }
       >
         {anyWordmark ? (
           <div className="rounded-2xl bg-[var(--nw-soft)] p-3 sm:p-4">
-            <p className="text-[13.5px] font-medium text-[var(--nw-ink)]">Ordmallens texter</p>
-            <p className="mt-0.5 text-[12.5px] text-[var(--nw-muted)]">
-              Huvudraden är mallens stora text, underraden den lilla. Varje variant blir en egen produkt i klubbens shop, t.ex. ”AIK” + ”Solna” och ”AIK” + ”Norra”. Lämna en egen text tom här och skriv den per klubb nedan – klubbar utan text får inte den varianten.
+            <p className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--nw-ink)]">
+              Ordmallens texter
+              <Info label="Om ordmallens texter">
+                Huvudraden är mallens stora text och underraden den lilla. Varje variant blir en egen produkt i klubbens shop, till exempel ”AIK” + ”Solna” och ”AIK” + ”Norra”. Lämnar ni en egen text tom här skriver ni den per klubb längre ner – klubbar utan text får inte den varianten.
+              </Info>
             </p>
             <VariantRows value={variants} onChange={setVariants} sample={sampleFacts} />
           </div>
         ) : chosen.length ? (
-          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Texterna går att ändra i ordmallarna; en egen fil trycks som den är.</p>
+          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">En egen fil trycks som den är.</p>
         ) : null}
 
         {!chosen.length || !picked.length ? (
@@ -1096,8 +1122,6 @@ export function CollectionBuilder({
                   .join(", ")}
                 {crowd.length > 2 ? ` och i ${plural(crowd.length - 2, "kommun", "kommuner")} till` : ""} – kommunen har fler klubbar än det finns designer.
               </p>
-            ) : chosen.length > 1 ? (
-              <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Ingen kommun har två klubbar med samma design.</p>
             ) : null}
             <ul className="mt-3 flex flex-col">
               {distRows.slice(0, distLimit).map((id, i, rows) => {
@@ -1182,12 +1206,12 @@ export function CollectionBuilder({
         show={steg === "forhandsvisning"}
         n={5}
         title="Förhandsvisning"
-        sub={
-          picked.length > PREVIEW_MAX
-            ? `Visar de ${PREVIEW_MAX} första av ${fmtN(picked.length)} valda – alla ${fmtN(picked.length)} skapas. Klicka på ett plagg för att se det större och vrida det i 3D.`
-            : picked.length
-              ? "Så blir designen hos varje klubb, i klubbens färger och med klubbens märke. Klicka på ett plagg för att se det större och vrida det i 3D."
-              : "Välj klubbar för att se designen hos dem."
+        sub={picked.length > PREVIEW_MAX ? `${PREVIEW_MAX} av ${fmtN(picked.length)} klubbar visas` : undefined}
+        info={
+          <>
+            Så blir designen hos varje klubb, i klubbens färger och med klubbens märke. Klicka på ett plagg för att se det större och vrida det i 3D.
+            {picked.length > PREVIEW_MAX ? ` Här visas de ${PREVIEW_MAX} första klubbarna – alla ${fmtN(picked.length)} skapas när ni godkänner.` : ""}
+          </>
         }
       >
         {reviewNote}
@@ -1235,10 +1259,10 @@ export function CollectionBuilder({
                                   </figcaption>
                                 ) : null}
                                 {i.review ? (
-                                  <p className={`truncate px-0.5 text-[11px] [text-wrap:nowrap] ${reviewOk(i.review) ? "text-[var(--nw-muted)]" : i.review.besked === "ogranskad" ? "text-[#8A4B00]" : "font-medium text-[#9B1C1C]"}`} title={reviewText(i.review, i.color?.name)}>
+                                  <div className={`truncate px-0.5 text-[11px] ${reviewOk(i.review) ? "text-[var(--nw-muted)]" : i.review.besked === "ogranskad" ? "text-[#8A4B00]" : "font-medium text-[#9B1C1C]"}`} title={reviewText(i.review, i.color?.name)}>
                                     {REVIEW_LABEL[i.review.besked]}
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
-                                  </p>
+                                  </div>
                                 ) : null}
                               </figure>
                             ))}
@@ -1260,14 +1284,12 @@ export function CollectionBuilder({
       </Step>
 
       {steg === "forhandsvisning" ? (
-        <div className="-mb-2 flex items-start gap-2.5 px-1">
-          <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-start gap-2.5 text-left">
+        <div className="-mb-2 flex items-center gap-2.5 px-1">
+          <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-center gap-2.5 text-left">
             <Tick on={content} />
-            <span>
-              <span className="block text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
-              <span className="block text-[12.5px] text-[var(--nw-muted)]">Fotografier, texter till sociala medier, story och affisch per klubb. De visas i nästa steg och skickas från Utskick.</span>
-            </span>
+            <span className="text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
           </button>
+          <Info label="Om inlägg och mejl">Fotografier, film, texter till sociala medier, story och affisch görs för varje klubb. De visas i nästa steg och skickas från Utskick – inget skickas av sig självt.</Info>
         </div>
       ) : null}
 
@@ -1278,7 +1300,7 @@ export function CollectionBuilder({
               Tillbaka
             </button>
           ) : null}
-          <p className={`min-w-0 flex-1 truncate text-[13px] text-[var(--nw-muted)] [text-wrap:nowrap] sm:text-[13.5px] ${at > 0 ? "" : "pl-2 sm:pl-3"}`} aria-live="polite">
+          <div className={`min-w-0 flex-1 truncate text-[13px] text-[var(--nw-muted)] sm:text-[13.5px] ${at > 0 ? "" : "pl-2 sm:pl-3"}`} aria-live="polite">
             {leaving ? (
               <span className="text-[var(--nw-ink)]">Godkänd – öppnar sociala medier…</span>
             ) : busy && run ? (
@@ -1292,7 +1314,7 @@ export function CollectionBuilder({
             ) : (
               missing
             )}
-          </p>
+          </div>
           {steg !== "forhandsvisning" ? (
             <button type="button" disabled={!open5(ORDER[at + 1])} onClick={() => go(ORDER[at + 1])} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
               <span className="sm:hidden">Nästa</span>
@@ -1332,8 +1354,8 @@ export function CollectionBuilder({
           <div className="nw-fade w-full max-w-[560px] rounded-[28px] bg-white p-3 shadow-2xl sm:p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 px-1 pb-3">
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-[var(--nw-ink)] [text-wrap:nowrap]">{view.title}</p>
-                <p className="truncate text-[12.5px] text-[var(--nw-muted)] [text-wrap:nowrap]">{[view.clubName, view.color?.name, view.review?.yta].filter(Boolean).join(" · ")}</p>
+                <div className="truncate text-[15px] font-semibold text-[var(--nw-ink)]">{view.title}</div>
+                <div className="truncate text-[12.5px] text-[var(--nw-muted)]">{[view.clubName, view.color?.name, view.review?.yta].filter(Boolean).join(" · ")}</div>
               </div>
               <button type="button" onClick={() => setView(null)} aria-label="Stäng" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px] leading-none text-[var(--nw-ink)] hover:bg-[#e7e6e1]">
                 ×

@@ -67,6 +67,8 @@ async function main() {
   const K = await jiti.import<typeof import("../lib/poc/klubbmejl")>("../lib/poc/klubbmejl.ts");
   const C = await jiti.import<typeof import("../lib/poc/content")>("../lib/poc/content.ts");
   const D = await jiti.import<typeof import("../lib/poc/db")>("../lib/poc/db.ts");
+  const T = await jiti.import<typeof import("../lib/nwg/trebild")>("../lib/nwg/trebild.ts");
+  const S = await jiti.import<typeof import("../lib/store")>("../lib/store.ts");
   const ctx = { origin: SERVER, cookie: "" };
 
   // Transporten som fångar mejlen. `svar` styr vad den svarar, för proven av misslyckade utskick.
@@ -244,6 +246,50 @@ async function main() {
       writeFileSync(path.join(UT, "mejl-prov.html"), provHtml.replace(/src="cid:([^"]+)"/g, (hel, cid: string) => `src="data:image/jpeg;base64,${mejl.bilagor.find((b) => b.cid === cid)?.data.toString("base64") ?? ""}"`));
       for (const b of mejl.bilagor) writeFileSync(path.join(UT, "bilagor", b.filnamn), b.data);
       console.log(`  Sparat i ${UT}: mejl.html, mejl-prov.html, mejl.txt och bilagor/`);
+    }
+
+    rubrik("f2) Plaggen i 3D");
+    // 3D-bilderna ritas av serverns kö (lib/nwg/trebild.ts). Här provas bara mejlet: utan bilder, och med påhittade
+    // bilder som läggs i tabellen under provet. Det som fanns läggs tillbaka efteråt, och inget ritas.
+    const plagg = T.treProdukter(aktuellt);
+    if (!plagg.length) console.log("  (hoppas över: utkastet har inga plagg)");
+    else {
+      const plaggIds = plagg.map((x) => x.id);
+      await T.treBilder(plaggIds);
+      const sparade = await D.query<{ club_product_id: string; url: string; stampel: string; created_at: string }>("SELECT club_product_id, url, stampel, created_at::text FROM nwg_trebilder WHERE club_product_id = ANY($1)", [plaggIds]);
+      const provfiler: string[] = [];
+      try {
+        await D.query("DELETE FROM nwg_trebilder WHERE club_product_id = ANY($1)", [plaggIds]);
+        const utan = await K.byggKlubbmejl(aktuellt, ctx);
+        rad(!utan.bilagor.some((b) => b.filnamn.startsWith("3d-")) && !/ i 3D/.test(utan.html) && !/3D/.test(utan.text), "utan 3D-bilder byggs mejlet ändå, och nämner dem inte", `${utan.bilagor.length} bilagor`);
+        rad(utan.bilagor.some((b) => b.filnamn === "story-1080x1920.jpg") && utan.bilagor.some((b) => /^produkt-\d+\.jpg$/.test(b.filnamn)), "storyn och produktbilderna är kvar utan 3D-bilder");
+
+        for (const [i, x] of plagg.entries()) {
+          const bild = await sharp({ create: { width: 1200, height: 1200, channels: 3, background: ["#C8D6E5", "#E5D8C8", "#D6E5C8", "#E5C8D6"][i % 4] } }).jpeg({ quality: 85 }).toBuffer();
+          const fil = await S.saveFile(bild, "jpg");
+          provfiler.push(fil.id);
+          await D.query("INSERT INTO nwg_trebilder (club_product_id, url, stampel) VALUES ($1, $2, 'prov')", [x.id, fil.url]);
+        }
+        const med = await K.byggKlubbmejl(aktuellt, ctx);
+        const tre = med.bilagor.filter((b) => b.filnamn.startsWith("3d-"));
+        const mt = await Promise.all(tre.map((b) => sharp(b.data).metadata()));
+        rad(tre.length === Math.min(plagg.length, T.TREBILDER_PER_UTKAST) && new Set(tre.map((b) => b.filnamn)).size === tre.length, "en 3D-bild per plagg som bilaga, med egna filnamn", tre.map((b) => b.filnamn).join(", "));
+        rad(mt.every((m) => m.format === "jpeg" && Math.max(m.width ?? 0, m.height ?? 0) <= 1000), "3D-bilderna är JPG, högst 1000 punkter", mt.map((m) => `${m.width} × ${m.height}`).join(", "));
+        const cidMed = [...med.html.matchAll(/src="cid:([^"]+)"/g)].map((m) => m[1]);
+        rad(tre.every((b) => b.cid && cidMed.includes(b.cid)) && samma([...cidMed].sort(), med.bilagor.flatMap((b) => (b.cid ? [b.cid] : [])).sort()), "3D-bilderna ligger i mejlet (cid:) och varje bild i mejlet finns som bilaga");
+        rad((med.html.match(/ i 3D<\/p>/g) ?? []).length === tre.length && /också i 3D/.test(med.text) && /också i 3D/.test(med.html), "plaggens namn står under 3D-bilderna, och texten nämner dem", (med.text.match(/[^.\n]*3D[^.\n]*\./g) ?? []).map((s) => s.trim()).join(" | "));
+        const ordning = med.bilagor.map((b) => b.filnamn);
+        const forsta = (re: RegExp) => ordning.findIndex((n) => re.test(n));
+        rad(forsta(/^3d-/) > -1 && forsta(/^3d-/) < forsta(/^story-/) && (forsta(/^foto-/) < 0 || forsta(/^foto-/) < forsta(/^3d-/)), "3D-bilderna kommer efter fotografierna och före storyn bland bilagorna", ordning.join(", "));
+        rad(K.mejlStorlek(med) < 8 * 1024 * 1024, "mejlet väger under 8 MB också med 3D-bilderna", `${(K.mejlStorlek(med) / 1024 / 1024).toFixed(2)} MB`);
+        if (UT) writeFileSync(path.join(UT, "mejl-med-3d-prov.html"), K.forhandsvisning(med));
+      } finally {
+        await D.query("DELETE FROM nwg_trebilder WHERE club_product_id = ANY($1)", [plaggIds]);
+        for (const r of sparade) await D.query("INSERT INTO nwg_trebilder (club_product_id, url, stampel, created_at) VALUES ($1, $2, $3, $4::timestamptz)", [r.club_product_id, r.url, r.stampel, r.created_at]);
+        for (const fil of provfiler) rmSync(path.join(ROT, ".data", "files", fil), { force: true });
+      }
+      const tillbaka = await D.query<{ club_product_id: string; url: string }>("SELECT club_product_id, url FROM nwg_trebilder WHERE club_product_id = ANY($1) ORDER BY 1", [plaggIds]);
+      rad(samma(tillbaka, [...sparade].sort((a, b) => a.club_product_id.localeCompare(b.club_product_id)).map((r) => ({ club_product_id: r.club_product_id, url: r.url }))), `3D-bilderna som fanns före provet (${sparade.length}) ligger kvar`);
     }
 
     rubrik("g) Hela designen");

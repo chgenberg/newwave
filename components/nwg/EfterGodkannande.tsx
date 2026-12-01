@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 
 type Lage = { forberedda: number; anmarkningar: number; fel: number; kvar: number; klar: boolean; error?: string };
 type Stil = { status: "förberedd" | "anmärkning" | "fel" | "uppladdad" };
@@ -54,11 +55,9 @@ export function EfterGodkannande({ designIds }: { designIds: string[] }) {
   const avvikande = lage.anmarkningar + lage.fel;
   return (
     <div className="mt-4 rounded-2xl bg-white p-4 text-[14px]" role="status">
-      <p className="font-semibold text-[var(--nw-ink)]">
+      <p className="flex items-center gap-2 font-semibold text-[var(--nw-ink)]">
         {lage.klar ? `${lage.forberedda} ${lage.forberedda === 1 ? "produkt är förberedd" : "produkter är förberedda"} för New Wave` : `Förbereder för New Wave… ${antal} klara${lage.kvar ? `, ${lage.kvar} kvar` : ""}`}
-      </p>
-      <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">
-        Tryckfil i exakt storlek, placeringsbild och produktbild, kontrollerade mot plaggets tryckytor. Inget skickas till New Wave förrän uppladdningen slås på.
+        <Info label="Om förberedelsen">Varje produkt får en tryckfil i exakt storlek, en placeringsbild och en produktbild, kontrollerade mot plaggets tryckytor. Inget skickas till New Wave förrän uppladdningen slås på.</Info>
       </p>
       {avvikande ? (
         <p className="mt-1.5 text-[13px] text-[#9B1C1C]">
@@ -66,7 +65,7 @@ export function EfterGodkannande({ designIds }: { designIds: string[] }) {
         </p>
       ) : null}
       {lage.error ? <p className="mt-1.5 text-[13px] text-[#9B1C1C]">{lage.error}</p> : null}
-      <Link href="/newwave/craft/integration" className="mt-2 inline-block text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+      <Link href="/newwave/craft/integration" className="mt-1.5 inline-block text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
         Se filerna
       </Link>
     </div>

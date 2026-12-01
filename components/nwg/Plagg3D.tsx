@@ -38,6 +38,11 @@ export type Plagg3DProps = {
   vy?: Vinkel;
   /** Snurrar långsamt tills man tar i den. Standard av. */
   snurra?: boolean;
+  /**
+   * Vrider startvyn så många grader runt plagget (positivt åt höger sett från kameran), så att en stillbild syns vara
+   * 3D. Standard 0: plagget rakt framifrån (eller rakt från `vy`). Används av 3D-bilderna till klubbens mejl.
+   */
+  vrid?: number;
   /** Bestämmer storleken (t.ex. "absolute inset-0" eller "h-full w-full"). Utan den: en ruta i 3:4 med full bredd. */
   className?: string;
   /**
@@ -178,7 +183,7 @@ function Ljus({ mitt }: { mitt: THREE.Vector3 }) {
 }
 
 /** Kameran: hela plagget i bild, dra för att vrida, nyp eller rulla för att komma närmare. Byts vyn vrids plagget dit. */
-function Kamera({ box, vy, snurra }: { box: THREE.Box3; vy: Vinkel; snurra: boolean }) {
+function Kamera({ box, vy, snurra, vrid }: { box: THREE.Box3; vy: Vinkel; snurra: boolean; vrid: number }) {
   const get = useThree((s) => s.get);
   const invalidate = useThree((s) => s.invalidate);
   const bredd = useThree((s) => s.size.width);
@@ -214,12 +219,14 @@ function Kamera({ box, vy, snurra }: { box: THREE.Box3; vy: Vinkel; snurra: bool
 
   const vridning = useRef<{ start: number; fran: [number, number]; till: [number, number] } | null>(null);
   const visat = useRef<{ box: THREE.Box3; avstand: number; vy: Vinkel } | null>(null);
+  /** Vyns håll runt plagget, med den extra vridningen. */
+  const hall = VYER[vy].varv + (vrid * Math.PI) / 180;
   useLayoutEffect(() => {
     const forr = visat.current;
     visat.current = { box, avstand, vy };
     if (!forr || forr.box !== box) {
       vridning.current = null;
-      stall(VYER[vy].varv, HOJD, avstand);
+      stall(hall, HOJD, avstand);
       return;
     }
     const d = get().camera.position.clone().sub(mitt);
@@ -228,11 +235,11 @@ function Kamera({ box, vy, snurra }: { box: THREE.Box3; vy: Vinkel; snurra: bool
     // Ny storlek på ytan: samma håll och samma inzoomning som nyss.
     if (forr.avstand !== avstand) stall(nu[0], nu[1], (r * avstand) / forr.avstand);
     if (forr.vy !== vy) {
-      const kortast = THREE.MathUtils.euclideanModulo(VYER[vy].varv - nu[0] + Math.PI, Math.PI * 2) - Math.PI;
+      const kortast = THREE.MathUtils.euclideanModulo(hall - nu[0] + Math.PI, Math.PI * 2) - Math.PI;
       vridning.current = { start: performance.now(), fran: nu, till: [nu[0] + kortast, HOJD] };
       invalidate();
     }
-  }, [box, avstand, vy, mitt, get, stall, invalidate]);
+  }, [box, avstand, vy, hall, mitt, get, stall, invalidate]);
 
   useFrame(() => {
     const v = vridning.current;
@@ -401,13 +408,13 @@ function Ram({ yta, zon, farg, hinder = false }: { yta: Yta; zon: Zon; farg: str
   return dekal ? <mesh geometry={dekal.geometri} material={dekal.material} renderOrder={hinder ? 3 : 4} /> : null;
 }
 
-type ScenProps = Required<Pick<Plagg3DProps, "modell" | "farg" | "tryck" | "visaZoner" | "visaHinder" | "vy" | "snurra">> & {
+type ScenProps = Required<Pick<Plagg3DProps, "modell" | "farg" | "tryck" | "visaZoner" | "visaHinder" | "vy" | "snurra" | "vrid">> & {
   nyckel: string;
   /** Modellen är ritad; `nyckel` följer med när också alla tryck och ramar är på plats. */
   onRitat: (modell: string, nyckel: string | null) => void;
 };
 
-function Scen({ modell, farg, tryck, visaZoner, visaHinder, vy, snurra, nyckel, onRitat }: ScenProps) {
+function Scen({ modell, farg, tryck, visaZoner, visaHinder, vy, snurra, vrid, nyckel, onRitat }: ScenProps) {
   const gltf = useGLTF(modell, false, true);
   const invalidate = useThree((s) => s.invalidate);
   const { rot, material } = useMemo(() => klona(gltf.scene), [gltf.scene]);
@@ -434,7 +441,7 @@ function Scen({ modell, farg, tryck, visaZoner, visaHinder, vy, snurra, nyckel, 
   return (
     <>
       <primitive object={rot} />
-      <Kamera box={yta.box} vy={vy} snurra={snurra} />
+      <Kamera box={yta.box} vy={vy} snurra={snurra} vrid={vrid} />
       {tryck.map((t, i) => {
         const bild = bilder[t.url];
         return bild ? <Tryck key={i} yta={yta} tryck={t} bild={bild} /> : null;
@@ -468,7 +475,7 @@ class Felgrans extends Component<{ modell: string; children: ReactNode }, { fel:
   }
 }
 
-export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZONER, visaHinder = INGA_HINDER, vy = "fram", snurra = false, className, fangbar = false }: Plagg3DProps) {
+export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZONER, visaHinder = INGA_HINDER, vy = "fram", snurra = false, vrid = 0, className, fangbar = false }: Plagg3DProps) {
   const [ritat, setRitat] = useState<{ modell: string; nyckel: string | null } | null>(null);
   const onRitat = useCallback((m: string, n: string | null) => setRitat({ modell: m, nyckel: n }), []);
   const nyckel = JSON.stringify([modell, farg, tryck, visaZoner, visaHinder]);
@@ -481,7 +488,7 @@ export function Plagg3D({ modell, farg, tryck = INGA_TRYCK, visaZoner = INGA_ZON
           {/* Ritar bara när något ändras: en stillastående vy kostar ingenting. */}
           <Canvas frameloop="demand" dpr={fangbar ? FANGBAR_DPR : [1, 2]} gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping, preserveDrawingBuffer: fangbar }} camera={{ fov: SYNFALT, near: 0.05, far: 40, position: [0, 0.5, 3.5] }}>
             <Suspense fallback={null}>
-              <Scen modell={modell} farg={farg} tryck={tryck} visaZoner={visaZoner} visaHinder={visaHinder} vy={vy} snurra={snurra} nyckel={nyckel} onRitat={onRitat} />
+              <Scen modell={modell} farg={farg} tryck={tryck} visaZoner={visaZoner} visaHinder={visaHinder} vy={vy} snurra={snurra} vrid={vrid} nyckel={nyckel} onRitat={onRitat} />
             </Suspense>
           </Canvas>
           {modellRitad ? null : <div className="pointer-events-none absolute inset-0 animate-pulse rounded-[inherit] bg-[#F1F0EC]" aria-hidden />}

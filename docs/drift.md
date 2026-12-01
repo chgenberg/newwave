@@ -108,6 +108,17 @@ i klubbens miljö, för klubbens första plagg (`lib/poc/fotoko.ts`). Serverns k
 de finns. `KLUBBFOTON=0` stänger av dem. Fotona går aldrig till New Wave eller Intersport: dit går bara plagget med
 trycket.
 
+**Plaggen i 3D.** Serverns kö ritar en 3D-bild per plagg i utkastet (högst fyra) i en egen huvudlös Chromium, utan
+modellanrop (`lib/nwg/trebild.ts`, sidan `/newwave/tre/<klubbproduktens id>`). Bilderna läggs i klubbens mejl och i
+paketet. På Railway ritas de i mjukvara (SwiftShader), cirka tio sekunder per bild. Går Chromium eller WebGL inte att
+starta skrivs en rad som börjar `nwg/3d-bild:` i loggen och kön vilar en halvtimme – mejlet och paketet görs ändå.
+`TREBILDER=0` stänger av dem, och `TREBILDER_FRAN` (en tidpunkt) flyttar gränsen för vilka utkast som får dem.
+
+**Filmen.** En stående film på tio sekunder till Stories, Reels och TikTok klipps med ffmpeg av fotografierna,
+produkterna och klubbens märke (`lib/poc/film.ts`), en i taget och utan modellanrop. Kön gör den när utkastets
+fotografier är klara; den går också att skapa från steget Sociala medier. Filmen följer med i paketet och som bilaga
+i mejlet när den väger högst 2,2 MB. Utan ffmpeg (finns i Dockerfilen) görs ingen film, och inget annat påverkas.
+
 Knappen i mejlet går till klubbens shop. I dag är det demoshoppen på vår sajt, som ligger bakom sajtlösenordet: före
 ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.
 

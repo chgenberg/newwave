@@ -2,6 +2,7 @@ import { nwgTre, type Tre } from "@/lib/nwg/tre";
 import { pocClub } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
+import { filmLage, filmUrl, hasFfmpeg } from "@/lib/poc/film";
 import { FOTON_FRAN, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
 import { mejlLage } from "@/lib/poc/klubbmejl";
 import { getDesign, listClubProducts } from "@/lib/poc/store";
@@ -9,7 +10,7 @@ import type { ClubProduct } from "@/lib/poc/types";
 
 /**
  * Det som skapats när Craft godkänt en klubbkollektion, klubb för klubb: produkterna (med det 3D-vyn behöver),
- * utkastet med texter och filer, och fotografierna som kön på servern gör. Underlag till steget Sociala medier
+ * utkastet med texter, filer och filmen, och fotografierna som kön på servern gör. Underlag till steget Sociala medier
  * (rutten /api/v1/craft/innehall/oversikt och sidan /newwave/craft/klubbkollektion/sociala-medier).
  *
  * Bara läsning: inget skapas, inget foto beställs och inget skickas härifrån. Svaret har inga e-postadresser.
@@ -31,6 +32,11 @@ export type OversiktUtkast = {
   /** Klubben har en e-postadress att skicka till. Adressen själv följer aldrig med. */
   harAdress: boolean;
   filer: { story: string; affisch: string; paket: string; mejl: string };
+  /**
+   * Filmen till Stories och TikTok (lib/poc/film.ts). `finns`: den är gjord för utkastets nuvarande underlag; annars
+   * klipps den första gången adressen hämtas. Adressen bär underlagets version, så en ny film får en ny adress.
+   */
+  film: { url: string; finns: boolean };
 };
 /** `vantar`: fotografierna saknas men kön på servern gör dem – läs om en stund. */
 export type OversiktFoton = { miljo?: string; plagg?: string; vantar: boolean };
@@ -44,6 +50,8 @@ export type Oversikt = {
   /** Fotografier görs till klubbarnas material här (bildmodellen går att nå och är inte avstängd). */
   fotonKravs: boolean;
   mejl: { installt: boolean; pa: boolean; prov: boolean };
+  /** Filmer går att göra här (ffmpeg finns på servern). */
+  filmGar: boolean;
   /**
    * Klubbar som har produkter men inget utkast, per design – underlaget till knappen "Skapa inlägg och mejl".
    * Högst `UTAN_MAX` klubbar per design; `fler` säger att det finns fler än så.
@@ -87,7 +95,13 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
 
   const kravs = fotonKravs();
   const sidansUtkast = valda.flatMap((id) => (utkast.get(id) ? [utkast.get(id)!] : []));
-  const [klubbar, foton] = await Promise.all([Promise.all(valda.map((id) => pocClub(id).catch(() => null))), fotonFor(sidansUtkast)]);
+  const [klubbar, foton, filmer, filmGar] = await Promise.all([
+    Promise.all(valda.map((id) => pocClub(id).catch(() => null))),
+    fotonFor(sidansUtkast),
+    Promise.all(sidansUtkast.map(async (d) => [d.id, await filmLage(d).catch(() => ({ finns: false, v: "" }))] as const)),
+    hasFfmpeg(),
+  ]);
+  const film = new Map(filmer);
 
   const items = valda.map((clubId, i): OversiktKlubb => {
     const club = klubbar[i];
@@ -112,6 +126,7 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
               harAdress: draft.mail.to.length > 0,
               // Storyn och affischen ritas om när fotot i miljö finns: adressen byts då, så att webbläsaren hämtar den nya bilden.
               filer: { story: `${filer.story}${f?.miljo ? "?foto=1" : ""}`, affisch: `${filer.poster}${f?.miljo ? "?foto=1" : ""}`, paket: filer.zip, mejl: `/api/v1/craft/innehall/${draft.id}/mejl` },
+              film: { url: `${filmUrl(draft.id)}?v=${film.get(draft.id)?.v ?? ""}`, finns: Boolean(film.get(draft.id)?.finns) },
             }
           : null,
       foton: {
@@ -136,6 +151,7 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
     drafts: drafts.length,
     fotonKravs: kravs,
     mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
+    filmGar,
     utanUtkast,
     offset: opts.klubb ? 0 : offset,
     items,

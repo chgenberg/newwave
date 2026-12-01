@@ -135,7 +135,12 @@ avstängt tills mejltjänsten är inställd och `KLUBBMEJL_SEND=1`). Provas med 
 | 3. Klubbar | Söker och väljer klubbar |
 | 4. Texter | Ordmallens texter och fördelningen av flera designer |
 | 5. Förhandsvisning | Ser varje klubbs produkter med bildgranskarens besked, kan vrida plagget i 3D, och godkänner |
-| 6. Sociala medier | Egen sida (`/newwave/craft/klubbkollektion/sociala-medier?design=`): fotografierna, produkterna i 3D, story, affisch och texter per klubb |
+| 6. Sociala medier | Egen sida (`/newwave/craft/klubbkollektion/sociala-medier?design=`): fotografierna, filmen till Stories och TikTok, produkterna i 3D, story, affisch och texter per klubb |
+
+Flikraden fyller hela bredden med lika breda flikar. Förklarande text ligger bakom ett litet frågetecken
+(`components/poc/craft/Info.tsx`) i stället för att stå på sidan: sidan visar bara det som behövs för att göra steget.
+Klubbens mejl och paket får också plaggen i 3D (ritade på servern, `lib/nwg/trebild.ts`) och filmen
+(`lib/poc/film.ts`). New Wave får fortfarande bara bilden på plagget med märket.
 
 Tre regler som gäller i guiden:
 

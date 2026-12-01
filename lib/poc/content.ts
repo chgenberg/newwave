@@ -15,6 +15,7 @@ import { IMAGE_USAGE_TYPICAL, imageCostSek, type ImageUsage } from "@/lib/newwav
 import { genitive, newsletterHtml } from "@/lib/newwave/newsletterHtml";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
+import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { internalOrigin, publicOrigin } from "@/lib/origin";
 import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
@@ -254,6 +255,14 @@ async function callsLastHour(what: CallKind) {
 /** Varifrån mockuperna hämtas: serverns egen adress och anropets cookies (demots lösenord och Crafts session). */
 export type FetchCtx = { origin: string; cookie: string };
 export const fetchCtx = (req: Request): FetchCtx => ({ origin: internalOrigin(req), cookie: req.headers.get("cookie") ?? "" });
+/**
+ * Samma sak för köerna på servern, som inte har någon besökares anrop att låna av: serverns egen adress och
+ * sajtlösenordets kaka, uträknad ur miljön. Mockuperna kräver ingen roll, bara att man är innanför sajtlösenordet.
+ */
+export async function internCtx(): Promise<FetchCtx> {
+  const password = process.env.DEMO_PASSWORD;
+  return { origin: `http://127.0.0.1:${process.env.PORT ?? 3000}`, cookie: password ? `${ACCESS_COOKIE}=${await accessToken(password)}` : "" };
+}
 
 /** Sajtens publika adress för länkarna till klubbshoppen: den fasta domänen i produktion, annars adressen anropet kom till. */
 export const shopOrigin = (req: Request) => (process.env.NODE_ENV === "production" ? SITE : publicOrigin(req));
@@ -1165,6 +1174,14 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
     Promise.all(draft.products.map((p) => (scenes.get(p.id) ? fetchImage(scenes.get(p.id)!, ctx) : null))),
   ]);
   const names = draft.products.map((p) => slug(p.title));
+  // Filmen till Stories och TikTok, när den är gjord (lib/poc/film.ts – läses in här, eftersom den filen bygger på den här).
+  const { sparadFilm, filmNamn } = await import("./film");
+  const film = await sparadFilm(draft).catch(() => null);
+  // Plaggen i 3D, de som är ritade (lib/nwg/trebild.ts). De är till för klubben – New Wave får dem aldrig.
+  const { treProdukter, treBilder, treBildFil } = await import("@/lib/nwg/trebild");
+  const trePlagg = treProdukter(draft);
+  const treUrl = await treBilder(trePlagg.map((p) => p.id)).catch(() => new Map<string, string>());
+  const tre = (await Promise.all(trePlagg.map(async (p) => ({ p, data: treUrl.get(p.id) ? await treBildFil(treUrl.get(p.id)!).catch(() => null) : null })))).filter((x) => x.data);
   // Filnamnen utan å, ä och ö: alla zipprogram packar inte upp dem rätt.
   zip.file(
     "las-mig.txt",
@@ -1180,6 +1197,8 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
       "bilder/affisch-A4.jpg – skriv ut i A4 och sätt upp i klubbstugan. QR-koden går till klubbshoppen.",
       "bilder/produkter – produkterna i klubbens färger.",
       ...(photos.some(Boolean) ? ["bilder/miljobilder – produkterna på en person i klubbens miljö."] : []),
+      ...(tre.length ? ["bilder/3d – plaggen i 3D, lätt vridna."] : []),
+      ...(film ? [`film/${filmNamn(draft)} – en stående film på tio sekunder till Instagram Stories, Reels och TikTok.`] : []),
       "",
       `Klubbshoppen: ${draft.shopUrl}`,
     ].join("\n"),
@@ -1193,6 +1212,8 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
   zip.file("bilder/affisch-A4.jpg", poster);
   mockups.forEach((m, i) => m && zip.file(`bilder/produkter/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
   photos.forEach((m, i) => m && zip.file(`bilder/miljobilder/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
+  tre.forEach((x, i) => zip.file(`bilder/3d/${String(i + 1).padStart(2, "0")}-${slug(x.p.title)}.jpg`, x.data!));
+  if (film) zip.file(`film/${filmNamn(draft)}`, film);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
 }
 

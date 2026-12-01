@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
-import type { Oversikt, OversiktKlubb, OversiktProdukt } from "./socialaOversikt";
+import { Info } from "./Info";
+import type { Oversikt, OversiktKlubb, OversiktProdukt, OversiktUtkast } from "./socialaOversikt";
 import { KOLLEKTION_STEG, Stegrad } from "./Stegrad";
 
 /**
  * Steg 6 i klubbkollektionen: det som skapats när Craft godkänt, klubb för klubb – fotografierna, storyn, affischen,
- * produkterna att vrida på i 3D och texterna till klubbens kanaler. Inget skickas härifrån; mejlen går från Utskick.
+ * filmen till Stories och TikTok, produkterna att vrida på i 3D och texterna till klubbens kanaler. Inget skickas
+ * härifrån; mejlen går från Utskick.
+ *
+ * Sidan visar rubriker, bilder och knappar. Förklaringarna ligger bakom frågetecknen (`Info`).
  *
  * Fotografierna görs av kön på servern. Saknas de läser sidan om klubben var tolfte sekund tills de finns, i högst tio
- * minuter. Sidan beställer aldrig några foton själv.
+ * minuter. Sidan beställer aldrig några foton själv. Filmen klipps när Craft ber om den (ingen bildmodell).
  */
 
 const SIDA = 12;
@@ -55,10 +59,10 @@ function Bild({ titel, url, fyll = false, vantar }: { titel: string; url?: strin
         </a>
       ) : (
         <div className={`${ruta} grid place-items-center ${vantar ? "animate-pulse" : ""}`}>
-          <span className="px-4 text-center text-[12.5px] leading-snug text-[var(--nw-muted)]">{vantar ?? "Inget fotografi än"}</span>
+          <span className="px-4 text-center text-[12.5px] leading-snug text-[var(--nw-muted)]">{vantar ?? "Inget fotografi"}</span>
         </div>
       )}
-      <figcaption className="mt-1.5 truncate px-0.5 text-[12.5px] text-[var(--nw-muted)]">{titel}</figcaption>
+      <figcaption className="mt-1.5 truncate px-0.5 text-[12.5px] text-[var(--nw-muted)] [text-wrap:nowrap]">{titel}</figcaption>
     </figure>
   );
 }
@@ -87,12 +91,62 @@ function Text({ kanal, text }: { kanal: string; text: string }) {
   );
 }
 
+/**
+ * Filmen till klubbens Stories och TikTok. Finns den visas spelaren; annars klipps den när Craft ber om det – hämtningen
+ * av filmens första byte räcker för att servern ska göra och spara den.
+ */
+function Film({ film, gar, vantarFoton, onKlar }: { film: OversiktUtkast["film"]; gar: boolean; vantarFoton: boolean; onKlar: () => void }) {
+  const [gor, setGor] = useState(false);
+  const [fel, setFel] = useState("");
+  const skapa = async () => {
+    setGor(true);
+    setFel("");
+    try {
+      const res = await fetch(film.url, { headers: { Range: "bytes=0-1" } });
+      if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Filmen gick inte att göra.");
+      onKlar();
+    } catch (e) {
+      setFel(e instanceof Error ? e.message : "Filmen gick inte att göra.");
+    } finally {
+      setGor(false);
+    }
+  };
+  const ruta = "relative aspect-[9/16] w-[200px] shrink-0 overflow-hidden rounded-2xl bg-[var(--nw-soft)] sm:w-[220px]";
+  return (
+    <div className="flex flex-wrap items-end gap-4">
+      {film.finns ? (
+        <video key={film.url} src={film.url} poster={`${film.url}&omslag=1`} controls muted loop playsInline preload="metadata" className={`${ruta} bg-black object-cover`} />
+      ) : (
+        <div className={`${ruta} grid place-items-center ${gor ? "animate-pulse" : ""}`}>
+          <span className="px-4 text-center text-[12.5px] leading-snug text-[var(--nw-muted)]">{gor ? "Filmen klipps – upp till en halv minut" : gar ? "Ingen film än" : "Filmer går inte att göra här"}</span>
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col items-start gap-2 pb-1">
+        {film.finns ? (
+          <a href={`${film.url}&ladda=1`} className="nw-btn nw-btn-ghost">
+            Ladda ner
+          </a>
+        ) : gar ? (
+          <button type="button" onClick={skapa} disabled={gor} className="nw-btn disabled:opacity-50">
+            {gor ? "Skapar…" : "Skapa filmen"}
+          </button>
+        ) : null}
+        {!film.finns && vantarFoton && !gor ? <p className="max-w-[26ch] text-[12.5px] text-[var(--nw-muted)]">Bäst när fotografierna är klara.</p> : null}
+        {fel ? (
+          <p className="max-w-[30ch] text-[12.5px] text-[#9B1C1C]" role="alert">
+            {fel}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Klubbens produkter: en stor vy att vrida på i 3D, och produkterna att välja bland bredvid. */
 function Produkter({ klubb }: { klubb: OversiktKlubb }) {
   const [valdId, setValdId] = useState(klubb.products[0]?.id ?? "");
   const vald: OversiktProdukt | undefined = klubb.products.find((p) => p.id === valdId) ?? klubb.products[0];
-  if (!vald) return <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inga publicerade produkter i designen.</p>;
-  const i3d = klubb.products.some((p) => p.tre);
+  if (!vald) return <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inga produkter i designen.</p>;
   return (
     <div className="grid gap-4 sm:grid-cols-[minmax(0,420px)_minmax(0,1fr)] sm:gap-6">
       <div className="min-w-0">
@@ -108,9 +162,6 @@ function Produkter({ klubb }: { klubb: OversiktKlubb }) {
       </div>
       <div className="min-w-0">
         <p className="text-[15px] font-semibold leading-snug text-[var(--nw-ink)] [overflow-wrap:anywhere]">{vald.title}</p>
-        <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">
-          {vald.tre ? "Dra i plagget för att vrida det. Trycket sitter i samma yta som på fotot och i tryckfilen." : "Plagget finns inte som 3D-modell – bilden visar trycket."}
-        </p>
         {klubb.products.length > 1 ? (
           <ul className="mt-3 grid grid-cols-3 gap-2 min-[520px]:grid-cols-4 sm:grid-cols-3 lg:grid-cols-4">
             {klubb.products.map((p) => {
@@ -135,17 +186,17 @@ function Produkter({ klubb }: { klubb: OversiktKlubb }) {
             })}
           </ul>
         ) : null}
-        {i3d ? <p className="mt-3 text-[12.5px] text-[var(--nw-muted)]">”Spara bilden” laddar ner 3D-vyn som den står, till ett inlägg. 3D-bilderna är till för er och klubben – New Wave får bara bilden på plagget med märket.</p> : null}
       </div>
     </div>
   );
 }
 
-function Rubrik({ children, sub }: { children: React.ReactNode; sub?: string }) {
+/** En rubrik, med förklaringen bakom ett frågetecken intill. */
+function Rubrik({ children, info, om }: { children: React.ReactNode; info?: React.ReactNode; om?: string }) {
   return (
-    <div>
+    <div className="flex items-center gap-2">
       <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">{children}</h3>
-      {sub ? <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">{sub}</p> : null}
+      {info ? <Info label={om ?? "Förklaring"}>{info}</Info> : null}
     </div>
   );
 }
@@ -153,6 +204,7 @@ function Rubrik({ children, sub }: { children: React.ReactNode; sub?: string }) 
 /**
  * Stegraden på steg 6: de fem första stegen är klara och går inte att öppna – en ny kollektion börjar om från början.
  * (Ligger här och inte i sidan: stegens lista hör till en klientmodul och går inte att läsa i en serverkomponent.)
+ * `design` och `klubbar` visas som tips när pekaren hålls över fliken.
  */
 export function SocialaStegrad({ design, klubbar, className }: { design?: string; klubbar?: number; className?: string }) {
   const steg = KOLLEKTION_STEG.map((s) => ({
@@ -161,17 +213,7 @@ export function SocialaStegrad({ design, klubbar, className }: { design?: string
     ...(design && s.id === "design" ? { note: design } : {}),
     ...(klubbar && s.id === "klubbar" ? { note: plural(klubbar, "klubb", "klubbar") } : {}),
   }));
-  // På en smal skärm ligger det sista steget utanför raden: rulla fram det.
-  const rad = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const nav = rad.current?.querySelector("nav");
-    if (nav) nav.scrollLeft = nav.scrollWidth;
-  }, []);
-  return (
-    <div ref={rad} className={className}>
-      <Stegrad steg={steg} aktivt="sociala-medier" />
-    </div>
-  );
+  return <Stegrad steg={steg} aktivt="sociala-medier" className={className} />;
 }
 
 /**
@@ -249,11 +291,15 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
     }
   };
 
+  /** Filmen är klippt och sparad för klubbens utkast: visa spelaren. */
+  const filmKlar = (clubId: string) => setItems((l) => l.map((k) => (k.clubId === clubId && k.draft ? { ...k, draft: { ...k.draft, film: { ...k.draft.film, finns: true } } } : k)));
+
   const utan = data.utanUtkast.reduce((n, d) => n + d.clubIds.length, 0);
   const forsta = items[0];
   const kvar = data.clubs - items.length;
   const draft = vald?.draft ?? null;
-  const fotoText = vantar ? "Fotografiet görs nu" : undefined;
+  const fotoText = vantar ? "Görs nu" : undefined;
+  const i3d = Boolean(vald?.products.some((x) => x.tre));
 
   return (
     <div className="mt-5 flex flex-col gap-8">
@@ -262,13 +308,20 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
         <h2 className="nw-club-heading mt-2 text-[24px] leading-tight text-[var(--club)] [overflow-wrap:anywhere] sm:text-[28px]">
           {list(data.designs.map((d) => `”${d.name}”`))} {data.clubs ? `finns nu i ${plural(data.clubs, "klubbshop", "klubbshoppar")}` : "har inga produkter i klubbshopparna"}
         </h2>
-        <p className="mt-2 max-w-[600px] text-[14.5px] text-[var(--nw-muted)]">
-          {plural(data.products, "produkt", "produkter")}. Varje klubb har fått sin design med sitt eget namn, sina färger och sitt märke
-          {data.drafts ? ` – och ${plural(data.drafts, "inlägg", "inlägg")} med mejl är ${data.drafts === 1 ? "skapat" : "skapade"}.` : "."}
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px] text-[var(--nw-muted)]">
+          <span>
+            {plural(data.products, "produkt", "produkter")}
+            {data.drafts ? ` · ${plural(data.drafts, "inlägg", "inlägg")}` : ""}
+          </span>
+          <Info label="Om kollektionen">
+            Varje klubb har fått designen med sitt eget namn, sina färger och sitt märke.{data.drafts ? " Till varje klubb finns ett inlägg: fotografier, story, affisch, film, texter och ett mejl." : ""}
+            {data.drafts && !data.mejl.pa ? (data.mejl.prov ? " Utskicket är i provläge: mejlen går till provadressen, inte till klubbarna." : " Inget skickas till klubbarna än – utskicket är inte påslaget.") : ""}
+          </Info>
         </p>
         {stoppade > 0 ? (
-          <p className="mt-2 max-w-[600px] text-[13.5px] text-[var(--nw-ink)]" role="status">
-            {plural(stoppade, "produkt", "produkter")} skapades inte: bildgranskaren stoppade tryckets yta i den färgen. Välj en annan färg på plagget för att få med {stoppade === 1 ? "den" : "dem"}.
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--nw-ink)]" role="status">
+            <span>{plural(stoppade, "produkt skapades inte", "produkter skapades inte")}</span>
+            <Info label="Om produkterna som inte skapades">Bildgranskaren stoppade tryckets yta i den färgen – trycket hade hamnat över ett snöre, en dragkedja, en ficka eller en söm. Välj en annan färg eller yta för plagget och godkänn igen för att få med {stoppade === 1 ? "den" : "dem"}.</Info>
           </p>
         ) : null}
         <EfterGodkannande designIds={designIds} />
@@ -287,22 +340,14 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
             Ny kollektion
           </Link>
         </div>
-        {data.drafts && !data.mejl.pa ? (
-          <p className="mt-3 text-[12.5px] text-[var(--nw-muted)]">
-            {data.mejl.prov ? "Utskicket är i provläge: mejlen går till provadressen, inte till klubbarna." : "Inget skickas till klubbarna än – utskicket är inte påslaget."}
-          </p>
-        ) : null}
       </section>
 
       {utan ? (
         <section className="flex flex-col gap-3 rounded-2xl border border-[var(--nw-line)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[14px] font-medium text-[var(--nw-ink)]">
-              {utan === data.clubs ? (utanInlagg ? "Kollektionen godkändes utan inlägg" : "Inga inlägg är skapade för kollektionen") : `${plural(utan, "klubb", "klubbar")} saknar inlägg`}
-            </p>
-            <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">
-              {utanInlagg && utan === data.clubs ? "Vill ni ha dem ändå görs de här: " : ""}
-              {utanInlagg && utan === data.clubs ? "inlägg" : "Inlägg"} till sociala medier, story, affisch och ett mejl per klubb. Fotografierna görs efteråt, i bakgrunden.
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-medium text-[var(--nw-ink)]">
+              <span>{utan === data.clubs ? (utanInlagg ? "Kollektionen godkändes utan inlägg" : "Inga inlägg är skapade") : `${plural(utan, "klubb", "klubbar")} saknar inlägg`}</span>
+              <Info label="Om inläggen">Ett inlägg per klubb: texter till sociala medier, story, affisch, film och ett mejl. Fotografierna görs efteråt, i bakgrunden.</Info>
             </p>
             {fel ? (
               <p className="mt-1 text-[13px] text-[#9B1C1C]" role="alert">
@@ -318,7 +363,9 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
 
       {vald ? (
         <section>
-          <Rubrik sub={data.clubs > 1 ? "Välj en klubb för att se det den får." : undefined}>Klubbens material</Rubrik>
+          <Rubrik om="Om klubbens material" info={data.clubs > 1 ? "Välj en klubb för att se det den får: bilderna, filmen, produkterna och texterna." : "Det klubben får: bilderna, filmen, produkterna och texterna."}>
+            Klubbens material
+          </Rubrik>
           {items.length > 1 || kvar > 0 ? (
             <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Klubbar">
               {items.map((k) => {
@@ -349,7 +396,21 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
           <div key={vald.clubId} className="nw-fade mt-5 flex flex-col gap-8">
             {draft ? (
               <div>
-                <Rubrik sub="Fotografierna, storyn och affischen – klicka för att öppna i full storlek.">Bilderna</Rubrik>
+                <Rubrik
+                  om="Om bilderna"
+                  info={
+                    <>
+                      Två fotografier gjorda med bildmodellen – plagget på en person i klubbens miljö och plagget för sig – och storyn och affischen. Klicka på en bild för att öppna den i full storlek.
+                      {!vantar && !vald.foton.vantar && (!vald.foton.miljo || !vald.foton.plagg)
+                        ? data.fotonKravs
+                          ? " Det här inlägget är äldre än fotografierna, så de görs inte av sig själva. De går att göra per produkt under Utskick."
+                          : " Fotografier görs inte här: bildmodellen är inte inställd på servern."
+                        : ""}
+                    </>
+                  }
+                >
+                  Bilderna
+                </Rubrik>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <Bild titel="Foto i klubbens miljö" url={vald.foton.miljo} fyll vantar={fotoText} />
                   <Bild titel="Foto på plagget" url={vald.foton.plagg} fyll vantar={fotoText} />
@@ -358,22 +419,34 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                 </div>
                 {vantar ? (
                   <p className="mt-2 text-[13px] text-[var(--nw-muted)]" role="status">
-                    Fotografierna görs nu – det tar ett par minuter. Sidan visar dem när de är klara.
+                    Fotografierna görs nu – ett par minuter.
                   </p>
                 ) : vald.foton.vantar ? (
                   <p className="mt-2 text-[13px] text-[var(--nw-muted)]" role="status">
-                    Fotografierna är inte klara än. De görs i bakgrunden – titta in igen om en stund.
-                  </p>
-                ) : !vald.foton.miljo || !vald.foton.plagg ? (
-                  <p className="mt-2 text-[13px] text-[var(--nw-muted)]">
-                    {data.fotonKravs ? "Inlägget är äldre än fotografierna, så de görs inte av sig själva. De går att göra per produkt under Utskick." : "Fotografier görs inte här: bildmodellen är inte inställd på servern."}
+                    Fotografierna är inte klara än.
                   </p>
                 ) : null}
               </div>
             ) : null}
 
+            {draft ? (
+              <div>
+                <Rubrik om="Om filmen" info="Tio sekunder, stående (1080 × 1920), till Instagram Stories, Reels och TikTok. Klippt av klubbens fotografier, produkterna och märket, i klubbens färger – ingen bildmodell. När fotografierna kommer görs filmen om med dem.">
+                  Filmen
+                </Rubrik>
+                <div className="mt-3">
+                  <Film key={draft.film.url} film={draft.film} gar={data.filmGar} vantarFoton={vantar} onKlar={() => filmKlar(vald.clubId)} />
+                </div>
+              </div>
+            ) : null}
+
             <div>
-              <Rubrik>{vald.products.some((x) => x.tre) ? "Produkterna i 3D" : "Produkterna"}</Rubrik>
+              <Rubrik
+                om="Om produkterna"
+                info={i3d ? "Dra i plagget för att vrida det. Trycket sitter i samma yta som på fotot och i tryckfilen. ”Spara bilden” laddar ner 3D-vyn som den står, till ett inlägg. 3D-bilderna är till för er och klubben – New Wave får bara bilden på plagget med märket." : "Plaggen finns inte som 3D-modeller – bilderna visar trycket."}
+              >
+                {i3d ? "Produkterna i 3D" : "Produkterna"}
+              </Rubrik>
               <div className="mt-3">
                 <Produkter klubb={vald} />
               </div>
@@ -381,7 +454,9 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
 
             {draft ? (
               <div>
-                <Rubrik sub="Färdiga att lägga upp. Klubben får dem i mejlet och kan ändra så att de låter som den.">Texterna</Rubrik>
+                <Rubrik om="Om texterna" info="Färdiga att lägga upp. Klubben får dem i mejlet och kan ändra så att de låter som den.">
+                  Texterna
+                </Rubrik>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   <Text kanal="Instagram" text={draft.texts.instagram} />
                   <Text kanal="Facebook" text={draft.texts.facebook} />
@@ -396,11 +471,18 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                   <a href={`/intersport/${vald.clubId}`} target="_blank" rel="noreferrer" className="nw-btn nw-btn-ghost">
                     Öppna klubbens shop
                   </a>
-                  {!draft.harAdress ? <span className="text-[12.5px] text-[var(--nw-muted)]">Klubben saknar e-postadress – lägg till den under Utskick.</span> : draft.status === "skickat" ? <span className="text-[12.5px] text-[var(--nw-muted)]">Mejlet är skickat.</span> : null}
+                  {!draft.harAdress ? (
+                    <span className="inline-flex items-center gap-2 text-[12.5px] text-[var(--nw-muted)]">
+                      E-postadress saknas
+                      <Info label="Om e-postadressen">Klubben har ingen e-postadress i registret, så mejlet går inte att skicka. Lägg till adressen under Utskick.</Info>
+                    </span>
+                  ) : draft.status === "skickat" ? (
+                    <span className="text-[12.5px] text-[var(--nw-muted)]">Mejlet är skickat.</span>
+                  ) : null}
                 </div>
               </div>
             ) : (
-              <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inget inlägg än. Skapa inlägg och mejl ovan, så kommer fotografierna, storyn, affischen och texterna hit.</p>
+              <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inget inlägg än.</p>
             )}
           </div>
         </section>

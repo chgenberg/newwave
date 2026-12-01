@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
 
 /**
  * Klubbkollektionens steg som flikar: ett steg syns åt gången, i den ordning Craft gör dem. De fem första ligger i
@@ -18,24 +17,20 @@ export const KOLLEKTION_STEG = [
 export type StegId = (typeof KOLLEKTION_STEG)[number]["id"];
 
 /**
- * `note` är det som är valt i steget ("2 plagg"), `done` att steget är klart, `locked` att det inte går att öppna än,
- * `href` en länk i stället för en knapp (när steget ligger på en annan sida).
+ * `done` att steget är klart, `locked` att det inte går att öppna än, `href` en länk i stället för en knapp (när steget
+ * ligger på en annan sida). `note` är det som är valt i steget ("2 plagg"): det visas inte i raden, bara som tips när
+ * pekaren hålls över fliken.
  */
 export type Steg = { id: string; title: string; note?: string; done?: boolean; locked?: boolean; href?: string };
 
+/**
+ * Raden fyller hela bredden med lika breda flikar: första steget längst till vänster, sista längst till höger och
+ * samma avstånd mellan dem. På smala skärmar visas bara siffrorna – stegets namn står i rubriken under raden.
+ */
 export function Stegrad({ steg, aktivt, onValj, className = "" }: { steg: Steg[]; aktivt: string; onValj?: (id: string) => void; className?: string }) {
-  const rad = useRef<HTMLElement>(null);
-  // På smala skärmar får inte alla flikar plats: det aktiva steget rullas fram, utan att sidan flyttar sig.
-  useEffect(() => {
-    const nav = rad.current;
-    const flik = nav?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!nav || !flik) return;
-    const mitt = flik.offsetLeft + flik.offsetWidth / 2 - nav.clientWidth / 2;
-    nav.scrollTo({ left: Math.max(0, mitt), behavior: "smooth" });
-  }, [aktivt]);
   return (
-    <nav ref={rad} aria-label="Stegen" className={`relative -mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}>
-      <ol className="flex min-w-max gap-1 rounded-[20px] bg-[var(--nw-soft)] p-1">
+    <nav aria-label="Stegen" className={className}>
+      <ol className="grid gap-1 rounded-[20px] bg-[var(--nw-soft)] p-1" style={{ gridTemplateColumns: `repeat(${steg.length}, minmax(0, 1fr))` }}>
         {steg.map((s, i) => {
           const on = s.id === aktivt;
           const inner = (
@@ -54,21 +49,20 @@ export function Stegrad({ steg, aktivt, onValj, className = "" }: { steg: Steg[]
                   i + 1
                 )}
               </span>
-              <span className="min-w-0 text-left">
-                <span className={`block text-[13.5px] font-medium leading-tight ${on ? "text-[var(--nw-ink)]" : s.locked ? "text-[#a3a39d]" : "text-[var(--nw-ink)]"}`}>{s.title}</span>
-                {s.note ? <span className="block max-w-[130px] truncate text-[11.5px] leading-tight text-[var(--nw-muted)]">{s.note}</span> : null}
-              </span>
+              <span className={`hidden min-w-0 max-w-full truncate text-[12px] font-medium leading-tight sm:block xl:text-[13.5px] ${s.locked && !on ? "text-[#a3a39d]" : "text-[var(--nw-ink)]"}`}>{s.title}</span>
+              <span className="sr-only sm:hidden">{s.title}</span>
             </>
           );
-          const cls = `flex h-12 items-center gap-2.5 rounded-2xl px-3 transition-colors ${on ? "bg-white shadow-sm" : s.locked ? "" : "hover:bg-white/60"}`;
+          const cls = `flex h-11 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-colors sm:h-[58px] xl:h-12 xl:flex-row xl:gap-2.5 ${on ? "bg-white shadow-sm" : s.locked ? "" : "hover:bg-white/60"}`;
+          const tip = s.note ? `${s.title} – ${s.note}` : s.title;
           return (
-            <li key={s.id}>
+            <li key={s.id} className="min-w-0">
               {s.href && !s.locked ? (
-                <Link href={s.href} aria-current={on ? "step" : undefined} className={cls}>
+                <Link href={s.href} aria-current={on ? "step" : undefined} title={tip} className={cls}>
                   {inner}
                 </Link>
               ) : (
-                <button type="button" disabled={s.locked || !onValj} onClick={() => onValj?.(s.id)} aria-current={on ? "step" : undefined} className={`${cls} disabled:cursor-default`}>
+                <button type="button" disabled={s.locked || !onValj} onClick={() => onValj?.(s.id)} aria-current={on ? "step" : undefined} title={tip} className={`${cls} disabled:cursor-default`}>
                   {inner}
                 </button>
               )}

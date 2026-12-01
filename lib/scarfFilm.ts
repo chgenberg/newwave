@@ -34,7 +34,8 @@ const THREADS = { decode: "1", filter: "2", encode: "2" };
 
 let busy = 0;
 const waiting: (() => void)[] = [];
-async function turn<T>(job: () => Promise<T>): Promise<T> {
+/** En film i taget på servern. Delas med klubbkollektionens film (lib/poc/film.ts), så att de två inte klipper samtidigt. */
+export async function turn<T>(job: () => Promise<T>): Promise<T> {
   if (busy >= 1) await new Promise<void>((go) => waiting.push(go));
   busy++;
   try {
@@ -45,8 +46,8 @@ async function turn<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
-type Transition = "fade" | "slideup" | "slideleft" | "smoothup" | "circleopen";
-type Scene = { dur: number; into?: Transition; over?: Buffer; overAt?: number } & (
+export type Transition = "fade" | "slideup" | "slideleft" | "smoothup" | "circleopen";
+export type Scene = { dur: number; into?: Transition; over?: Buffer; overAt?: number } & (
   | { kind: "zoom"; bg: Buffer; from: number; to: number }
   /** En lång stående bild som kameran åker längs med, uppifrån och ner eller tvärtom. */
   | { kind: "pan"; strip: Buffer; up?: boolean }
@@ -58,7 +59,8 @@ type Scene = { dur: number; into?: Transition; over?: Buffer; overAt?: number } 
 
 const ext = (buf: Buffer) => (buf[0] === 0x89 ? "png" : "jpg");
 
-async function cutFilm(scenes: Scene[], posterAt: number) {
+/** Klipper scenerna till en mp4 (1080 × 1920, H.264, utan ljud) och tar en omslagsbild vid `posterAt` sekunder. */
+export async function cutFilm(scenes: Scene[], posterAt: number) {
   const dir = path.join(os.tmpdir(), `nw-film-${randomUUID()}`);
   await mkdir(dir, { recursive: true });
   try {

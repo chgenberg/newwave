@@ -26,6 +26,8 @@ export async function register() {
   let lastError = "";
   let lastNwg = "";
   let lastFoto = "";
+  let lastTre = "";
+  let lastFilm = "";
   const tick = async () => {
     if (running) return;
     running = true;
@@ -61,6 +63,27 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastFoto) console.error("poc/foton timern:", msg);
       lastFoto = msg;
+    }
+    // 3D-bilderna till klubbarnas material (lib/nwg/trebild.ts): ritas av serverns egen Chromium, utan modellanrop.
+    // Går de inte att göra här vilar kön själv; inget annat väntar på dem.
+    try {
+      const { korTreKo } = await import("./lib/nwg/trebild");
+      await korTreKo();
+      lastTre = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastTre) console.error("nwg/3d-bilder timern:", msg);
+      lastTre = msg;
+    }
+    // Filmen till Stories och TikTok (lib/poc/film.ts), en per varv, när utkastets fotografier är klara.
+    try {
+      const { korFilmKo } = await import("./lib/poc/fotoko");
+      await korFilmKo();
+      lastFilm = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastFilm) console.error("poc/film timern:", msg);
+      lastFilm = msg;
     } finally {
       running = false;
     }

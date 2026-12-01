@@ -1,7 +1,8 @@
 import { hasOpenAIKey } from "@/lib/openai";
 import { designById, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
-import { type ContentDraft, ContentError, garmentPhoto, garmentPhotos, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft } from "./content";
+import { type ContentDraft, ContentError, garmentPhoto, garmentPhotos, internCtx, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft } from "./content";
+import { filmLage, hasFfmpeg, klubbFilm } from "./film";
 import { getClubProduct } from "./store";
 import type { ClubProduct } from "./types";
 
@@ -52,7 +53,7 @@ export async function produktMockup(product: ClubProduct, size = 1200): Promise<
  */
 export const FOTON_FRAN = Date.parse(process.env.KLUBBFOTON_FRAN || "2026-12-01T13:30:00Z");
 
-const g = globalThis as unknown as { pocFotoKo?: boolean; pocFotoFel?: Map<string, number> };
+const g = globalThis as unknown as { pocFotoKo?: boolean; pocFotoFel?: Map<string, number>; pocFilmKo?: boolean; pocFilmFel?: Map<string, number> };
 /** Ett foto som inte gick att göra provas igen först efter en halvtimme. */
 const VILA_MS = 30 * 60_000;
 
@@ -101,5 +102,35 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
     return res;
   } finally {
     g.pocFotoKo = false;
+  }
+}
+
+/**
+ * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade: en per varv, eftersom ffmpeg tar
+ * tio–tjugo sekunder. Den görs när fotografierna är klara, så att den klipps en gång och med dem i. Kostar inga pengar.
+ * Null när kön redan går eller ffmpeg saknas; annars antalet filmer som gjordes.
+ */
+export async function korFilmKo(): Promise<number | null> {
+  if (g.pocFilmKo || !(await hasFfmpeg())) return null;
+  g.pocFilmKo = true;
+  const fel = (g.pocFilmFel ??= new Map());
+  try {
+    const drafts = (await listDrafts({ status: "utkast", limit: 300 })).filter((d) => Date.parse(d.updatedAt) >= FOTON_FRAN && (fel.get(d.id) ?? 0) < Date.now());
+    const foton = fotonKravs() ? await fotonFor(drafts) : null;
+    for (const d of drafts) {
+      const l = foton?.get(d.id);
+      if (l?.produktId && !l.klara) continue;
+      if ((await filmLage(d)).finns) continue;
+      try {
+        if (!(await klubbFilm(d, await internCtx()))) fel.set(d.id, Date.now() + VILA_MS);
+      } catch (e) {
+        fel.set(d.id, Date.now() + VILA_MS);
+        console.error(`poc/film ${d.clubId} ${d.designId}: ${e instanceof Error ? e.message : e}`);
+      }
+      return 1;
+    }
+    return 0;
+  } finally {
+    g.pocFilmKo = false;
   }
 }

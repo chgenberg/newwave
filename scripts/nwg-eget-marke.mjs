@@ -80,7 +80,8 @@ await vidare.click();
 await page.waitForURL(/klubbkollektion\?mall=/, { timeout: 30_000 });
 await page.waitForLoadState("networkidle");
 const stegrad = page.getByRole("navigation", { name: "Stegen" });
-const valda = await stegrad.getByText(new RegExp(`${KLUBBAR.length} klubb`)).first().isVisible().catch(() => false);
+// Stegraden visar bara stegens namn; det som är valt står som tips på fliken ("Klubbar – 2 klubbar").
+const valda = (await stegrad.locator(`[title*="${KLUBBAR.length} klubb"]`).count()) > 0;
 steg(valda ? `Klubbkollektionen öppnad med ${KLUBBAR.length} klubbar förvalda` : "OBS: klubbarna ser inte förvalda ut");
 const nasta = page.getByRole("button", { name: /^Nästa/ });
 for (const p of PLAGG) await page.getByRole("button", { name: new RegExp(p.replace(/[()]/g, "\\$&")) }).first().click();
@@ -116,7 +117,7 @@ await page.getByText(/finns nu i/).first().waitFor({ timeout: 120_000 });
 steg("Kollektionen är godkänd och steget Sociala medier är öppet");
 await page.getByText(/förberedd[a]? för New Wave/).first().waitFor({ timeout: 300_000 });
 await page.waitForTimeout(1000);
-steg(await page.getByText(/förberedd[a]? för New Wave/).first().innerText());
+steg((await page.getByText(/förberedd[a]? för New Wave/).first().innerText()).split("\n")[0].trim());
 await bild("steg-6-sociala-medier");
 await browser.close();
 console.log(`klart · bilder i ${UT}`);
