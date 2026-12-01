@@ -4,24 +4,33 @@ import { useEffect, useId, useRef, useState } from "react";
 
 /**
  * Ett litet frågetecken som öppnar en förklaring. Sidan visar bara det som behövs för att göra steget; varför och hur
- * ligger här. Rutan stängs med ett klick utanför eller med Escape, och håller sig inom skärmen.
+ * ligger här. Rutan stängs med ett klick utanför eller med Escape, och håller sig inom skärmen och inom den ruta på
+ * sidan som annars skulle klippa den (dashboardens kort, en låda eller en dialog).
  */
 export function Info({ children, label = "Förklaring", className = "" }: { children: React.ReactNode; label?: string; className?: string }) {
   const [open, setOpen] = useState(false);
-  /** Hur långt rutan flyttas i sidled för att inte sticka ut utanför skärmen. */
+  /** Hur långt rutan flyttas i sidled för att inte sticka ut, och om den öppnas uppåt i stället för nedåt. */
   const [shift, setShift] = useState(0);
+  const [up, setUp] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
   const id = useId();
 
   useEffect(() => {
     if (!open) return;
     const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // Escape stänger bara rutan: lyssnaren går först och stoppar tangenten, så att en låda eller dialog som rutan
+    // ligger i inte stängs samtidigt.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", out);
-    document.addEventListener("keydown", esc);
+    window.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("pointerdown", out);
-      document.removeEventListener("keydown", esc);
+      window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
 
@@ -29,10 +38,21 @@ export function Info({ children, label = "Förklaring", className = "" }: { chil
     e.stopPropagation();
     e.preventDefault();
     if (!open && ref.current) {
-      // Rutan är högst 300 px bred och börjar vid frågetecknet: flytta den åt vänster om den annars går utanför.
-      const left = ref.current.getBoundingClientRect().left;
+      // Gränserna är fönstret, eller närmaste förälder som klipper sitt innehåll (dashboardens kort har `overflow-clip`).
+      let [min, max, bottom] = [0, window.innerWidth, window.innerHeight];
+      for (let el = ref.current.parentElement; el && el !== document.body; el = el.parentElement) {
+        const s = getComputedStyle(el);
+        if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+        const r = el.getBoundingClientRect();
+        if (s.overflowX !== "visible") [min, max] = [Math.max(min, r.left), Math.min(max, r.right)];
+        if (s.overflowY !== "visible" && s.overflowY !== "auto" && s.overflowY !== "scroll") bottom = Math.min(bottom, r.bottom);
+      }
+      // Rutan är högst 300 px bred och börjar vid frågetecknet: flytta den i sidled om den annars går utanför.
+      const at = ref.current.getBoundingClientRect();
       const width = Math.min(300, window.innerWidth - 32);
-      setShift(Math.min(0, window.innerWidth - 16 - (left + width)) + Math.max(0, 16 - left));
+      setShift(Math.min(0, max - 12 - (at.left + width)) + Math.max(0, min + 12 - at.left));
+      // Finns det inte plats under frågetecknet (långt ner på sidan) öppnas rutan uppåt.
+      setUp(bottom - at.bottom < 200 && at.top > 240);
     }
     setOpen((v) => !v);
   };
@@ -56,7 +76,7 @@ export function Info({ children, label = "Förklaring", className = "" }: { chil
           id={id}
           role="note"
           style={{ left: shift }}
-          className="nw-fade absolute top-[calc(100%+8px)] z-30 block w-[min(300px,calc(100vw-32px))] rounded-2xl border border-[var(--nw-line)] bg-white p-3.5 text-left text-[13px] font-normal normal-case leading-snug tracking-normal text-[var(--nw-ink)] shadow-[0_18px_40px_-14px_rgba(17,17,17,0.35)] [text-wrap:pretty]"
+          className={`nw-fade absolute z-30 block w-[min(300px,calc(100vw-32px))] ${up ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]"} rounded-2xl border border-[var(--nw-line)] bg-white p-3.5 text-left text-[13px] font-normal normal-case leading-snug tracking-normal text-[var(--nw-ink)] shadow-[0_18px_40px_-14px_rgba(17,17,17,0.35)] [text-wrap:pretty]`}
         >
           {children}
         </span>

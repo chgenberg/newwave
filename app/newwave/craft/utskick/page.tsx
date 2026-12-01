@@ -5,6 +5,7 @@ import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { DraftActions, CreateDrafts } from "@/components/poc/craft/content/DraftActions";
 import { SceneBulk, SceneCard } from "@/components/poc/craft/content/SceneButtons";
 import { SendMail } from "@/components/poc/craft/content/SendMail";
+import { Info } from "@/components/poc/craft/Info";
 import { fmtWhen } from "@/components/poc/craft/orderParts";
 import { requireRole } from "@/lib/poc/auth";
 import { pocClub } from "@/lib/poc/build";
@@ -98,11 +99,13 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Utskick</h1>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        När en design publiceras får varje klubb ett innehållspaket till sina sociala medier och ett mejlutkast från Craft. Inget skickas av sig självt:{" "}
-        {lage.pa && !lage.prov ? "titta på mejlet och skicka det till klubben, eller till alla klubbar i en design på en gång." : "ladda ner paketet, kopiera mejlet till ditt e-postprogram och markera det som skickat."}
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Utskick</h1>
+        <Info label="Om utskick">
+          När en design publiceras får varje klubb ett innehållspaket till sina sociala medier och ett mejlutkast från Craft. Inget skickas av sig självt.{" "}
+          {lage.pa && !lage.prov ? "Titta på mejlet och skicka det till klubben, eller till alla klubbar i en design på en gång." : "Ladda ner paketet, kopiera mejlet till ditt e-postprogram och markera det som skickat."}
+        </Info>
+      </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
@@ -114,8 +117,10 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
       </div>
 
       <section className="mt-6">
-        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Skapa utkast för en publicerad design</h2>
-        <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">Klubbkollektionen gör det själv när rutan för innehåll är ikryssad. Här går det att göra i efterhand.</p>
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Skapa utkast för en publicerad design</h2>
+          <Info label="Om att skapa utkast">Klubbkollektionen skapar utkasten själv när rutan för innehåll är ikryssad. Här går det att göra i efterhand.</Info>
+        </div>
         <div className="mt-3">
           <CreateDrafts designs={published.map((d) => ({ id: d.id, name: d.name, clubIds: d.clubIds }))} />
         </div>

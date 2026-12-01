@@ -59,9 +59,10 @@ export type PresetSeason = { id: string; label?: string; date?: string; hook?: s
 /** `clubIds`: klubbarna som redan är valda, t.ex. efter att ett eget märke gjorts till en design för dem. */
 export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
 
-/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version och grundandeåret. */
-type Row = [string, string, string, string, string, string, string, string?];
-type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; text: string };
+/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret och "1" när märket är godkänt som vektor. */
+type Row = [string, string, string, string, string, string, string, string?, string?];
+/** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
+type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string };
 type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
 /** En vald design: en ordmall som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
@@ -111,7 +112,7 @@ const fold = (s: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
-const toClub = ([id, name, county, municipality, sport, colors, v, founded]: Row): Club => ({
+const toClub = ([id, name, county, municipality, sport, colors, v, founded, vector]: Row): Club => ({
   id,
   name,
   county,
@@ -120,6 +121,7 @@ const toClub = ([id, name, county, municipality, sport, colors, v, founded]: Row
   colors: colors.split(","),
   logo: `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
   founded: Number(founded) || undefined,
+  vector: vector === "1",
   text: fold(`${name} ${municipality} ${county} ${sport}`),
 });
 const factsOf = (c: Club | undefined): ClubFacts | undefined => (c ? { name: c.name, municipality: c.municipality, sport: c.sport, founded: c.founded } : undefined);
@@ -348,14 +350,14 @@ export function CollectionBuilder({
 
   useEffect(() => {
     let live = true;
-    fetch("/api/v1/craft/clubs")
+    fetch("/api/v1/craft/clubs?v=2")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
       .then((json: { clubs: Row[] }) => {
         if (!live) return;
         const list = json.clubs.map(toClub);
         setClubs(list);
-        // Förvalda klubbar som inte finns i registret faller bort.
-        const known = new Set(list.map((c) => c.id));
+        // Förvalda klubbar som inte finns i registret, eller vars märke inte är vektoriserat än, faller bort.
+        const known = new Set(list.filter((c) => c.vector).map((c) => c.id));
         setPicked((p) => (p.every((id) => known.has(id)) ? p : p.filter((id) => known.has(id))));
       })
       .catch(() => live && setLoadError(true));
@@ -374,19 +376,22 @@ export function CollectionBuilder({
   const bySport = (c: Club) => !sport || c.sport === sport;
   const byCounty = (c: Club) => !county || c.county === county;
   const byTown = (c: Club) => !municipality || c.municipality === municipality;
-  const filtered = base.filter((c) => bySport(c) && byCounty(c) && byTown(c));
+  // De valbara först: klubbar utan vektoriserat märke visas gråa efter dem.
+  const matching = base.filter((c) => bySport(c) && byCounty(c) && byTown(c));
+  const filtered = [...matching.filter((c) => c.vector), ...matching.filter((c) => !c.vector)];
+  const selectable = filtered.filter((c) => c.vector);
   const sports = facet(base.filter((c) => byCounty(c) && byTown(c)), "sport");
   const counties = facet(base.filter((c) => bySport(c) && byTown(c)), "county");
   const towns = facet(base.filter((c) => bySport(c) && byCounty(c)), "municipality");
-  const allFiltered = filtered.length > 0 && filtered.every((c) => pickedSet.has(c.id));
+  const allFiltered = selectable.length > 0 && selectable.every((c) => pickedSet.has(c.id));
   const filtering = Boolean(q.trim() || sport || county || municipality || onlyPicked);
 
-  const toggleClub = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggleClub = (id: string) => byId.get(id)?.vector && setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pickFiltered = () => {
     if (allFiltered) {
-      const out = new Set(filtered.map((c) => c.id));
+      const out = new Set(selectable.map((c) => c.id));
       setPicked((p) => p.filter((id) => !out.has(id)));
-    } else setPicked((p) => [...new Set([...p, ...filtered.map((c) => c.id)])]);
+    } else setPicked((p) => [...new Set([...p, ...selectable.map((c) => c.id)])]);
   };
 
   const toggleChosen = (c: Chosen) => setChosen((list) => (list.some((x) => x.key === c.key) ? list.filter((x) => x.key !== c.key) : [...list, c]));
@@ -991,7 +996,14 @@ export function CollectionBuilder({
         show={steg === "klubbar"}
         n={3}
         title="Klubbarna"
-        sub={clubs ? `${plural(picked.length, "vald", "valda")} av ${fmtN(clubs.length)} i klubbregistret` : loadError ? "Klubbregistret gick inte att läsa." : "Läser klubbregistret…"}
+        sub={clubs ? (picked.length ? plural(picked.length, "vald", "valda") : undefined) : loadError ? "Klubbregistret gick inte att läsa." : "Läser klubbregistret…"}
+        info={
+          clubs ? (
+            <>
+              {fmtN(clubs.filter((c) => c.vector).length)} av {fmtN(clubs.length)} klubbar i registret går att välja: de vars märke är omritat som vektor och godkänt, så att det trycks skarpt i alla storlekar. Övriga visas gråa tills deras märke är vektoriserat.
+            </>
+          ) : undefined
+        }
         aside={
           picked.length ? (
             <button type="button" onClick={() => setPicked([])} className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
@@ -1017,7 +1029,8 @@ export function CollectionBuilder({
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p className="mr-auto text-[13px] text-[var(--nw-muted)]">
-            <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{fmtN(filtered.length)}</span> {filtered.length === 1 ? "klubb" : "klubbar"} i filtret
+            <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{fmtN(selectable.length)}</span> {selectable.length === 1 ? "klubb" : "klubbar"} att välja
+            {filtered.length > selectable.length ? ` · ${fmtN(filtered.length - selectable.length)} utan vektoriserad logga` : ""}
           </p>
           {picked.length ? (
             <button type="button" onClick={() => setOnlyPicked((v) => !v)} aria-pressed={onlyPicked} className={chip(onlyPicked)}>
@@ -1039,13 +1052,28 @@ export function CollectionBuilder({
               Rensa filtret
             </button>
           ) : null}
-          <button type="button" disabled={!filtered.length} onClick={pickFiltered} className="nw-btn h-8 px-3.5 text-[13px] disabled:opacity-40">
-            {allFiltered ? "Avmarkera filtret" : `Välj alla i filtret (${fmtN(filtered.length)})`}
+          <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="nw-btn h-8 px-3.5 text-[13px] disabled:opacity-40">
+            {allFiltered ? "Avmarkera filtret" : `Välj alla i filtret (${fmtN(selectable.length)})`}
           </button>
         </div>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2">
           {filtered.slice(0, limit).map((c) => {
             const on = pickedSet.has(c.id);
+            // Än så länge går bara klubbar med vektoriserat märke att välja: de övriga visas gråa, med skälet utskrivet.
+            if (!c.vector)
+              return (
+                <li key={c.id}>
+                  <div aria-disabled className="flex w-full cursor-not-allowed items-center gap-3 rounded-2xl border border-dashed border-[var(--nw-line)] bg-[#FAFAF8] p-2.5 text-left">
+                    <span className="shrink-0 opacity-35 grayscale">
+                      <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium text-[#a3a39d]">{c.name}</span>
+                      <span className="block truncate text-[12px] text-[#a3a39d]">Ej vektoriserad logga ännu</span>
+                    </span>
+                  </div>
+                </li>
+              );
             return (
               <li key={c.id}>
                 <button type="button" onClick={() => toggleClub(c.id)} aria-pressed={on} className={`flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-colors ${on ? "border-[var(--nw-ink)] bg-[var(--nw-soft)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>

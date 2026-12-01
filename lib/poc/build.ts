@@ -89,12 +89,15 @@ function registry(): Promise<Map<string, ClubItem>> {
   return byId;
 }
 
-/** En klubb i Crafts klubbval: id, namn, län, kommun, sport, färgerna med komma emellan, märkets version och grundandeåret. */
-export type RegistryRow = [id: string, name: string, county: string, municipality: string, sport: string, colors: string, v: string, founded: string];
+/**
+ * En klubb i Crafts klubbval: id, namn, län, kommun, sport, färgerna med komma emellan, märkets version, grundandeåret
+ * och "1" när klubbens märke är omritat och godkänt som vektor (det som trycks skarpt i alla storlekar).
+ */
+export type RegistryRow = [id: string, name: string, county: string, municipality: string, sport: string, colors: string, v: string, founded: string, vector: string];
 
 /** Hela registret i kort form, för Crafts klubbval. Märket hämtas från `/api/v1/newwave/registry/<id>/logo.png?v=<v>`. */
 export async function registryClubs(): Promise<RegistryRow[]> {
-  return [...(await registry()).values()].map((c) => [c.id, c.name, c.county, c.municipality, c.sport, clubColors(c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : ""]);
+  return [...(await registry()).values()].map((c) => [c.id, c.name, c.county, c.municipality, c.sport, clubColors(c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", c.vector?.k === "godkand" ? "1" : ""]);
 }
 
 export async function pocClub(id: string): Promise<PocClub | null> {

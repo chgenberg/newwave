@@ -1,3 +1,4 @@
+import { Info } from "@/components/poc/craft/Info";
 import { Empty, Pill, Section, Stats, type Tone, when } from "@/components/poc/craft/integration/parts";
 import { nwgBaser, nwgEjKlara } from "@/lib/nwg/bas";
 import { nwgLage } from "@/lib/nwg/config";
@@ -28,14 +29,14 @@ export async function MerchPanel() {
       <div className="mt-6 min-w-0 rounded-[22px] border border-[var(--nw-line)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-[15px] font-semibold text-[var(--nw-ink)]">New Waves Merch API</p>
+          <Info label="Om Merch API:et">
+            Blankplaggen hämtas från New Wave. Produkterna förbereds här – tryckfil, placeringsbild och produktbilder – och kontrolleras.{" "}
+            {lage.skickar ? "Förberedda produkter kan laddas upp." : "Inget skickas till New Wave förrän uppladdningen slås på."}
+          </Info>
           <Pill tone={lage.redo ? "grön" : "röd"}>{lage.redo ? "Klar" : "Inställningar saknas"}</Pill>
           <Pill tone={lage.skickar ? "blå" : "grå"}>{lage.skickar ? "Uppladdning på" : "Bara hämtning"}</Pill>
           <Pill tone={granskarenPa() ? "grön" : "grå"}>{granskarenPa() ? "Bildgranskning på" : "Bildgranskning av"}</Pill>
         </div>
-        <p className="mt-1 max-w-[70ch] text-[13.5px] text-[var(--nw-muted)]">
-          Blankplaggen hämtas från New Wave. Produkterna förbereds här – tryckfil, placeringsbild och produktbilder – och kontrolleras.{" "}
-          {lage.skickar ? "Förberedda produkter kan laddas upp." : "Inget skickas till New Wave förrän uppladdningen slås på."}
-        </p>
         {lage.problem.length ? (
           <ul className="mt-3 flex flex-col gap-1.5">
             {lage.problem.map((p) => (

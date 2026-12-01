@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import type { ClubRow } from "@/lib/newwave/craft";
 import { ONBOARD_STEPS, parseClubQuery } from "@/lib/newwave/craftQuery";
+import { Info } from "@/components/poc/craft/Info";
 import { CLUB_PILL, Crest, MaterialThumb, materialImage, STATUS_PILL, Sparkline, fmtDate, fmtN } from "./parts";
 import { SearchBox, Toast, useSavedViews } from "./SearchBox";
 
@@ -54,7 +55,8 @@ function ClubDetail({ r, onDone }: { r: ClubRow; onDone: (msg: string) => void }
   }
 
   return (
-    <div className="nw-fade border-t border-[var(--nw-line)] bg-[var(--nw-soft)]/60 p-4">
+    // Raden klipper inte sitt innehåll, så att förklaringsrutan vid Autopilot får sticka ut; därför rundas hörnen här.
+    <div className="nw-fade rounded-b-[21px] border-t border-[var(--nw-line)] bg-[var(--nw-soft)]/60 p-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           ["Material totalt", fmtN(r.stats.total)],
@@ -102,7 +104,13 @@ function ClubDetail({ r, onDone }: { r: ClubRow; onDone: (msg: string) => void }
 
         <div className="rounded-2xl bg-white p-4">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">Autopilot</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">Autopilot</p>
+              <Info label="Om autopilot">
+                Med autopilot på publiceras material med betyg {r.settings.threshold} eller högre direkt, och lägre betyg hamnar hos Craft. Med autopilot av godkänner kansliet allt för hand, och material under betyg {r.settings.threshold}{" "}
+                granskar Craft först.
+              </Info>
+            </div>
             <button
               type="button"
               role="switch"
@@ -115,11 +123,6 @@ function ClubDetail({ r, onDone }: { r: ClubRow; onDone: (msg: string) => void }
               <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${r.settings.autopilot ? "left-[18px]" : "left-0.5"}`} />
             </button>
           </div>
-          <p className="mt-1.5 text-[12.5px] leading-snug text-[var(--nw-muted)]">
-            {r.settings.autopilot
-              ? `Material med betyg ${r.settings.threshold} eller högre publiceras direkt. Lägre hamnar hos Craft.`
-              : `Kansliet godkänner allt för hand. Under betyg ${r.settings.threshold} granskar Craft först.`}
-          </p>
           <div className="mt-3 flex items-center gap-2">
             <span className="text-[12px] text-[var(--nw-muted)]">Gräns</span>
             <div className="flex rounded-full bg-[var(--nw-soft)] p-0.5" role="group" aria-label="Lägsta betyg">
@@ -312,7 +315,7 @@ export function ClubList({ rows, initialQuery = "" }: { rows: ClubRow[]; initial
           const on = picked.includes(r.id);
           const setup = r.onboarding.done < ONBOARD_STEPS.length;
           return (
-            <li key={r.id} className={`overflow-hidden rounded-[22px] border transition-all ${isOpen ? "border-[var(--nw-ink)] shadow-[var(--nw-shadow)]" : on ? "border-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#cfcfca]"}`}>
+            <li key={r.id} className={`rounded-[22px] border transition-all ${isOpen ? "border-[var(--nw-ink)] shadow-[var(--nw-shadow)]" : on ? "border-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#cfcfca]"}`}>
               <div className="flex items-start pl-1.5 lg:items-center">
                 <span className="pt-1.5 lg:pt-0">
                   <Check on={on} onClick={() => toggle(r.id)} label={`Markera ${r.name}`} />

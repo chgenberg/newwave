@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 
 /**
  * "Replikera förra säsongen": en tidigare publicerad design förs över till den nya säsongen som en ny design – samma
@@ -119,7 +120,10 @@ export function Replicate({ season, sources, templates, products, today }: { sea
 
   return (
     <div className="w-full rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-      <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Replikera förra säsongen till {season.label.toLocaleLowerCase("sv-SE")}</p>
+      <div className="flex items-center gap-2">
+        <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Replikera förra säsongen till {season.label.toLocaleLowerCase("sv-SE")}</p>
+        <Info label="Om att replikera förra säsongen">Varje klubb från förra säsongens design får den nya designen med sitt namn, sina färger och sitt märke.</Info>
+      </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block min-w-0">
           <span className="text-[12.5px] text-[var(--nw-muted)]">Förra säsongens design</span>
@@ -175,9 +179,11 @@ export function Replicate({ season, sources, templates, products, today }: { sea
         <input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} className="h-4 w-4 accent-[var(--nw-ink)]" />
         Skapa innehåll och mejlutkast till klubbarna
       </label>
-      <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
-        {source ? `${source.clubIds.length} ${source.clubIds.length === 1 ? "klubb" : "klubbar"} från ”${source.name}”.` : ""} Varje klubb får designen med sitt namn, sina färger och sitt märke.
-      </p>
+      {source ? (
+        <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
+          {source.clubIds.length} {source.clubIds.length === 1 ? "klubb" : "klubbar"} från ”{source.name}”.
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={!!busy || !skus.length || !source} onClick={() => run(true)} className="nw-btn disabled:opacity-40">
           Publicera nu

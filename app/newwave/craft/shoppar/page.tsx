@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { catalogNote, productOptions } from "@/components/poc/craft/catalogOptions";
 import type { SavedDesign } from "@/components/poc/craft/CollectionBuilder";
+import { Info } from "@/components/poc/craft/Info";
 import { ShopEditor } from "@/components/poc/craft/ShopEditor";
 import { requireRole } from "@/lib/poc/auth";
 import { listDesigns } from "@/lib/poc/store";
@@ -28,10 +29,12 @@ export default async function CraftShops({ searchParams }: { searchParams: Promi
   }));
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Shoppar</h1>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Det som ligger i en klubbs Intersport-shop: ta bort en produkt, lägg tillbaka den, lägg till en ny eller ändra priset. En borttagen produkt försvinner ur shoppen men finns kvar i ordrarna som redan gjorts.
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Shoppar</h1>
+        <Info label="Om shoppar">
+          Här ser ni det som ligger i en klubbs Intersport-shop. Ni kan ta bort en produkt, lägga tillbaka den, lägga till en ny eller ändra priset. En borttagen produkt försvinner ur shoppen men finns kvar i ordrarna som redan gjorts.
+        </Info>
+      </div>
       <ShopEditor initialClub={klubb} designs={saved} products={products} catalogNote={catalogNote()} />
     </div>
   );

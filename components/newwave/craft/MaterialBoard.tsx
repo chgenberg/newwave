@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { nwProduct } from "@/lib/newwave/catalog";
 import type { CraftMaterial } from "@/lib/newwave/craft";
 import { parseMaterialQuery } from "@/lib/newwave/craftQuery";
+import { Info } from "@/components/poc/craft/Info";
 import { StudioButton } from "../studio/StudioButton";
 import { Crest, MaterialThumb, materialImage, STATUS_PILL, fmtDate } from "./parts";
 import { SearchBox, Toast } from "./SearchBox";
@@ -142,7 +143,10 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
 
         {products.length ? (
           <>
-            <p className="mt-4 text-[12.5px] text-[var(--nw-muted)]">Tryck på en produkt för att anpassa den i designstudion.</p>
+            <p className="mt-4 flex items-center gap-2 text-[12.5px] font-medium text-[var(--nw-muted)]">
+              Produkter
+              <Info label="Om produkterna">Tryck på en produkt för att anpassa den i designstudion.</Info>
+            </p>
             <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {products.map((p) => {
                 const saved = m.designs?.[p.id];

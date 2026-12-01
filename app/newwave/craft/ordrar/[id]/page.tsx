@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crest, fmtKr } from "@/components/newwave/craft/parts";
+import { Info } from "@/components/poc/craft/Info";
 import { OrderActions } from "@/components/poc/craft/OrderActions";
 import { AutoRefresh } from "@/components/poc/craft/OrderControls";
 import { ACTOR_NAME, fmtDay, fmtTime, fmtWhen, HubPill, hubLine, JobPill, OrderPill, PRODUCER_NAME } from "@/components/poc/craft/orderParts";
@@ -167,7 +168,10 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
           <section>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">New Waves hubb</h2>
-              <span className="text-[12px] text-[var(--nw-muted)]">{hub.mode === "simulerad" ? "Simulerad – affärssystemet svarar själv" : "Riktig hubb"}</span>
+              <span className="flex items-center gap-2 text-[12px] text-[var(--nw-muted)]">
+                {hub.mode === "simulerad" ? "Simulerad" : "Riktig hubb"}
+                {hub.mode === "simulerad" ? <Info label="Om den simulerade hubben">Hubben är simulerad: affärssystemet svarar själv.</Info> : null}
+              </span>
             </div>
             {hub.mode === "http" && !hub.ready ? (
               <p className="mt-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-[13px] text-[#9B1C1C]">

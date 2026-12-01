@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { artZone, maxCmIn, METHOD_INFO, methodsFor } from "@/lib/newwave/marking";
 import { type SocialKind, SMALL_PRINT_CM, type WordmarkSpec, wordmarkExportUrl, wordmarkSocialUrl, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
@@ -8,7 +9,7 @@ import { isBackTemplate } from "@/lib/newwave/wordmark/templates";
 import type { LabClub } from "./WordmarkLab";
 
 type Ink = { hex: string; name: string; pantone: string; detail?: string };
-type Info = { method: string; placement: string; sizeMm: number[]; inks: Ink[]; facts: { label: string; value: string }[]; notes: string[]; colors: number; prices: { qty: number; each: number; setup: number }[]; files: { name: string; label: string; format: string }[] };
+type PrintInfo = { method: string; placement: string; sizeMm: number[]; inks: Ink[]; facts: { label: string; value: string }[]; notes: string[]; colors: number; prices: { qty: number; each: number; setup: number }[]; files: { name: string; label: string; format: string }[] };
 
 const GARMENTS = [
   { product: "p001", label: "Vit t-shirt" },
@@ -45,7 +46,7 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
   };
   const opts = { method: m, product: garment, cm: size, garment: product.garmentHex };
   const infoUrl = wordmarkExportUrl(spec, club.id, { ...opts, info: true });
-  const [info, setInfo] = useState<{ url: string; data: Info | null } | null>(null);
+  const [info, setInfo] = useState<{ url: string; data: PrintInfo | null } | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -55,7 +56,7 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
   useEffect(() => {
     let live = true;
     fetch(infoUrl)
-      .then((r) => (r.ok ? (r.json() as Promise<Info>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<PrintInfo>) : null))
       .then((data) => live && setInfo({ url: infoUrl, data }))
       .catch(() => live && setInfo({ url: infoUrl, data: null }));
     return () => {
@@ -78,8 +79,10 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
         </div>
 
         <section className="mt-5">
-          <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Versioner</h3>
-          <p className="text-[13px] text-[var(--nw-muted)]">Tryck upp till {SMALL_PRINT_CM} cm (bröst, ärm, keps) får den lilla versionen automatiskt.</p>
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Versioner</h3>
+            <Info label="Om versionerna">Tryck upp till {SMALL_PRINT_CM} cm (bröst, ärm, keps) får den lilla versionen automatiskt.</Info>
+          </div>
           <div className="mt-2 grid grid-cols-2 gap-2 min-[700px]:grid-cols-4">
             {[
               { label: "Ljust plagg", bg: "bg-[var(--nw-soft)]", src: wordmarkUrl(spec, club.id, "light", 800) },

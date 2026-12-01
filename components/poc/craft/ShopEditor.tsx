@@ -6,6 +6,7 @@ import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import type { ClubProductStatus } from "@/lib/poc/types";
 import { Chevron, type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
+import { Info } from "./Info";
 import { VariantRows } from "./VariantRows";
 import { STANDARD_VARIANT, type VariantChoice } from "./variants";
 
@@ -50,8 +51,6 @@ const small = (url: string) => url.replace("&s=800", "&s=480");
 const STATUS_LABEL: Record<ClubProductStatus, string> = { publicerad: "I shoppen", borttagen: "Borttagen", utkast: "Utkast" };
 const ORDER: Record<ClubProductStatus, number> = { publicerad: 0, utkast: 1, borttagen: 2 };
 const field = "h-9 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-3.5 pr-8 text-[13px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]";
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function ShopEditor({ initialClub, designs, products, catalogNote }: { initialClub: string; designs: SavedDesign[]; products: ProductOption[]; catalogNote?: string }) {
   const [clubs, setClubs] = useState<Club[] | null>(null);
@@ -367,7 +366,10 @@ function AddProduct({
   return (
     <section className="rounded-[22px] bg-[var(--nw-soft)] p-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Lägg till en produkt</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Lägg till en produkt</h2>
+          {catalogNote ? <Info label="Om katalogen">Katalogen: {catalogNote}.</Info> : null}
+        </div>
         <button type="button" onClick={() => setOpen(false)} className="nw-hit text-[13px] font-medium text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
           Stäng
         </button>
@@ -420,15 +422,9 @@ function AddProduct({
               </span>
             </label>
           </div>
-          {catalogNote || stock ? (
+          {stock ? (
             <p className="px-1 text-[12px] text-[var(--nw-muted)]">
-              {catalogNote ? `${capital(catalogNote)}.` : ""}
-              {stock ? (
-                <>
-                  {catalogNote ? " " : ""}
-                  Lager{/^#/.test(color) ? " i färgen" : ""}: <StockNote label={stock} className="font-medium" />
-                </>
-              ) : null}
+              Lager{/^#/.test(color) ? " i färgen" : ""}: <StockNote label={stock} className="font-medium" />
             </p>
           ) : null}
           {product?.kind === "plagg" ? (

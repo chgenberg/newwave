@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WordmarkLab } from "@/components/newwave/craft/WordmarkLab";
+import { Info } from "@/components/poc/craft/Info";
 import { craftClub } from "@/lib/newwave/craft";
 
 export const metadata: Metadata = { title: "Craft · Wordmarks" };
@@ -19,11 +20,13 @@ export default async function CraftWordmarks({ searchParams }: { searchParams: P
       <Link href="/newwave/craft/designa" className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
         ← Designa
       </Link>
-      <h1 className="nw-club-heading mt-2 text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Wordmarks</h1>
-      <p className="mt-1 max-w-[62ch] text-[14.5px] text-[var(--nw-muted)]">
-        Mallar som anpassar sig efter varje klubb: namnet delas i Namn 1 och Namn 2, färgerna och märket hämtas från klubben, och långa namn krymper eller får två rader. Välj dem under Wordmarks i Designa. Granskningskön visar klubbar som behöver rättas, och
-        klubbarna godkänner själva på sin förhandsvisningssida.
-      </p>
+      <div className="mt-2 flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Wordmarks</h1>
+        <Info label="Om wordmarks">
+          Wordmarks är mallar som anpassar sig efter varje klubb: namnet delas i Namn 1 och Namn 2, färgerna och märket hämtas från klubben, och långa namn krymper eller får två rader. Ni väljer dem under Wordmarks i Designa. Granskningskön visar klubbar som
+          behöver rättas, och klubbarna godkänner själva på sin förhandsvisningssida.
+        </Info>
+      </div>
       <WordmarkLab clubs={clubs} open={flik === "import"} />
     </div>
   );

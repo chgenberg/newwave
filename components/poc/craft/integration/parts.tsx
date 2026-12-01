@@ -1,4 +1,5 @@
 import { fmtN } from "@/components/newwave/craft/parts";
+import { Info } from "@/components/poc/craft/Info";
 import { fmtWhen } from "@/components/poc/craft/orderParts";
 
 /** Delarna på Crafts integrationssida: rubriker, siffror, statusetiketter och tider. Samma färger som ordervyn. */
@@ -17,11 +18,20 @@ export function Pill({ tone, children }: { tone: Tone; children: React.ReactNode
   return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${TONE[tone]}`}>{children}</span>;
 }
 
-export function Section({ title, aside, children, className = "" }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** `info`: förklaringen till delen, bakom ett frågetecken intill rubriken. */
+export function Section({ title, info, aside, children, className = "" }: { title: string; info?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const heading = <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>;
   return (
     <section className={`mt-8 min-w-0 ${className}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>
+        {info ? (
+          <div className="flex items-center gap-2">
+            {heading}
+            <Info label={`Om ${title.toLocaleLowerCase("sv-SE")}`}>{info}</Info>
+          </div>
+        ) : (
+          heading
+        )}
         {aside}
       </div>
       {children}

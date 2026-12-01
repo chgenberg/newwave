@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import { FONT_ROLE_LABEL, FONT_ROLES, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { COLOR_SLOTS, type ColorSlot, SHAPES, type ShapeKind, TEXT_SLOTS, type TemplateInput, type TextSlot } from "@/lib/newwave/wordmark/schema";
 import type { MatchOption } from "@/lib/newwave/wordmark/match";
@@ -76,6 +77,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, M
 const layerLabel = (l: LayerIn) => (l.kind === "text" ? SLOT_LABEL[l.slot] : l.kind === "shape" ? SHAPE_LABEL[l.shape] : l.kind === "icon" ? "Klubbens märke" : "Grafik från filen");
 const artSlots = (l: ArtIn) => COLOR_SLOTS.filter((c) => l.svg.includes(`{${c}}`));
 const outlineOf = (l: TextIn) => (Array.isArray(l.outline) ? l.outline[0] : l.outline);
+/** Förklaringen till ett lager, bakom frågetecknet vid lagrets rubrik. */
+const layerHelp = (l: LayerIn) =>
+  l.kind === "icon"
+    ? "Här hamnar klubbens märke – varje klubb får sitt eget. Dra i hörnet för att ändra storleken."
+    : l.kind === "art" && artSlots(l).length
+      ? "Formen kommer från originalfilen. Färgerna följer varje klubbs färger – här byter ni vilken av dem varje del får."
+      : null;
 
 function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
@@ -346,11 +354,16 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
   const dark = variant === "dark";
   return (
     <div role="dialog" aria-modal="true" aria-label="Designstudion" className="nw-fade fixed inset-0 z-50 flex flex-col bg-[#F5F5F7]">
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--nw-line)] bg-white px-4 py-2.5">
+      {/* Raden ligger över duken, så att förklaringsrutan inte hamnar under ett markerat lager. */}
+      <header className="relative z-[70] flex flex-wrap items-center gap-2 border-b border-[var(--nw-line)] bg-white px-4 py-2.5">
         <button type="button" onClick={close} className="nw-chip h-9 px-3">
           ← Stäng
         </button>
         <input value={t.name} onChange={(e) => setT({ ...t, name: e.target.value.slice(0, 40) })} aria-label="Designens namn" className="nw-input h-9 w-[200px] font-semibold" />
+        <Info label="Om designstudion">
+          Klicka på en del i bilden eller i listan för att ändra den. Dra en del för att flytta den, och dra i hörnet för att ändra storleken. Piltangenterna finjusterar, och med Skift tar de större steg.
+          <span className="mt-2 block">Texterna byts mot varje klubbs namn, märket mot klubbens märke och färgerna mot klubbens färger.</span>
+        </Info>
         <span className="flex-1" />
         {comparing && like !== null ? (
           <span className="text-[13px] text-[var(--nw-muted)]" data-likeness={like} title="Mallen med originalets texter och färger jämförd pixel för pixel med filen – klubbmärkets ruta räknas inte">
@@ -427,16 +440,17 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
                 ))}
             </ul>
           ) : null}
-          <p className="text-center text-[12.5px] text-[var(--nw-muted)]">
-            {broken ? <span className="text-[#B42318]">Kunde inte rita – ångra den senaste ändringen.</span> : "Dra en del för att flytta den, dra i hörnet för storleken. Piltangenterna finjusterar, Skift tar större steg."}
-          </p>
+          {broken ? <p className="text-center text-[12.5px] text-[#B42318]">Kunde inte rita – ångra den senaste ändringen.</p> : null}
         </div>
 
         <aside className="flex flex-col gap-5 border-t border-[var(--nw-line)] bg-white p-4 min-[960px]:overflow-y-auto min-[960px]:border-l min-[960px]:border-t-0">
           {layer && sel !== null ? (
             <section className="flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">{layerLabel(layer)}</h3>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">{layerLabel(layer)}</h3>
+                  {layerHelp(layer) ? <Info label={`Om ${layerLabel(layer).toLowerCase()}`}>{layerHelp(layer)}</Info> : null}
+                </div>
                 <button type="button" onClick={() => setSel(null)} className="text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4">
                   Klar
                 </button>
@@ -444,7 +458,6 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
               {layer.kind === "text" ? <TextProps l={layer} palette={palette} matches={from?.matches[layer.slot as keyof FromImport["matches"]]} weak={Boolean(shot && shot.text[layer.color] !== shot.palette[layer.color])} set={(p, r) => setLayer(sel, p, r)} remember={() => remember()} /> : null}
               {layer.kind === "shape" ? <ShapeProps l={layer} palette={palette} set={(p, r) => setLayer(sel, p, r)} remember={() => remember()} /> : null}
               {layer.kind === "art" ? <ArtProps l={layer} palette={palette} set={(p) => setLayer(sel, p)} /> : null}
-              {layer.kind === "icon" ? <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Här hamnar klubbens märke – varje klubb får sitt eget. Dra i hörnet för storleken.</p> : null}
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" disabled={sel === t.layers.length - 1} onClick={() => reorder(sel, sel + 1)} className="nw-chip h-8 px-3 text-[12.5px] disabled:opacity-40">
                   Framåt
@@ -463,7 +476,6 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
           ) : (
             <section className="flex flex-col gap-3">
               <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Designen</h3>
-              <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Klicka på en del i bilden eller i listan för att ändra den. Texterna byts mot varje klubbs namn, märket mot klubbens märke och färgerna mot klubbens färger.</p>
               <Slider label="Dukens höjd" value={Math.round(t.height)} min={100} max={1600} onStart={() => remember()} onChange={(height) => change({ ...t, height }, false)} />
               {t.made ? (
                 <div className="mt-1 flex flex-col gap-1.5 border-t border-[var(--nw-line)] pt-3">
@@ -630,13 +642,12 @@ function ShapeProps({ l, palette, set, remember }: PropsOf<ShapeIn>) {
   );
 }
 
-/** Grafiken från originalfilen behåller formen; varje klubbfärg i den kan bytas mot en annan. */
+/** Grafiken från originalfilen behåller formen; varje klubbfärg i den kan bytas mot en annan. Förklaringen står i `layerHelp`. */
 function ArtProps({ l, palette, set }: Omit<PropsOf<ArtIn>, "remember">) {
   const slots = artSlots(l);
   if (!slots.length) return <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Grafiken har fasta färger och ser likadan ut för alla klubbar.</p>;
   return (
     <>
-      <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Formen kommer från originalfilen. Färgerna följer varje klubbs färger – byt vilken.</p>
       {slots.map((from) => (
         <Field key={from} label={`Det som är ${COLOR_LABEL[from].toLowerCase()} nu`}>
           <Swatches value={from} palette={palette} onChange={(to) => to && to !== from && set({ svg: l.svg.replaceAll(`{${from}}`, `{${to}}`) })} />

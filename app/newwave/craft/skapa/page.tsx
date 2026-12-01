@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type CalendarMonth, CampaignForm, type Draft } from "@/components/newwave/craft/CampaignForm";
 import { CraftStudio, type StudioClub } from "@/components/newwave/craft/CraftStudio";
+import { Info } from "@/components/poc/craft/Info";
 import { CLUBS } from "@/lib/club";
 import { copyFor } from "@/lib/copy";
 import { CRAFT_CLUBS, craftData, similarClubs } from "@/lib/newwave/craft";
@@ -96,8 +97,10 @@ export default async function CraftCreate({ searchParams }: { searchParams: Prom
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Skapa och tilldela</h1>
-      <p className="mt-1 text-[14.5px] text-[var(--nw-muted)]">Skicka en kampanj som varje klubbs agent anpassar, eller designa färdigt material åt en enskild klubb.</p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Skapa och tilldela</h1>
+        <Info label="Om skapa och tilldela">Skicka en kampanj som varje klubbs agent anpassar, eller designa färdigt material åt en enskild klubb.</Info>
+      </div>
 
       <nav className="mt-5 inline-flex max-w-full rounded-full bg-[var(--nw-soft)] p-1" aria-label="Läge">
         {MODES.map((m) => (

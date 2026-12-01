@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import { CATEGORIES, NW_CATALOG } from "@/lib/newwave/catalog";
 import { AgentStrip } from "./AgentStrip";
 import { Crest } from "./parts";
@@ -16,14 +17,18 @@ const SEASON_OF = (m: number) => (m === 12 || m <= 2 ? "vinter" : m <= 5 ? "vår
 const addDays = (iso: string, n: number) => new Date(new Date(`${iso}T12:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 const fmt = (iso: string) => new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short" }).format(new Date(`${iso}T12:00:00Z`));
 
-function Step({ n, title, sub, children, aside }: { n: number; title: string; sub?: string; children: React.ReactNode; aside?: React.ReactNode }) {
+/** `sub` är en kort statusrad som alltid syns (t.ex. ”3 valda”); `info` är förklaringen bakom frågetecknet vid rubriken. */
+function Step({ n, title, sub, info, children, aside }: { n: number; title: string; sub?: string; info?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">
-            {n}. {title}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">
+              {n}. {title}
+            </h2>
+            {info ? <Info label={`Om steget ${title.toLowerCase()}`}>{info}</Info> : null}
+          </div>
           {sub ? <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">{sub}</p> : null}
         </div>
         {aside}
@@ -182,13 +187,15 @@ export function CampaignForm({
   if (sent)
     return (
       <div className="nw-fade rounded-[28px] bg-[var(--nw-soft)] p-6 sm:p-8">
-        <p className="text-[12.5px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">{sent.sendAt ? "Schemalagd" : "Skickad"}</p>
+        <p className="flex items-center gap-2 text-[12.5px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">
+          {sent.sendAt ? "Schemalagd" : "Skickad"}
+          <Info label="Om vad som händer nu">
+            Varje klubbs agent anpassar motivet till klubbens färger och ton. Granskningsagenten betygsätter resultatet, och det som klarar klubbens gräns går vidare till godkännande.
+          </Info>
+        </p>
         <h2 className="nw-club-heading mt-2 text-[24px] leading-tight text-[var(--club)] sm:text-[28px]">
           ”{sent.title}” {sent.sendAt ? `når ${sent.clubs.length} klubbar ${fmt(sent.sendAt)}` : `ligger hos ${sent.clubs.length} klubbar`}
         </h2>
-        <p className="mt-2 max-w-[560px] text-[14.5px] text-[var(--nw-muted)]">
-          Varje klubbs agent anpassar motivet till klubbens färger och ton. Granskningsagenten betygsätter resultatet, och det som klarar klubbens gräns går vidare till godkännande.
-        </p>
         <div className="mt-5 flex flex-wrap gap-2">
           {sent.clubs.slice(0, 12).map((c) => (
             <span key={c.id} className="inline-flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-[13px] text-[var(--nw-ink)]">
@@ -251,11 +258,9 @@ export function CampaignForm({
       {initial.note ? <p className="-mt-4 rounded-2xl border border-[var(--nw-line)] px-4 py-3 text-[13.5px] text-[var(--nw-ink)]">{initial.note}</p> : null}
 
       <section aria-label="Kampanjkalender">
-        <div className="flex items-end justify-between gap-2">
-          <div>
-            <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Kampanjkalender</h2>
-            <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">Klicka på ett tillfälle utan kampanj för att planera det.</p>
-          </div>
+        <div className="flex items-center gap-2">
+          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Kampanjkalender</h2>
+          <Info label="Om kampanjkalendern">Klicka på ett tillfälle utan kampanj för att planera det. Formuläret nedanför fylls då i med ett förslag som går att justera.</Info>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {calendar.map((m) => (
@@ -421,7 +426,7 @@ export function CampaignForm({
           </ul>
         </Step>
 
-        <Step n={4} title="Utskick" sub="Skicka direkt eller låt kampanjen gå ut ett visst datum.">
+        <Step n={4} title="Utskick" info="Skicka kampanjen direkt eller låt den gå ut ett visst datum.">
           <div className="flex flex-col gap-3 rounded-2xl border border-[var(--nw-line)] p-4">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex rounded-full bg-[var(--nw-soft)] p-1" role="group" aria-label="När">

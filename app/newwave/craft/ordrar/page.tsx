@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
+import { Info } from "@/components/poc/craft/Info";
 import { AutoRefresh, ClubFilter } from "@/components/poc/craft/OrderControls";
 import { fmtTime, fmtWhen, JobPill, ORDER_STATUSES, OrderPill, PRODUCER_NAME } from "@/components/poc/craft/orderParts";
 import { requireRole } from "@/lib/poc/auth";
@@ -62,10 +63,12 @@ export default async function CraftOrders({ searchParams }: { searchParams: Prom
   return (
     <div className="nw-page">
       <AutoRefresh />
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Ordrar</h1>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Ordrarna från klubbarnas Intersport-shoppar: bekräftade av Crafts affärssystem, uppdelade i jobb till tryckeriet och stickeriet, och var de är nu.
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Ordrar</h1>
+        <Info label="Om ordrar">
+          Här finns ordrarna från klubbarnas Intersport-shoppar. De bekräftas av Crafts affärssystem och delas upp i jobb till tryckeriet och stickeriet, och här syns var de är nu.
+        </Info>
+      </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (

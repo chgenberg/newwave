@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fmtN } from "@/components/newwave/craft/parts";
+import { Info } from "@/components/poc/craft/Info";
 import { fmtWhen } from "@/components/poc/craft/orderParts";
 import { PlanActions } from "@/components/poc/craft/season/PlanActions";
 import { Replicate } from "@/components/poc/craft/season/Replicate";
@@ -88,17 +89,21 @@ export default async function CraftSeasons() {
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Säsonger</h1>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Kampanjkalenderns tillfällen och Crafts egna säsonger, kopplade till klubbkollektionen. Skapa en kollektion med säsongens förslag, för över förra säsongens design till den nya – eller planera publiceringen till rätt dag.
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Säsonger</h1>
+        <Info label="Om säsonger">
+          Här finns kampanjkalenderns tillfällen och Crafts egna säsonger, kopplade till klubbkollektionen. Skapa en kollektion med säsongens förslag, för över förra säsongens design till den nya – eller planera publiceringen till rätt dag.
+        </Info>
+      </div>
 
       {failed ? <p className="mt-6 rounded-2xl bg-[#FDECEC] p-4 text-[13.5px] text-[#9B1C1C]">Planerna gick inte att läsa just nu.</p> : null}
 
       {open.length || doneList.length ? (
         <section className="mt-7">
-          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Planerad publicering</h2>
-          <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">Planer vars dag kommit publiceras när schemat kör – eller direkt med Publicera nu.</p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Planerad publicering</h2>
+            <Info label="Om planerad publicering">En plan vars dag har kommit publiceras när schemat kör – eller direkt med Publicera nu.</Info>
+          </div>
           <ul className="mt-3 flex flex-col gap-2">
             {[...open, ...doneList].map((plan) => (
               <PlanRow key={plan.id} plan={plan} names={names} today={today} />
@@ -119,12 +124,14 @@ export default async function CraftSeasons() {
                     <p className="text-[12.5px] text-[var(--nw-muted)]">
                       {fmtDate(r.date)} · {days <= 0 ? "nu" : days === 1 ? "i morgon" : `om ${days} dagar`} · {NATURE[r.nature]}
                     </p>
-                    <h3 className="mt-0.5 flex flex-wrap items-center gap-2">
-                      <span className="text-[18px] font-semibold text-[var(--nw-ink)]">{r.label}</span>
-                      <span className="inline-flex items-center rounded-full bg-[var(--nw-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--nw-muted)]">{r.kind === "egen" ? "Crafts säsong" : "Kampanjkalendern"}</span>
-                    </h3>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <h3 className="flex flex-wrap items-center gap-2">
+                        <span className="text-[18px] font-semibold text-[var(--nw-ink)]">{r.label}</span>
+                        <span className="inline-flex items-center rounded-full bg-[var(--nw-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--nw-muted)]">{r.kind === "egen" ? "Crafts säsong" : "Kampanjkalendern"}</span>
+                      </h3>
+                      {r.brief ? <Info label={`Om ${r.label}`}>{r.brief}</Info> : null}
+                    </div>
                     <p className="mt-1 text-[14px] font-medium text-[var(--nw-ink)]">{r.hook}</p>
-                    {r.brief ? <p className="mt-0.5 max-w-[62ch] text-[13.5px] text-[var(--nw-muted)]">{r.brief}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
                       <span className="text-[var(--nw-muted)]">Förslag:</span>
                       {r.skus.map((s) => (

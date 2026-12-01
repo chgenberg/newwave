@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import type { TemplateInput } from "@/lib/newwave/wordmark/schema";
 import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { readLogoFile } from "../studio/readLogoFile";
@@ -28,12 +29,31 @@ const fetchList = async (club: string | undefined, sort: Sort): Promise<Listed[]
 
 const PRESSED = "nw-chip h-8 px-3 aria-pressed:border-[var(--nw-ink)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:text-white";
 
+/** Vad vart och ett gör står bakom frågetecknet vid radens rubrik, se `TOOLS_INFO`. */
 const TOOLS = [
-  { id: "import", label: "Gör en design för flera klubbar", hint: "SVG, AI, PNG · läsagenten" },
-  { id: "agent", label: "Inspirationsbank", hint: "AI" },
-  { id: "queue", label: "Granskningskö", hint: "Kontroller per klubb" },
+  { id: "import", label: "Gör en design för flera klubbar" },
+  { id: "agent", label: "Inspirationsbank" },
+  { id: "queue", label: "Granskningskö" },
 ] as const;
 type Tool = (typeof TOOLS)[number]["id"];
+
+/** Förklaringen till de tre verktygen. Den står vid radens rubrik, så att den går att läsa också när raden är hopfälld. */
+const TOOLS_INFO = (
+  <>
+    Här finns tre verktyg.
+    <span className="mt-2 block">
+      <span className="font-semibold">Gör en design för flera klubbar:</span> ladda upp en färdig design som SVG, AI, PDF, PNG eller JPG, till exempel en ni gjort för IFK Göteborg. Läsagenten ser vad som är klubbens namn, märke, dekor och färger. Sedan görs
+      samma design för de klubbar ni väljer, med deras namn, märke och färger. Agenten läser designen en gång, och varje klubbversion ritas sedan utan AI.
+    </span>
+    <span className="mt-2 block">
+      <span className="font-semibold">Inspirationsbank:</span> ladda upp upp till tre wordmarks ni gillar. Mallagenten, som är AI, läser kompositionen – placering, typsnittsstil, bågar och ornament – och föreslår nya mallar som ritas exakt och går att trycka.
+      Inget sparas förrän ni lägger till det.
+    </span>
+    <span className="mt-2 block">
+      <span className="font-semibold">Granskningskö:</span> kontrollerna per klubb, med klubbarna som behöver rättas.
+    </span>
+  </>
+);
 
 /** Val, favoriter och beställningar; de mest valda märks, och de minst valda inbyggda föreslås för utfasning. */
 function StatLine({ s, top }: { s?: Stat; top: boolean }) {
@@ -166,14 +186,13 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
   return (
     <div className="mt-6 flex flex-col gap-3">
       {/* Alla tre verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
-      <Fold title="Skapa och granska wordmarks" summary="Flera klubbar · Inspirationsbank · Granskningskö" defaultOpen={open}>
+      <Fold title="Skapa och granska wordmarks" info={TOOLS_INFO} defaultOpen={open}>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Verktyg">
           {TOOLS.map((t) => (
             <button key={t.id} type="button" aria-pressed={tool === t.id} onClick={() => setTool(t.id)} className={PRESSED}>
               {t.label}
             </button>
           ))}
-          <span className="ml-auto hidden text-[13px] text-[var(--nw-muted)] sm:inline">{TOOLS.find((t) => t.id === tool)?.hint}</span>
         </div>
         <div className="mt-4" hidden={tool !== "import"}>
           <ImportPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
@@ -191,11 +210,11 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
       <section id="nw-wm-gallery" className="mt-5 scroll-mt-20">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-semibold text-[var(--nw-ink)]">{focus ? `Alla wordmarks för ${focus.name}` : "Alla wordmarks"}</h2>
-            <p className="text-[13px] text-[var(--nw-muted)]">
-              {list ? `${list.length} mallar${own.length ? `, varav ${own.length} egna` : ""}` : "Hämtar…"} ·{" "}
-              {focus ? "bäst passande först, med klubbens namn, färger och märke" : "visas med ett kort, ett mellanlångt och ett långt namn"}
-            </p>
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-[17px] font-semibold text-[var(--nw-ink)]">{focus ? `Alla wordmarks för ${focus.name}` : "Alla wordmarks"}</h2>
+              <Info label="Om alla wordmarks">{focus ? "Mallarna visas med klubbens namn, färger och märke, och de som passar klubben bäst kommer först." : "Varje mall visas med ett kort, ett mellanlångt och ett långt klubbnamn."}</Info>
+            </div>
+            <p className="text-[13px] text-[var(--nw-muted)]">{list ? `${list.length} mallar${own.length ? `, varav ${own.length} egna` : ""}` : "Hämtar…"}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {focus ? (
@@ -348,9 +367,6 @@ function AgentPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; vari
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[13.5px] leading-snug text-[var(--nw-muted)]">
-        Ladda upp upp till tre wordmarks ni gillar. Mallagenten läser kompositionen – placering, typsnittsstil, bågar och ornament – och föreslår nya mallar som ritas exakt och går att trycka. Inget sparas förrän ni lägger till det.
-      </p>
       <div className="flex flex-wrap items-center gap-2">
         {refs.map((r, i) => (
           <span key={i} className="relative grid h-20 w-20 place-items-center overflow-hidden rounded-[12px] bg-[var(--nw-soft)] p-1.5">
@@ -419,7 +435,10 @@ function AgentPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; vari
         <figure className="nw-fade w-full max-w-[360px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- AI-skiss */}
           <img src={sketch} alt="AI-skiss av ett wordmark" className="w-full rounded-[14px] bg-[var(--nw-soft)]" />
-          <figcaption className="mt-1.5 text-[12.5px] text-[var(--nw-muted)]">Inspiration – inte för tryck. Gillar ni den? Låt mallagenten göra en tryckbar mall av den.</figcaption>
+          <figcaption className="mt-1.5 flex items-center gap-2 text-[12.5px] text-[var(--nw-muted)]">
+            Inspiration – inte för tryck.
+            <Info label="Om skissen">Gillar ni skissen? Använd den som referens och låt mallagenten göra en tryckbar mall av den.</Info>
+          </figcaption>
           {refs.length < 3 ? (
             <button type="button" onClick={() => void takeSketch(sketch)} className="nw-btn nw-btn-ghost mt-2 h-9 px-4 text-[13px]">
               Använd som referens

@@ -142,8 +142,11 @@ Flikraden fyller hela bredden med lika breda flikar. Förklarande text ligger ba
 Klubbens mejl och paket får också plaggen i 3D (ritade på servern, `lib/nwg/trebild.ts`) och filmen
 (`lib/poc/film.ts`). New Wave får fortfarande bara bilden på plagget med märket.
 
-Tre regler som gäller i guiden:
+Fyra regler som gäller i guiden:
 
+- **Bara klubbar med vektoriserat märke går att välja**, än så länge: de 2 811 vars märke är omritat som vektor och
+  godkänt (`vector.k === "godkand"` i klubbregistret). Övriga visas gråa med texten "Ej vektoriserad logga ännu",
+  i steget Klubbar och i klubbväljaren för eget märke.
 - **Bara New Waves plagg går att välja** (och halsduken). Platshållarplaggen ("Craft Hoodie" med flera) har inga
   tryckytor och ingen bildgranskning – där kunde trycket hamna över snörena. De finns kvar i den guidade demon
   (`lib/poc/demo.ts`), som visar orderflödet.

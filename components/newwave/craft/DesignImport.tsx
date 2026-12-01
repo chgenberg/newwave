@@ -2,6 +2,7 @@
 
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import type { Converted } from "@/lib/newwave/wordmark/convert";
 import { FONT_ROLE_LABEL, FONT_ROLES, type FontRole, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { type Candidate, type Described, defaultStyle, describeSvg, type Imported, importSvg, isTextRole, NoLayerNames, PART_HUES, READ_ROLE_LABEL, READ_ROLES, type Reading, type ReadRole, type TextRole } from "@/lib/newwave/wordmark/importSvg";
@@ -91,6 +92,18 @@ const GUIDE = [
   "AI och PDF går också: spara AI-filen med ”Skapa PDF-kompatibel fil” ikryssat. Texten blir då former, och agenten väljer ett typsnitt i samma stil.",
   "PNG och JPG görs om till vektorer: välj en bild med rena färger, helst med genomskinlig bakgrund och minst 1500 pixlar bred. Foton och övertoningar går inte, och på vit botten blir vita detaljer genomskinliga.",
 ];
+/** Råden om filen, bakom ett frågetecken vid uppladdningen. */
+const GUIDE_INFO = (
+  <Info label="Så blir det bäst">
+    <span className="block font-semibold">Så blir det bäst</span>
+    {GUIDE.map((g, i) => (
+      <span key={g} className="mt-2 block">
+        {i + 1}. {g}
+      </span>
+    ))}
+    <span className="mt-2 block">Har lagren i en SVG de här namnen läses filen direkt, utan agenten.</span>
+  </Info>
+);
 const MAX_UPLOAD = 10_000_000;
 const ACCEPT = ".svg,image/svg+xml,.ai,.pdf,application/pdf,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp";
 const fileKind = (f: File) =>
@@ -223,7 +236,10 @@ async function readSvgText(file: File) {
 
 const when = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Var tolkningen kom ifrån: agenten nu, med hur många rättelser den lärt sig av, eller minnet utan nytt AI-anrop. */
+/**
+ * Var tolkningen kom ifrån: agenten nu, med hur många rättelser den lärt sig av, eller minnet utan nytt AI-anrop. Står i
+ * förklaringen bakom frågetecknet vid tolkningen.
+ */
 function ReadSource({ meta }: { meta: AgentRead["meta"] }) {
   const text =
     meta.memory === "new"
@@ -231,7 +247,7 @@ function ReadSource({ meta }: { meta: AgentRead["meta"] }) {
       : meta.memory === "corrected"
         ? `Ur minnet: er rättade tolkning från ${when(meta.at)}. Inget nytt AI-anrop.`
         : `Ur minnet: filen lästes av ${meta.model} ${when(meta.at)}. Inget nytt AI-anrop.`;
-  return <p className="text-[12.5px] text-[var(--nw-muted)]">{text}</p>;
+  return <span className="mt-2 block">{text}</span>;
 }
 
 const KIND_LABEL: Record<Candidate["kind"], string> = { group: "Grupp", shape: "Form", image: "Inbäddad bild", text: "Text" };
@@ -258,9 +274,9 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
   const shown = hot === null ? undefined : described.candidates.find((c) => c.i === hot);
   return (
     <section className="flex flex-col gap-3">
-      <div>
+      <div className="flex items-center gap-2.5">
         <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Justera tolkningen</p>
-        <p className="text-[12.5px] text-[var(--nw-muted)]">Peka på en rad så syns delen i bilden. Numren är desamma som agenten såg.</p>
+        <Info label="Om att justera tolkningen">Peka på en rad, så syns delen i bilden. Numren är desamma som agenten såg. Under Färgerna väljer ni vilken av klubbens färger varje färg i originalet blir.</Info>
       </div>
       <div className="grid items-start gap-4 min-[860px]:grid-cols-[minmax(0,340px)_1fr]">
         <div className="relative overflow-hidden rounded-[14px] bg-[#8E8E8E] min-[860px]:sticky min-[860px]:top-24">
@@ -327,7 +343,6 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
           </ol>
           <div>
             <p className="text-[13px] font-semibold text-[var(--nw-ink)]">Färgerna</p>
-            <p className="text-[12px] text-[var(--nw-muted)]">Vilken av klubbens färger varje färg i originalet blir.</p>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
               {hexes.map((h) => (
                 <li key={h} className="flex items-center gap-3 rounded-[12px] border border-[var(--nw-line)] bg-white p-2">
@@ -520,11 +535,11 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
       <>
         {/* Nästa steg i flödet: plaggen väljs och kollektionen godkänns i klubbkollektionen, med designen och klubbarna förvalda. */}
         <div className="mb-4 flex flex-col gap-3 rounded-[16px] bg-[var(--nw-soft)] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <p className="text-[14.5px] font-semibold text-[var(--nw-ink)]">
               Designen är klar{step.clubs.length ? ` för ${step.clubs.length} ${step.clubs.length === 1 ? "klubb" : "klubbar"}` : ""}
             </p>
-            <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Välj plagg, se varje klubbs produkter och godkänn. Då förbereds produkterna för New Wave och inlägget till klubben skapas.</p>
+            <Info label="Om nästa steg">Nästa steg är att välja plagg, se varje klubbs produkter och godkänna. Då förbereds produkterna för New Wave och inlägget till klubben skapas.</Info>
           </div>
           <a
             href={`/newwave/craft/klubbkollektion?mall=${encodeURIComponent(step.template.id)}${step.clubs.length ? `&klubbar=${step.clubs.slice(0, 300).map((c) => encodeURIComponent(c.id)).join(",")}` : ""}`}
@@ -570,19 +585,7 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
           <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "draft" ? "Släpp filen för att läsa en ny design" : "Släpp filen så analyseras den"}</span>
         </div>
       ) : null}
-      <p className="max-w-[70ch] text-[13.5px] leading-snug text-[var(--nw-muted)]">
-        Ladda upp en färdig design – SVG, AI, PDF, PNG eller JPG – till exempel en ni gjort för IFK Göteborg. Läsagenten ser vad som är klubbens namn, märke, dekor och färger, och sedan görs samma design för de klubbar ni väljer – med deras namn, märke och färger.
-        Agenten läser designen en gång; varje klubbversion ritas sedan utan AI.
-      </p>
-      <details className="text-[13px] text-[var(--nw-muted)]">
-        <summary className="cursor-pointer font-medium text-[var(--nw-ink)]">Så blir det bäst</summary>
-        <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 leading-snug">
-          {GUIDE.map((g) => (
-            <li key={g}>{g}</li>
-          ))}
-        </ol>
-        <p className="mt-2">Har lagren i en SVG de här namnen läses filen direkt, utan agenten.</p>
-      </details>
+      {/* Vad verktyget gör står bakom frågetecknet vid radens rubrik (WordmarkLab); råden om filen står här, vid uppladdningen. */}
       {step.kind === "draft" ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <label className="nw-chip h-10 w-fit cursor-pointer border-dashed px-4 hover:border-[var(--nw-ink)]">
@@ -590,27 +593,37 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
             Välj en annan fil
           </label>
           <span className="text-[12.5px] text-[var(--nw-muted)]">eller dra in den här · {step.file}</span>
+          {GUIDE_INFO}
         </div>
       ) : (
-        <label className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-[var(--nw-line)] px-6 py-9 text-center transition-colors hover:border-[var(--nw-ink)] hover:bg-[var(--nw-soft)]/60 ${step.kind === "reading" ? "pointer-events-none opacity-60" : ""}`}>
-          <input type="file" accept={ACCEPT} className="sr-only" disabled={step.kind === "reading"} onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
-          <svg viewBox="0 0 24 24" className="h-7 w-7 fill-none stroke-[var(--nw-ink)]" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
-          </svg>
-          <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "reading" ? "Designen analyseras…" : "Dra in en fil här eller klicka för att välja"}</span>
-          <span className="text-[12.5px] text-[var(--nw-muted)]">SVG, AI, PDF, PNG eller JPG · max 10 MB · filen analyseras direkt</span>
-        </label>
+        <div className="relative">
+          <label className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-[var(--nw-line)] px-6 py-9 text-center transition-colors hover:border-[var(--nw-ink)] hover:bg-[var(--nw-soft)]/60 ${step.kind === "reading" ? "pointer-events-none opacity-60" : ""}`}>
+            <input type="file" accept={ACCEPT} className="sr-only" disabled={step.kind === "reading"} onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
+            <svg viewBox="0 0 24 24" className="h-7 w-7 fill-none stroke-[var(--nw-ink)]" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
+            </svg>
+            <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "reading" ? "Designen analyseras…" : "Dra in en fil här eller klicka för att välja"}</span>
+            <span className="text-[12.5px] text-[var(--nw-muted)]">SVG, AI, PDF, PNG eller JPG · max 10 MB · filen analyseras direkt</span>
+          </label>
+          {/* Frågetecknet är en knapp och får inte ligga i etiketten: det står i ytans vänstra hörn, där rutan har plats åt höger. */}
+          <span className="absolute left-3 top-3 flex">{GUIDE_INFO}</span>
+        </div>
       )}
       {error && step.kind !== "draft" ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
       {step.kind === "draft" ? (
         <div className="nw-fade flex flex-col gap-5">
           {step.read ? (
             <div className="flex flex-col gap-2">
-              <p className="text-[13.5px] text-[var(--nw-ink)]">
-                <span className="font-semibold">{step.read.meta.memory === "corrected" ? "Er rättade tolkning" : "Agentens tolkning"}</span>
-                {step.read.club ? <span className="text-[var(--nw-muted)]"> · designen är gjord för {step.read.club}</span> : null}. Stämmer något inte, byt rollen eller färgen under bilderna – förhandsvisningen ritas om direkt, utan AI.
-              </p>
-              <ReadSource meta={step.read.meta} />
+              <div className="flex items-center gap-2.5">
+                <p className="text-[13.5px] text-[var(--nw-ink)]">
+                  <span className="font-semibold">{step.read.meta.memory === "corrected" ? "Er rättade tolkning" : "Agentens tolkning"}</span>
+                  {step.read.club ? <span className="text-[var(--nw-muted)]"> · designen är gjord för {step.read.club}</span> : null}
+                </p>
+                <Info label="Om tolkningen">
+                  Stämmer något inte? Byt rollen eller färgen under bilderna, så ritas förhandsvisningen om direkt, utan AI.
+                  <ReadSource meta={step.read.meta} />
+                </Info>
+              </div>
               {step.read.mark ? (
                 <p className="rounded-[10px] border border-[#F5C26B] bg-[#FFF8EB] px-3 py-2 text-[13px] leading-snug text-[#7A4B00]" data-mark={step.read.mark}>
                   <span className="font-semibold">⚠ Agenten känner igen varumärket {step.read.mark}.</span> Det får inte tryckas för andra klubbar utan licens. Använd bara stilen – typsnitt, färger och komposition – och se till att figurer och märken från originalet inte följer med. Klubbmärket byts alltid mot varje klubbs eget.
@@ -658,11 +671,11 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
           </div>
           {step.read ? <Parts read={step.read} onChange={(r) => void reinterpret(r)} /> : null}
           <section className="flex flex-col gap-3 border-t border-[var(--nw-line)] pt-5" aria-labelledby="nw-import-assign">
-            <div>
+            <div className="flex items-center gap-2.5">
               <h3 id="nw-import-assign" className="text-[15px] font-semibold text-[var(--nw-ink)]">
                 Tilldela klubbar
               </h3>
-              <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Sök och välj en, flera eller alla klubbar. Var och en får en liknande design med sitt eget namn, märke och sina färger – utan AI.</p>
+              <Info label="Om att välja klubbar">Sök och välj en, flera eller alla klubbar. Var och en får en liknande design med sitt eget namn, märke och sina färger – utan AI.</Info>
             </div>
             <div className="grid gap-4 min-[900px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
               <ClubPicker selected={picked} all={all} onChange={setPicked} onAll={setAll} max={MAX_CLUBS} />
@@ -911,8 +924,10 @@ export function ClubBatch({ template, variant, onNew, newLabel = "Ladda upp en n
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white px-4 py-3">
         <div className="min-w-0">
-          <p className="text-[14px] font-semibold text-[var(--nw-ink)]">{everyone === "published" ? "✓ Tilldelad alla klubbar" : "Alla klubbar"}</p>
-          <p className="text-[13px] leading-snug text-[var(--nw-muted)]">Designen visas i varje klubbs shop med klubbens namn och färger, efter klubbens egna favoriter.</p>
+          <div className="flex items-center gap-2.5">
+            <p className="text-[14px] font-semibold text-[var(--nw-ink)]">{everyone === "published" ? "✓ Tilldelad alla klubbar" : "Alla klubbar"}</p>
+            <Info label="Om alla klubbar">Tilldelar ni designen alla klubbar visas den i varje klubbs shop med klubbens namn och färger, efter klubbens egna favoriter.</Info>
+          </div>
           <div className="mt-1.5">
             <SampleCheck checked={sample} />
           </div>

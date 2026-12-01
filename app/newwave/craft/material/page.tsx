@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AgentStrip } from "@/components/newwave/craft/AgentStrip";
 import { MaterialBoard } from "@/components/newwave/craft/MaterialBoard";
+import { Info } from "@/components/poc/craft/Info";
 import { craftData } from "@/lib/newwave/craft";
 import { materialSuggestions } from "@/lib/newwave/craftAgent";
 
@@ -16,8 +17,10 @@ export default async function CraftMaterial({ searchParams }: { searchParams: Pr
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Material</h1>
-      <p className="mt-1 text-[14.5px] text-[var(--nw-muted)]">Allt som klubbarna och Craft har skapat, med granskningsagentens betyg och status hos varje klubb.</p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Material</h1>
+        <Info label="Om material">Här finns allt som klubbarna och Craft har skapat, med granskningsagentens betyg och status hos varje klubb.</Info>
+      </div>
       <div className="mt-5">
         <AgentStrip collapsible suggestions={materialSuggestions(data, now)} />
       </div>

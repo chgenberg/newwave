@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RulesEditor } from "@/components/newwave/craft/RulesEditor";
+import { Info } from "@/components/poc/craft/Info";
 import { CRAFT_CLUBS } from "@/lib/newwave/craft";
 import { DEFAULT_RULES, readState } from "@/lib/newwave/craftState";
 
@@ -22,8 +23,10 @@ export default async function CraftRulesPage() {
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Regler</h1>
-      <p className="mt-1 text-[14.5px] text-[var(--nw-muted)]">Crafts gemensamma riktlinjer. Varje klubbagent följer dem utöver klubbens egna färger och ton.</p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Regler</h1>
+        <Info label="Om regler">Det här är Crafts gemensamma riktlinjer. Varje klubbagent följer dem utöver klubbens egna färger och ton.</Info>
+      </div>
       {changes.length ? (
         <details className="group mt-3 text-[12.5px] text-[var(--nw-muted)]">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-[var(--nw-ink)] [&::-webkit-details-marker]:hidden">

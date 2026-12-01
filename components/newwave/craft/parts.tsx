@@ -55,6 +55,9 @@ export const fmtDate = (iso: string) => new Intl.DateTimeFormat("sv-SE", { day: 
 export const fmtKr = (n: number) => `${new Intl.NumberFormat("sv-SE").format(n)} kr`;
 export const fmtN = (n: number) => new Intl.NumberFormat("sv-SE").format(n);
 
+/** Skickas som `className` till `Info` när frågetecknet står på en mörk eller klubbfärgad platta: vit ring och vitt tecken i stället för grått. */
+export const INFO_ON_DARK = "[&>button]:border-white/50 [&>button]:text-white/85 [&>button:hover]:border-white [&>button:hover]:text-white";
+
 const BY_PHOTO = new Map(NW_CATALOG.map((p) => [p.photo, p]));
 
 /** Materialets bild; har produkten på bilden anpassats i designstudion visas studions bild. Exempelmaterial med klubbfoto visar fotot i stället för produkten. */

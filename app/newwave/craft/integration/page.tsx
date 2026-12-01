@@ -1,6 +1,7 @@
 import { MerchPanel } from "@/components/nwg/MerchPanel";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Info } from "@/components/poc/craft/Info";
 import { RunHubButton } from "@/components/poc/craft/integration/RunHubButton";
 import { Empty, Failed, Pill, relative, Section, Stats, type Tone, when } from "@/components/poc/craft/integration/parts";
 import { AutoRefresh } from "@/components/poc/craft/OrderControls";
@@ -88,29 +89,31 @@ export default async function CraftIntegration() {
   return (
     <div className="nw-page">
       <AutoRefresh seconds={15} />
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Integration</h1>
-      <p className="mt-1 max-w-[64ch] text-[14.5px] text-[var(--nw-muted)]">
-        Kopplingen mot New Wave: blankplaggen hämtas ur deras Merch API, och produkterna förbereds här innan de laddas upp.
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Integration</h1>
+        <Info label="Om integrationen">Här syns kopplingen mot New Wave. Blankplaggen hämtas ur deras Merch API, och produkterna förbereds här innan de laddas upp.</Info>
+      </div>
 
       <MerchPanel />
 
-      <h2 className="mt-12 text-[18px] font-semibold text-[var(--nw-ink)]">Demoflödets hubb</h2>
-      <p className="mt-1 max-w-[64ch] text-[13.5px] text-[var(--nw-muted)]">Ordrarna i demon går genom den simulerade hubben nedan. I produktionen sköter New Wave ordrarna själva.</p>
+      <div className="mt-12 flex items-center gap-2.5">
+        <h2 className="text-[18px] font-semibold text-[var(--nw-ink)]">Demoflödets hubb</h2>
+        <Info label="Om demoflödets hubb">Ordrarna i demon går genom den simulerade hubben nedan. I produktionen sköter New Wave ordrarna själva.</Info>
+      </div>
 
       <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="min-w-0 rounded-[22px] border border-[var(--nw-line)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[15px] font-semibold text-[var(--nw-ink)]">{http ? "New Waves hubb" : "Simulerad hubb"}</p>
+            {/* Förklaringen ligger bakom frågetecknet; saknas inställningarna står varningen kvar på sidan. */}
+            {!http ? (
+              <Info label="Om den simulerade hubben">Ordrarna bekräftas av den simulerade hubben. Sätt HUB_MODE=http med adressen och nyckeln för att koppla in New Waves hubb.</Info>
+            ) : cfg.ready ? (
+              <Info label="Om New Waves hubb">Ordrar och avbokningar skickas till hubben, med nya försök tills den tagit emot dem.</Info>
+            ) : null}
             <Pill tone={cfg.ready ? "grön" : "röd"}>{cfg.ready ? "Klar" : "Inställningar saknas"}</Pill>
           </div>
-          <p className="mt-1 text-[13.5px] text-[var(--nw-muted)]">
-            {http
-              ? cfg.ready
-                ? "Ordrar och avbokningar skickas till hubben, med nya försök tills den tagit emot dem."
-                : "Inget skickas till hubben förrän inställningarna är på plats. Ordrarna väntar i utkorgen under tiden."
-              : "Ordrarna bekräftas av den simulerade hubben. Sätt HUB_MODE=http med adressen och nyckeln för att koppla in New Waves hubb."}
-          </p>
+          {http && !cfg.ready ? <p className="mt-1 text-[13.5px] text-[var(--nw-muted)]">Inget skickas till hubben förrän inställningarna är på plats. Ordrarna väntar i utkorgen under tiden.</p> : null}
           {cfg.problems.length ? (
             <ul className="mt-3 flex flex-col gap-1.5">
               {cfg.problems.map((p) => (
@@ -122,8 +125,10 @@ export default async function CraftIntegration() {
           ) : null}
         </div>
         <div className="min-w-0 rounded-[22px] border border-[var(--nw-line)] p-4 sm:p-5">
-          <p className="text-[15px] font-semibold text-[var(--nw-ink)]">Till New Wave</p>
-          <p className="mt-1 text-[13.5px] text-[var(--nw-muted)]">Adressen som hubben skickar sina händelser till, och beskrivningen av hela kopplingen åt båda hållen.</p>
+          <div className="flex items-center gap-2">
+            <p className="text-[15px] font-semibold text-[var(--nw-ink)]">Till New Wave</p>
+            <Info label="Om det som går till New Wave">Det här är adressen som hubben skickar sina händelser till, och beskrivningen av hela kopplingen åt båda hållen.</Info>
+          </div>
           <p className="mt-3 break-all rounded-xl bg-[var(--nw-soft)] px-3 py-2 font-mono text-[12.5px] text-[var(--nw-ink)]">POST {webhookUrl}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <a href="/api/v1/hub/openapi" target="_blank" rel="noreferrer" className="nw-btn nw-btn-ghost">
@@ -136,25 +141,32 @@ export default async function CraftIntegration() {
         </div>
       </div>
 
-      <Section title="Inställningar">
-        <p className="mt-1 text-[12.5px] text-[var(--nw-muted)]">Bara om varje variabel är satt i miljön – aldrig värdena.</p>
+      <Section title="Inställningar" info="Här syns bara om varje variabel är satt i miljön – aldrig värdena.">
         <ul className="mt-3 divide-y divide-[var(--nw-line)] rounded-[22px] border border-[var(--nw-line)]">
-          {settings.map((s) => (
-            <li key={s.name} className="flex flex-col gap-1 px-4 py-2.5 text-[13px] sm:flex-row sm:items-center sm:gap-3">
-              <span className="w-44 shrink-0 font-mono text-[12.5px] text-[var(--nw-ink)]">{s.name}</span>
-              <span className="w-24 shrink-0">
-                <Pill tone={s.tone}>{s.state}</Pill>
-              </span>
-              <span className="min-w-0 flex-1 text-[var(--nw-muted)]">{s.text}</span>
-            </li>
-          ))}
+          {settings.map((s) => {
+            // Det som behöver rättas (rött eller gult) står kvar på raden; resten ligger bakom frågetecknet.
+            const warn = s.tone === "röd" || s.tone === "gul";
+            return (
+              <li key={s.name} className="flex flex-col gap-1 px-4 py-2.5 text-[13px] sm:flex-row sm:items-center sm:gap-3">
+                <span className="flex w-44 shrink-0 items-center justify-between gap-2">
+                  <span className="font-mono text-[12.5px] text-[var(--nw-ink)]">{s.name}</span>
+                  {warn ? null : <Info label={`Om ${s.name}`}>{s.text}</Info>}
+                </span>
+                <span className="w-24 shrink-0">
+                  <Pill tone={s.tone}>{s.state}</Pill>
+                </span>
+                {warn ? <span className="min-w-0 flex-1 text-[var(--nw-muted)]">{s.text}</span> : null}
+              </li>
+            );
+          })}
         </ul>
       </Section>
 
-      <Section title="Utkorgen" aside={<RunHubButton disabled={!outbox} />}>
-        <p className="mt-1 max-w-[70ch] text-[12.5px] text-[var(--nw-muted)]">
-          Allt vi skickar till hubben: nya ordrar och avbokningar. Nya försök efter 1, 5, 15, 30 och 60 minuter, sedan varje timme i ett dygn. En misslyckad post skickas igen från ordern.
-        </p>
+      <Section
+        title="Utkorgen"
+        info="Här ligger allt vi skickar till hubben: nya ordrar och avbokningar. Nya försök görs efter 1, 5, 15, 30 och 60 minuter, sedan varje timme i ett dygn. En misslyckad post skickas igen från ordern."
+        aside={<RunHubButton disabled={!outbox} />}
+      >
         {!outbox ? (
           <Failed what="Utkorgen" />
         ) : (
@@ -212,10 +224,7 @@ export default async function CraftIntegration() {
         )}
       </Section>
 
-      <Section title="Händelser från hubben">
-        <p className="mt-1 max-w-[70ch] text-[12.5px] text-[var(--nw-muted)]">
-          Orderstatus, lager och produkter som hubben skickar till webhooken. Samma händelse två gånger behandlas bara en gång.
-        </p>
+      <Section title="Händelser från hubben" info="Här syns orderstatus, lager och produkter som hubben skickar till webhooken. Kommer samma händelse två gånger behandlas den bara en gång.">
         {!events ? (
           <Failed what="Händelserna" />
         ) : (
@@ -323,7 +332,7 @@ export default async function CraftIntegration() {
           )}
         </Section>
 
-        <Section title="Produkterna">
+        <Section title="Produkterna" info={products && products.source !== "hubb" ? "När hubben skickar sina produkter blir de katalogen, utan omstart." : undefined}>
           {!products ? (
             <Failed what="Produkterna" />
           ) : (
@@ -348,7 +357,6 @@ export default async function CraftIntegration() {
                   ))}
                 </ul>
               ) : null}
-              {products.source !== "hubb" ? <p className="mt-3 text-[12.5px] text-[var(--nw-muted)]">När hubben skickar sina produkter blir de katalogen, utan omstart.</p> : null}
             </div>
           )}
         </Section>

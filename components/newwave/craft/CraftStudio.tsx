@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import type { Signal } from "@/lib/types";
 import { MaterialStudio } from "../MaterialStudio";
 import { Crest } from "./parts";
@@ -27,7 +28,7 @@ export function CraftStudio({ clubs, preselect }: { clubs: StudioClub[]; presele
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Klubb">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Klubb">
         {clubs.map((c) => (
           <button
             key={c.id}
@@ -40,10 +41,10 @@ export function CraftStudio({ clubs, preselect }: { clubs: StudioClub[]; presele
             {c.name}
           </button>
         ))}
+        <Info label="Om design åt en klubb">
+          Materialet görs i {club.name}s färger och ton. Det skickas till klubben för godkännande, märkt ”från Craft”.
+        </Info>
       </div>
-      <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">
-        Materialet görs i {club.name}s färger och ton och skickas till klubben för godkännande, märkt ”från Craft”.
-      </p>
       <div
         key={club.id}
         className="mt-5"

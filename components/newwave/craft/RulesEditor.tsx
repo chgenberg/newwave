@@ -60,9 +60,12 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
 
   return (
     <div className="flex flex-col gap-3">
-      <Fold title="Regler för alla klubbagenter" summary={`${rules.filter((r) => r.trim()).length} regler`}>
-        <p className="text-[13.5px] text-[var(--nw-muted)]">Skickas med till alla {clubs} klubbars agenter och till granskningsagenten, som flaggar material som bryter mot dem.</p>
-        <ol className="mt-3 flex flex-col gap-2">
+      <Fold
+        title="Regler för alla klubbagenter"
+        summary={`${rules.filter((r) => r.trim()).length} regler`}
+        info={`Reglerna skickas med till alla ${clubs} klubbars agenter och till granskningsagenten, som flaggar material som bryter mot dem.`}
+      >
+        <ol className="flex flex-col gap-2">
           {rules.map((r, i) => (
             <li key={i} className="flex items-start gap-2">
               <span className="mt-3 w-5 shrink-0 text-right text-[12.5px] tabular-nums text-[var(--nw-faint)]">{i + 1}</span>
@@ -116,9 +119,8 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
         ) : null}
       </Fold>
 
-      <Fold title="Sortiment" summary={`${products.length} av ${catalog.length} produkter`}>
-        <p className="text-[13.5px] text-[var(--nw-muted)]">Agenterna väljer bara bland produkterna som är påslagna.</p>
-        <div className="mt-3 flex flex-col gap-4">
+      <Fold title="Sortiment" summary={`${products.length} av ${catalog.length} produkter`} info="Agenterna väljer bara bland produkterna som är påslagna.">
+        <div className="flex flex-col gap-4">
           {CATEGORIES.filter((c) => catalog.some((p) => p.category === c)).map((c) => {
             const inCat = catalog.filter((p) => p.category === c);
             const all = inCat.every((p) => products.includes(p.id));
@@ -164,11 +166,12 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
         </div>
       </Fold>
 
-      <Fold title="Granskning" summary={`Lägsta betyg ${minScore}`}>
-        <p className="text-[13.5px] text-[var(--nw-muted)]">
-          Standardgräns för granskningsagentens betyg. Under gränsen hamnar materialet hos Craft innan klubben ser det. Klubbar kan ha en egen gräns.
-        </p>
-        <div className="mt-3 flex rounded-full bg-[var(--nw-soft)] p-1 sm:inline-flex" role="group" aria-label="Lägsta betyg">
+      <Fold
+        title="Granskning"
+        summary={`Lägsta betyg ${minScore}`}
+        info="Här sätts standardgränsen för granskningsagentens betyg. Under gränsen hamnar materialet hos Craft innan klubben ser det. Klubbar kan ha en egen gräns."
+      >
+        <div className="flex rounded-full bg-[var(--nw-soft)] p-1 sm:inline-flex" role="group" aria-label="Lägsta betyg">
           {[6, 7, 8, 9].map((t) => (
             <button
               key={t}

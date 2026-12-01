@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AgentStrip } from "@/components/newwave/craft/AgentStrip";
 import { CampaignResults } from "@/components/newwave/craft/CampaignResults";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
+import { Info } from "@/components/poc/craft/Info";
 import { craftData } from "@/lib/newwave/craft";
 import { weeklySummary } from "@/lib/newwave/craftAgent";
 import { nwProduct } from "@/lib/newwave/catalog";
@@ -18,10 +19,14 @@ function week(t: number) {
   return Math.ceil(((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / DAY + 1) / 7);
 }
 
-function Panel({ title, sub, children, className = "" }: { title: string; sub?: string; children: React.ReactNode; className?: string }) {
+/** `sub` är en kort rad som alltid syns (t.ex. perioden); `info` är förklaringen bakom frågetecknet vid rubriken. */
+function Panel({ title, sub, info, children, className = "" }: { title: string; sub?: string; info?: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={`min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-5 ${className}`}>
-      <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>
+        {info ? <Info label={`Om ${title.charAt(0).toLowerCase()}${title.slice(1)}`}>{info}</Info> : null}
+      </div>
       {sub ? <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">{sub}</p> : null}
       <div className="mt-4">{children}</div>
     </section>
@@ -70,8 +75,10 @@ export default async function CraftInsights() {
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Insikter</h1>
-      <p className="mt-1 text-[14.5px] text-[var(--nw-muted)]">Hur klubbarna använder hubben – vad som skapas, godkänns och säljs.</p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Insikter</h1>
+        <Info label="Om insikter">Här syns hur klubbarna använder hubben – vad som skapas, godkänns och säljs.</Info>
+      </div>
 
       <div className="mt-5">
         <AgentStrip summary={summary.text} suggestions={summary.tips} />
@@ -128,11 +135,11 @@ export default async function CraftInsights() {
         </Panel>
       </div>
 
-      <Panel title="Kampanjer från Craft" sub="Hur långt varje kampanj har kommit hos klubbarna" className="mt-4">
+      <Panel title="Kampanjer från Craft" info="Här syns hur långt varje kampanj har kommit hos klubbarna." className="mt-4">
         <CampaignResults campaigns={data.campaigns} clubs={rows.map((r) => ({ id: r.id, name: r.name, colors: r.colors, logo: r.logo }))} />
       </Panel>
 
-      <Panel title="Mest godkända produkter" sub="Antal godkända kampanjer där produkten ingår" className="mt-4">
+      <Panel title="Mest godkända produkter" info="Siffran under varje produkt är antalet godkända kampanjer där produkten ingår." className="mt-4">
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {topProducts.map(({ p, n }, i) => (
             <li key={p!.id} className="min-w-0">
@@ -148,7 +155,7 @@ export default async function CraftInsights() {
         </ul>
       </Panel>
 
-      <Panel title="Användning per klubb" sub="Material totalt och andel som godkänts" className="mt-4">
+      <Panel title="Användning per klubb" info="Varje rad visar klubbens material totalt och andelen som godkänts." className="mt-4">
         <ul className="flex flex-col gap-3">
           {usage.map((r) => (
             <li key={r.id} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] items-center gap-3 text-[13px] sm:grid-cols-[200px_minmax(0,1fr)_120px]">

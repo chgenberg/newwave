@@ -2,8 +2,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { INFO_ON_DARK } from "@/components/newwave/craft/parts";
 import { GrasrotShop } from "@/components/newwave/grasrot/GrasrotShop";
 import { CopyButton, PackageDownload } from "@/components/newwave/grasrot/PackageDownload";
+import { Info } from "@/components/poc/craft/Info";
 import { GRASROT_CLUBS, grasrotClub, inkSource } from "@/lib/newwave/grasrot/clubs";
 import { clubInks } from "@/lib/newwave/grasrot/colors";
 import { emblemSet, VARIANTS, type Variant } from "@/lib/newwave/grasrot/emblem";
@@ -36,6 +38,16 @@ const SECTIONS = [
 ] as const;
 const section = "mt-10 scroll-mt-20";
 const link = "nw-hit font-medium text-[var(--nw-ink)] underline decoration-[var(--nw-line)] underline-offset-4 hover:decoration-[var(--nw-ink)]";
+
+/** Delrubriken med förklaringen bakom ett frågetecken. */
+function Heading({ title, label, children }: { title: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <h2 className="nw-club-heading text-[19px] text-[var(--club)]">{title}</h2>
+      <Info label={label}>{children}</Info>
+    </div>
+  );
+}
 
 function Tile({ id, name, artwork, variant, checks }: { id: string; name: string; artwork: Artwork; variant: Variant; checks: Check[] }) {
   const dl = (format: "pdf" | "eps" | "svg" | "png", mode?: ColorMode) => {
@@ -109,9 +121,16 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
   const pending = emblemSet(id);
   if (!club || !pending) notFound();
   const [set, inks] = await Promise.all([pending, clubInks(id)]);
-  const artworks: { artwork: Artwork; title: string; text: string }[] = [
-    { artwork: "klubbmarke", title: "Klubbmärke", text: "Märket i tre varianter. Solid och negativ är en färg – svart på ljusa plagg, vitt på mörka." },
-    { artwork: "ordmarke", title: "Wordmark", text: `Gräsrot 360-wordmarket med ${club.words ? `${club.words.caps} och ${club.words.script}` : "föreningens namn"}, rutbandet i föreningens färger och märket i en färg. ${FONT_CHECK.text}` },
+  // `text` ligger bakom frågetecknet; `note` är en varning inför tryck och står kvar under rubriken.
+  const artworks: { artwork: Artwork; title: string; label: string; text: string; note?: string }[] = [
+    { artwork: "klubbmarke", title: "Klubbmärke", label: "Om klubbmärket", text: "Märket finns i tre varianter. Solid och negativ är en färg – svart på ljusa plagg, vitt på mörka." },
+    {
+      artwork: "ordmarke",
+      title: "Wordmark",
+      label: "Om wordmarket",
+      text: `Gräsrot 360-wordmarket består av ${club.words ? `${club.words.caps} och ${club.words.script}` : "föreningens namn"}, rutbandet i föreningens färger och märket i en färg.`,
+      note: FONT_CHECK.text,
+    },
   ];
   const checks = Object.fromEntries(
     await Promise.all(artworks.flatMap(({ artwork }) => VARIANTS.map(async (v) => [`${artwork}-${v}`, ((await printChecks(id, artwork, v)) ?? []).filter((c) => c.text !== set.quality.note && c.text !== FONT_CHECK.text)] as const))),
@@ -141,12 +160,12 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
       </p>
 
       <div className="mt-6 flex flex-col gap-3 rounded-[var(--nw-radius)] bg-[var(--club)] p-5 text-white sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <p className="nw-club-heading text-[17px]">Hela leveransen i ett paket</p>
-          <p className="mt-1 text-[13.5px] text-white/70">
-            Klubbmärke och wordmark ({FILE_SET.length} filer i Pantone, CMYK och RGB), kulörer som färgprover, webbshopens produktbilder i alla färger, herobilden, inlägg för sociala medier och produktionsunderlag per
-            leverantör – med en läs mig-fil.
-          </p>
+          <Info label="Om paketet" className={INFO_ON_DARK}>
+            Paketet innehåller klubbmärke och wordmark ({FILE_SET.length} filer i Pantone, CMYK och RGB), kulörer som färgprover, webbshopens produktbilder i alla färger, herobilden, inlägg för sociala medier och
+            produktionsunderlag per leverantör – med en läs mig-fil.
+          </Info>
         </div>
         <PackageDownload href={fileHref(id, "paket.zip")} name={`${id}-grasrot-360.zip`} />
       </div>
@@ -159,10 +178,12 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
         ))}
       </nav>
 
-      {artworks.slice(0, 1).map(({ artwork, title, text }) => (
+      {artworks.slice(0, 1).map(({ artwork, title, label, text, note }) => (
         <section key={artwork} id={artwork} className={section}>
-          <h2 className="nw-club-heading text-[19px] text-[var(--club)]">{title}</h2>
-          <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{text}</p>
+          <Heading title={title} label={label}>
+            {text}
+          </Heading>
+          {note ? <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{note}</p> : null}
           <ul className="mt-4 grid gap-3 md:grid-cols-3">
             {VARIANTS.map((v) => (
               <Tile key={v} id={id} name={club.name} artwork={artwork} variant={v} checks={checks[`${artwork}-${v}`]} />
@@ -172,8 +193,9 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
       ))}
 
       <section id="kulorer" className={section}>
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Kulörer</h2>
-        <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">Färgerna i märket som tryckeriet behöver dem. Förslag bekräftas av föreningen innan serieproduktion.</p>
+        <Heading title="Kulörer" label="Om kulörerna">
+          Här står färgerna i märket, så som tryckeriet behöver dem. Förslag bekräftas av föreningen innan serieproduktion.
+        </Heading>
         <ul className="mt-4 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)]">
           {inks.map((i) => (
             <li key={i.hex} className="flex items-start gap-3 py-3">
@@ -190,10 +212,12 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
         </ul>
       </section>
 
-      {artworks.slice(1).map(({ artwork, title, text }) => (
+      {artworks.slice(1).map(({ artwork, title, label, text, note }) => (
         <section key={artwork} id={artwork} className={section}>
-          <h2 className="nw-club-heading text-[19px] text-[var(--club)]">{title}</h2>
-          <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{text}</p>
+          <Heading title={title} label={label}>
+            {text}
+          </Heading>
+          {note ? <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{note}</p> : null}
           <ul className="mt-4 grid gap-3 md:grid-cols-3">
             {VARIANTS.map((v) => (
               <Tile key={v} id={id} name={club.name} artwork={artwork} variant={v} checks={checks[`${artwork}-${v}`]} />
@@ -203,19 +227,18 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
       ))}
 
       <section id="webbshop" className={section}>
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Webbshop – produkterna i Bilaga 2</h2>
-        <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">
-          Ensamstående klubbmärke eller wordmark på varje produkt, i leverantörens färger. T-shirtens wordmark är i klubbens färger på ljusa plagg och vitt på mörka; hoodien och kepsen har märket i original på alla färger; flaskan trycks på ljusa och graveras på mörka. Vrid produkten i 3D eller se fotot.
-        </p>
+        <Heading title="Webbshop – produkterna i Bilaga 2" label="Om webbshopen">
+          Varje produkt har ett ensamstående klubbmärke eller wordmark, i leverantörens färger. T-shirtens wordmark är i klubbens färger på ljusa plagg och vitt på mörka. Hoodien och kepsen har märket i original på alla färger. Flaskan
+          trycks på ljusa och graveras på mörka. Vrid produkten i 3D eller se fotot.
+        </Heading>
         <GrasrotShop id={id} products={products} featured={featured} />
       </section>
 
       <section id="herobild" className={section}>
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Herobild</h2>
-        <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">
-          Produkterna på klubbstugans veranda under sommarfesten, i de färger ur sortimentet som ligger närmast föreningens
-          {hero ? `: ${GRASROT_PRODUCTS.filter((p) => p.id !== "halsduk" && hero.info.colors[p.id]).map((p) => `${p.short.toLowerCase()} i ${colorSv(hero.info.colors[p.id]).toLowerCase()}`).join(", ")}` : ""}. Miljön är skapad av bildmodellen med webbshopens produktbilder som förlaga; klubbmärkena på produkterna är lagda från tryckfilerna.
-        </p>
+        <Heading title="Herobild" label="Om herobilden">
+          Produkterna står på klubbstugans veranda under sommarfesten, i de färger ur sortimentet som ligger närmast föreningens
+          {hero ? `: ${GRASROT_PRODUCTS.filter((p) => p.id !== "halsduk" && hero.info.colors[p.id]).map((p) => `${p.short.toLowerCase()} i ${colorSv(hero.info.colors[p.id]).toLowerCase()}`).join(", ")}` : ""}. Miljön är skapad av bildmodellen med webbshopens produktbilder som förlaga. Klubbmärkena på produkterna är lagda från tryckfilerna.
+        </Heading>
         <a href={`${base}/herobild.jpg`} target="_blank" rel="noreferrer" className="mt-4 block overflow-hidden rounded-[var(--nw-radius)] ring-1 ring-[var(--nw-line)]">
           <img src={`${base}/herobild.jpg`} alt={`${club.name}s produkter på klubbstugans veranda`} className="aspect-video w-full object-cover" />
         </a>
@@ -225,8 +248,9 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
       </section>
 
       <section id="sociala-medier" className={section}>
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Sociala medier</h2>
-        <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">Herobilden följd av varje produkt, för flödet och för stories – med en färdig bildtext till varje inlägg. Klicka på en bild för full storlek.</p>
+        <Heading title="Sociala medier" label="Om inläggen för sociala medier">
+          Herobilden följs av varje produkt, för flödet och för stories – med en färdig bildtext till varje inlägg. Klicka på en bild för full storlek.
+        </Heading>
         {(Object.keys(SOCIAL_FORMATS) as SocialFormat[]).map((f) => (
           <div key={f} className="mt-4">
             <p className="text-[12.5px] font-medium text-[var(--nw-muted)]">
@@ -259,10 +283,9 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
       </section>
 
       <section id="produktion" className={section}>
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Produktionsunderlag</h2>
-        <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">
-          Per produkt ett produktionsblad och filerna i det format metoden kräver, i exakt storlek: vektor med Pantone för screentryck, brodyr och gravyr, PNG i 300 dpi för transfer och digitaltryck.
-        </p>
+        <Heading title="Produktionsunderlag" label="Om produktionsunderlaget">
+          Varje produkt har ett produktionsblad och filerna i det format metoden kräver, i exakt storlek: vektor med Pantone för screentryck, brodyr och gravyr, och PNG i 300 dpi för transfer och digitaltryck.
+        </Heading>
         <ul className="mt-4 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)] text-[13.5px]">
           {products.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">

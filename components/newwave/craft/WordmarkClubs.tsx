@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Info } from "@/components/poc/craft/Info";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import type { ClubItem } from "@/lib/newwave/clubRegistry";
 import type { LabClub } from "./WordmarkLab";
@@ -15,6 +16,7 @@ type Props = {
   /** Med den här går det att välja alla klubbar som sökningen visar på en gång. */
   onPickAll?: (clubs: LabClub[]) => void;
   title?: string;
+  /** Vad valet gör, med liten bokstav och utan punkt. Står i förklaringen bakom frågetecknet vid rubriken. */
   hint?: string;
 };
 
@@ -55,13 +57,18 @@ export const num = new Intl.NumberFormat("sv-SE");
 /** Alla klubbar i klubbregistret som har fått ett klubbmärke, som en rad med kort. */
 export function WordmarkClubs({ selected, onToggle, onPickAll, title = "Alla klubbar", hint = "välj en för att se alla wordmarks för den" }: Props) {
   const { text, setText, page, more } = useRegistryClubs();
+  /** Förklaringen bakom frågetecknet: hur många klubbar det finns att välja bland och vad valet gör. */
+  const about = `${page ? `${num.format(page.total)} klubbar i klubbregistret har ett klubbmärke.` : "Här visas klubbarna i klubbregistret som har ett klubbmärke."} ${hint.charAt(0).toUpperCase()}${hint.slice(1)}.`;
 
   return (
     <section className="mt-5 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-3 min-[900px]:p-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[17px] font-semibold text-[var(--nw-ink)]">{title}</h2>
-          <p className="text-[13px] text-[var(--nw-muted)]">{page ? `${num.format(page.total)} klubbar med klubbmärke i klubbregistret – ${hint}` : "Hämtar klubbar…"}</p>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-[17px] font-semibold text-[var(--nw-ink)]">{title}</h2>
+            <Info label="Om klubbarna">{about}</Info>
+          </div>
+          {page ? null : <p className="text-[13px] text-[var(--nw-muted)]">Hämtar klubbar…</p>}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 min-[700px]:w-auto">
           <label className="relative w-full min-[700px]:w-[300px]">

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Info } from "@/components/poc/craft/Info";
 import { GRASROT_CLUBS } from "@/lib/newwave/grasrot/clubs";
 import { emblemSet } from "@/lib/newwave/grasrot/emblem";
 import { FONT_CHECK, fileHref, printChecks } from "@/lib/newwave/grasrot/files";
@@ -38,15 +39,18 @@ export default async function GrasrotPage() {
 
   return (
     <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Gräsrot 360</h1>
-      <p className="mt-1 max-w-[680px] text-[14.5px] text-[var(--nw-muted)]">
-        Tio föreningar i betan. Varje förening har klubbmärket och wordmarket i original, solid och negativ – som PDF och EPS med Pantone-dekorfärger, CMYK eller RGB, och som SVG – och
-        produkterna i Bilaga 2 i 3D, en herobild från klubbstugan, inlägg för sociala medier och produktionsunderlag till leverantörerna.
-      </p>
+      <div className="flex items-center gap-2.5">
+        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Gräsrot 360</h1>
+        <Info label="Om Gräsrot 360">
+          Tio föreningar är med i betan. Varje förening har klubbmärket och wordmarket i original, solid och negativ – som PDF och EPS med Pantone-dekorfärger, CMYK eller RGB, och som SVG. Till det kommer
+          produkterna i Bilaga 2 i 3D, en herobild från klubbstugan, inlägg för sociala medier och produktionsunderlag till leverantörerna.
+          {waiting ? <span className="mt-2 block">Originalmärket behövs som AI, EPS, PDF eller SVG. Till dess används ett märke vektoriserat från webben.</span> : null}
+        </Info>
+      </div>
       <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">
         {count("ok")} av {rows.length} är klara för tryck.
         {review ? ` ${review} har en detalj att granska.` : ""}
-        {waiting ? ` ${waiting} väntar på föreningens originalmärke (AI, EPS, PDF eller SVG) – till dess används ett märke vektoriserat från webben.` : ""}
+        {waiting ? ` ${waiting} väntar på föreningens originalmärke.` : ""}
       </p>
 
       <ul className="mt-6 grid gap-3 sm:grid-cols-2">
