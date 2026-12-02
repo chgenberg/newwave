@@ -8,13 +8,13 @@ import { doldIFlodet } from "@/lib/poc/urval";
 import type { Design } from "@/lib/poc/types";
 
 const Body = z.object({
-  /** En sparad design, eller en ordmall som ännu inte sparats som design. */
+  /** En sparad design, eller ett wordmark som ännu inte sparats som design. */
   designId: z.string().max(40).optional(),
   template: z.string().regex(/^[a-z0-9-]{2,40}$/).optional(),
   clubIds: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).min(1).max(48),
   skus: z.array(z.string().max(40)).min(1).max(20),
   colors: ColorChoices.optional(),
-  /** Ordmallens texter per klubb; varje variant blir en egen produkt (se VariantChoices i lib/poc/build.ts). */
+  /** Wordmarkets texter per klubb; varje variant blir en egen produkt (se VariantChoices i lib/poc/build.ts). */
   variants: VariantChoices.optional(),
   /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
   zones: ZoneChoices.optional(),

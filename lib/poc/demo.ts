@@ -15,7 +15,7 @@ import { doldIFlodet } from "./urval";
 /** Tre klubbar i samma kommun (Linköping, där Stefan nämnde Linghem). */
 export const DEMO_CLUB_IDS = ["linghems-sportklubb", "stangebro-united", "ik-ostria-lambohov"] as const;
 
-/** Tre av ordmallarna: klubbens namn sätts in, i klubbens färger och med klubbens märke. */
+/** Tre av wordmarken: klubbens namn sätts in, i klubbens färger och med klubbens märke. */
 export const DEMO_TEMPLATES = [
   { id: "retro-skript", name: "Retroskript" },
   { id: "kapsel", name: "Kapseln" },
@@ -61,7 +61,7 @@ export async function demoClubs() {
 
 const isDemoClub = (id: string) => (DEMO_CLUB_IDS as readonly string[]).includes(id);
 
-/** Designen som publiceras: en av demons ordmallar (samma design varje gång), eller en uppladdad fil. */
+/** Designen som publiceras: ett av demons wordmarks (samma design varje gång), eller en uppladdad fil. */
 async function designFor(choice: { template?: string; designId?: string }) {
   if (choice.designId) {
     const d = await getDesign(choice.designId);

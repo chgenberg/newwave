@@ -9,8 +9,8 @@ const TEMPLATE = /^[a-z0-9-]{2,40}$/;
 const COLOR = /^[0-9A-Fa-f]{6}$/;
 
 /**
- * Plagget i klubbens färg (eller den Craft valt), med designen ritad för den färgen: `t=` en ordmall, `d=` en
- * uppladdad design. `g` är plaggets färg utan #, `m` och `u` ordmallens huvudrad och underrad i en variant. Ritas en
+ * Plagget i klubbens färg (eller den Craft valt), med designen ritad för den färgen: `t=` ett wordmark, `d=` en
+ * uppladdad design. `g` är plaggets färg utan #, `m` och `u` wordmarkets huvudrad och underrad i en variant. Ritas en
  * gång och sparas.
  */
 export async function GET(req: Request) {

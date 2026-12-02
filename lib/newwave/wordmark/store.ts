@@ -93,7 +93,10 @@ export async function featureTemplate(id: string, on: boolean): Promise<string[]
   ).then(idList);
 }
 
-/** Validerar mallen, renar vektorgrafiken och sparar den med ett id som inte krockar. */
+/**
+ * Validerar mallen, renar vektorgrafiken och sparar den med ett id som inte krockar. Mallen delas direkt: ett wordmark
+ * som Craft sparat ska synas för alla hos Craft, inte bara i webbläsaren det gjordes i.
+ */
 export async function saveTemplate(raw: unknown, source: "import" | "agent"): Promise<Template> {
   const parsed = TemplateSchema.parse(raw);
   for (const l of parsed.layers) if (l.kind === "art" && sanitizeArt(l.svg) === null) throw new Error("Grafiken i mallen innehåller något som inte är tillåtet");
@@ -104,14 +107,37 @@ export async function saveTemplate(raw: unknown, source: "import" | "agent"): Pr
   const t: Template = { ...parsed, id, source };
   if (list.length >= MAX_SAVED) throw new Error(`Max ${MAX_SAVED} egna mallar – ta bort någon först`);
   await writeData(FILE, JSON.stringify([...list, t], null, 2));
+  // Går delningen inte igenom finns mallen ändå kvar hos den som sparade, och delas när den används för en klubb.
+  await publishTemplates([t.id]).catch((e) => console.error("wordmark: mallen kunde inte delas", e instanceof Error ? e.message : e));
   return t;
 }
 
-export async function removeTemplate(id: string) {
+/** Används mallen av någon klubb eller kollektion? Då får den inte tas bort: shoppar och tryckfiler ritas med den. */
+async function templateInUse(id: string): Promise<boolean> {
+  if ((await featuredTemplates()).includes(id)) return true;
+  const { allPrefs } = await import("./clubPrefs");
+  if (Object.values(await allPrefs()).some((p) => p.favorites.includes(id))) return true;
+  if ([...TEMPLATES, ...(await published())].some((t) => t.small === id)) return true;
+  // Går kollektionerna inte att läsa räknas mallen som använd: hellre ligga kvar än försvinna under en kollektion.
+  const { listDesigns } = await import("@/lib/poc/store");
+  return listDesigns().then(
+    (designs) => designs.some((d) => d.source.type === "ordmall" && d.source.template === id),
+    () => true,
+  );
+}
+
+/**
+ * Tar bort ett eget wordmark: ur besökarens egna mallar och ur de delade, om ingen klubb eller kollektion använder
+ * det. "används" = mallen ligger kvar, "saknas" = det finns ingen egen mall med det id:t.
+ */
+export async function removeTemplate(id: string): Promise<"borttagen" | "används" | "saknas"> {
   const list = await saved();
-  if (!list.some((t) => t.id === id)) return false;
-  await writeData(FILE, JSON.stringify(list.filter((t) => t.id !== id), null, 2));
-  return true;
+  const [own, shared] = [list.some((t) => t.id === id), (await published()).some((t) => t.id === id)];
+  if (!own && !shared) return "saknas";
+  if (shared && (await templateInUse(id))) return "används";
+  if (own) await writeData(FILE, JSON.stringify(list.filter((t) => t.id !== id), null, 2));
+  if (shared) await updateJson<unknown[]>(PUBLISHED, [], (cur) => (Array.isArray(cur) ? cur.filter((t) => (t as { id?: unknown } | null)?.id !== id) : []), { shared: true });
+  return "borttagen";
 }
 
 /** Klubben som källan beskriver den, innan klubbens egna rättelser. */

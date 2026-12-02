@@ -42,7 +42,7 @@ function mork(hex: string) {
   return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 140;
 }
 
-/** Provtrycket: en sköld och ett ordmärke i en färg. Sköldens plats till vänster avslöjar en spegelvänd bild. */
+/** Provtrycket: en sköld och ett wordmark i en färg. Sköldens plats till vänster avslöjar en spegelvänd bild. */
 function provtryck(farg: string) {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">` +

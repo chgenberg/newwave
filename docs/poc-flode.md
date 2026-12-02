@@ -6,7 +6,7 @@ med filerna – och status kommer tillbaka till Craft och kunden.
 
 ## Flödet, steg för steg
 
-1. **Craft designar** (`/newwave/craft/…`): laddar upp en design (eller väljer en ordmallsdesign), väljer plagg ur
+1. **Craft designar** (`/newwave/craft/…`): laddar upp en design (eller väljer ett wordmark), väljer plagg ur
    katalogen och halsduken, väljer klubbar ur klubbregistret (alla 4 920, filter på sport, län, kommun, sök).
    Förhandsvisning per klubb med klubbens färger och märke. "Publicera till Intersport" skapar en klubbprodukt per
    klubb och plagg.
@@ -32,7 +32,7 @@ så inget extra steg behövs vid driftsättning. Rör aldrig produktionsdatabase
 
 | Tabell | Innehåll |
 | --- | --- |
-| `designs` | Crafts design: namn, källa (uppladdad fil eller ordmall), konstverket (SVG/PNG som data eller URL), skapad |
+| `designs` | Crafts design: namn, källa (uppladdad fil eller wordmark), konstverket (SVG/PNG som data eller URL), skapad |
 | `club_products` | En design × klubb × plagg: titel, pris, mockup-URL, tryckspecifikation, status (`utkast`/`publicerad`) |
 | `orders` | Order från en butik: ordernummer (`IS-100001`), kanal (`intersport`), klubb, kund, summa, status, affärssystemets ordernummer, åtkomstnyckel för kundens statussida |
 | `order_lines` | Klubbprodukt, artikelnummer, titel, storlek, antal, styckpris, slag (`plagg`/`halsduk`) |
@@ -157,7 +157,7 @@ Nya funktioner från A (signaturerna i `lib/poc/auth.ts` och `lib/poc/orders.ts`
 | E. Innehåll och säsonger | Miljöbild per klubbprodukt (bara när Craft ber om den); innehållspaket till sociala medier och mejlutkast till klubben när produkter publiceras (sparas som utkast, skickas aldrig automatiskt); säsongerna i kampanjkalendern kopplade till klubbkollektionen, med planerad publicering | ny `lib/poc/content.ts`, ny `lib/poc/seasons.ts`, `app/api/v1/craft/innehall/**`, `app/api/v1/craft/sasong/**`, nya `app/newwave/craft/utskick/**` och `app/newwave/craft/sasonger/**`, `components/poc/craft/content/**`, `components/poc/craft/season/**`, `components/poc/shop/ClubProductView.tsx` och `ClubProducts.tsx` (miljöbilden i shoppen) |
 
 Kontraktet mellan D och E:
-- Klubbkollektionen (D) läser förval ur adressen: `?mall=<ordmall>&design=<designId>&produkter=<sku,sku>&namn=<designnamn>&sport=&lan=&kommun=&sasong=<id>` och visar säsongen överst när `sasong` finns.
+- Klubbkollektionen (D) läser förval ur adressen: `?mall=<wordmark>&design=<designId>&produkter=<sku,sku>&namn=<designnamn>&sport=&lan=&kommun=&sasong=<id>` och visar säsongen överst när `sasong` finns.
   Sidan är en guide i sex steg (se "Stegen i klubbkollektionen" i `produktplan.md`); med en förvald design öppnas den på steget Produkter. Förhandsvisningen och publiceringen tar också `zones` (tryckets plats per artikelnummer: `mitt`, `vanster` eller `rygg`), och publiceringen svarar med `stoppade` – produkterna som bildgranskaren stoppade och som därför inte skapades.
 - Efter varje omgång som publiceras anropar klubbkollektionen (D), om rutan "Skapa innehåll och mejlutkast till klubbarna" är ikryssad, `POST /api/v1/craft/innehall` med `{ designId, clubIds }` (högst 250 klubbar) och visar hur många utkast som skapats. E bygger routen.
 - Miljöbilden: `POST /api/v1/craft/innehall/miljobild` med `{ clubProductId }` ger `{ url }`. E sparar den i en egen tabell och visar den i shoppens produktvy.

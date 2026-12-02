@@ -29,7 +29,7 @@ export type NwgUnderlag = {
   /** Tryckfilens mått i cm, som de skickas med filen. */
   breddCm: number;
   hojdCm: number;
-  /** Tryckfilen är vektor (ordmallen) eller en inbäddad bild (uppladdad fil). */
+  /** Tryckfilen är vektor (wordmarket) eller en inbäddad bild (uppladdad fil). */
   vektor: boolean;
   /** Klubbmärket i tryckfilen: klubbens godkända vektormärke, en bild (med upplösningen i tryckstorlek) eller inget märke. */
   marke: { typ: "vektor" } | { typ: "bild"; dpi: number } | null;
@@ -69,7 +69,7 @@ async function vektormarke(clubId: string): Promise<string | null> {
   if (!raw) return null;
   const svg = raw.toString("utf8");
   try {
-    // Märket i ordmallen är beskuret till sitt innehåll. Vektorn beskärs likadant, genom att dess viewBox flyttas in.
+    // Märket i wordmarket är beskuret till sitt innehåll. Vektorn beskärs likadant, genom att dess viewBox flyttas in.
     const full = await sharp(raw).metadata();
     const { info } = await sharp(raw).trim().toBuffer({ resolveWithObject: true });
     const vb = /viewBox="([-\d.\s,]+)"/.exec(svg)?.[1].trim().split(/[\s,]+/).map(Number) ?? [0, 0, full.width ?? 0, full.height ?? 0];
@@ -86,7 +86,7 @@ async function vektormarke(clubId: string): Promise<string | null> {
 }
 
 /**
- * Ordmallens SVG med klubbmärket så skarpt som det går: klubbens godkända vektormärke i stället för bilden, när klubben
+ * Wordmarkets SVG med klubbmärket så skarpt som det går: klubbens godkända vektormärke i stället för bilden, när klubben
  * har ett. Annars står bilden kvar, och dess upplösning i tryckstorlek räknas ut (`breddMm` är hela tryckets bredd).
  */
 async function skarptMarke(svg: string, clubId: string, breddMm: number): Promise<{ svg: string; marke: NwgUnderlag["marke"] }> {
@@ -119,7 +119,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const problem: string[] = [];
   const slug = `${spec.club.id}-${nr}-${farg.kod}`;
 
-  // Tryckfilen: vektor när motivet är en ordmall. Stämmer vektorns proportioner inte med bilden används bilden.
+  // Tryckfilen: vektor när motivet är ett wordmark. Stämmer vektorns proportioner inte med bilden används bilden.
   let pdf: Buffer;
   let vektor = Boolean(art.svg);
   const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, tryck.breddMm) : null;
@@ -185,7 +185,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const bytes = filer.reduce((s, f) => s + f.data.length, 0);
   if (bytes > MAX_BYTES) problem.push(`Filerna väger ${Math.round(bytes / 1e6)} MB tillsammans – New Waves gräns är 90 MB`);
 
-  // Ordmallens SVG är text och blir densamma vid varje bygge; en uppladdad fil jämförs som bild.
+  // Wordmarkets SVG är text och blir densamma vid varje bygge; en uppladdad fil jämförs som bild.
   const motiv = sha256(Buffer.from(JSON.stringify([skarp && vektor ? sha256(Buffer.from(skarp.svg)) : sha256(art.png), vektor, tryck.zon.id, tryck.breddMm, tryck.hojdMm, tryck.ruta, bild.url, BILD_VERSION])));
   return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, motiv, filer, kontroll: { ok: problem.length === 0, problem } };
 }

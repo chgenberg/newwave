@@ -44,10 +44,10 @@ import type { CatalogProduct, ClubProduct, Design, OrderLine, ProductionJob } fr
  * tryckfilerna med lib/newwave/printFiles.ts och stickfilen med lib/scarfProduction.ts. Inga modellanrop – samma
  * indata ger samma filer.
  *
- * Halsduken följer designen: en ordmall stickas med klubbens namn i mallens typografi och uppställning, en uppladdad
+ * Halsduken följer designen: ett wordmark stickas med klubbens namn i mallens typografi och uppställning, en uppladdad
  * fil blir halsdukens motiv. Plaggets färg väljs per klubb efter kontrasten mot trycket, eller av Craft.
  *
- * Ordmallens texter kan bytas per klubb i varianter (components/poc/craft/variants.ts): huvudraden och underraden
+ * Wordmarkets texter kan bytas per klubb i varianter (components/poc/craft/variants.ts): huvudraden och underraden
  * får t.ex. kortnamnet och orten, "AIK" + "SOLNA". Varje variant blir en egen produkt, och plagget, halsduken och
  * tryckfilerna ritas med variantens texter.
  */
@@ -108,7 +108,7 @@ export async function pocClub(id: string): Promise<PocClub | null> {
   return { id, name: w.name, colors: clubColors(w.colors), logo: w.logo, county: "", municipality: CLUBS[id]?.city ?? "", sport: w.sports?.[0] ?? "", founded: w.founded, registry: false };
 }
 
-/** Klubben som ordmallarna ritas med: namndelningen och färgerna klubben själv godkänt, annars registrets. */
+/** Klubben som wordmarken ritas med: namndelningen och färgerna klubben själv godkänt, annars registrets. */
 async function wordmarkClubOf(club: Pick<PocClub, "id" | "name" | "colors" | "logo"> & Partial<Pick<PocClub, "founded" | "sport">>): Promise<WordmarkClub> {
   return (await wordmarkClub(club.id).catch(() => null)) ?? { id: club.id, name: club.name, colors: club.colors, logo: club.logo, founded: club.founded, sports: club.sport ? [club.sport] : [] };
 }
@@ -126,7 +126,7 @@ async function crestFile(club: Pick<PocClub, "id" | "logo">) {
 
 type SpecClub = { id: string; name: string; colors: string[]; logo: string };
 type SpecDesign = { id: string; name: string };
-/** Ordmallens texter för klubben i den här produkten, och variantens nyckel (samma som klubbproduktens `variant`). */
+/** Wordmarkets texter för klubben i den här produkten, och variantens nyckel (samma som klubbproduktens `variant`). */
 export type SpecVariant = VariantTexts & { key: string };
 
 /** Plaggets färg: vald av Craft, eller vald automatiskt efter kontrasten mot trycket. */
@@ -151,7 +151,7 @@ export type GarmentSpec = {
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant }) | (SpecDesign & { type: "fil" });
 };
 
-/** Halsdukens mönster när det följer designen: ordmallen (utan texter som blir för små för maskorna), eller filen som motiv. */
+/** Halsdukens mönster när det följer designen: wordmarket (utan texter som blir för små för maskorna), eller filen som motiv. */
 export type ScarfPattern = { type: "ordmall"; template: string; drop?: TextSlot[] } | { type: "fil" };
 
 /** Det som behövs för att sticka halsduken: mönstret, texterna och klubbens garner. */
@@ -169,7 +169,7 @@ export type ScarfSpec = {
   pattern?: ScarfPattern;
   /** Varför halsduken inte bär designen, när den fått det klassiska receptet med designens texter i stället. */
   note?: string;
-  /** Ordmallens texter i varianten; saknas för mallens egna. */
+  /** Wordmarkets texter i varianten; saknas för mallens egna. */
   variant?: SpecVariant;
 };
 
@@ -275,7 +275,7 @@ export const VariantChoiceSchema = z.object({ main: TextChoiceSchema, sub: TextC
 /** Varianterna per klubb (klubbens id → en eller flera varianter). Saknas en klubb får den mallens egna texter. */
 export const VariantChoices = z.record(z.string().regex(/^[a-z0-9-]{1,80}$/), z.array(VariantChoiceSchema).min(1).max(MAX_VARIANTS));
 
-/** Texterna i en mockups eller halsduks adress (`m` och `u`), rensade som ordmallarnas namn. */
+/** Texterna i en mockups eller halsduks adress (`m` och `u`), rensade som wordmarkens namn. */
 export function variantFromQuery(q: URLSearchParams): VariantTexts | undefined {
   const clean = (v: string | null) => v?.replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT) || undefined;
   const [main, sub] = [clean(q.get("m")), clean(q.get("u"))];
@@ -284,20 +284,20 @@ export function variantFromQuery(q: URLSearchParams): VariantTexts | undefined {
 
 const variantQuery = (v?: VariantTexts) => `${v?.main ? `&m=${encodeURIComponent(v.main)}` : ""}${v?.sub ? `&u=${encodeURIComponent(v.sub)}` : ""}`;
 
-// ── Ordmallen på halsduken ──────────────────────────────────────────────────
+// ── Wordmarket på halsduken ──────────────────────────────────────────────────
 
-/** Ändränderna och märkena på ordmallens halsduk, i mm; ordmallen får längden däremellan. */
+/** Ändränderna och märkena på wordmarkets halsduk, i mm; wordmarket får längden däremellan. */
 const END_BARS_MM = 72;
 const CREST_MM = 170;
-/** Luften runt ordmallen [längs, tvärs]; tvärs aldrig mindre än den fria kanten mot vikningen. */
+/** Luften runt wordmarket [längs, tvärs]; tvärs aldrig mindre än den fria kanten mot vikningen. */
 const ART_PAD: [number, number] = [14, 16];
-/** Texter i ordmallen: minst så här höga i maskor, med streck minst så här breda, och så stor del av formen kvar i maskorna. */
+/** Texter i wordmarket: minst så här höga i maskor, med streck minst så här breda, och så stor del av formen kvar i maskorna. */
 const LEGIBLE = { heightSt: 7, strokeSt: 1.8, score: 0.78 };
 /** Klubbens namn ska bli minst tio maskor högt, som all annan text på halsduken (MIN_TEXT_MM). */
 const NAME_ST = 10;
 const NAME_SLOTS: ReadonlySet<TextSlot> = new Set(["name", "name1", "name2", "monogram"]);
 
-/** Rutan som ordmallen passas in i på framsidan, i mm: mellan ändränderna och märkena. */
+/** Rutan som wordmarket passas in i på framsidan, i mm: mellan ändränderna och märkena. */
 function artBox() {
   const middle = L_MM - END_MM * 2 - 2 * (END_BARS_MM + CREST_MM);
   return { w: middle - ART_PAD[0] * 2, h: SCARF.widthMm - Math.max(ART_PAD[1], EDGE_MM) * 2 };
@@ -306,7 +306,7 @@ function artBox() {
 const SCARF_FONT_BY_FILE = new Map<string, FontKey>(Object.entries(FONT_FILES).map(([key, file]) => [file, key as FontKey]));
 const ROLE_SCARF_FONT: Record<FontRole, FontKey> = { caps: "slab", script: "pensel", slab: "slab", varsity: "varsity", condensed: "anton", block: "block", serif: "slab", sport: "fart", gothic: "gotisk" };
 
-/** Halsdukens typsnitt för ett av ordmallens: samma fil om halsduken har den, annars ett i samma stil som går att sticka. */
+/** Halsdukens typsnitt för ett av wordmarkets: samma fil om halsduken har den, annars ett i samma stil som går att sticka. */
 function scarfFont(ref: string): FontKey {
   const font = FONTS[fontFor(ref)];
   return SCARF_FONT_BY_FILE.get(font.file) ?? ROLE_SCARF_FONT[font.role];
@@ -364,14 +364,14 @@ const legible = (m: Shape) => m.heightSt >= LEGIBLE.heightSt && m.strokeSt >= LE
 const nf1 = (n: number) => new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 1 }).format(n);
 const stitches = (n: number) => `${nf1(n)} ${nf1(n) === "1" ? "maska" : "maskor"}`;
 
-/** Ordmallen på halsduken går att sticka (och vilka småtexter som tas bort), eller varför inte – med texterna att sticka i stället. */
+/** Wordmarket på halsduken går att sticka (och vilka småtexter som tas bort), eller varför inte – med texterna att sticka i stället. */
 export type ScarfPlan = { ok: true; template: string; drop: TextSlot[]; font: FontKey } | { ok: false; reason: string; texts: ScarfTexts };
 
 const plans = new Map<string, Promise<ScarfPlan>>();
 
 /**
- * Går ordmallen att sticka läsbart på halsduken? Varje text i mallen ritas för sig i den storlek den får på halsduken
- * (120 maskor bred, ordmallen mellan ändränderna) och provas mot maskorna. Klubbens namn måste hålla; småtexter som
+ * Går wordmarket att sticka läsbart på halsduken? Varje text i mallen ritas för sig i den storlek den får på halsduken
+ * (120 maskor bred, wordmarket mellan ändränderna) och provas mot maskorna. Klubbens namn måste hålla; småtexter som
  * årtal och sport tas bort om de blir för små. Annars klassisk halsduk med mallens texter, och skälet.
  */
 export function wordmarkPlan(templateId: string, wm: WordmarkClub, variant?: VariantTexts): Promise<ScarfPlan> {
@@ -388,7 +388,7 @@ export function wordmarkPlan(templateId: string, wm: WordmarkClub, variant?: Var
 
 async function planFor(templateId: string, wm: WordmarkClub, variant?: VariantTexts): Promise<ScarfPlan> {
   const template = await findTemplate(templateId);
-  if (!template) return { ok: false, reason: `Ordmallen ${templateId} finns inte längre, så halsduken stickas som klassisk klubbhalsduk.`, texts: {} };
+  if (!template) return { ok: false, reason: `Wordmarket ${templateId} finns inte längre, så halsduken stickas som klassisk klubbhalsduk.`, texts: {} };
   const own = slotTexts(template, variant);
   const texts = { ...textsFor(wm, {}), ...own };
   const layers = template.layers.filter((l): l is TextLayerT => l.kind === "text" && Boolean(texts[l.slot]?.trim()));
@@ -398,7 +398,7 @@ async function planFor(templateId: string, wm: WordmarkClub, variant?: VariantTe
   let b = inkBox(await inkMask((await renderWordmark(template, wm, opts)).svg, 1000, H), 1000, H);
   const icons = wm.logo ? template.layers.filter((l) => l.kind === "icon") : [];
   for (const l of icons) b = { x0: Math.min(b?.x0 ?? Infinity, l.box.x), y0: Math.min(b?.y0 ?? Infinity, l.box.y), x1: Math.max(b?.x1 ?? -Infinity, l.box.x + l.box.w), y1: Math.max(b?.y1 ?? -Infinity, l.box.y + l.box.h) };
-  if (!b) return { ok: false, reason: `Ordmallen ${template.name} blir tom för klubben, så halsduken stickas som klassisk klubbhalsduk.`, texts: {} };
+  if (!b) return { ok: false, reason: `Wordmarket ${template.name} blir tom för klubben, så halsduken stickas som klassisk klubbhalsduk.`, texts: {} };
   const box = artBox();
   const k = Math.min(box.w / (b.x1 - b.x0 + 1), box.h / (b.y1 - b.y0 + 1));
   const [pw, ph] = [Math.max(SS, Math.round(((1000 * k) / ROW_H_MM) * SS)), Math.max(SS, Math.round(((H * k) / STITCH_W_MM) * SS))];
@@ -428,8 +428,8 @@ async function planFor(templateId: string, wm: WordmarkClub, variant?: VariantTe
     const why = bad ? `”${bad.text}” ${flaws.join(" och ")} i halsdukens 120 maskors bredd` : "mallen har ingen text med klubbens namn";
     return {
       ok: false,
-      reason: `Ordmallen ${template.name} går inte att sticka läsbart: ${why}. Halsduken stickas som klassisk klubbhalsduk med mallens texter.`,
-      texts: { main: order[0] ?? wm.name, sub, font, why: `Klassisk klubbhalsduk med texterna ur ordmallen ${template.name}, som är för fin för maskorna.` },
+      reason: `Wordmarket ${template.name} går inte att sticka läsbart: ${why}. Halsduken stickas som klassisk klubbhalsduk med mallens texter.`,
+      texts: { main: order[0] ?? wm.name, sub, font, why: `Klassisk klubbhalsduk med texterna ur wordmarket ${template.name}, som är för fint för maskorna.` },
     };
   }
   const drop = [...new Set(measured.filter((m) => !NAME_SLOTS.has(m.layer.slot) && !legible(m.shape)).map((m) => m.layer.slot))];
@@ -488,7 +488,7 @@ const wcag = (a: string, b: string) => {
 };
 
 /**
- * Ordmallen på plagget: på vitt som på vita plagg, på svart som på svarta, och på alla andra färger med plaggets färg
+ * Wordmarket på plagget: på vitt som på vita plagg, på svart som på svarta, och på alla andra färger med plaggets färg
  * som botten – vita eller svarta bokstäver och den av klubbens färger som syns.
  */
 export function wordmarkLook(garment: string, colors: readonly string[]): { variant: WordmarkVariant; colors: string[] } {
@@ -497,7 +497,7 @@ export function wordmarkLook(garment: string, colors: readonly string[]): { vari
   return { variant: "club", colors: [garment.toUpperCase(), ...colors.filter((c) => deltaE(c, garment) >= 6)] };
 }
 
-/** Ordmallen trycks som New Waves vanliga wordmark (vit eller svart variant) – annars ritas den här för plaggets färg. */
+/** Wordmarket trycks som New Waves vanliga wordmark (vit eller svart variant) – annars ritas den här för plaggets färg. */
 const standardLook = (garment: string, colors: readonly string[]) => wordmarkLook(garment, colors).variant === (isDarkHex(garment) ? "dark" : "light");
 
 /** Tryckfärgerna för plaggets färg: de av klubbens färger som syns på plagget, annars vitt eller svart. */
@@ -508,7 +508,7 @@ function inksFor(colors: string[], garment: string): [string, string | null] {
   return [first, second];
 }
 
-/** Färgerna designen trycks i på plagget: ordmallens bokstäver och detaljer, eller filens två toner. */
+/** Färgerna designen trycks i på plagget: wordmarkets bokstäver och detaljer, eller filens två toner. */
 function inksOn(design: Design, colors: readonly string[], garment: string): [string, string | null] {
   if (design.source.type === "fil") return inksFor(clubColors(colors), garment);
   const look = wordmarkLook(garment, colors);
@@ -562,13 +562,13 @@ export function garmentColorRanking(p: CatalogProduct, base: NwProduct, design: 
 /** Höjs när förhandsbilderna ritas annorlunda, så att webbläsarna släpper de gamla. */
 const PREVIEW_VERSION = 5;
 
-/** Halsdukens förhandsbild: klassisk utan design, annars med ordmallen (i variantens texter) eller den uppladdade filen. */
+/** Halsdukens förhandsbild: klassisk utan design, annars med wordmarket (i variantens texter) eller den uppladdade filen. */
 export const scarfPreviewUrl = (clubId: string, size: 480 | 800 = 800, source?: { template: string } | { designId: string }, variant?: VariantTexts) =>
   `/api/v1/craft/halsduk?c=${encodeURIComponent(clubId)}${source ? ("template" in source ? `&t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `&d=${encodeURIComponent(source.designId)}`) : ""}&s=${size}&v=${PREVIEW_VERSION}`;
 /** `zone`: ytan trycket ligger i, när den är vald för plaggets färg (New Waves blankplagg); annars plaggets standardyta. */
 export const fileMockupUrl = (designId: string, clubId: string, sku: string, size: 480 | 800 = 800, zone?: string) =>
   `/api/v1/craft/designs/${encodeURIComponent(designId)}/mockup?c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}`;
-/** Plagget i valfri färg, med ordmallen (i variantens texter) eller filen ritad för den färgen. */
+/** Plagget i valfri färg, med wordmarket (i variantens texter) eller filen ritad för den färgen. */
 export const garmentMockupUrl = (source: { template: string } | { designId: string }, clubId: string, sku: string, garment: string, size: 480 | 800 = 800, variant?: VariantTexts, zone?: string) =>
   `/api/v1/craft/mockup?${"template" in source ? `t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `d=${encodeURIComponent(source.designId)}`}&c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&g=${garment.slice(1).toUpperCase()}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}`;
 
@@ -586,7 +586,7 @@ const wordmarkMockupUrl = (base: NwProduct, d: Article["d"] & {}, spec: Wordmark
 
 /**
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
- * ordmallens texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
+ * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
 export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]> };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. */
@@ -595,8 +595,8 @@ export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
 export const ColorChoices = z.record(z.string().max(40), z.union([z.literal(AUTO_COLOR), z.literal(CLUB_COLOR), z.string().regex(/^#[0-9A-Fa-f]{6}$/)]));
 
 /**
- * Halsdukens specifikation för designen och klubben: ordmallen om den går att sticka läsbart, filen som motiv, annars
- * klassisk. Med en variant stickas ordmallen med variantens texter, och den klassiska halsduken får dem på framsidan.
+ * Halsdukens specifikation för designen och klubben: wordmarket om den går att sticka läsbart, filen som motiv, annars
+ * klassisk. Med en variant stickas wordmarket med variantens texter, och den klassiska halsduken får dem på framsidan.
  */
 export async function scarfSpecFor(design: Design, club: PocClub, wm?: WordmarkClub, texts?: VariantTexts): Promise<ScarfSpec> {
   const specClub: SpecClub = { id: club.id, name: club.name, colors: club.colors, logo: club.logo };
@@ -622,7 +622,7 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
     return { ...common, mockupUrl: scarfPreviewUrl(club.id, 800, sourceOf(design), variant), spec };
   }
   if (!base || !d) return null;
-  // Färgen väljs mot ordmallens färger (klubbens godkända), eller mot klubbens färger för en uppladdad fil.
+  // Färgen väljs mot wordmarkets färger (klubbens godkända), eller mot klubbens färger för en uppladdad fil.
   const colors = design.source.type === "ordmall" && wm ? clubColors(wm.colors) : club.colors;
   let color = garmentColor(p, base, design, colors, opts.colors?.[p.sku]);
   // New Waves blankplagg: ytan väljs och bildgranskas för just den färgen, eftersom snören och knappslå hänger olika
@@ -671,7 +671,7 @@ export function clubVariants(design: Design, club: PocClub, choices: VariantChoi
 /**
  * En rad per klubb, variant och artikel till `upsertClubProducts`: designen gjord till klubbens egen, med klubbens
  * namn (eller variantens texter), färger och märke, och plaggets färg vald för klubben. Okända klubbar och artiklar
- * hoppas över. Inga bilder ritas här – mockuperna ritas först när någon tittar på dem – men ordmallens halsduk provas
+ * hoppas över. Inga bilder ritas här – mockuperna ritas först när någon tittar på dem – men wordmarkets halsduk provas
  * mot maskorna, några hundradels sekunder per klubb och variant.
  */
 export async function clubProductDrafts(design: Design, clubIds: string[], skus: string[], opts: DraftOptions = {}): Promise<ClubProductDraft[]> {
@@ -688,7 +688,7 @@ export async function clubProductDrafts(design: Design, clubIds: string[], skus:
   if (!articles.length) return [];
   const ids = [...new Set(clubIds)];
   const out: ClubProductDraft[] = [];
-  // Några klubbar åt gången: halsdukens ordmall ritas och provas för varje klubb.
+  // Några klubbar åt gången: halsdukens wordmark ritas och provas för varje klubb.
   for (let i = 0; i < ids.length; i += 8) {
     const part = await Promise.all(
       ids.slice(i, i + 8).map(async (id) => {
@@ -969,7 +969,7 @@ export async function fileMockup(design: Design, clubId: string, sku: string, si
   return artMockup(base, await clubArtwork(art, club, color, 1200), size, zone, color);
 }
 
-/** Ordmallen ritad för plaggets färg (se `wordmarkLook`), med mallens lilla version för små tryck och variantens texter. */
+/** Wordmarket ritad för plaggets färg (se `wordmarkLook`), med mallens lilla version för små tryck och variantens texter. */
 async function garmentWordmark(template: string, clubId: string, garment: string, compact: boolean, size: number, variant?: VariantTexts) {
   const [found, wm] = await Promise.all([findTemplate(template), wordmarkClub(clubId)]);
   if (!found || !wm) return null;
@@ -980,7 +980,7 @@ async function garmentWordmark(template: string, clubId: string, garment: string
   return { svg: out.svg, png: await wordmarkPng(out, size), look, club: wm, template: tpl.id };
 }
 
-/** Mockupen av designen på plagget i valfri färg: ordmallen (`template`, i variantens texter) eller den uppladdade filen. */
+/** Mockupen av designen på plagget i valfri färg: wordmarket (`template`, i variantens texter) eller den uppladdade filen. */
 export async function garmentMockup(source: { template: string } | { design: Design }, clubId: string, sku: string, garment: string, size: number, variant?: VariantTexts, zon?: string): Promise<Buffer | null> {
   if ("design" in source) return fileMockup(source.design, clubId, sku, size, garment, zon);
   const p = catalogProduct(sku);
@@ -988,7 +988,7 @@ export async function garmentMockup(source: { template: string } | { design: Des
   if (!base) return null;
   const d = pocDesign(base);
   if (!d) return null;
-  // Med en vald yta avgör ytans bredd om ordmallen ritas i sin lilla version, som i tryckfilen.
+  // Med en vald yta avgör ytans bredd om wordmarket ritas i sin lilla version, som i tryckfilen.
   const zone = zon ?? d.zone;
   const widthCm = zon ? (zonesFor(base).find((x) => x.id === zon)?.maxCm?.[0] ?? d.sizeCm) : d.sizeCm;
   const art = await garmentWordmark(source.template, clubId, garment, widthCm <= SMALL_PRINT_CM, 1200, variant);
@@ -1022,7 +1022,7 @@ async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: 
 }
 
 /**
- * Märket i ordmallens ruta för märket: på en platta i textens garn när märkets ytterkant annars har bottnens färg och
+ * Märket i wordmarkets ruta för märket: på en platta i textens garn när märkets ytterkant annars har bottnens färg och
  * skulle försvinna i stickningen – som stickmotorn gör med märkena i ändarna.
  */
 async function crestOnPlate(crest: Buffer, w: number, h: number, ground: string, plate: string): Promise<{ png: Buffer; w: number; h: number }> {
@@ -1060,7 +1060,7 @@ async function crestOnPlate(crest: Buffer, w: number, h: number, ground: string,
 }
 
 /**
- * Ordmallen som bild för halsduken: på mallens hela duk, med märket (stickmotorns egen bild av det) inlagt i mallens
+ * Wordmarket som bild för halsduken: på mallens hela duk, med märket (stickmotorns egen bild av det) inlagt i mallens
  * ruta för märket, på en platta om det behövs. Beskuren till innehållet.
  */
 async function scarfWordmark(template: Template, wm: WordmarkClub, crest: Buffer | null | undefined, ground: string, plate: string, texts?: Partial<Record<TextSlot, string>>): Promise<Buffer> {
@@ -1078,10 +1078,10 @@ async function scarfWordmark(template: Template, wm: WordmarkClub, crest: Buffer
   return sharp(out).trim({ threshold: 1 }).png().toBuffer().catch(() => out);
 }
 
-/** Ordmallen på halsduken: ändränder, ordmallen i mitten av framsidan och klubbens namn på baksidan. */
+/** Wordmarket på halsduken: ändränder, wordmarket i mitten av framsidan och klubbens namn på baksidan. */
 async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { type: "ordmall" }>, club: Club, crest: Buffer | null | undefined): Promise<KnitResult> {
   const [found, wm] = await Promise.all([findTemplate(pattern.template), wordmarkClubOf(spec.club)]);
-  if (!found) throw new Error(`Ordmallen ${pattern.template} finns inte`);
+  if (!found) throw new Error(`Wordmarket ${pattern.template} finns inte`);
   const drop = new Set(pattern.drop ?? []);
   const template: Template = { ...found, layers: found.layers.filter((l) => l.kind !== "text" || !drop.has(l.slot)) };
   const look = paletteFor(spec.yarns, "club");
@@ -1109,8 +1109,8 @@ async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { ty
   const [bm, bs] = [up(spec.idea.back.main) || up(spec.club.name), up(spec.idea.back.sub)];
   const design: ScarfDesign = {
     palette,
-    // Som den klassiska: ändränder och märket i båda ändar, och ordmallen i mitten i stället för namnet.
-    // Ordmallen i bottnens, textens och detaljens garn – bottnens också, så att text urstansad i en platta (som i
+    // Som den klassiska: ändränder och märket i båda ändar, och wordmarket i mitten i stället för namnet.
+    // Wordmarket i bottnens, textens och detaljens garn – bottnens också, så att text urstansad i en platta (som i
     // Hjälmens kapsel) står kvar i bottnens färg.
     front: { sections: mirrored([endBars(G, I), ...crestAt(G)], [{ fill: solid(G), content: { kind: "art", yarns: [...new Set([G, I, A])] }, pad: ART_PAD }]) },
     back: {
@@ -1130,7 +1130,7 @@ async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { ty
     built: { design, uses: { crest: Boolean(crest), portrait: false, art: true }, consent: null },
     knit,
     report,
-    front: `ordmallen ${found.name} med ${spec.variant ? variantLabel(spec.variant) : spec.club.name}`,
+    front: `wordmarket ${found.name} med ${spec.variant ? variantLabel(spec.variant) : spec.club.name}`,
     back: [bm, bs].filter(Boolean).join(" / "),
   };
 }
@@ -1147,7 +1147,7 @@ async function scarfArt(spec: ScarfSpec) {
 
 /**
  * Stickar halsduken ur specifikationen: klubbens märke och märkets färger från stickmotorns klubbuppslag, garnerna från
- * klubbens färger. Ordmallen och filen faller tillbaka på den klassiska halsduken om de inte klarar stickeriets regler;
+ * klubbens färger. Wordmarket och filen faller tillbaka på den klassiska halsduken om de inte klarar stickeriets regler;
  * då står skälet i `note`.
  */
 async function knitScarf(spec: ScarfSpec): Promise<Knit> {
@@ -1159,11 +1159,11 @@ async function knitScarf(spec: ScarfSpec): Promise<Knit> {
   const pattern = spec.pattern;
   if (pattern?.type === "ordmall") {
     const r = await knitWithin(club, colors, (c) => knitWordmark(spec, pattern, c, found.crest)).catch((e) => {
-      console.error("poc/build halsduk ordmall", spec.club.id, e instanceof Error ? e.message : e);
+      console.error("poc/build halsduk wordmark", spec.club.id, e instanceof Error ? e.message : e);
       return null;
     });
     if (r?.best) return r.best;
-    note = "Ordmallen klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
+    note = "Wordmarket klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
   } else if (pattern?.type === "fil") {
     const art = await scarfArt(spec);
     const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art })) : null;
@@ -1247,7 +1247,7 @@ const SCARF_LABELS: [RegExp, string][] = [
 /** Stickpaketet för halsduken: stickfilen, korrekturen, garnlistan och stickordern. */
 export async function scarfPackage(spec: ScarfSpec, date: string) {
   const r = await knitScarf(spec);
-  const why = r.note ? `${spec.idea.why} ${r.note}` : spec.pattern?.type === "ordmall" ? `Crafts design ”${spec.design.name}” med klubbens namn i ordmallens typografi.` : spec.idea.why;
+  const why = r.note ? `${spec.idea.why} ${r.note}` : spec.pattern?.type === "ordmall" ? `Crafts design ”${spec.design.name}” med klubbens namn i wordmarkets typografi.` : spec.idea.why;
   const pack = await buildPackage({ club: spec.club.name, title: spec.idea.title, why, front: r.front, back: r.back, consent: r.built.consent, knit: r.knit, report: r.report, date, pdf: htmlToPdf });
   return { r, pack };
 }
@@ -1288,10 +1288,10 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
     const compact = sizeCm <= SMALL_PRINT_CM;
     const club = await wordmarkClub(spec.club.id).catch(() => null);
     if (club && !wm.names?.[spec.club.id] && (variant || !standardLook(garment, club.colors))) {
-      // Plagg i en färg som inte är vit eller svart, eller en variant: ordmallen ritas för färgen och med variantens
+      // Plagg i en färg som inte är vit eller svart, eller en variant: wordmarket ritas för färgen och med variantens
       // texter, som i mockupen.
       const art = await garmentWordmark(wm.template, spec.club.id, garment, compact, 3543, variant);
-      if (!art) throw new Error(`Ordmallen ${wm.template} gick inte att rita för ${spec.club.name}`);
+      if (!art) throw new Error(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
       const info = METHOD_INFO[method];
       const colors = info.fixedColors ?? Math.min(info.maxColors, Math.max(1, inkCount(art.svg, paletteFor(art.look.colors, art.look.variant).paper)));
       const meta = await sharp(art.png).metadata();
@@ -1304,7 +1304,7 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
     const names = wm.names?.[spec.club.id];
     const q = { template: wm.template, club: spec.club.id, name1: names?.name1, name2: names?.name2, team: wm.team, player: wm.player, number: wm.number, icon: wm.icon, ornament: wm.ornament, worn: Boolean(wm.worn), compact, variant: "light" as const, size: 3543, format: "png" as const };
     const w = await wordmarkJob(q, base, method, sizeCm, garment);
-    if (!w) throw new Error(`Ordmallen ${wm.template} gick inte att rita för ${spec.club.name}`);
+    if (!w) throw new Error(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
     return { files: [...w.job.files.map((f) => ({ name: f.name, label: f.label, data: f.data })), { name: `${w.slug}-original.svg`, label: "Original, vektor", data: w.svg }], about: describe(w.job) };
   }
   const design = await designById(spec.design.id);
@@ -1319,7 +1319,7 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
 }
 
 /**
- * Motivet som trycks, ritat för klubben och för plaggets färg: ordmallen som vektor och som bild, eller den uppladdade
+ * Motivet som trycks, ritat för klubben och för plaggets färg: wordmarket som vektor och som bild, eller den uppladdade
  * filen som bild. Samma motiv som mockupen visar (`garmentMockup`), i tryckstorlek.
  */
 export async function garmentArt(spec: GarmentSpec, size = 3543): Promise<{ png: Buffer; svg?: string } | null> {

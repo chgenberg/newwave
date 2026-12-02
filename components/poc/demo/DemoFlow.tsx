@@ -34,7 +34,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return json as T;
 }
 
-/** Designen för en klubb, som den trycks: ordmallen med klubbens namn, eller filen i klubbens färger med märket. */
+/** Designen för en klubb, som den trycks: wordmarket med klubbens namn, eller filen i klubbens färger med märket. */
 const artFor = (d: Design, clubId: string, size = 800) => (d.kind === "mall" ? wordmarkUrl({ template: d.template, icon: true, ornament: true }, clubId, "light", size) : `/api/v1/craft/designs/${d.designId}/art?c=${encodeURIComponent(clubId)}`);
 
 /**

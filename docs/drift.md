@@ -161,6 +161,28 @@ ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.
 | `POC_MILJOBILD_PER_HOUR`, `POC_SKRIV_OM_PER_HOUR` | Högst så många miljöbilder och omskrivningar i timmen, för alla tillsammans. Standard 30 |
 | `ERP_SIMULATE_FAIL` | Bara för test: får det simulerade affärssystemet att fallera. Får inte vara satt i produktion |
 
+### Wordmarks: uppladdning och studio
+
+Ett wordmark laddas upp på `/newwave/craft/designa/ordmarken?flik=import` som SVG, AI, PDF, EPS, PNG eller JPG (högst
+10 MB). Servern gör om filen till vektorer (`lib/newwave/wordmark/convert.ts`):
+
+- **AI och PDF** med `pdftocairo` (paketet `poppler-utils` i `Dockerfile`).
+- **EPS** först till PDF med Ghostscript (`gs`, paketet `ghostscript` i `Dockerfile`), med `-dSAFER` eftersom en
+  EPS-fil är ett program. Sidan beskärs till det som faktiskt är ritat, och en EPS med förhandsbild framför (DOS EPS)
+  läses också. Saknas `gs` svarar uppladdningen 503 med rådet att spara som PDF eller SVG.
+- **Bokstäver som ligger som punktbilder** i en PDF eller EPS (typsnitt som blivit bilder när filen gjorts om) ritas
+  om som former med potrace. Utan det blir de fyllda rutor.
+- **PNG och JPG** vektoriseras färg för färg med potrace.
+
+Läsagenten (`OPENAI_API_KEY`) tolkar sedan vad som är namn, märke och dekor. Tolkningen rättas under Justera
+tolkningen, och designen finjusteras i designstudion (`components/newwave/craft/WordmarkStudio.tsx`): verktyg till
+vänster, duken i mitten, egenskaper och lager till höger. Kortkommandona står bakom frågetecknet i studions topprad.
+
+Ett sparat wordmark **delas direkt** med alla som är inloggade (`.data/newwave/wordmarks/published.json`), inte bara
+med webbläsaren det sparades i. Det går att ta bort så länge ingen klubb, ingen kollektion och ingen favoritlista
+använder det; annars svarar borttagningen 409. Att redigera ett sparat wordmark öppnar en kopia: originalet ligger kvar,
+eftersom shoppar och tryckfiler kan vara ritade med det.
+
 ### Resten av demosajten
 
 `RESEND_API_KEY`, `NW_MAIL_FROM`, `NW_MAIL_BCC`, `DEMO_MAIL_FROM`, `DEMO_MAIL_BCC` (mejl med offerter),

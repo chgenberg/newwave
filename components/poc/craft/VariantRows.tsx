@@ -3,7 +3,7 @@
 import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, STANDARD_VARIANT, TEXT_SOURCE_LABEL, TEXT_SOURCES, type TextChoice, type VariantChoice, variantLabel, variantTexts } from "./variants";
 
 /**
- * Varianterna av ordmallens texter: för varje variant var huvudraden och underraden hämtar sin text. Med `sample`
+ * Varianterna av wordmarkets texter: för varje variant var huvudraden och underraden hämtar sin text. Med `sample`
  * visas vad varianten blir för en klubb.
  */
 export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS }: { value: VariantChoice[]; onChange: (v: VariantChoice[]) => void; sample?: ClubFacts; max?: number }) {

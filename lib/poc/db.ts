@@ -91,7 +91,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping jsonb;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancel_reason text;
 ALTER TABLE production_jobs ADD COLUMN IF NOT EXISTS note text;
 
--- Steg 3: varianter av ordmallens texter (t.ex. "AIK" + "SOLNA") är egna produkter, så att unikheten blir design ×
+-- Steg 3: varianter av wordmarkets texter (t.ex. "AIK" + "SOLNA") är egna produkter, så att unikheten blir design ×
 -- klubb × artikel × variant ('' för mallens egna texter). Priset som Craft satt själv behålls vid ny publicering.
 ALTER TABLE club_products ADD COLUMN IF NOT EXISTS variant text NOT NULL DEFAULT '';
 ALTER TABLE club_products ADD COLUMN IF NOT EXISTS custom_price boolean NOT NULL DEFAULT false;

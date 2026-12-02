@@ -42,7 +42,7 @@ const TOOLS_INFO = (
   <>
     Här finns tre verktyg.
     <span className="mt-2 block">
-      <span className="font-semibold">Gör en design för flera klubbar:</span> ladda upp en färdig design som SVG, AI, PDF, PNG eller JPG, till exempel en ni gjort för IFK Göteborg. Läsagenten ser vad som är klubbens namn, märke, dekor och färger. Sedan görs
+      <span className="font-semibold">Gör en design för flera klubbar:</span> ladda upp en färdig design som SVG, AI, PDF, EPS, PNG eller JPG, till exempel en ni gjort för IFK Göteborg. Läsagenten ser vad som är klubbens namn, märke, dekor och färger. Sedan görs
       samma design för de klubbar ni väljer, med deras namn, märke och färger. Agenten läser designen en gång, och varje klubbversion ritas sedan utan AI.
     </span>
     <span className="mt-2 block">
@@ -175,10 +175,9 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
   };
   const remove = async (t: Listed) => {
     const res = await fetch(`/api/v1/newwave/wordmark/templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
-    if (res.ok) {
-      await load();
-      setToast(`"${t.name}" är borttagen`);
-    }
+    if (!res.ok) return setToast(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Kunde inte ta bort "${t.name}"`);
+    await load();
+    setToast(`"${t.name}" är borttaget`);
   };
 
   const own = list?.filter((t) => t.source !== "inbyggd") ?? [];

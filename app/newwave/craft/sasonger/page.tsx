@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- ordmallarna ritas per klubb */
+/* eslint-disable @next/next/no-img-element -- wordmarken ritas per klubb */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fmtN } from "@/components/newwave/craft/parts";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Craft · Säsonger" };
 
-/** Klubben som ordmallarna visas med. */
+/** Klubben som wordmarken visas med. */
 const SAMPLE = "storvreta-ibk";
 const TZ = "Europe/Stockholm";
 const fmtDate = (ymd: string) => new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T12:00:00Z`));
@@ -148,7 +148,7 @@ export default async function CraftSeasons() {
                           {names.get(s) ?? s}
                         </span>
                       ))}
-                      <span className="rounded-full border border-[var(--nw-line)] px-2.5 py-1 text-[var(--nw-ink)]">Ordmall: {r.templateName}</span>
+                      <span className="rounded-full border border-[var(--nw-line)] px-2.5 py-1 text-[var(--nw-ink)]">Wordmark: {r.templateName}</span>
                     </div>
                   </div>
                   <span className="relative hidden aspect-square overflow-hidden rounded-[18px] bg-[var(--nw-soft)] md:block" aria-hidden>

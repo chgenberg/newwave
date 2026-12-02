@@ -1,7 +1,7 @@
 import { monogramFor, shortName, splitName } from "@/lib/newwave/wordmark/names";
 
 /**
- * Varianter av ordmallens texter, och hur designerna fördelas över klubbarna. Ren kod utan serverberoenden: samma
+ * Varianter av wordmarkets texter, och hur designerna fördelas över klubbarna. Ren kod utan serverberoenden: samma
  * funktioner används av klubbkollektionen i webbläsaren (för att visa vad varje klubb får) och av lib/poc/build.ts när
  * klubbprodukterna görs.
  *
@@ -34,7 +34,7 @@ export type VariantTexts = { main?: string; sub?: string };
 /** Det ur klubbregistret som varianterna hämtar sina texter från. */
 export type ClubFacts = { name: string; municipality?: string; sport?: string; founded?: number };
 
-/** Lika långt som ordmallarnas egna namn (lib/newwave/wordmark/spec.ts). */
+/** Lika långt som wordmarkens egna namn (lib/newwave/wordmark/spec.ts). */
 export const MAX_TEXT = 30;
 export const MAX_VARIANTS = 6;
 

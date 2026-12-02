@@ -29,7 +29,7 @@ export type CatalogProduct = {
 export type Design = {
   id: string;
   name: string;
-  /** Uppladdad fil, eller en av ordmallarna där klubbens namn sätts in. */
+  /** Uppladdad fil, eller ett av wordmarken där klubbens namn sätts in. */
   source: { type: "fil"; artUrl: string } | { type: "ordmall"; template: string };
   createdAt: string;
 };
@@ -51,7 +51,7 @@ export type ClubProduct = {
   spec: Record<string, unknown>;
   status: ClubProductStatus;
   createdAt: string;
-  /** Variantens nyckel när ordmallens texter ändrats för klubben, t.ex. "aik~solna"; saknas för mallens egna texter. */
+  /** Variantens nyckel när wordmarkets texter ändrats för klubben, t.ex. "aik~solna"; saknas för mallens egna texter. */
   variant?: string;
   /** Craft har satt priset själv; det behålls när designen publiceras igen. */
   customPrice?: boolean;

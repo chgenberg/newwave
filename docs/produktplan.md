@@ -54,7 +54,7 @@ mot Tripo (`TRIPO_API_KEY` finns i `.env.local` men läses aldrig).
    rollerna och kön finns redan där.
 2. **En kö för allt som är långsamt eller kan misslyckas:** synk mot New Wave, 3D-modeller, filbyggen, uppladdning,
    veckopaket, mejl. Mönstret finns i utkorgen (`lib/poc/hub/outbox.ts`): lås, nya försök, larm.
-3. **Ordmallar före AI-motiv.** Ordmallarna ger rätt resultat varje gång och behöver ingen granskning. De bär volymen.
+3. **Wordmarks före AI-motiv.** Wordmarken ger rätt resultat varje gång och behöver ingen granskning. De bär volymen.
    AI-motiven från veckokörningen blir ett tillval.
 4. **Magisk länk i stället för lösenord.** Klubben loggar in från mejlet. Adresser finns för 1 422 klubbar.
 5. **Dela först, publicera sedan.** Klubben får färdiga inlägg och delar dem från mobilen. Direkt publicering till
@@ -131,10 +131,10 @@ avstängt tills mejltjänsten är inställd och `KLUBBMEJL_SEND=1`). Provas med 
 
 | Steg | Vad Craft gör |
 |---|---|
-| 1. Design | Väljer ordmallar, en egen fil eller sparade designer – eller laddar upp ett eget märke |
+| 1. Design | Väljer wordmarks, en egen fil eller sparade designer – eller laddar upp ett eget märke |
 | 2. Produkter | Väljer plagg. Vid varje valt plagg: plaggets färg och tryckets plats, med ytans mått och var regeln kommer ifrån |
 | 3. Klubbar | Söker och väljer klubbar |
-| 4. Texter | Ordmallens texter och fördelningen av flera designer |
+| 4. Texter | Wordmarkets texter och fördelningen av flera designer |
 | 5. Förhandsvisning | Ser varje klubbs produkter med bildgranskarens besked, kan vrida plagget i 3D, och godkänner |
 | 6. Sociala medier | Egen sida (`/newwave/craft/klubbkollektion/sociala-medier?design=`): fotografierna, filmen till Stories och TikTok, produkterna i 3D, story, affisch och texter per klubb |
 
@@ -170,7 +170,7 @@ Fyra regler som gäller i guiden:
 - **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et, med deras mått
   (cirka 9 × 4,5 cm och 22 × 7 cm; 120-serien lånar systerplaggens, eftersom API:et saknar mått för den). Mitt på
   bröstet är förvalet: API:et tillåter placeringen ("Chest") men ger ingen storlek för den, så måttet är vårt –
-  högst 22 × 26 cm på alla plagg, bredden ordmallarna är gjorda för (förut 28 × 32 cm, vilket fyllde hela framstycket
+  högst 22 × 26 cm på alla plagg, bredden wordmarken är gjorda för (förut 28 × 32 cm, vilket fyllde hela framstycket
   på en t-shirt). Robin bekräftade 2 december att plagget inte sätter någon största storlek: New Waves ytor är
   rekommendationer, utom de som är märkta som gräns eller som ej tryckbara. Trycket blir aldrig större än ytan.
 - **På en hoodie ligger brösttrycket under snörena.** Plagget trycks med snörena undanlagda, och i bilden hänger de
@@ -196,7 +196,7 @@ I den här ordningen, eftersom varje steg går att visa och använda för sig:
 | 3a. Material per produkt | När en produkt laddats upp får klubben ett paket: inlägg till Instagram och Facebook, story, text till nyhetsbrevet, A4-affisch med QR-kod, miljöbild | `lib/poc/content.ts` gör redan allt det här för alla klubbar | Paketet mejlas (Resend finns i projektet). Länken i inlägget går till klubbens shop hos Intersport, vilket kräver adressen från New Wave |
 | 3b. Klubbens sida | En sida för mobilen: veckans material, knappen Dela, tidigare material | `/newwave/klubbar/[id]` fungerar redan för alla klubbar | Inloggning med magisk länk, tabeller för klubbkonton och sessioner i stället för en länk signerad med adminlösenordet |
 | 3c. Klubbens profil | Färger, märke, ton och egna regler per klubb | Registret, varumärkesläsningen och regeltolkningen från oktober | Profilen byggs ur registret för alla klubbar och sparas i Postgres. Åsa IF tas bort ur koden |
-| 3d. Veckokörningen | En gång i veckan per klubb: tillfälle ur kalendern, produkt ur ordmallarna, material, mejl med Godkänn, Neka och Egen idé | Söndagskörningen och godkännandena från oktober, säsongerna från november | Schemat, kön, tak för antal modellanrop per klubb, och att godkännandet laddar upp till New Wave i stället för till demoshoppen |
+| 3d. Veckokörningen | En gång i veckan per klubb: tillfälle ur kalendern, produkt ur wordmarken, material, mejl med Godkänn, Neka och Egen idé | Söndagskörningen och godkännandena från oktober, säsongerna från november | Schemat, kön, tak för antal modellanrop per klubb, och att godkännandet laddar upp till New Wave i stället för till demoshoppen |
 | 3e. Chatten | Klubben ber agenten om ett inlägg efter en match eller en nyhet | Klubbagenten från oktober | Klubbens profil i stället för hårdkodade texter, sparad historik |
 | 3f. Publicering | Inlägg läggs upp direkt i klubbens kanaler på vald tid | – | Koppling mot Meta eller en publiceringstjänst. Störst och osäkrast, därför sist |
 
@@ -245,10 +245,10 @@ januari. Direkt publicering beror på Metas granskning och går inte att tidsät
 | Risk | Hantering |
 | --- | --- |
 | 3D-modellerna håller inte kvaliteten | Granskning per modell. Fotot är alltid reserv, och det är New Waves eget |
-| Modellanropen drar iväg i veckokörningen | Ordmallar som grund, tak per klubb och vecka, bildmodellen bara på begäran |
+| Modellanropen drar iväg i veckokörningen | Wordmarks som grund, tak per klubb och vecka, bildmodellen bara på begäran |
 | Klubbarna öppnar inte mejlen | Mät öppningar och delningar från start. Craft ser vilka klubbar som är aktiva |
 | Mejl till föreningsadresser hamnar i skräpposten | Egen avsändardomän med rätt inställningar hos Resend, och utskick i små omgångar först |
-| Sortimentet eller tryckytan blir något annat än vi byggt för | Frågorna 6 och 7 till Robin. Ordmallarna har redan en liten version |
+| Sortimentet eller tryckytan blir något annat än vi byggt för | Frågorna 6 och 7 till Robin. Wordmarken har redan en liten version |
 | Klubbens konto hamnar hos fel person | Länken går bara till föreningens egen adress. Craft kan stänga ett konto |
 
 ## 9. Först i tur

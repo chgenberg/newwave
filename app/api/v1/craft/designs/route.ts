@@ -32,7 +32,7 @@ export async function GET() {
 }
 
 /**
- * Skapar Crafts design. En ordmall: JSON `{ name, template }`. En uppladdad fil: formulär med `name` och `file`
+ * Skapar Crafts design. Ett wordmark: JSON `{ name, template }`. En uppladdad fil: formulär med `name` och `file`
  * (PNG, JPG, WEBP eller SVG). Filen sparas som PNG med genomskinlig bakgrund, i databasen tillsammans med designen.
  * Kräver Crafts inloggning.
  */
@@ -53,9 +53,9 @@ export async function POST(req: Request) {
       return Response.json({ design: view(design) });
     }
     const parsed = Wordmark.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return Response.json({ error: "Välj en ordmall och ge designen ett namn." }, { status: 400 });
+    if (!parsed.success) return Response.json({ error: "Välj ett wordmark och ge designen ett namn." }, { status: 400 });
     const template = await findTemplate(parsed.data.template);
-    if (!template) return Response.json({ error: "Ordmallen finns inte." }, { status: 404 });
+    if (!template) return Response.json({ error: "Wordmarket finns inte." }, { status: 404 });
     // En mall som Craft själv importerat delas, så att klubbarnas shoppar och tryckeriet kan rita den.
     if (template.source !== "inbyggd") await publishTemplates([template.id]);
     const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id } });

@@ -65,7 +65,7 @@ const toClubProduct = (r: Row): ClubProduct => ({
 export type ClubProductDraft = Omit<ClubProduct, "id" | "createdAt" | "status" | "customPrice"> & { status?: ClubProductStatus };
 
 /**
- * Skapar eller uppdaterar klubbprodukter, unika på design × klubb × artikel × variant (ordmallens texter, "" för
+ * Skapar eller uppdaterar klubbprodukter, unika på design × klubb × artikel × variant (wordmarkets texter, "" för
  * mallens egna). Ett pris som Craft satt själv behålls. Tar tusentals rader åt gången.
  */
 export async function upsertClubProducts(rows: ClubProductDraft[]): Promise<ClubProduct[]> {

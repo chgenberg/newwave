@@ -66,7 +66,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
       <div className="flex items-center gap-3">
         <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Klubbkollektion</h1>
         <Info label="Om klubbkollektionen">
-          Gör en design en gång – en ordmall eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
+          Gör en design en gång – ett wordmark eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
         </Info>
       </div>
       <CollectionBuilder templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} />

@@ -8,7 +8,7 @@ const TEMPLATE = /^[a-z0-9-]{2,40}$/;
 
 /**
  * Förhandsbilden av klubbens stickade halsduk: samma mönster som stickfilen, ritad en gång och sparad. Med `t=` bär
- * halsduken ordmallen (med `m` och `u` i en variants texter), med `d=` den uppladdade designen som motiv; utan dem den
+ * halsduken wordmarket (med `m` och `u` i en variants texter), med `d=` den uppladdade designen som motiv; utan dem den
  * klassiska klubbhalsduken.
  */
 export async function GET(req: Request) {

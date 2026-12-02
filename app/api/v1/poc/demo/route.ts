@@ -9,7 +9,7 @@ const ID = z.string().min(1).max(80);
 const Body = z.discriminatedUnion("action", [
   /** Loggar in Craft, tryckeriet och stickeriet på en gång: med Crafts lösenord, eller som redan inloggad Craft. */
   z.object({ action: z.literal("start"), password: z.string().max(200).optional() }),
-  /** En av demons ordmallar (`template`) eller en uppladdad design (`designId`), till de valda klubbarna. */
+  /** Ett av demons wordmarks (`template`) eller en uppladdad design (`designId`), till de valda klubbarna. */
   z.object({ action: z.literal("publicera"), template: z.string().max(40).optional(), designId: ID.optional(), clubIds: z.array(ID).min(1).max(3) }),
   z.object({ action: z.literal("order"), clubId: ID, designId: ID }),
   z.object({ action: z.literal("producent"), orderId: ID, producer: z.enum(["tryckeri", "stickeri"]) }),

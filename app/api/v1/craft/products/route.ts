@@ -32,7 +32,7 @@ const Body = z.object({
   clubId: CLUB,
   designId: z.string().min(1).max(40),
   sku: z.string().min(1).max(40),
-  /** Ordmallens texter i produkten; saknas = mallens egna. */
+  /** Wordmarkets texter i produkten; saknas = mallens egna. */
   variant: VariantChoiceSchema.optional(),
   /** Plaggets färg: "auto", "klubb" eller #RRGGBB (se ColorChoices i lib/poc/build.ts). */
   color: z.string().max(10).optional(),

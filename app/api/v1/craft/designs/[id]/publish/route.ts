@@ -13,7 +13,7 @@ const Body = z.object({
   skus: z.array(z.string().max(40)).min(1).max(20),
   /** Plaggets färg per artikelnummer (se ColorChoices i lib/poc/build.ts). */
   colors: ColorChoices.optional(),
-  /** Ordmallens texter per klubb, en produkt per variant (se VariantChoices i lib/poc/build.ts). Saknas = mallens egna. */
+  /** Wordmarkets texter per klubb, en produkt per variant (se VariantChoices i lib/poc/build.ts). Saknas = mallens egna. */
   variants: VariantChoices.optional(),
   /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
   zones: ZoneChoices.optional(),

@@ -82,7 +82,7 @@ export const POC_BASES: NwProduct[] = [
     priceSek: 499,
     sizes: WEAR,
     printArea: { widthCm: 12, heightCm: 12, method: "Transfer" },
-    // Låret: på högra benet, mitt emot Crafts logga på det vänstra. 12 cm brett, så att ordmallen trycks hel (med
+    // Låret: på högra benet, mitt emot Crafts logga på det vänstra. 12 cm brett, så att wordmarket trycks hel (med
     // underraden) och inte i sin lilla version som bröstloggorna.
     bilaga2: [zone("lar", "Låret", [120, 120], ["transfer", "screentryck"], [-0.1, 0.12])],
     seasons: ["höst", "vinter", "vår"],

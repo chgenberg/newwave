@@ -3,7 +3,7 @@
  *
  * Stickat (halsduken, som görs av stickeriet) och broderat (kepsen) är dolda – inte borttagna. Koden, katalogen,
  * stickeriets sida och redan skapade produkter finns kvar, men de går inte att välja i klubbkollektionen, läggs inte
- * till i shopparna, föreslås inte i säsongerna, följer inte med i den guidade demon och visas inte i ordmärkets
+ * till i shopparna, föreslås inte i säsongerna, följer inte med i den guidade demon och visas inte i wordmarkets
  * förhandsvisning. Halsduken kommer tillbaka: den går samma väg som de tryckta plaggen, genom API:et med tekniken
  * "Knit", men finns inte i New Waves sortiment än. Mössor är inte med i första versionen (Robin, 2 december 2026).
  *

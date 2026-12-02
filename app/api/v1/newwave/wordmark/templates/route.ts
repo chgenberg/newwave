@@ -44,5 +44,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id") ?? "";
-  return (await removeTemplate(id)) ? new Response(null, { status: 204 }) : Response.json({ error: "Bara egna mallar kan tas bort." }, { status: 404 });
+  const utfall = await removeTemplate(id);
+  if (utfall === "borttagen") return new Response(null, { status: 204 });
+  return utfall === "används" ? Response.json({ error: "Wordmarket används av klubbar eller kollektioner och kan inte tas bort." }, { status: 409 }) : Response.json({ error: "Bara egna wordmarks kan tas bort." }, { status: 404 });
 }

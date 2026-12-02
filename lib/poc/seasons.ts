@@ -14,7 +14,7 @@ import { doldIFlodet } from "./urval";
  * regnperiod… nu är det maj… och då vill vi snabbt replikera den".
  *
  * - Raderna: kampanjkalenderns tillfällen (lib/newwave/craftCalendar.ts) och Crafts egna säsonger – säsongsstart,
- *   cupsäsong, sommarlov, regnperiod och jul. Varje rad föreslår New Waves blankplagg efter årstiden och en ordmall,
+ *   cupsäsong, sommarlov, regnperiod och jul. Varje rad föreslår New Waves blankplagg efter årstiden och ett wordmark,
  *   och länkar till klubbkollektionen med förvalen.
  * - Planerna: en design, klubbarna, produkterna och dagen den ska publiceras. `runDuePlans` publicerar planerna vars
  *   dag kommit (routen POST /api/v1/craft/sasong/kor), `runPlan` en plan direkt ("Publicera nu").
@@ -104,7 +104,7 @@ const OWN: Own[] = [
 /** Kalenderns tillfällen som Crafts egna säsonger redan täcker. */
 const COVERED = new Set(["Säsongsstart", "Jul", "Julafton"]);
 
-/** Ordmallen per tillfälle i kalendern, annars per årstid. */
+/** Wordmarket per tillfälle i kalendern, annars per årstid. */
 const OCCASION_TEMPLATE: Record<string, string> = {
   "Fars dag": "skuggserif",
   Julmarknad: "lagerkrans",
@@ -133,7 +133,7 @@ export type SeasonRow = ContentSeason & {
   brief: string;
   /** Föreslagna produkter: New Waves blankplagg (artikelnumret är New Waves produktnummer), och halsduken när den är med i flödet. */
   skus: string[];
-  /** Föreslagen ordmall och dess namn. */
+  /** Föreslaget wordmark och dess namn. */
   template: string;
   templateName: string;
   /** Designens namn: säsongen och året. */

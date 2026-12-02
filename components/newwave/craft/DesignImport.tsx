@@ -105,11 +105,11 @@ const GUIDE_INFO = (
   </Info>
 );
 const MAX_UPLOAD = 10_000_000;
-const ACCEPT = ".svg,image/svg+xml,.ai,.pdf,application/pdf,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp";
+const ACCEPT = ".svg,image/svg+xml,.ai,.pdf,application/pdf,.eps,application/postscript,application/eps,image/x-eps,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp";
 const fileKind = (f: File) =>
-  /\.svg$/i.test(f.name) || f.type === "image/svg+xml" ? "svg" : /\.(ai|pdf)$/i.test(f.name) || f.type === "application/pdf" ? "vector" : /\.(png|jpe?g|webp)$/i.test(f.name) || /^image\/(png|jpeg|webp)$/.test(f.type) ? "image" : null;
+  /\.svg$/i.test(f.name) || f.type === "image/svg+xml" ? "svg" : /\.(ai|pdf|eps)$/i.test(f.name) || /^(application\/(pdf|postscript|eps)|image\/x-eps)$/.test(f.type) ? "vector" : /\.(png|jpe?g|webp)$/i.test(f.name) || /^image\/(png|jpeg|webp)$/.test(f.type) ? "image" : null;
 
-/** AI, PDF och bilder görs om till SVG på servern, utan AI. */
+/** AI, PDF, EPS och bilder görs om till SVG på servern, utan AI. */
 async function convertFile(file: File): Promise<Converted> {
   const res = await fetch("/api/v1/newwave/wordmark/convert", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
   const json = (await res.json().catch(() => ({}))) as Converted & { error?: string };
@@ -200,20 +200,30 @@ const fontRows = (draft: Imported, matches: Matches) =>
     return options?.length ? [{ text: g.text, used, best: options[0] }] : [];
   });
 
-/** Raden under förhandsvisningen: vilket typsnitt varje text fick och hur likt originalet det är. */
+/**
+ * Raden under förhandsvisningen: vilket typsnitt varje text fick och hur likt originalet det är. På sidan står bara
+ * namnen och siffrorna; vad de betyder står bakom frågetecknet.
+ */
 function MatchLine({ draft, matches }: { draft: Imported; matches: Matches }) {
   const rows = fontRows(draft, matches);
   if (!rows.length) return null;
+  const far = rows.some((r) => !r.used || r.used.score < MATCH_MIN);
   return (
-    <p className="text-[13px] leading-snug text-[var(--nw-ink)]">
-      <span className="font-semibold">Typsnitten mätta mot originalet:</span>{" "}
-      {rows.map((r, i) => (
-        <span key={r.text}>
-          {i ? " · " : ""}”{r.text}” → {!r.used ? `inget nära – bäst ${r.best.label} ${r.best.score} %` : r.used.score >= MATCH_MIN ? `${r.used.label} (${r.used.score} % likt)` : `${r.used.label} (${r.used.score} % – närmast, men inget licensierat typsnitt är riktigt likt)`}
-        </span>
-      ))}
-      <span className="text-[var(--nw-muted)]"> · finjustera i designstudion</span>
-    </p>
+    <div className="flex items-center gap-2.5">
+      <p className="min-w-0 text-[12.5px] leading-snug text-[var(--nw-muted)]">
+        <span className="font-medium text-[var(--nw-ink)]">Typsnitt</span>{" "}
+        {rows.map((r, i) => (
+          <span key={r.text}>
+            {i ? " · " : ""}”{r.text}” {r.used ? `${r.used.label} ${r.used.score} %` : `inget nära (bäst ${r.best.label} ${r.best.score} %)`}
+          </span>
+        ))}
+      </p>
+      <Info label="Om typsnitten">
+        Varje text i filen är mätt mot de licensierade typsnitten, bokstav för bokstav. Siffran är hur likt originalet det valda typsnittet är.
+        {far ? <span className="mt-2 block">Där siffran är låg finns inget licensierat typsnitt som är riktigt likt – det närmaste är valt.</span> : null}
+        <span className="mt-2 block">Typsnitt, storlek och läge finjusteras i designstudion.</span>
+      </Info>
+    </div>
   );
 }
 
@@ -263,9 +273,13 @@ function partBox(c: Candidate, aspect: number) {
   return { left: `${((x + PAD) / w) * 100}%`, top: `${((y + PAD) / h) * 100}%`, width: `${(bw / w) * 100}%`, height: `${(bh / h) * 100}%` };
 }
 
-const select = "nw-input h-9 py-0 pr-7 text-[12.5px]";
+const select = "h-7 min-w-0 rounded-[7px] border border-[var(--nw-line)] bg-white px-1.5 text-[12px] text-[var(--nw-ink)] outline-none focus:border-[#0A84FF]";
+const panelHead = "flex h-9 shrink-0 items-center border-b border-[var(--nw-line)] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--nw-muted)]";
 
-/** Delarna som agenten såg dem, med numren från bilden, och rollen var och en fick – som Craft kan ändra. */
+/**
+ * Delarna som agenten såg dem, med numren från bilden, och rollen var och en fick – som Craft kan ändra. Samma
+ * uppställning som i designstudion: bilden till vänster, delarna och färgerna som paneler till höger, en rad per del.
+ */
 function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => void }) {
   const { described, reading } = read;
   const hexes = [...new Set(described.candidates.flatMap((c) => c.colors))];
@@ -273,104 +287,103 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
   const [hot, setHot] = useState<number | null>(null);
   const shown = hot === null ? undefined : described.candidates.find((c) => c.i === hot);
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2.5">
         <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Justera tolkningen</p>
-        <Info label="Om att justera tolkningen">Peka på en rad, så syns delen i bilden. Numren är desamma som agenten såg. Under Färgerna väljer ni vilken av klubbens färger varje färg i originalet blir.</Info>
+        <Info label="Om att justera tolkningen">
+          Peka på en rad, så syns delen i bilden. Numren är desamma som agenten såg. Rollen avgör vad delen byts mot för varje klubb. Är texten former i filen väljer ni också stilen på typsnittet och om den ska stå i versaler. Under Färger väljer ni vilken av klubbens färger varje färg i originalet blir.
+        </Info>
       </div>
-      <div className="grid items-start gap-4 min-[860px]:grid-cols-[minmax(0,340px)_1fr]">
-        <div className="relative overflow-hidden rounded-[14px] bg-[#8E8E8E] min-[860px]:sticky min-[860px]:top-24">
-          {/* eslint-disable-next-line @next/next/no-img-element -- agentens bild av designen */}
-          <img src={described.annotated} alt="Designen med numrerade delar" onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className="block w-full" />
-          {shown && aspect ? (
-            <span className="pointer-events-none absolute rounded-[4px] shadow-[0_0_0_2px_#fff,0_0_0_9999px_rgba(0,0,0,0.45)] transition-all duration-150" style={partBox(shown, aspect)} aria-hidden />
-          ) : null}
+      <div className="grid overflow-hidden rounded-[14px] border border-[var(--nw-line)] bg-white min-[860px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="grid place-items-center bg-[#8E8E8E]">
+          <div className="relative w-full">
+            {/* eslint-disable-next-line @next/next/no-img-element -- agentens bild av designen */}
+            <img src={described.annotated} alt="Designen med numrerade delar" onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} className="block w-full" />
+            {shown && aspect ? (
+              <span className="pointer-events-none absolute rounded-[4px] shadow-[0_0_0_2px_#fff,0_0_0_9999px_rgba(0,0,0,0.45)] transition-all duration-150" style={partBox(shown, aspect)} aria-hidden />
+            ) : null}
+          </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-4">
-          <ol className="divide-y divide-[var(--nw-line)] overflow-hidden rounded-[14px] border border-[var(--nw-line)] bg-white">
+        <div className="flex min-w-0 flex-col border-t border-[var(--nw-line)] min-[860px]:border-l min-[860px]:border-t-0">
+          <h4 className={panelHead}>Delar</h4>
+          <ol className="flex flex-col p-1.5">
             {described.candidates.map((c) => {
               const role = reading.roles[c.i] ?? "ornament";
               const style = reading.styles?.[c.i] ?? defaultStyle(role);
               const setStyle = (s: Partial<typeof style>) => onChange({ ...reading, styles: { ...reading.styles, [c.i]: { ...style, ...s, picked: true } } });
               const detail = partDetail(c);
               return (
-                <li
-                  key={c.i}
-                  onMouseEnter={() => setHot(c.i)}
-                  onMouseLeave={() => setHot(null)}
-                  onFocus={() => setHot(c.i)}
-                  onBlur={() => setHot(null)}
-                  className={`grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors ${hot === c.i ? "bg-[var(--nw-soft)]" : ""}`}
-                >
-                  <span className="grid h-7 w-7 place-items-center rounded-[8px] text-[12px] font-bold text-black" style={{ background: PART_HUES[c.i % PART_HUES.length] }}>
+                <li key={c.i} onMouseEnter={() => setHot(c.i)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(c.i)} onBlur={() => setHot(null)} className={`flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-[7px] px-1.5 py-1 transition-colors ${hot === c.i ? "bg-[var(--nw-soft)]" : ""}`}>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] text-[11px] font-bold text-black" style={{ background: PART_HUES[c.i % PART_HUES.length] }}>
                     {c.i}
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{partTitle(c)}</span>
-                    <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--nw-muted)]">
-                      {c.colors.map((h) => (
-                        <span key={h} title={h} className="h-3 w-3 rounded-full ring-1 ring-black/10" style={{ background: h }} />
-                      ))}
-                      {detail ? <span className="truncate">{detail}</span> : null}
-                    </span>
-                  </span>
-                  <select value={role} onChange={(e) => onChange({ ...reading, roles: { ...reading.roles, [c.i]: e.target.value as ReadRole } })} aria-label={`Roll för del ${c.i}`} className={`${select} w-[164px]`}>
-                    {READ_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {READ_ROLE_LABEL[r]}
-                      </option>
+                  <span className="flex min-w-[90px] flex-1 items-center gap-1.5 text-[12.5px]">
+                    <span className="truncate font-medium text-[var(--nw-ink)]">{partTitle(c)}</span>
+                    {c.colors.map((h) => (
+                      <span key={h} title={h} className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: h }} />
                     ))}
-                  </select>
+                    {detail ? <span className="hidden truncate text-[11.5px] text-[var(--nw-muted)] min-[1100px]:inline">{detail}</span> : null}
+                  </span>
                   {c.kind !== "text" && isTextRole(role) ? (
-                    <span className="col-span-2 col-start-2 flex flex-wrap items-center justify-end gap-2">
-                      <span className="basis-full text-[11.5px] text-[var(--nw-muted)] sm:mr-auto sm:basis-auto">Texten är former – välj stilen</span>
-                      <select value={style.font} onChange={(e) => setStyle({ font: e.target.value as FontRole })} aria-label={`Typsnittets stil för del ${c.i}`} className={`${select} min-w-0 flex-1 sm:w-[140px] sm:flex-none`}>
+                    <>
+                      <select value={style.font} onChange={(e) => setStyle({ font: e.target.value as FontRole })} aria-label={`Typsnittets stil för del ${c.i}`} title="Texten är former i filen – välj typsnittets stil" className={`${select} w-[112px]`}>
                         {FONT_ROLES.map((f) => (
                           <option key={f} value={f}>
                             {FONT_ROLE_LABEL[f]}
                           </option>
                         ))}
                       </select>
-                      <select value={style.upper ? "upper" : "asis"} onChange={(e) => setStyle({ upper: e.target.value === "upper" })} aria-label={`Versaler för del ${c.i}`} className={`${select} min-w-0 flex-1 sm:w-[130px] sm:flex-none`}>
-                        <option value="upper">VERSALER</option>
-                        <option value="asis">Som namnet</option>
-                      </select>
-                    </span>
+                      <span className="flex h-7 shrink-0 rounded-[7px] border border-[var(--nw-line)] bg-white p-0.5" role="group" aria-label={`Versaler för del ${c.i}`}>
+                        {(
+                          [
+                            [true, "AA", "VERSALER"],
+                            [false, "Aa", "Som namnet"],
+                          ] as const
+                        ).map(([upper, label, title]) => (
+                          <button key={label} type="button" title={title} aria-label={title} aria-pressed={Boolean(style.upper) === upper} onClick={() => setStyle({ upper })} className="grid w-7 place-items-center rounded-[5px] text-[11.5px] text-[var(--nw-muted)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:font-medium aria-pressed:text-white">
+                            {label}
+                          </button>
+                        ))}
+                      </span>
+                    </>
                   ) : null}
+                  <select value={role} onChange={(e) => onChange({ ...reading, roles: { ...reading.roles, [c.i]: e.target.value as ReadRole } })} aria-label={`Roll för del ${c.i}`} className={`${select} w-[148px]`}>
+                    {READ_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {READ_ROLE_LABEL[r]}
+                      </option>
+                    ))}
+                  </select>
                 </li>
               );
             })}
           </ol>
-          <div>
-            <p className="text-[13px] font-semibold text-[var(--nw-ink)]">Färgerna</p>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-              {hexes.map((h) => (
-                <li key={h} className="flex items-center gap-3 rounded-[12px] border border-[var(--nw-line)] bg-white p-2">
-                  <span className="h-9 w-9 shrink-0 rounded-[9px] ring-1 ring-black/10" style={{ background: h }} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="font-mono text-[11px] uppercase text-[var(--nw-muted)]">{h}</span>
-                    <select
-                      value={reading.colors[h] ?? "auto"}
-                      onChange={(e) => {
-                        const colors = { ...reading.colors };
-                        if (e.target.value === "auto") delete colors[h];
-                        else colors[h] = e.target.value as ColorSlot;
-                        onChange({ ...reading, colors });
-                      }}
-                      aria-label={`Färgen ${h}`}
-                      className={`${select} h-8 w-full`}
-                    >
-                      {COLOR_CHOICES.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <h4 className={`${panelHead} border-t`}>Färger</h4>
+          <ul className="grid gap-x-3 gap-y-1 p-1.5 sm:grid-cols-2">
+            {hexes.map((h) => (
+              <li key={h} className="flex h-9 items-center gap-2 px-1.5">
+                <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: h }} />
+                <span className="w-[58px] shrink-0 font-mono text-[11px] uppercase text-[var(--nw-muted)]">{h}</span>
+                <select
+                  value={reading.colors[h] ?? "auto"}
+                  onChange={(e) => {
+                    const colors = { ...reading.colors };
+                    if (e.target.value === "auto") delete colors[h];
+                    else colors[h] = e.target.value as ColorSlot;
+                    onChange({ ...reading, colors });
+                  }}
+                  aria-label={`Färgen ${h}`}
+                  className={`${select} flex-1`}
+                >
+                  {COLOR_CHOICES.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </section>
@@ -412,7 +425,7 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
     const finish = () => setRun({ id, status: "", done: READ_STEPS, total: READ_STEPS, complete: true, ...READ_RUN });
     try {
       const kind = fileKind(file);
-      if (!kind) throw new Error("Välj en SVG-, AI-, PDF-, PNG- eller JPG-fil.");
+      if (!kind) throw new Error("Välj en SVG-, AI-, PDF-, EPS-, PNG- eller JPG-fil.");
       if (file.size > MAX_UPLOAD) throw new Error("Filen är för stor – max 10 MB.");
       let source: Pick<Converted, "svg" | "words" | "fonts">;
       if (kind === "svg") {
@@ -603,7 +616,7 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
               <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
             </svg>
             <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "reading" ? "Designen analyseras…" : "Dra in en fil här eller klicka för att välja"}</span>
-            <span className="text-[12.5px] text-[var(--nw-muted)]">SVG, AI, PDF, PNG eller JPG · max 10 MB · filen analyseras direkt</span>
+            <span className="text-[12.5px] text-[var(--nw-muted)]">SVG, AI, PDF, EPS, PNG eller JPG · max 10 MB · filen analyseras direkt</span>
           </label>
           {/* Frågetecknet är en knapp och får inte ligga i etiketten: det står i ytans vänstra hörn, där rutan har plats åt höger. */}
           <span className="absolute left-3 top-3 flex">{GUIDE_INFO}</span>

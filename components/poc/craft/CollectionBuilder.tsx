@@ -20,7 +20,7 @@ import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usab
 /**
  * Klubbkollektionen: Craft gör en eller flera designer en gång och publicerar dem som varje vald klubbs egna i
  * klubbarnas Intersport-shoppar – med klubbens namn, färger och märke. Flera designer fördelas så att klubbar i samma
- * kommun får olika design, och ordmallarnas texter kan bli varianter per klubb (smeknamn, ort, stadsdel).
+ * kommun får olika design, och wordmarkens texter kan bli varianter per klubb (smeknamn, ort, stadsdel).
  *
  * Stegen är flikar, ett i taget: design, produkter (med plaggets färg och tryckets plats vid varje plagg), klubbar,
  * texter och fördelning, förhandsvisning. I förhandsvisningen syns bildgranskarens besked om varje tryck, och varje
@@ -67,7 +67,7 @@ type Row = [string, string, string, string, string, string, string, string?, str
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string };
 type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
-/** En vald design: en ordmall som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
+/** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
 /** En publicering i omgångar, design för design: hur långt den kommit, så att den kan fortsätta efter ett fel. */
@@ -101,7 +101,7 @@ const OMGANGAR = 20;
 const PAGE = 40;
 /** Klubbar i fördelningen innan Craft vill se fler. */
 const DIST_PAGE = 60;
-/** Ordmallarna som syns innan Craft vill se alla: två rader. */
+/** Wordmarken som syns innan Craft vill se alla: två rader. */
 const TEMPLATES_SHOWN = 10;
 /** Förvalda produkter: de två första plaggen och halsduken. */
 /** New Waves t-shirt och hoodie (de med mått och ytor ur API:et) när sortimentet är hämtat; annars de två första plaggen och halsduken. */
@@ -110,7 +110,7 @@ const defaultSkus = (products: ProductOption[]) => {
   const nwg = NWG_FORVAL.filter((sku) => products.some((p) => p.sku === sku));
   return nwg.length ? nwg : [...products.filter((p) => p.kind === "plagg").slice(0, 2), ...products.filter((p) => p.kind === "halsduk")].map((p) => p.sku);
 };
-/** Klubben som ordmallarna visas med innan någon klubb är vald. */
+/** Klubben som wordmarken visas med innan någon klubb är vald. */
 const SAMPLE = "storvreta-ibk";
 
 const fold = (s: string) =>
@@ -617,7 +617,7 @@ export function CollectionBuilder({
   const previewDone = Boolean(previewNow && Object.keys(previewNow.perKlubb).length >= previewNow.total);
   // Beskeden gäller allt som visas, så de räknas först när alla klubbar är hämtade – i klubbarnas ordning.
   const previewItems = previewNow && previewDone ? previewClubs.flatMap((id) => previewNow.perKlubb[id] ?? []) : null;
-  /** Klubbarna i förhandsvisningen vars halsduk inte kan bära ordmallen. */
+  /** Klubbarna i förhandsvisningen vars halsduk inte kan bära wordmarket. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
   const at = ORDER.indexOf(steg);
@@ -756,14 +756,14 @@ export function CollectionBuilder({
         title="Designerna"
         info={
           <>
-            Välj en eller flera. En ordmall sätter in klubbens namn, färger och märke; en egen fil trycks som den är i klubbens färger. Väljer ni flera fördelas de över klubbarna, så att klubbar i samma kommun får olika. Mallarna visas här med {byId.get(sample)?.name ?? "en klubb"} som exempel.
+            Välj en eller flera. Ett wordmark sätter in klubbens namn, färger och märke; en egen fil trycks som den är i klubbens färger. Väljer ni flera fördelas de över klubbarna, så att klubbar i samma kommun får olika. Mallarna visas här med {byId.get(sample)?.name ?? "en klubb"} som exempel.
           </>
         }
         aside={
           <div className="flex rounded-full bg-[var(--nw-soft)] p-0.5" role="group" aria-label="Designens källa">
             {(
               [
-                ["ordmall", "Ordmall"],
+                ["ordmall", "Wordmark"],
                 ["fil", "Egen fil"],
                 ["sparad", `Sparade${designs.length ? ` (${designs.length})` : ""}`],
               ] as const
@@ -817,7 +817,7 @@ export function CollectionBuilder({
                 </button>
               ) : null}
               <Link href="/newwave/craft/designa/ordmarken" className="text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                Gör en egen ordmall av en fil
+                Gör ett eget wordmark av en fil
               </Link>
             </div>
           </>
@@ -883,7 +883,7 @@ export function CollectionBuilder({
                     </span>
                     <span className="mt-1.5 block truncate px-1 text-[12.5px] font-medium text-[var(--nw-ink)]">{d.name}</span>
                     <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
-                      {d.type === "fil" ? "Egen fil" : "Ordmall"} · {d.published ? `i ${plural(d.clubs ?? 0, "shop", "shoppar")}` : new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short" }).format(new Date(d.createdAt))}
+                      {d.type === "fil" ? "Egen fil" : "Wordmark"} · {d.published ? `i ${plural(d.clubs ?? 0, "shop", "shoppar")}` : new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short" }).format(new Date(d.createdAt))}
                     </span>
                     {on ? (
                       <span className="absolute right-2.5 top-2.5">
@@ -896,7 +896,7 @@ export function CollectionBuilder({
             })}
           </ul>
         ) : (
-          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Inga sparade designer än. Välj en ordmall eller ladda upp en fil.</p>
+          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Inga sparade designer än. Välj ett wordmark eller ladda upp en fil.</p>
         )}
 
         {chosen.length ? (
@@ -924,7 +924,7 @@ export function CollectionBuilder({
                       />
                     </label>
                   )}
-                  <span className="hidden shrink-0 text-[12px] text-[var(--nw-muted)] sm:inline">{c.type === "fil" ? "Egen fil" : "Ordmall"}</span>
+                  <span className="hidden shrink-0 text-[12px] text-[var(--nw-muted)] sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
                   {saved?.published ? (
                     <button type="button" disabled={removing === saved.id} onClick={() => removeEverywhere(saved)} className="nw-hit shrink-0 text-[12.5px] font-medium text-[#9B1C1C] underline underline-offset-4 disabled:opacity-50">
                       {removing === saved.id ? "Tar bort…" : `Ta bort designen ur alla klubbar (${fmtN(saved.clubs ?? 0)})`}
@@ -1187,14 +1187,14 @@ export function CollectionBuilder({
         info={
           chosen.length > 1
             ? "Klubbar i samma kommun får olika designer så långt det går. Här ändrar ni design och texter för en enskild klubb."
-            : "Ordmallens texter gäller alla klubbar. Här ändrar ni dem för en enskild klubb, till exempel om den ska ha ett smeknamn eller en stadsdel."
+            : "Wordmarkets texter gäller alla klubbar. Här ändrar ni dem för en enskild klubb, till exempel om den ska ha ett smeknamn eller en stadsdel."
         }
       >
         {anyWordmark ? (
           <div className="rounded-2xl bg-[var(--nw-soft)] p-3 sm:p-4">
             <p className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--nw-ink)]">
-              Ordmallens texter
-              <Info label="Om ordmallens texter">
+              Wordmarkets texter
+              <Info label="Om wordmarkets texter">
                 Huvudraden är mallens stora text och underraden den lilla. Varje variant blir en egen produkt i klubbens shop, till exempel ”AIK” + ”Solna” och ”AIK” + ”Norra”. Lämnar ni en egen text tom här skriver ni den per klubb längre ner – klubbar utan text får inte den varianten.
               </Info>
             </p>
@@ -1390,7 +1390,7 @@ export function CollectionBuilder({
         )}
         {classic.length ? (
           <p className="mt-3 text-[12.5px] leading-snug text-[var(--nw-muted)]">
-            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}: ordmallen går inte att sticka läsbart med deras namn i 120 maskors bredd. {classic[0].note}
+            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}: wordmarket går inte att sticka läsbart med deras namn i 120 maskors bredd. {classic[0].note}
           </p>
         ) : null}
       </Step>
