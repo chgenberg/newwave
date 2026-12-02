@@ -4,7 +4,8 @@ import path from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import { nwgBild, nwgBildadress, NwgFel, nwgGet } from "./client";
-import { type NwgBild, type NwgFarg, type NwgPlagg, type NwgSortiment, type Ruta, VINKEL_AV, VINKLAR, type Vinkel } from "./types";
+import { adobeHexTillSrgb, profilAv } from "./farg";
+import { type NwgBild, type NwgBildyta, type NwgFarg, type NwgPlagg, type NwgSortiment, type Ruta, VINKEL_AV, VINKLAR, type Vinkel } from "./types";
 
 /**
  * New Waves blankplagg som vi har dem hos oss: ett plagg per produktnummer, med färger, storlekar, SKU:er och
@@ -14,9 +15,9 @@ import { type NwgBild, type NwgFarg, type NwgPlagg, type NwgSortiment, type Ruta
 
 /**
  * Sortimentet på volymen (i produktion /app/.data, som är beständig). Skrivs atomiskt (en ny fil som byter namn), så
- * att den aldrig läses halvskriven.
+ * att den aldrig läses halvskriven. `NWG_SORTIMENT_FILE` pekar ut en annan fil, för prov med ett eget sortiment.
  */
-export const SORTIMENT_FILE = path.join(process.cwd(), ".data", "nwg", "sortiment.json");
+export const SORTIMENT_FILE = process.env.NWG_SORTIMENT_FILE?.trim() || path.join(process.cwd(), ".data", "nwg", "sortiment.json");
 
 // ── Svaret från API:et ──────────────────────────────────────────────────────
 
@@ -35,10 +36,22 @@ const ApiBild = z.object({
   angle: z.string(),
   url: z.string(),
   measurement: z.object({ x: z.number(), y: z.number(), x2: z.number(), y2: z.number(), lengthCm: z.number() }).nullish(),
-  /** Ytans typ stavas `preffered` i API:et. Den första ytan är den vi använder. */
-  areas: z.array(z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })).nullish(),
+  /** Ytorna New Wave ritat in i bilden. Typen stavas `preffered` i API:et och kan ha en kommentar efter ett understreck. */
+  areas: z.array(z.object({ type: z.string().nullish(), x: z.number(), y: z.number(), width: z.number(), height: z.number() })).nullish(),
 });
 type ApiBild = z.infer<typeof ApiBild>;
+
+/**
+ * API:ets yttyp som vår: delen före ett understreck avgör, resten är en kommentar ("preffered_Left chest"). En yta
+ * utan typ räknas som rekommenderad, som före typerna fanns. En typ vi inte känner ger null.
+ */
+export function ytTyp(type: string | null | undefined): Pick<NwgBildyta, "typ" | "not"> | null {
+  const [bas, ...rest] = (type ?? "").trim().split("_");
+  const not = rest.join(" ").trim();
+  const b = bas.toLowerCase().replace(/[^a-z]/g, "");
+  const typ = !b || b === "preffered" || b === "preferred" ? "rekommenderad" : b === "constrained" ? "grans" : b === "nonprintable" ? "ejtryck" : null;
+  return typ ? { typ, ...(not ? { not } : {}) } : null;
+}
 
 /** En SKU ur `GET /garments`. Färgens namn kan saknas, och bilderna läses var för sig så att en trasig inte fäller SKU:n. */
 const ApiSku = z.object({
@@ -82,7 +95,8 @@ const MAT_BREDD = 400;
 /** En bildpunkt hör till plagget när den är så här mycket mörkare än den vita bottnen i någon kanal. Klarar också vita plagg. */
 const TROSKEL = 8;
 
-type Matning = { bredd: number; hojd: number; ruta: Ruta; hex: string };
+/** `hex` är plaggets färg som fotots värden står, `srgb` samma färg i sRGB. */
+type Matning = { bredd: number; hojd: number; ruta: Ruta; hex: string; srgb: string };
 
 const avrunda = (v: number) => Math.round(v * 10_000) / 10_000;
 const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
@@ -93,8 +107,9 @@ const median = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
  * bottnen inte räknas. Null om inget plagg syns.
  *
  * Bildvärden ger samma förhandsbild i två versioner: oftast utan färgprofil, men ibland (första gången den hämtas) med
- * originalets Adobe RGB-profil. Profilen läses därför aldrig (`ignoreIcc`), så att färgen blir densamma vilken version
- * som än kommer: värdena som de står i bilden, så som New Waves egna förhandsbilder visas.
+ * originalets Adobe RGB-profil. Profilen läses därför aldrig (`ignoreIcc`), så att mätningen blir densamma vilken
+ * version som än kommer. Värdena är i Adobe RGB (lib/nwg/farg.ts) och räknas om till sRGB – utom om bilden uttryckligen
+ * är märkt som sRGB.
  */
 async function mat(foto: Buffer): Promise<Matning | null> {
   const meta = await sharp(foto).metadata();
@@ -141,7 +156,8 @@ async function mat(foto: Buffer): Promise<Matning | null> {
   const ur = kanaler[0].length ? kanaler : alla;
   if (!ur[0].length) return null;
   const hex = `#${ur.map((k) => median(k).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-  return { bredd, hojd, ruta: { x: avrunda(x0 / w), y: avrunda(y0 / h), w: avrunda(rw / w), h: avrunda(rh / h) }, hex };
+  const srgb = profilAv(meta.icc) === "srgb" ? hex : adobeHexTillSrgb(hex);
+  return { bredd, hojd, ruta: { x: avrunda(x0 / w), y: avrunda(y0 / h), w: avrunda(rw / w), h: avrunda(rh / h) }, hex, srgb };
 }
 
 /** Kör `gor` för varje sak, högst `samtidigt` åt gången. */
@@ -196,20 +212,22 @@ function gruppera(rader: ApiSku[]): { utkast: Utkast[]; fargnamn: Map<string, st
 /** Storlekarna minst först: efter storlekskodens tal, som i New Waves egen ordning. */
 const efterKod = (a: [string, string], b: [string, string]) => (Number(a[0]) || 0) - (Number(b[0]) || 0);
 
-let pagaende: Promise<{ plagg: number; skuer: number; bilder: number; synkadAt: string }> | null = null;
+export type Synkresultat = { plagg: number; skuer: number; bilder: number; synkadAt: string; /** Något som behöver ses över, på svenska. */ varningar: string[] };
+let pagaende: Promise<Synkresultat> | null = null;
 
 /**
  * Hämtar hela sortimentet från New Wave och skriver det till volymen. Varje foto (förhandsbilden) hämtas en gång och
  * mäts. Ger New Wave inga plagg, eller går mer än var tionde bild inte att hämta, ligger det gamla sortimentet kvar
  * och ett fel kastas. Två synkar samtidigt delar på en körning.
  */
-export function synkaSortiment(): Promise<{ plagg: number; skuer: number; bilder: number; synkadAt: string }> {
+export function synkaSortiment(): Promise<Synkresultat> {
   pagaende ??= synka().finally(() => (pagaende = null));
   return pagaende;
 }
 
-async function synka() {
+async function synka(): Promise<Synkresultat> {
   const start = Date.now();
+  const okandaTyper = new Set<string>();
   const { rader, olasta } = await hamtaSkuer();
   if (!rader.length) throw new NwgFel("New Wave gav inga plagg. Det gamla sortimentet ligger kvar.");
   const { utkast, fargnamn, okandaBilder } = gruppera(rader);
@@ -234,24 +252,32 @@ async function synka() {
     const farger = [...p.farger].map(([kod, f]): NwgFarg => {
       const bilder: Partial<Record<Vinkel, NwgBild>> = {};
       let hex: string | undefined;
+      let hexForut: string | undefined;
       for (const vinkel of VINKLAR) {
         const b = f.bilder[vinkel];
         const m = b && matt.get(b.adress);
         if (!b || !m) continue;
         // Färgen tas framifrån, annars ur den första vinkeln som finns.
-        hex ??= m.hex;
-        const yta = b.areas?.[0];
+        hex ??= m.srgb;
+        hexForut ??= m.hex;
+        const ytor = (b.areas ?? []).flatMap((a): NwgBildyta[] => {
+          const t = ytTyp(a.type);
+          if (!t) okandaTyper.add(String(a.type));
+          return t ? [{ ...t, x: a.x, y: a.y, w: a.width, h: a.height }] : [];
+        });
+        const yta = ytor.find((y) => y.typ === "rekommenderad");
         bilder[vinkel] = {
           url: b.adress,
           bredd: m.bredd,
           hojd: m.hojd,
           ruta: m.ruta,
           ...(b.measurement ? { matt: { x: b.measurement.x, y: b.measurement.y, x2: b.measurement.x2, y2: b.measurement.y2, langdCm: b.measurement.lengthCm } } : {}),
-          ...(yta ? { yta: { x: yta.x, y: yta.y, w: yta.width, h: yta.height } } : {}),
+          ...(yta ? { yta: { x: yta.x, y: yta.y, w: yta.w, h: yta.h } } : {}),
+          ...(ytor.length ? { ytor } : {}),
         };
       }
       // Namnet saknas ibland i New Waves data: då gäller namnet som samma kod har på ett annat plagg, annars koden.
-      return { kod, namn: f.namn ?? fargnamn.get(kod) ?? kod, hex: hex ?? "", bilder };
+      return { kod, namn: f.namn ?? fargnamn.get(kod) ?? kod, hex: hex ?? "", ...(hexForut ? { hexForut } : {}), bilder };
     });
     return { nr: p.nr, namn: p.namn ?? p.nr, farger, storlekar: [...p.storlekar].sort(efterKod).map(([kod, namn]) => ({ kod, namn })), ytor: p.ytor, skuer: p.skuer };
   });
@@ -273,9 +299,15 @@ async function synka() {
   last = null;
 
   const skuer = plagg.reduce((n, p) => n + Object.keys(p.skuer).length, 0);
-  const avvikelser = [olasta ? `${olasta} SKU:er gick inte att läsa` : "", utan ? `${utan} foton gick inte att mäta (${senasteFel})` : "", okandaBilder ? `${okandaBilder} bildadresser låg inte hos New Waves bildvärd` : ""].filter(Boolean);
+  // Stämmer förhandsbildernas färger fortfarande med originalen? (New Wave har sagt att de ska rätta förhandsbilderna.)
+  const fargvarning = await import("./foto").then((m) => m.fargkoll()).catch(() => null);
+  const varningar = [
+    okandaTyper.size ? `New Wave har yttyper vi inte känner: ${[...okandaTyper].slice(0, 5).join(", ")}. De ytorna är inte med.` : "",
+    fargvarning ?? "",
+  ].filter(Boolean);
+  const avvikelser = [olasta ? `${olasta} SKU:er gick inte att läsa` : "", utan ? `${utan} foton gick inte att mäta (${senasteFel})` : "", okandaBilder ? `${okandaBilder} bildadresser låg inte hos New Waves bildvärd` : "", ...varningar].filter(Boolean);
   console.log(`nwg/synk: ${plagg.length} plagg, ${skuer} SKU:er och ${matt.size} foton på ${Math.round((Date.now() - start) / 1000)} s${avvikelser.length ? ` – ${avvikelser.join(", ")}` : ""}`);
-  return { plagg: plagg.length, skuer, bilder: matt.size, synkadAt: fil.synkadAt };
+  return { plagg: plagg.length, skuer, bilder: matt.size, synkadAt: fil.synkadAt, varningar };
 }
 
 // ── Sortimentet medan servern kör ───────────────────────────────────────────
@@ -288,6 +320,7 @@ const BildForm = z.object({
   ruta: RutaForm,
   matt: z.object({ x: z.number(), y: z.number(), x2: z.number(), y2: z.number(), langdCm: z.number() }).optional(),
   yta: RutaForm.optional(),
+  ytor: z.array(RutaForm.extend({ typ: z.enum(["rekommenderad", "grans", "ejtryck"]), not: z.string().optional() })).optional(),
 });
 const SortimentForm = z.object({
   v: z.literal(1),
@@ -301,6 +334,7 @@ const SortimentForm = z.object({
           kod: z.string().regex(KOD),
           namn: z.string(),
           hex: z.string().regex(/^#[0-9A-F]{6}$/),
+          hexForut: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
           bilder: z.object({ fram: BildForm.optional(), bak: BildForm.optional(), vanster: BildForm.optional(), hoger: BildForm.optional() }),
         }),
       ),

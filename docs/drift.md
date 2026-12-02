@@ -86,6 +86,14 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
   välja, och står på integrationssidan.
 - **Bildgranskningen** anropar språkmodellen en gång per plagg, färg och yta, och sparar beskedet i databasen
   (`nwg_granskningar`). Den anropas aldrig per klubb.
+- **Fotona och färgerna:** New Waves foton är i Adobe RGB och räknas om till sRGB (`lib/nwg/farg.ts`). Sparade foton
+  och mockuper bär en version och görs om av sig själva när omräkningen ändras. Efter en ändring där ska sortimentet
+  hämtas på nytt, så att plaggens färger mäts om.
+- **Det som skickas till New Wave** begärs uttryckligen – för en kollektion i steget Sociala medier, eller per produkt
+  på integrationssidan – och utförs av serverns kö varje minut (`korBegarda` i `lib/nwg/stil.ts`): kontroll,
+  uppladdning, avstängning, påslagning. Tabellen `nwg_styles` är sanningen om vad som ligger hos New Wave, eftersom en
+  avstängd produkt inte syns i deras katalog. Ta aldrig bort en rad som laddats upp. Klubbarnas id:n hos New Wave
+  ligger i `nwg_lag` och får inte ändras. Läget, proven och låtsasservern står i `docs/merch-api-plan.md`, avsnitt 4–5.
 - **Provet av hela flödet:** `node scripts/nwg-flode.mjs --base <adress> --ut <mapp>` med `CRAFT_PASSWORD` och
   `DEMO_PASSWORD` i miljön. Det skapar en provdesign och dess klubbprodukter där det körs, och laddar inte upp något.
 

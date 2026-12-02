@@ -103,6 +103,27 @@ bildpunkter, högst 7 färger) och fransens färg i `color`. Ingen placeringsbil
 - Den nya hemligheten kommer som engångslänk i ett eget mejl. Den gamla slutar gälla när den nya är skapad.
 - `dryRun` på en provprodukt: ja, kör gärna.
 
+### New Waves kontroll (dryRun 2 december)
+
+Fem provprodukter gick igenom kontrollen utan fel: t-shirt och hoodie med tryck mitt på bröstet, ziphoodie med vänster
+bröst, en hoodie ur 120-serien och en junior-t-shirt. Svaret är `{ "success": true, "dryRun": true, "errors": [],
+"items": [] }`. Ett nej kommer som 400 med samma form och felen som meningar i `errors`. Svaren ligger i
+`.data/nwg/prov-2026-12-02/`.
+
+Tio avsiktligt felaktiga varianter visade vad kontrollen ser:
+
+| Fel | New Waves svar |
+| --- | --- |
+| Tryckfilen saknas bland filerna | `prints[0]: Print file … was not uploaded.` och `Style … color 100 has no print.` |
+| Placeringsbilden saknas | `placements[0]: Placement picture … was not uploaded.` |
+| Produktbilden saknas | `skus[0]: Picture … was not uploaded.` |
+| `widthCm` stämmer inte med PDF-sidan | `Print file "…" is 22 × 12.98 cm; the print is 30 × 12.98 cm. A print file's page must be the size it is printed, within 1 mm.` |
+| `leagueId` med versal och å | `shop: LeagueId "Konståkning" must be letters and digits only.` |
+| Ingen placeringsbild för färgen | `Color 100 has no placement picture.` |
+
+Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den kontrollerar **inte** värdet i
+`technique` (det gamla "Transfer" gick igenom) och inte att en SKU finns – det ansvaret är vårt.
+
 ### Det vi sett i de riktiga svaren
 
 - **Sortimentet (1 december):** 14 produktnummer och 1 212 SKU:er, inga Craft-plagg. 120-serien (Tee Unisex och Junior
@@ -142,16 +163,27 @@ bildpunkter, högst 7 färger) och fransens färg i `color`. Ingen placeringsbil
 | Tryckytorna, bildgranskningen före skapande, hoodiens tryck under snörena (`plagg.json`, `val`, `granska`, `snoren`) | I produktion |
 | Tryckfil och placeringsbild som PDF, produktbild, egen kontroll (`pdf`, `filer`) | I produktion |
 | Stilarna förberedda i `nwg_styles`, kön som förbereder (`stil`, `ko`) | I produktion: 95 förberedda, 7 med anmärkning, inget uppladdat |
-| JSON:en efter Robins exempel, avstängningen i klienten, läget som bara släpper igenom `dryRun` | Klart lokalt 2 december (steg 1), inte pushat |
-| Ytornas typer, sRGB, läge och avstängning per stil, uppladdningskön, gränssnittet, halsduken | Återstår: stegen nedan |
+| Steg 1: JSON:en efter Robins exempel, avstängningen i klienten, läget som bara släpper igenom `dryRun` | I produktion sedan 2 december (`13dca50`). Stilarna där är ombyggda i det nya formatet |
+| Steg 2, 3, 5 och 6: ytornas typer, fotona i sRGB, läget per stil med kö mot New Wave, gränssnittet | Klart lokalt 2 december, inte pushat |
+| Steg 4: `dryRun` på fem provprodukter | Klart 2 december: alla fem godkända, också med den slutliga koden |
+| En riktig provprodukt, skarpt läge, halsduken | Återstår: steg 7–9 |
 
 `NWG_SEND` styr vad som får lämna oss. Osatt: bara hämtning. `dryrun`: också kontrollen hos New Wave, där inget
 sparas. `1`: också uppladdning, avstängning och påslagning. På Railway är den osatt.
 
+**Proven** körs utan att röra New Wave, utom det första:
+
+| Skript | Vad |
+| --- | --- |
+| `scripts/nwg-dryrun.ts <id …>` | New Waves egen kontroll av en eller flera stilar. Sätter `NWG_SEND=dryrun` bara för sig självt |
+| `scripts/nwg-mock.mjs` | En låtsasserver som svarar som New Wave gjorde i kontrollen |
+| `scripts/nwg-uppladdning-prov.ts` | Hela vägen mot låtsasservern: kontroll, uppladdning, avstängning, påslagning, nya försök, fel (34 kontroller) |
+
+De två TypeScript-skripten körs med `JITI_ALIAS="{\"@\":\"$PWD\"}" node node_modules/.bin/jiti <skript>`.
+
 ## 5. Planen till färdigt
 
-Stegen i ordning. De som är kod utan beroenden (2, 3, 5 och 6) är uppskattningsvis två till tre arbetsdagar
-tillsammans. Resten styrs av hemligheten, Christophers besked och New Wave.
+Stegen i ordning. Steg 0–6 är gjorda 2 december. Steg 7–9 styrs av Christophers besked och New Wave.
 
 ### Steg 0 – Den nya hemligheten (klart 2 december)
 
@@ -160,81 +192,80 @@ med läsande anrop från båda: token och `/garments` svarar. `NWG_SEND` är osa
 
 Nästa byte görs enklast i Railways flik Variables (Edit på raden, sedan Deploy) och för hand i `.env.local`.
 
-### Steg 1 – Kontraktet (klart lokalt 2 december)
+### Steg 1 – Kontraktet (klart, i produktion)
 
 - `lib/nwg/mappning.ts` bygger JSON:en som exemplet: `technique: "DTF"`, `colorCode`, placeringsbildens fält `file`,
   produktbilderna en gång per färg på färgens första SKU, inget tomt `addons`. Id:n kontrolleras mot a–z och siffror
   innan något skickas.
 - `lib/nwg/client.ts` har `nwgSetActive` (`PUT …/active`) och läget `NWG_SEND=dryrun`.
-- Provat utan nät, med nätanropen utbytta: 20 kontroller, bland dem att ingenting lämnar oss när `NWG_SEND` är osatt
-  och att bara `dryRun` gör det i läget `dryrun`. En lokal design är byggd om genom appen i det nya formatet.
+- Pushat som `13dca50`, och de 102 stilarna i produktionen är ombyggda.
 
-**Klart när:** pushat, och de förberedda stilarna i produktionen är byggda om (deras sparade JSON har de gamla
-fältnamnen).
+### Steg 2 – Ytornas typer (klart lokalt)
 
-### Steg 2 – Ytornas typer
+- Synken sparar varje ytas typ och kommentar per bild (`ytor` i sortimentet): rekommenderad, gräns eller ej tryckbar.
+  En typ vi inte känner tas inte med, och synken säger till.
+- `lib/nwg/ytor.ts` är regeln: inget tryck över en ej tryckbar yta, och innanför en gräns när bilden har en.
+- Regeln gäller på två ställen. När produkten skapas kontrolleras hela ytan i färgens foto (`lib/nwg/val.ts`), före
+  bildgranskaren: en stoppad yta flyttar trycket till nästa som går, med skälet utskrivet. Före uppladdningen
+  kontrolleras själva trycket (`lib/nwg/filer.ts`), och ett stopp blir en anmärkning.
+- Provat med ett sortiment med två påhittade ytor: en ej tryckbar remsa över bröstet och en gräns som bara rymmer
+  vänster bröst flyttar båda trycket till vänster bröst. New Waves riktiga data har fortfarande bara rekommenderade
+  ytor, så inget plagg påverkas i dag.
 
-- Synken sparar varje ytas typ och kommentar per bild: `preffered`, `constrained`, `nonPrintable`. I dag sparas bara
-  den första ytan, utan typ.
-- Varje tryck kontrolleras mot ytorna i just den färgens foto: inte över en `nonPrintable`-yta, och innanför en
-  `constrained`-yta när bilden har en. Kontrollen görs när produkten skapas (samma spärr som bildgranskningen,
-  `godkandaUtkast`) och igen före uppladdningen. En stoppad produkt skapas inte, med skälet utskrivet.
-- En ny synk med den nya hemligheten visar om New Wave lagt in sådana ytor sedan 1 december.
+Känd begränsning: en gräns som är mindre än vår yta stoppar hela ytan i den färgen. Trycket krymps inte in i gränsen.
 
-**Klart när:** en yta av typen `nonPrintable` i provdata stoppar ett tryck som ligger över den, och dagens plagg går
-igenom som förut.
+### Steg 3 – Produktbilderna i sRGB (klart lokalt)
 
-### Steg 3 – Produktbilderna i sRGB
+- New Waves foton är i Adobe RGB. Fyra av fem original bär profilen. Resten saknar den men har samma färgvärden
+  (kontrollerat mot samma plagg i olika vinklar), och förhandsbilderna tappar den nästan alltid. Alla räknas om till
+  sRGB (`lib/nwg/farg.ts`). Vår omräkning ger samma resultat som bildbibliotekets efter profilen.
+- Synken mäter plaggens färger i sRGB och sparar det gamla värdet bredvid (`hexForut`), så att produkter skapade före
+  omräkningen hittar sin färg. Alla 130 färger har sitt gamla värde kvar.
+- Sparade foton och mockuper görs om av sig själva (de bär en version). Produktbilden till New Wave får sRGB-profilen
+  med sig.
+- Synken varnar om förhandsbildernas färger slutar stämma med originalen – New Wave har sagt att de ska rätta dem.
 
-- New Waves foton läses med sin färgprofil (Adobe RGB) och räknas om till sRGB. I dag läses de utan profil, så att de
-  ser ut som New Waves mattare förhandsbilder.
-- Plaggens färger mäts om, och mockuperna, produktbilderna och placeringsbilderna ritas om.
+Starka färger blir klarare i hela flödet: Club Red #D81436 i stället för #B91B38, Club Cobalt #0F3C87 i stället för
+#273E84. Jämförelsen ligger i `~/Desktop/Next-Wave-plaggfarger-fore-och-efter.jpg`.
 
-Det här ändrar hur plaggen ser ut i hela flödet: starka färger blir klarare (Club Red #D81435 i stället för
-#B91B37). Färgvalet efter kontrast kan landa annorlunda för enstaka klubbar.
+**Efter pushen:** hämta sortimentet i produktionen, så att färgerna och ytornas typer kommer in där.
 
-**Klart när:** en röd, en blå och en grön produktbild stämmer mot New Waves original sida vid sida.
+### Steg 4 – `dryRun` på provprodukter (klart 2 december)
 
-### Steg 4 – `dryRun` på en provprodukt (kräver Christophers "kör")
+Fem stilar, en av varje slag, gick igenom New Waves kontroll från utvecklingsdatorn – först med steg 1, sedan igen
+med den slutliga koden (sRGB-bilderna). Ingenting sparades hos New Wave. Det kontrollen ser och inte ser står i
+avsnitt 2.
 
-- Körs från utvecklingsdatorn med `NWG_SEND=dryrun`. Produktionen lämnas orörd.
-- En stil i taget, en av varje slag: t-shirt med tryck mitt på bröstet, hoodie med trycket under snörena, ziphoodie
-  med vänster bröst, ett plagg ur 120-serien (måtten är antagna) och ett juniorplagg.
-- New Waves svar sparas. Det de anmärker på rättas, och provet körs om tills alla går igenom.
+### Steg 5 – Läget per stil, avstängningen och kön (klart lokalt)
 
-Ingenting sparas hos New Wave. Det här är första gången vi får veta om formatet håller.
+- `nwg_styles` har New Waves kontrollsvar, uppladdningen, om stilen är aktiv och versionen den byggdes med. Läget
+  räknas ur det: förberedd, kontrollerad, nekad, uppladdad, ändrad, avstängd, anmärkning eller fel.
+- Tabellen är sanningen om vad som ligger hos New Wave. En rad som laddats upp tas aldrig bort.
+- `leagueId` och `teamId` sparas per klubb vid första uppladdningen (`nwg_lag`) och gäller sedan alltid.
+- Kontroll, uppladdning, avstängning och påslagning begärs för en kollektion eller en produkt (`begar`) och utförs av
+  kön (`korBegarda`): två stilar åt gången, låsta medan de arbetas med, nya försök efter 2, 4, 8, 16 och 32 minuter
+  vid nätfel och 5xx, och stopp med New Waves feltext när de säger nej.
+- En uppladdning är alltid `dryRun` först och sedan det riktiga anropet, med samma filer.
+- Det som redan är godkänt eller uppladdat med samma innehåll skickas inte igen. Innehållet jämförs med ett
+  fingeravtryck av JSON:en och motivet – inte av PDF-filerna, som får en ny tidsstämpel vid varje bygge.
+- En produkt som tas ur shoppen stängs av hos New Wave, och slås på igen om den publiceras på nytt. Det är det enda
+  som sker utan begäran. En produkt som Craft stängt av för hand rörs inte.
+- En begäran som blivit liggande ett dygn släpps, så att inget gammalt skickas när uppladdningen slås på.
+- Stilar byggda med en äldre version byggs om av kön. Efter nästa push bygger produktionen alltså om sina av sig själv.
 
-**Klart när:** fem olika stilar går igenom New Waves kontroll utan fel.
+Inte byggt än: avstämningen mot `GET /catalog/products`. Katalogens svar har ingen referens, så den görs när den
+första riktiga produkten visat hur våra stilar känns igen där (steg 7).
 
-### Steg 5 – Läget per stil, avstängningen och uppladdningskön
+### Steg 6 – Crafts gränssnitt (klart lokalt)
 
-- `nwg_styles` får New Waves kontrollsvar, när stilen laddades upp, om den är aktiv och vilken version av
-  översättningen den byggdes med. Lägena blir förberedd, kontrollerad, uppladdad, avstängd och fel.
-- `leagueId` och `teamId` sparas per klubb vid första uppladdningen och återanvänds alltid, så att en rättning i
-  klubbregistret inte flyttar klubbens produkter till en annan nod.
-- En uppladdning är alltid `dryRun` först och sedan det riktiga anropet, i samma körning.
-- Uppladdningen görs per kollektion, på uttrycklig begäran, aldrig av kön på egen hand. Kön tar några stilar åt
-  gången, låser dem, försöker igen vid nätfel och 5xx, och stannar med New Waves feltext vid fel som inte går över.
-- En produkt som tas ur shoppen, eller en design som dras tillbaka, stängs av hos New Wave.
-- En stil som ändrats sedan den laddades upp (nytt klubbmärke, ny färg) laddas upp igen. Oförändrade skickas inte om.
-- Stilar som byggts med en äldre version av översättningen byggs om av kön.
-- Avstämning mot `GET /catalog/products`: det som ska vara aktivt finns där, det som är avstängt finns inte.
+- Efter godkännandet i klubbkollektionen (steget Sociala medier): läget hos New Wave på en rad och knapparna
+  "Kontrollera hos New Wave", "Ladda upp till New Wave", "Stäng av" och "Slå på". Uppladdningen bekräftas med ett
+  klick till, med texten "Produkterna blir säljbara hos Intersport direkt."
+- Integrationssidan visar läget per produkt med New Waves feltext, samma knappar per produkt, och en kollektions
+  produkter med `?design=`.
+- Vilka knappar som finns avgör `NWG_SEND`. I produktionen, där den är osatt, syns bara läget.
 
-**Klart när:** hela vägen är provad mot en låtsasserver: kontroll, uppladdning, avstängning, påslagning, ny
-uppladdning efter en ändring, och ett fel från New Wave som stannar hos rätt stil.
-
-### Steg 6 – Crafts gränssnitt
-
-- Efter godkännandet i klubbkollektionen: "Kontrollera hos New Wave" och sedan "Ladda upp till New Wave", med
-  förlopp. Knappen för uppladdning säger rakt ut att produkterna blir säljbara hos Intersport direkt.
-- Per klubb och plagg: kontrollerad, uppladdad, avstängd eller fel, med New Waves egen feltext.
-- "Stäng av" och "Slå på" per produkt och per kollektion.
-- Integrationssidan visar samma lägen i siffror.
-
-Minimalistiskt som resten: status på sidan, förklaringen bakom frågetecknet.
-
-**Klart när:** Craft kan gå från godkänd kollektion till kontrollerade produkter för tio klubbar utan vår hjälp –
-mot låtsasservern, eller mot New Wave med `dryRun`.
+Provat i webbläsaren mot låtsasservern: förberedd → kontrollerad → uppladdad → en produkt avstängd.
 
 ### Steg 7 – En riktig provprodukt (kräver Christophers "kör" och en tid avtalad med Robin)
 
@@ -244,7 +275,8 @@ Eftersom det inte finns någon testbutik blir provprodukten synlig för Interspo
 2. Den läses tillbaka ur `GET /catalog/products`: rätt klubb och idrott i trädet, alla storlekar, bilden på varje
    storlek.
 3. Den stängs av direkt (`active: false`), och vi ser att den försvinner ur katalogen.
-4. Robin bekräftar att tryckeriet kan använda tryckfilen och placeringsbilden.
+4. Avstämningen mot katalogen byggs klart på det svaret: hur en stil känns igen där.
+5. Robin bekräftar att tryckeriet kan använda tryckfilen och placeringsbilden.
 
 **Klart när:** Robin har sagt att filerna håller. Det är den viktigaste milstolpen: först här vet vi att en riktig
 order går att trycka.
@@ -317,7 +349,6 @@ namnen på fransens färg inte nämnda).
 
 ## 8. Först i tur
 
-1. `dryRun` på provprodukterna (steg 4), på Christophers besked. Hemligheten är inne, och provet körs med den lokala
-   koden, så det behöver inte vänta på något annat.
-2. Steg 1 pushas, och stilarna i produktionen byggs om.
-3. Steg 2, 3, 5 och 6 byggs.
+1. Steg 2, 3, 5 och 6 pushas, på Christophers besked.
+2. Sortimentet hämtas i produktionen (färgerna i sRGB och ytornas typer). Kön bygger om stilarna där av sig själv.
+3. En tid avtalas med Robin för den riktiga provprodukten (steg 7), och följdfrågorna i avsnitt 6 ställs.

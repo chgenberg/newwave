@@ -5,21 +5,34 @@ import { query, tx } from "@/lib/poc/db";
 import { getClubProduct, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
 import { isNwgBase } from "./bas";
-import { nwgPutStyle } from "./client";
+import { NwgFel, nwgPutStyle, nwgSetActive } from "./client";
 import { nwgLage } from "./config";
 import { nwgUnderlag, sha256, type NwgUnderlag } from "./filer";
 import { granskaZon } from "./granska";
-import { kontrolleraData, nwgReferens, REFERENS, stilData } from "./mappning";
+import { kontrolleraData, nwgFelrader, nwgNekadISvar, nwgReferens, REFERENS, stilData } from "./mappning";
 import { nwgPlagg } from "./sortiment";
 
 /**
  * Stilarna: klubbprodukterna på New Waves blankplagg, förberedda för `PUT /styles/{referens}/{produktnummer}`.
- * Att förbereda en stil är att bygga allt som skulle skickas – tryckfilen, placeringsbilden, produktbilderna och
- * JSON:en – och kontrollera det. Resultatet sparas här, med ett fingeravtryck av filerna. Filerna själva sparas inte:
- * de byggs om ur klubbproduktens specifikation när någon hämtar paketet, som produktionsfilerna i övrigt.
  *
- * Inget skickas härifrån så länge NWG_SEND inte är satt (se lib/nwg/client.ts).
+ * Att förbereda en stil är att bygga allt som skulle skickas – tryckfilen, placeringsbilden, produktbilden och
+ * JSON:en – och kontrollera det. Resultatet sparas här, med ett fingeravtryck av innehållet. Filerna själva sparas
+ * inte: de byggs om ur klubbproduktens specifikation när de behövs.
+ *
+ * Tabellen är också sanningen om vad som ligger hos New Wave. En avstängd produkt syns inte i New Waves katalog,
+ * inte heller för oss, och det finns inget sätt att radera: en rad som en gång laddats upp tas aldrig bort.
+ *
+ * Det som skickas till New Wave – kontroll (`dryRun`, inget sparas där), uppladdning, avstängning och påslagning –
+ * begärs uttryckligen för en kollektion eller en produkt (`begar`) och utförs av kön (`korBegarda`), några åt gången
+ * med lås och nya försök. Ingenting begärs av sig självt, utom att en produkt som tagits ur shoppen stängs av.
+ * Inget lämnar oss så länge NWG_SEND inte är satt (lib/nwg/client.ts).
  */
+
+/**
+ * Ökas när det som byggs för New Wave ändras – JSON:ens form, filerna eller färgerna. Stilar byggda med en äldre
+ * version räknas som inte förberedda, och kön bygger om dem.
+ */
+export const NWG_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nwg_styles (
@@ -40,6 +53,40 @@ CREATE TABLE IF NOT EXISTS nwg_styles (
 );
 CREATE INDEX IF NOT EXISTS nwg_styles_design ON nwg_styles (design_id);
 CREATE INDEX IF NOT EXISTS nwg_styles_club ON nwg_styles (club_id);
+
+-- Versionen av översättningen som stilen byggdes med (rader från före 2 december 2026 har 1).
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1;
+-- New Waves kontroll (dryRun): om den gick igenom, för vilket innehåll, och svaret.
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_ok boolean;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_finger text;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_at timestamptz;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_svar jsonb;
+-- Uppladdningen: innehållet som laddades upp, och om produkten är aktiv hos New Wave.
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS sent_finger text;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS aktiv boolean;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS aktiv_at timestamptz;
+-- Varför den är avstängd: 'craft' (stängd för hand), 'borttagen' (tagen ur shoppen) eller 'misslyckad' (gick inte att stänga).
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS av_skal text;
+-- New Waves senaste feltext för stilen.
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS nw_fel text;
+-- Det som är begärt och väntar på kön: 'kontroll', 'uppladdning', 'av' eller 'pa'.
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS begard text;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS begard_at timestamptz;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS forsok int NOT NULL DEFAULT 0;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS nasta_at timestamptz;
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS last_till timestamptz;
+CREATE INDEX IF NOT EXISTS nwg_styles_begard ON nwg_styles (begard_at) WHERE begard IS NOT NULL;
+CREATE INDEX IF NOT EXISTS nwg_styles_adress ON nwg_styles (referens, produktnummer);
+
+-- Klubbens id:n i New Waves produktträd, sparade vid första uppladdningen. De får aldrig ändras efteråt.
+CREATE TABLE IF NOT EXISTS nwg_lag (
+  club_id text PRIMARY KEY,
+  team_id text NOT NULL UNIQUE,
+  team_name text NOT NULL,
+  league_id text NOT NULL,
+  league_name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `;
 const g = globalThis as unknown as { nwgStilSchema?: { sql: string; ready: Promise<void> } };
 function ready(): Promise<void> {
@@ -60,8 +107,35 @@ const q = async (sql: string, params: unknown[] = []) => {
   return query(sql, params);
 };
 
-/** "förberedd": allt är byggt och kontrollerat. "anmärkning": byggt, men kontrollen har något att säga. "fel": gick inte att bygga. */
+/** Byggets status. "förberedd": allt är byggt och kontrollerat hos oss. "anmärkning": byggt, men kontrollen har något att säga. "fel": gick inte att bygga. */
 export type StilStatus = "förberedd" | "anmärkning" | "fel" | "uppladdad";
+
+/**
+ * Stilens läge mot New Wave:
+ * - "fel" och "anmärkning": som byggets status – stilen skickas inte.
+ * - "förberedd": byggd utan anmärkning, inte kontrollerad hos New Wave.
+ * - "kontrollerad": New Waves kontroll (dryRun) gick igenom för just det här innehållet.
+ * - "nekad": New Waves kontroll sa nej. Deras text står i `nwFel`.
+ * - "uppladdad": ligger hos New Wave och är aktiv – säljbar hos Intersport.
+ * - "ändrad": ligger hos New Wave, men innehållet har ändrats sedan dess och behöver laddas upp igen.
+ * - "avstängd": ligger hos New Wave men är avstängd, och syns inte i katalogen.
+ */
+export type StilLage = "fel" | "anmärkning" | "förberedd" | "nekad" | "kontrollerad" | "uppladdad" | "ändrad" | "avstängd";
+
+/** Det som går att begära hos New Wave för en stil. */
+export type Begaran = "kontroll" | "uppladdning" | "av" | "pa";
+export const BEGARAN = ["kontroll", "uppladdning", "av", "pa"] as const;
+
+/** Läget räknat i databasen, så att listor och summor säger samma sak. */
+const LAGE_SQL = `CASE
+  WHEN sent_at IS NOT NULL AND aktiv = false THEN 'avstängd'
+  WHEN sent_at IS NOT NULL AND sent_finger IS NOT DISTINCT FROM fingeravtryck THEN 'uppladdad'
+  WHEN sent_at IS NOT NULL THEN 'ändrad'
+  WHEN status IN ('fel', 'anmärkning') THEN status
+  WHEN kontroll_finger IS NOT NULL AND kontroll_finger = fingeravtryck THEN CASE WHEN kontroll_ok THEN 'kontrollerad' ELSE 'nekad' END
+  ELSE 'förberedd' END`;
+const RAD = `*, ${LAGE_SQL} AS lage`;
+
 export type StilFil = { namn: string; etikett: string; typ: string; bytes: number; sha256: string };
 export type NwgStil = {
   clubProductId: string;
@@ -70,14 +144,24 @@ export type NwgStil = {
   clubId: string;
   designId: string;
   status: StilStatus;
+  lage: StilLage;
   problem: string[];
   data: Record<string, unknown> | null;
   filer: StilFil[];
   matt: { breddCm: number; hojdCm: number; yta: string; farg: string; fargkod: string; vektor: boolean; granskad: string; marke?: string } | null;
   preparedAt: string;
+  /** När New Wave senast kontrollerade stilen, och om det gällde det innehåll den har nu. */
+  kontroll?: { ok: boolean; at: string; aktuell: boolean };
   sentAt?: string;
+  /** Aktiv hos New Wave. Saknas för en stil som aldrig laddats upp. */
+  aktiv?: boolean;
+  /** New Waves senaste feltext för stilen. */
+  nwFel?: string;
+  /** Det som är begärt och väntar på kön. */
+  begard?: Begaran;
 };
 
+const iso = (v: unknown) => new Date(v as string).toISOString();
 const toStil = (r: Record<string, unknown>): NwgStil => ({
   clubProductId: String(r.club_product_id),
   referens: String(r.referens),
@@ -85,12 +169,16 @@ const toStil = (r: Record<string, unknown>): NwgStil => ({
   clubId: String(r.club_id),
   designId: String(r.design_id),
   status: r.status as StilStatus,
+  lage: (r.lage as StilLage) ?? "förberedd",
   problem: (r.problem as string[]) ?? [],
   data: (r.data as Record<string, unknown>) ?? null,
   filer: (r.filer as StilFil[]) ?? [],
   matt: (r.matt as NwgStil["matt"]) ?? null,
-  preparedAt: new Date(r.prepared_at as string).toISOString(),
-  ...(r.sent_at ? { sentAt: new Date(r.sent_at as string).toISOString() } : {}),
+  preparedAt: iso(r.prepared_at),
+  ...(r.kontroll_at ? { kontroll: { ok: Boolean(r.kontroll_ok), at: iso(r.kontroll_at), aktuell: Boolean(r.kontroll_finger) && r.kontroll_finger === r.fingeravtryck } } : {}),
+  ...(r.sent_at ? { sentAt: iso(r.sent_at), aktiv: r.aktiv !== false } : {}),
+  ...(r.nw_fel ? { nwFel: String(r.nw_fel) } : {}),
+  ...(r.begard ? { begard: r.begard as Begaran } : {}),
 });
 
 /** Klubbprodukten ligger på ett av New Waves blankplagg. */
@@ -101,7 +189,18 @@ export function arNwgProdukt(p: Pick<ClubProduct, "kind" | "spec">): GarmentSpec
   return base && isNwgBase(base) ? spec : null;
 }
 
-type Byggd = { underlag: NwgUnderlag; referens: string; data: ReturnType<typeof stilData>; problem: string[]; granskad: string };
+/** Publicerade klubbprodukter på New Waves blankplagg, som de står i databasen. */
+const NWG_PRODUKT = `c.status = 'publicerad' AND c.kind = 'plagg' AND c.spec->'product'->>'baseId' LIKE 'nwg-%'`;
+
+// ── Bygget ──────────────────────────────────────────────────────────────────
+
+type Byggd = { underlag: NwgUnderlag; referens: string; data: ReturnType<typeof stilData>; problem: string[]; granskad: string; fingeravtryck: string };
+
+/** Klubbens sparade id:n i New Waves produktträd, om något av klubbens plagg har laddats upp. */
+async function sparatLag(clubId: string): Promise<{ teamId: string; leagueId: string; leagueName: string } | undefined> {
+  const [r] = await q("SELECT team_id, league_id, league_name FROM nwg_lag WHERE club_id = $1", [clubId]);
+  return r ? { teamId: String(r.team_id), leagueId: String(r.league_id), leagueName: String(r.league_name) } : undefined;
+}
 
 /** Bygger allt som skulle skickas för klubbprodukten, och kontrollerar det. */
 async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
@@ -112,13 +211,15 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const problem = [...underlag.kontroll.problem];
   if (!REFERENS.test(referens) || referens.length > 100) problem.push(`Referensen ${referens} följer inte New Waves regler`);
   // Bildgranskaren tittar på ytan i just den här färgens foto. Utan besked gäller ytans grundgranskning.
-  const g = await granskaZon(underlag.nr, underlag.farg.kod, underlag.tryck.zon);
-  if (g && !g.godkand) problem.push(`Bildgranskningen stoppar ytan i ${underlag.farg.namn}: ${g.motivering}`);
-  const granskad = g ? (g.godkand ? "godkänd i färgen" : "stoppad i färgen") : underlag.tryck.zon.granskad ? "godkänd på grundfotot" : "inte bildgranskad";
+  const gr = await granskaZon(underlag.nr, underlag.farg.kod, underlag.tryck.zon);
+  if (gr && !gr.godkand) problem.push(`Bildgranskningen stoppar ytan i ${underlag.farg.namn}: ${gr.motivering}`);
+  const granskad = gr ? (gr.godkand ? "godkänd i färgen" : "stoppad i färgen") : underlag.tryck.zon.granskad ? "godkänd på grundfotot" : "inte bildgranskad";
   const namn = (typ: string) => underlag.filer.filter((f) => f.typ === typ).map((f) => f.namn);
+  const lag = await sparatLag(p.clubId);
   const data = stilData({
     butik: nwgLage().butik,
     klubb: { id: p.clubId, namn: club?.name ?? spec.club.name, idrott: club?.sport ?? "" },
+    ...(lag ? { lag } : {}),
     plagg,
     farg: underlag.farg,
     tryckfil: namn("tryck")[0],
@@ -129,68 +230,133 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   });
   if (!data.skus.length) problem.push(`Färgen ${underlag.farg.namn} finns inte i någon storlek hos New Wave`);
   problem.push(...kontrolleraData(data));
-  return { underlag, referens, data, problem, granskad };
+  // Två klubbar får aldrig dela nod hos New Wave: lag-id:t ska vara ledigt eller klubbens eget.
+  const [annan] = await q("SELECT club_id FROM nwg_lag WHERE team_id = $1 AND club_id <> $2", [data.shop.teamId, p.clubId]);
+  if (annan) problem.push(`Lag-id:t ${data.shop.teamId} används redan hos New Wave av en annan klubb`);
+  const fingeravtryck = sha256(Buffer.from(JSON.stringify([data, underlag.motiv])));
+  return { underlag, referens, data, problem, granskad, fingeravtryck };
+}
+
+/**
+ * New Waves nyckel är referensen och produktnumret. Finns en äldre rad med samma nyckel under ett annat produkt-id
+ * (klubbprodukten togs bort och skapades på nytt) följer den med till den nya produkten, så att det som en gång
+ * laddats upp inte tappas bort. En rad som aldrig laddats upp tas bort.
+ */
+async function taOver(clubProductId: string, referens: string, produktnummer: string): Promise<void> {
+  const andra = await q("SELECT club_product_id, sent_at FROM nwg_styles WHERE referens = $1 AND produktnummer = $2 AND club_product_id <> $3 ORDER BY sent_at NULLS LAST", [referens, produktnummer, clubProductId]);
+  if (!andra.length) return;
+  const [egen] = await q("SELECT sent_at FROM nwg_styles WHERE club_product_id = $1", [clubProductId]);
+  for (const [i, r] of andra.entries()) {
+    if (r.sent_at && i === 0 && !egen) await q("UPDATE nwg_styles SET club_product_id = $2 WHERE club_product_id = $1", [r.club_product_id, clubProductId]);
+    else if (!r.sent_at) await q("DELETE FROM nwg_styles WHERE club_product_id = $1 AND sent_at IS NULL", [r.club_product_id]);
+  }
+}
+
+/** Bygger stilen och sparar resultatet. Kastar inte: ett fel blir stilens status. `byggd` saknas när den inte gick att bygga. */
+async function forbered(p: ClubProduct): Promise<{ stil: NwgStil; byggd: Byggd | null } | null> {
+  const spec = arNwgProdukt(p);
+  let row: unknown[];
+  let byggd: Byggd | null = null;
+  if (!spec) {
+    // Plagget finns inte kvar i sortimentet hos oss: raden sparas som fel, så att kön inte tar den om och om igen.
+    const s = p.kind === "plagg" ? readSpec(p.spec) : null;
+    if (!s || s.kind !== "plagg" || !s.product.baseId.startsWith("nwg-")) return null;
+    row = [p.id, nwgReferens(p.clubId, p.designId, p.variant), s.product.sku, p.clubId, p.designId, "fel", JSON.stringify([`Plagget ${s.product.sku} finns inte i New Waves sortiment hos oss`]), null, "[]", null, null];
+  } else {
+    try {
+      const b = await bygg(p, spec);
+      byggd = b;
+      const filer: StilFil[] = b.underlag.filer.map((f) => ({ namn: f.namn, etikett: f.etikett, typ: f.typ, bytes: f.data.length, sha256: sha256(f.data) }));
+      const matt = { breddCm: b.underlag.breddCm, hojdCm: b.underlag.hojdCm, yta: b.underlag.tryck.zon.yta, farg: b.underlag.farg.namn, fargkod: b.underlag.farg.kod, vektor: b.underlag.vektor, granskad: b.granskad, marke: b.underlag.marke ? (b.underlag.marke.typ === "vektor" ? "märket som vektor" : `märket som bild, ${b.underlag.marke.dpi} dpi`) : "" };
+      row = [p.id, b.referens, b.underlag.nr, p.clubId, p.designId, b.problem.length ? "anmärkning" : "förberedd", JSON.stringify(b.problem), JSON.stringify(b.data), JSON.stringify(filer), JSON.stringify(matt), b.fingeravtryck];
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Okänt fel";
+      console.error(`nwg/stil ${p.id}: gick inte att förbereda –`, text);
+      row = [p.id, nwgReferens(p.clubId, p.designId, p.variant), spec.product.sku, p.clubId, p.designId, "fel", JSON.stringify([text.slice(0, 300)]), null, "[]", null, null];
+    }
+  }
+  await taOver(String(row[0]), String(row[1]), String(row[2]));
+  const [r] = await q(
+    `INSERT INTO nwg_styles (club_product_id, referens, produktnummer, club_id, design_id, status, problem, data, filer, matt, fingeravtryck, prepared_at, version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11, now(), $12)
+     ON CONFLICT (club_product_id) DO UPDATE SET referens = EXCLUDED.referens, produktnummer = EXCLUDED.produktnummer, status = EXCLUDED.status, problem = EXCLUDED.problem,
+       data = EXCLUDED.data, filer = EXCLUDED.filer, matt = EXCLUDED.matt, fingeravtryck = EXCLUDED.fingeravtryck, prepared_at = now(), version = EXCLUDED.version
+     RETURNING ${RAD}`,
+    [...row, NWG_VERSION],
+  );
+  return { stil: toStil(r), byggd };
 }
 
 /** Förbereder klubbprodukten för New Wave och sparar resultatet. Kastar inte: ett fel blir stilens status. */
 export async function forberedStil(p: ClubProduct): Promise<NwgStil | null> {
-  const spec = arNwgProdukt(p);
-  if (!spec) return null;
-  let row: unknown[];
-  try {
-    const b = await bygg(p, spec);
-    const filer: StilFil[] = b.underlag.filer.map((f) => ({ namn: f.namn, etikett: f.etikett, typ: f.typ, bytes: f.data.length, sha256: sha256(f.data) }));
-    const matt = { breddCm: b.underlag.breddCm, hojdCm: b.underlag.hojdCm, yta: b.underlag.tryck.zon.yta, farg: b.underlag.farg.namn, fargkod: b.underlag.farg.kod, vektor: b.underlag.vektor, granskad: b.granskad, marke: b.underlag.marke ? (b.underlag.marke.typ === "vektor" ? "märket som vektor" : `märket som bild, ${b.underlag.marke.dpi} dpi`) : "" };
-    const finger = sha256(Buffer.from(JSON.stringify([b.data, filer.map((f) => [f.namn, f.sha256])])));
-    row = [p.id, b.referens, b.underlag.nr, p.clubId, p.designId, b.problem.length ? "anmärkning" : "förberedd", JSON.stringify(b.problem), JSON.stringify(b.data), JSON.stringify(filer), JSON.stringify(matt), finger];
-  } catch (e) {
-    const text = e instanceof Error ? e.message : "Okänt fel";
-    console.error(`nwg/stil ${p.id}: gick inte att förbereda –`, text);
-    row = [p.id, nwgReferens(p.clubId, p.designId, p.variant), spec.product.sku, p.clubId, p.designId, "fel", JSON.stringify([text.slice(0, 300)]), null, "[]", null, null];
-  }
-  const [r] = await q(
-    `INSERT INTO nwg_styles (club_product_id, referens, produktnummer, club_id, design_id, status, problem, data, filer, matt, fingeravtryck, prepared_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11, now())
-     ON CONFLICT (club_product_id) DO UPDATE SET referens = EXCLUDED.referens, produktnummer = EXCLUDED.produktnummer, status = EXCLUDED.status, problem = EXCLUDED.problem,
-       data = EXCLUDED.data, filer = EXCLUDED.filer, matt = EXCLUDED.matt, fingeravtryck = EXCLUDED.fingeravtryck, prepared_at = now()
-     RETURNING *`,
-    row,
-  );
-  return toStil(r);
+  return (await forbered(p))?.stil ?? null;
 }
 
 /**
  * Förbereder de publicerade klubbprodukterna på New Waves blankplagg, högst `max` åt gången och några i taget
- * (varje stil ritar en PDF och flera bilder). Med `bara: "nya"` hoppas de som redan är förberedda över.
+ * (varje stil ritar en PDF och flera bilder). Med `bara: "nya"` hoppas de över som redan är förberedda med den
+ * nuvarande versionen av översättningen.
  */
 export async function forberedPublicerade(f: { designId?: string; clubId?: string; max?: number; bara?: "nya" | "alla" } = {}): Promise<{ gjorda: number; kvar: number; forberedda: number; anmarkningar: number; fel: number }> {
-  const alla = (await listClubProducts({ designId: f.designId, clubId: f.clubId, status: "publicerad" })).filter((p) => arNwgProdukt(p));
-  const klara = new Set(f.bara === "alla" ? [] : (await q("SELECT club_product_id FROM nwg_styles WHERE club_product_id = ANY($1)", [alla.map((p) => p.id)])).map((r) => String(r.club_product_id)));
-  const kvar = alla.filter((p) => !klara.has(p.id));
-  const nu = kvar.slice(0, Math.max(1, Math.min(f.max ?? 12, 60)));
+  const max = Math.max(1, Math.min(f.max ?? 12, 60));
+  const ny = f.bara === "alla" ? "" : `AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`;
+  const urval = `FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text IS NULL OR c.design_id = $1) AND ($2::text IS NULL OR c.club_id = $2) ${ny}`;
+  const [{ n }] = await q(`SELECT count(*)::int AS n ${urval}`, [f.designId ?? null, f.clubId ?? null]);
+  const ids = (await q(`SELECT c.id ${urval} ORDER BY c.updated_at, c.id LIMIT $3`, [f.designId ?? null, f.clubId ?? null, max])).map((r) => String(r.id));
+  const nu = ids.length ? await listClubProducts({ ids }) : [];
   const out: NwgStil[] = [];
   for (let i = 0; i < nu.length; i += 3) out.push(...(await Promise.all(nu.slice(i, i + 3).map((p) => forberedStil(p)))).flatMap((s) => (s ? [s] : [])));
-  const n = (s: StilStatus) => out.filter((x) => x.status === s).length;
-  return { gjorda: out.length, kvar: kvar.length - nu.length, forberedda: n("förberedd"), anmarkningar: n("anmärkning"), fel: n("fel") };
+  const antal = (s: StilStatus) => out.filter((x) => x.status === s).length;
+  return { gjorda: out.length, kvar: Math.max(0, Number(n) - nu.length), forberedda: antal("förberedd"), anmarkningar: antal("anmärkning"), fel: antal("fel") };
 }
 
 export async function stil(clubProductId: string): Promise<NwgStil | null> {
-  const [r] = await q("SELECT * FROM nwg_styles WHERE club_product_id = $1", [clubProductId]);
+  const [r] = await q(`SELECT ${RAD} FROM nwg_styles WHERE club_product_id = $1`, [clubProductId]);
   return r ? toStil(r) : null;
 }
 
-export async function stilar(f: { designId?: string; clubId?: string; limit?: number } = {}): Promise<NwgStil[]> {
-  const rows = await q("SELECT * FROM nwg_styles WHERE ($1::text IS NULL OR design_id = $1) AND ($2::text IS NULL OR club_id = $2) ORDER BY prepared_at DESC LIMIT $3", [f.designId ?? null, f.clubId ?? null, Math.min(f.limit ?? 50, 500)]);
+export async function stilar(f: { designId?: string; designIds?: string[]; clubId?: string; limit?: number } = {}): Promise<NwgStil[]> {
+  const designer = f.designIds?.length ? f.designIds : f.designId ? [f.designId] : null;
+  const rows = await q(`SELECT ${RAD} FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text IS NULL OR club_id = $2) ORDER BY prepared_at DESC, club_product_id LIMIT $3`, [designer, f.clubId ?? null, Math.min(f.limit ?? 50, 500)]);
   return rows.map(toStil);
 }
 
-/** Hur många stilar som är förberedda, har anmärkningar eller fel, och hur många publicerade plagg som väntar. */
-export async function stilLage(): Promise<{ forberedda: number; anmarkningar: number; fel: number; uppladdade: number; vantar: number }> {
-  const rows = await q("SELECT status, count(*)::int AS n FROM nwg_styles GROUP BY status");
-  const n = (s: StilStatus) => Number(rows.find((r) => r.status === s)?.n ?? 0);
-  const publicerade = (await listClubProducts({ status: "publicerad" })).filter((p) => arNwgProdukt(p));
-  const klara = new Set((await q("SELECT club_product_id FROM nwg_styles")).map((r) => String(r.club_product_id)));
-  return { forberedda: n("förberedd"), anmarkningar: n("anmärkning"), fel: n("fel"), uppladdade: n("uppladdad"), vantar: publicerade.filter((p) => !klara.has(p.id)).length };
+export type StilSummor = {
+  /** Byggda utan anmärkning och inte uppladdade: förberedda, kontrollerade och nekade. */
+  forberedda: number;
+  kontrollerade: number;
+  nekade: number;
+  /** Aktiva hos New Wave, med samma innehåll som hos oss. */
+  uppladdade: number;
+  /** Hos New Wave, men ändrade hos oss sedan dess. */
+  andrade: number;
+  avstangda: number;
+  anmarkningar: number;
+  fel: number;
+  /** Publicerade plagg som inte är förberedda med den nuvarande versionen. */
+  vantar: number;
+  /** Begärt hos New Wave och inte utfört än. */
+  begarda: number;
+};
+
+/** Hur många stilar som står i varje läge, för alla eller för några designer. */
+export async function stilLage(designIds?: string[]): Promise<StilSummor> {
+  const d = designIds?.length ? designIds : null;
+  const rows = await q(`SELECT ${LAGE_SQL} AS lage, count(*)::int AS n, (count(*) FILTER (WHERE begard IS NOT NULL))::int AS b FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) GROUP BY 1`, [d]);
+  const n = (l: StilLage) => Number(rows.find((r) => r.lage === l)?.n ?? 0);
+  const [{ vantar }] = await q(`SELECT count(*)::int AS vantar FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text[] IS NULL OR c.design_id = ANY($1)) AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`, [d]);
+  return {
+    forberedda: n("förberedd") + n("kontrollerad") + n("nekad"),
+    kontrollerade: n("kontrollerad"),
+    nekade: n("nekad"),
+    uppladdade: n("uppladdad"),
+    andrade: n("ändrad"),
+    avstangda: n("avstängd"),
+    anmarkningar: n("anmärkning"),
+    fel: n("fel"),
+    vantar: Number(vantar),
+    begarda: rows.reduce((s, r) => s + Number(r.b), 0),
+  };
 }
 
 /** Allt som skulle skickas för klubbprodukten, byggt på nytt: JSON:en och filerna. */
@@ -212,7 +378,7 @@ export async function stilPaket(clubProductId: string): Promise<{ namn: string; 
     [
       `${b.produkt.title}`,
       "",
-      `Det här är allt som skulle skickas till New Wave för produkten. Inget är skickat.`,
+      `Det här är allt som skickas till New Wave för produkten.`,
       `Anropet: PUT /styles/${b.referens}/${b.underlag.nr} som multipart/form-data, med data.json i fältet "data" och filerna bredvid.`,
       "",
       `Tryck: ${b.underlag.tryck.zon.yta.toLowerCase()}, ${b.underlag.breddCm.toLocaleString("sv-SE")} × ${b.underlag.hojdCm.toLocaleString("sv-SE")} cm, ${b.underlag.vektor ? "vektor" : "bild"}.`,
@@ -228,18 +394,214 @@ export async function stilPaket(clubProductId: string): Promise<{ namn: string; 
   return { namn: `${b.referens}-${b.underlag.nr}.zip`, data: await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) };
 }
 
-/**
- * Laddar upp stilen till New Wave, eller kontrollerar den där med `dryRun` (inget sparas). Avstängt tills NWG_SEND är
- * satt – `dryrun` för kontrollen, `1` för uppladdningen: `nwgPutStyle` kastar annars innan något lämnar oss.
- */
-export async function laddaUppStil(clubProductId: string, opts: { dryRun: boolean }): Promise<{ status: number; body: unknown }> {
-  const b = await stilUnderlag(clubProductId);
-  if (!b) throw new Error("Klubbprodukten ligger inte på ett av New Waves blankplagg");
-  if (b.problem.length) throw new Error(`Stilen har anmärkningar och skickas inte: ${b.problem[0]}`);
+// ── Anropen till New Wave ───────────────────────────────────────────────────
+
+/** `nekad`: New Wave har tittat på stilen och sagt nej. `igen`: felet kan gå över av sig självt. */
+type Utfall = { ok: true; status: number; svar: unknown } | { ok: false; nekad: boolean; igen: boolean; status?: number; text: string; svar?: unknown };
+
+/** Skickar stilen, eller låter New Wave kontrollera den med `dryRun`. Kastar inte för fel från New Wave. */
+async function skicka(b: Byggd, dryRun: boolean): Promise<Utfall> {
   const form = new FormData();
   form.append("data", JSON.stringify(b.data));
   for (const f of b.underlag.filer) form.append(f.namn, new Blob([new Uint8Array(f.data)], { type: f.mime }), f.namn);
-  const svar = await nwgPutStyle(b.referens, b.underlag.nr, form, opts);
-  if (!opts.dryRun && svar.status >= 200 && svar.status < 300) await q("UPDATE nwg_styles SET status = 'uppladdad', sent_at = now(), svar = $2::jsonb WHERE club_product_id = $1", [clubProductId, JSON.stringify(svar.body ?? null)]);
-  return svar;
+  try {
+    const s = await nwgPutStyle(b.referens, b.underlag.nr, form, { dryRun });
+    // Ett svar med 2xx kan ändå säga nej, med felen i kroppen.
+    if (nwgNekadISvar(s.body)) return { ok: false, nekad: true, igen: false, status: s.status, text: nwgFelrader(s.body).join(" · ") || "New Wave godkände inte stilen", svar: s.body };
+    return { ok: true, status: s.status, svar: s.body };
+  } catch (e) {
+    if (!(e instanceof NwgFel)) throw e;
+    // 4xx är New Waves nej till just den här stilen – utom 401 och 403, som gäller vår åtkomst.
+    const nekad = e.status !== undefined && e.status >= 400 && e.status < 500 && !e.igen && e.status !== 401 && e.status !== 403;
+    return { ok: false, nekad, igen: e.igen, status: e.status, text: (nekad ? nwgFelrader(e.svar).join(" · ") : "") || e.message, svar: e.svar };
+  }
+}
+
+const jsonb = (v: unknown) => JSON.stringify(v ?? null);
+type Klar = "klar" | "igen";
+
+/** Sparar New Waves besked efter en kontroll. Ett tillfälligt fel (nätet, 5xx) ändrar inte beskedet, bara feltexten. */
+async function sparaKontroll(id: string, finger: string, u: Utfall): Promise<void> {
+  if (u.ok) await q("UPDATE nwg_styles SET kontroll_ok = true, kontroll_finger = $2, kontroll_at = now(), kontroll_svar = $3::jsonb, nw_fel = NULL WHERE club_product_id = $1", [id, finger, jsonb(u.svar)]);
+  else if (u.nekad) await q("UPDATE nwg_styles SET kontroll_ok = false, kontroll_finger = $2, kontroll_at = now(), kontroll_svar = $3::jsonb, nw_fel = $4 WHERE club_product_id = $1", [id, finger, jsonb(u.svar), u.text.slice(0, 1000)]);
+  else await q("UPDATE nwg_styles SET nw_fel = $2 WHERE club_product_id = $1", [id, u.text.slice(0, 1000)]);
+}
+
+/** Bygger stilen och låter New Wave kontrollera den (dryRun). Inget sparas hos New Wave. */
+async function kontrollera(p: ClubProduct): Promise<{ klar: Klar; stil: NwgStil | null; byggd: Byggd | null; ok: boolean }> {
+  const f = await forbered(p);
+  // En stil med anmärkning eller som inte gick att bygga skickas aldrig.
+  if (!f?.byggd || f.stil.status !== "förberedd") return { klar: "klar", stil: f?.stil ?? null, byggd: null, ok: false };
+  const u = await skicka(f.byggd, true);
+  await sparaKontroll(p.id, f.byggd.fingeravtryck, u);
+  return { klar: u.ok || u.nekad || !u.igen ? "klar" : "igen", stil: await stil(p.id), byggd: f.byggd, ok: u.ok };
+}
+
+/**
+ * Låter New Wave kontrollera stilen (dryRun) och sparar beskedet. Inget sparas hos New Wave. Kräver att kontrollen
+ * är påslagen (`NWG_SEND=dryrun` eller `1`); annars står skälet i stilens `nwFel`.
+ */
+export async function kontrolleraStil(clubProductId: string): Promise<NwgStil | null> {
+  const p = await getClubProduct(clubProductId);
+  return p ? (await kontrollera(p)).stil : null;
+}
+
+/**
+ * Laddar upp stilen till New Wave: först kontrollen (dryRun), sedan det riktiga anropet med samma filer. Produkten
+ * blir säljbar hos Intersport direkt. En produkt som var avstängd hos New Wave förblir avstängd. Kräver `NWG_SEND=1`.
+ */
+async function laddaUpp(p: ClubProduct): Promise<Klar> {
+  if (!nwgLage().skickar) {
+    await q("UPDATE nwg_styles SET nw_fel = $2 WHERE club_product_id = $1", [p.id, "Uppladdningen till New Wave är avstängd."]);
+    return "klar";
+  }
+  const k = await kontrollera(p);
+  if (!k.ok || !k.byggd) return k.klar;
+  const u = await skicka(k.byggd, false);
+  if (!u.ok) {
+    await q("UPDATE nwg_styles SET nw_fel = $2 WHERE club_product_id = $1", [p.id, u.text.slice(0, 1000)]);
+    return u.nekad || !u.igen ? "klar" : "igen";
+  }
+  await q("UPDATE nwg_styles SET aktiv = CASE WHEN sent_at IS NULL THEN true ELSE COALESCE(aktiv, true) END, aktiv_at = COALESCE(aktiv_at, now()), sent_at = now(), sent_finger = $2, svar = $3::jsonb, nw_fel = NULL WHERE club_product_id = $1", [p.id, k.byggd.fingeravtryck, jsonb(u.svar)]);
+  // Klubbens id:n hos New Wave ligger fast från och med nu. Namnet får följa med om klubben byter namn.
+  const s = k.byggd.data.shop;
+  await q("INSERT INTO nwg_lag (club_id, team_id, team_name, league_id, league_name) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (club_id) DO UPDATE SET team_name = EXCLUDED.team_name", [p.clubId, s.teamId, s.teamName, s.leagueId, s.leagueName]);
+  return "klar";
+}
+
+/** Stänger av eller slår på en uppladdad stil hos New Wave. Raden behöver inte ha kvar sin klubbprodukt. */
+async function sattAktiv(clubProductId: string, aktiv: boolean): Promise<Klar> {
+  const [r] = await q("SELECT referens, produktnummer, sent_at FROM nwg_styles WHERE club_product_id = $1", [clubProductId]);
+  if (!r?.sent_at) return "klar";
+  try {
+    await nwgSetActive(String(r.referens), String(r.produktnummer), aktiv);
+    await q("UPDATE nwg_styles SET aktiv = $2, aktiv_at = now(), nw_fel = NULL, av_skal = CASE WHEN $2 THEN NULL ELSE av_skal END WHERE club_product_id = $1", [clubProductId, aktiv]);
+    return "klar";
+  } catch (e) {
+    if (!(e instanceof NwgFel)) throw e;
+    const text = (nwgFelrader(e.svar).join(" · ") || e.message).slice(0, 1000);
+    // En avstängning som följde av att produkten togs ur shoppen och inte gick igenom begärs inte om i all evighet.
+    await q("UPDATE nwg_styles SET nw_fel = $2, av_skal = CASE WHEN $3 AND av_skal = 'borttagen' THEN 'misslyckad' ELSE av_skal END WHERE club_product_id = $1", [clubProductId, text, !aktiv && !e.igen]);
+    return e.igen ? "igen" : "klar";
+  }
+}
+
+// ── Begäran och kön ─────────────────────────────────────────────────────────
+
+/** Så många försök får ett anrop som kan gå över av sig självt (nätfel, 5xx, 429). */
+const MAX_FORSOK = 6;
+/** En begäran som inte blivit utförd på så här länge släpps, så att inget gammalt skickas när uppladdningen slås på igen. */
+const GAMMAL_H = 24;
+/** Så länge är en stil låst av den som arbetar med den. */
+const LAS_MIN = 10;
+
+/**
+ * Begär kontroll, uppladdning, avstängning eller påslagning för designernas stilar, eller för enstaka stilar. Kön
+ * utför det. Kontroll och uppladdning gäller bara stilar som är byggda utan anmärkning och vars produkt är
+ * publicerad – och bara dem det finns något att göra för: en stil som New Wave redan godkänt med samma innehåll
+ * kontrolleras inte igen, och en som redan ligger där med samma innehåll laddas inte upp igen. Avstängning och
+ * påslagning gäller bara stilar som ligger hos New Wave. Utan urval begärs ingenting.
+ */
+export async function begar(f: { designIds?: string[]; ids?: string[] }, vad: Begaran): Promise<{ begarda: number; skal?: string }> {
+  const lage = nwgLage();
+  if (vad === "kontroll" ? !lage.kontrollerar : !lage.skickar) return { begarda: 0, skal: vad === "kontroll" ? "Kontrollen hos New Wave är avstängd." : "Uppladdningen till New Wave är avstängd." };
+  const [designer, ids] = [f.designIds?.length ? f.designIds : null, f.ids?.length ? f.ids : null];
+  if (!designer && !ids) return { begarda: 0, skal: "Välj en kollektion eller en produkt." };
+  const villkor =
+    vad === "av"
+      ? "sent_at IS NOT NULL AND aktiv IS DISTINCT FROM false"
+      : vad === "pa"
+        ? "sent_at IS NOT NULL AND aktiv = false"
+        : `status = 'förberedd' AND version >= ${NWG_VERSION} AND EXISTS (SELECT 1 FROM club_products c WHERE c.id = nwg_styles.club_product_id AND c.status = 'publicerad') AND ${
+            vad === "kontroll" ? "NOT (kontroll_ok IS TRUE AND kontroll_finger IS NOT DISTINCT FROM fingeravtryck)" : "NOT (sent_at IS NOT NULL AND sent_finger IS NOT DISTINCT FROM fingeravtryck)"
+          }`;
+  const rows = await q(
+    `UPDATE nwg_styles SET begard = $3, begard_at = now(), forsok = 0, nasta_at = NULL, last_till = NULL, av_skal = CASE WHEN $3 = 'av' THEN 'craft' ELSE av_skal END
+     WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) AND ${villkor} RETURNING club_product_id`,
+    [designer, ids, vad],
+  );
+  return { begarda: rows.length };
+}
+
+/** Avbryter det som är begärt och inte utfört för designerna eller stilarna. */
+export async function avbrytBegarda(f: { designIds?: string[]; ids?: string[] }): Promise<number> {
+  const [designer, ids] = [f.designIds?.length ? f.designIds : null, f.ids?.length ? f.ids : null];
+  if (!designer && !ids) return 0;
+  return (await q("UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) RETURNING club_product_id", [designer, ids])).length;
+}
+
+/**
+ * En produkt som tagits ur shoppen (eller vars design dragits tillbaka) stängs av hos New Wave, och slås på igen om
+ * den publiceras på nytt. En produkt som Craft stängt av för hand rörs inte. Bara med uppladdningen påslagen.
+ */
+async function foljShoppen(): Promise<void> {
+  if (!nwgLage().skickar) return;
+  const finns = `EXISTS (SELECT 1 FROM club_products c WHERE c.id = s.club_product_id AND c.status = 'publicerad')`;
+  await q(`UPDATE nwg_styles s SET begard = 'av', begard_at = now(), forsok = 0, nasta_at = NULL, av_skal = 'borttagen' WHERE s.sent_at IS NOT NULL AND s.aktiv IS DISTINCT FROM false AND s.begard IS NULL AND s.av_skal IS DISTINCT FROM 'misslyckad' AND NOT ${finns}`);
+  await q(`UPDATE nwg_styles s SET begard = 'pa', begard_at = now(), forsok = 0, nasta_at = NULL WHERE s.sent_at IS NOT NULL AND s.aktiv = false AND s.av_skal = 'borttagen' AND s.begard IS NULL AND ${finns}`);
+}
+
+/** Utför en begäran för en stil och bokför utfallet: klar, eller ett nytt försök senare. */
+async function utfor(clubProductId: string, vad: Begaran): Promise<void> {
+  let klar: Klar;
+  try {
+    if (vad === "av" || vad === "pa") klar = await sattAktiv(clubProductId, vad === "pa");
+    else {
+      const p = await getClubProduct(clubProductId);
+      // Produkten finns inte kvar eller är inte publicerad längre: det finns inget att kontrollera eller ladda upp.
+      if (!p || p.status !== "publicerad") klar = "klar";
+      else klar = vad === "kontroll" ? (await kontrollera(p)).klar : await laddaUpp(p);
+    }
+  } catch (e) {
+    const text = e instanceof Error ? e.message : "Okänt fel";
+    console.error(`nwg/stil ${clubProductId}: ${vad} misslyckades –`, text);
+    await q("UPDATE nwg_styles SET nw_fel = $2 WHERE club_product_id = $1", [clubProductId, text.slice(0, 1000)]);
+    klar = "igen";
+  }
+  if (klar === "klar") await q("UPDATE nwg_styles SET begard = NULL, forsok = 0, nasta_at = NULL, last_till = NULL WHERE club_product_id = $1", [clubProductId]);
+  else
+    // Nytt försök om 2, 4, 8, 16 och 32 minuter. Sedan ges det upp, och felet står kvar på stilen.
+    await q(
+      `UPDATE nwg_styles SET forsok = forsok + 1, last_till = NULL,
+         begard = CASE WHEN forsok + 1 >= $2 THEN NULL ELSE begard END,
+         nasta_at = CASE WHEN forsok + 1 >= $2 THEN NULL ELSE now() + make_interval(mins => (2 ^ (forsok + 1))::int) END
+       WHERE club_product_id = $1`,
+      [clubProductId, MAX_FORSOK],
+    );
+}
+
+type Korning = { gjorda: number; kvar: number };
+const pagar = globalThis as unknown as { nwgBegarda?: Promise<Korning> | null };
+
+/**
+ * Kön: utför det som är begärt hos New Wave, två stilar åt gången, tills tiden är slut. Varje stil låses medan den
+ * arbetas med, så att två processer inte skickar samma. En körning åt gången per process: den som kommer medan en
+ * körning pågår får samma resultat.
+ */
+export function korBegarda(o: { maxMs?: number } = {}): Promise<Korning> {
+  pagar.nwgBegarda ??= kor(o).finally(() => (pagar.nwgBegarda = null));
+  return pagar.nwgBegarda;
+}
+
+async function kor(o: { maxMs?: number }): Promise<Korning> {
+  const slut = Date.now() + (o.maxMs ?? 25_000);
+  await q("UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND begard_at < now() - make_interval(hours => $1)", [GAMMAL_H]);
+  await foljShoppen();
+  let gjorda = 0;
+  // Utan kontrollen påslagen görs ingenting: det begärda ligger kvar tills det släpps som gammalt.
+  while (nwgLage().kontrollerar && Date.now() < slut) {
+    const rader = await q(
+      `UPDATE nwg_styles SET last_till = now() + make_interval(mins => $2) WHERE club_product_id IN (
+         SELECT club_product_id FROM nwg_styles
+         WHERE begard IS NOT NULL AND (nasta_at IS NULL OR nasta_at <= now()) AND (last_till IS NULL OR last_till < now())
+         ORDER BY begard_at, club_product_id LIMIT $1 FOR UPDATE SKIP LOCKED)
+       RETURNING club_product_id, begard`,
+      [2, LAS_MIN],
+    );
+    if (!rader.length) break;
+    await Promise.all(rader.map((r) => utfor(String(r.club_product_id), r.begard as Begaran)));
+    gjorda += rader.length;
+  }
+  const [{ n }] = await q("SELECT count(*)::int AS n FROM nwg_styles WHERE begard IS NOT NULL");
+  return { gjorda, kvar: Number(n) };
 }

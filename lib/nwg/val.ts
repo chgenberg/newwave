@@ -1,6 +1,8 @@
-import { nwgFarg, nwgMotorId, nwgZoner } from "./bas";
+import { iBild, nwgFarg, nwgMotorId, nwgZoner } from "./bas";
 import { granskarenPa, granskaZon } from "./granska";
+import { sortimentStamp } from "./sortiment";
 import type { NwgZon } from "./types";
+import { motYtor } from "./ytor";
 
 /**
  * Vilken yta trycket får på plagget i en viss färg – och bildgranskarens besked om den, innan något skapas.
@@ -8,6 +10,10 @@ import type { NwgZon } from "./types";
  * Snören och knappslå hänger olika på varje foto, så en yta som går fri i en färg kan vara stoppad i en annan. Ytorna
  * provas i ordning och den första som bildgranskaren godkänt i just den färgen väljs. Beskeden sparas
  * (lib/nwg/granska.ts), så granskaren anropas en gång per plagg, färg och yta.
+ *
+ * Före bildgranskaren kontrolleras ytan mot New Waves egna ytor i färgens foto (lib/nwg/ytor.ts): den får inte ligga
+ * över något New Wave märkt som ej tryckbart, och ska ligga innanför en gräns när fotot har en. Hela ytan
+ * kontrolleras, som hos bildgranskaren – ligger ytan fri gör varje tryck i den det också.
  *
  * Valet görs när klubbprodukten skapas och sparas i dess specifikation tillsammans med beskedet. Mockupen, 3D-vyn och
  * filerna följer sedan specifikationen, så att de alltid visar samma yta. En produkt vars yta är stoppad eller inte
@@ -40,13 +46,20 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
     .filter((z) => ordning.includes(z.id))
     .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
   if (!farg || !kandidater.length) return Promise.resolve(null);
-  const key = `${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
+  const key = `${sortimentStamp()}|${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
   let hit = val.get(key);
   if (!hit) {
     hit = (async (): Promise<ZonVal> => {
       const av = (zon: NwgZon, besked: ZonBesked, skal?: string): ZonVal => ({ zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0], besked, ...(skal ? { skal } : {}) });
       let stopp = "";
       for (const zon of kandidater) {
+        // New Waves egna ytor i färgens foto gäller först, och kostar inget modellanrop.
+        const bild = farg.bilder[zon.vy];
+        const nej = bild ? motYtor(bild.ytor, iBild(zon, bild.ruta)) : [];
+        if (nej.length) {
+          stopp ||= `Ytan ${zon.yta.toLowerCase()} ${nej.join(" och ")} i ${farg.namn}`;
+          continue;
+        }
         const g = await granskaZon(nr, farg.kod, zon).catch(() => null);
         if (g?.godkand) return av(zon, zon === kandidater[0] ? "godkänd" : "flyttad", stopp || undefined);
         if (g) {
@@ -55,7 +68,7 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
         }
         // Inget besked. Är granskaren avstängd gäller måtten och ytans granskning på grundfotot; annars väntar produkten.
         if (granskarenPa()) return av(zon, "ogranskad", "Bildgranskaren gick inte att nå");
-        if (zon.granskad?.godkand !== false) return av(zon, "mått");
+        if (zon.granskad?.godkand !== false) return av(zon, "mått", stopp || undefined);
         stopp ||= zon.granskad?.motivering ?? "";
       }
       return av(kandidater[0], "stoppad", stopp || undefined);

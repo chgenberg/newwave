@@ -3,6 +3,7 @@ import type { Bilaga2Zone } from "@/lib/newwave/bilaga2";
 import type { NwProduct } from "@/lib/newwave/catalog";
 import { inFront } from "@/lib/newwave/inFront";
 import { printOnPhoto, surface } from "@/lib/newwave/printSurface";
+import { FOTO_VERSION } from "./farg";
 import { nwgFotoKvadrat } from "./foto";
 import raw from "./plagg.json";
 import { snorenIBild } from "./snoren";
@@ -77,7 +78,7 @@ export const nwgHinder = (nr: string): NwgHinder[] => nwgData(nr)?.hinder ?? [];
 /** Plaggets ytor som en nyckel för sparade mockuper: ändras ytorna ritas bilderna om. Tom för plagg som inte är New Waves. */
 export const nwgStampel = (nr: string): unknown[] => {
   const z = nwgZoner(nr);
-  return z.length ? [z.map((x) => [x.id, x.x, x.y, x.w, x.h])] : [];
+  return z.length ? [z.map((x) => [x.id, x.x, x.y, x.w, x.h]), FOTO_VERSION] : [];
 };
 
 const hexRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -86,31 +87,53 @@ const isDark = (hex: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
 };
 
-/** Färgerna med en unik hex var: två färger som mätts till samma värde skiljs åt med ett steg, så att valet går att läsa tillbaka. */
-export function nwgFarger(p: NwgPlagg): NwgFarg[] {
+/** Två värden som mätts lika skiljs åt med ett steg, i färgernas ordning, så att valet går att läsa tillbaka. */
+function unika(varden: string[]): string[] {
   const seen = new Set<string>();
-  return p.farger
-    .filter((f) => f.bilder.fram)
-    .map((f) => {
-      const [r, g, b] = hexRgb(f.hex);
-      let hex = f.hex.toUpperCase();
-      for (let n = 1; seen.has(hex) && n < 30; n++) hex = `#${[r, g, b + n <= 255 ? b + n : b - n].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-      seen.add(hex);
-      return { ...f, hex };
-    });
+  return varden.map((v) => {
+    const [r, g, b] = hexRgb(v);
+    let hex = v.toUpperCase();
+    for (let n = 1; seen.has(hex) && n < 30; n++) hex = `#${[r, g, b + n <= 255 ? b + n : b - n].map((x) => x.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+    seen.add(hex);
+    return hex;
+  });
 }
 
-/** Färgen med den hexen (som den står i katalogen), annars den närmaste. */
+/**
+ * Färgerna med en unik hex var. `hexForut` är färgens värde som det stod före omräkningen till sRGB (2 december
+ * 2026), unikt på samma sätt: klubbprodukter skapade dessförinnan har det sparat och hittar sin färg genom det.
+ */
+export function nwgFarger(p: NwgPlagg): NwgFarg[] {
+  const farger = p.farger.filter((f) => f.bilder.fram);
+  const nu = unika(farger.map((f) => f.hex));
+  const forut = unika(farger.map((f) => f.hexForut ?? f.hex));
+  return farger.map((f, i) => ({ ...f, hex: nu[i], hexForut: forut[i] }));
+}
+
+/** Färgen med just den hexen – som den står i katalogen nu, eller som den stod före omräkningen till sRGB. */
+function exaktFarg(farger: NwgFarg[], hex: string): NwgFarg | undefined {
+  const h = hex.toUpperCase();
+  return farger.find((f) => f.hex === h) ?? farger.find((f) => f.hexForut === h);
+}
+
+/** Färgen med den hexen (som den står i katalogen, nu eller förut), annars den närmaste. */
 export function nwgFarg(nr: string, hex?: string): NwgFarg | undefined {
   const p = nwgPlagg(nr);
   if (!p) return undefined;
   const farger = nwgFarger(p);
   if (!hex) return farger.find((f) => f.kod === "100") ?? farger[0];
-  const exact = farger.find((f) => f.hex === hex.toUpperCase());
+  const exact = exaktFarg(farger, hex);
   if (exact) return exact;
   const [r, g, b] = hexRgb(hex);
-  const dist = (f: NwgFarg) => hexRgb(f.hex).reduce((s, v, i) => s + (v - [r, g, b][i]) ** 2, 0);
+  const till = (h: string) => hexRgb(h).reduce((s, v, i) => s + (v - [r, g, b][i]) ** 2, 0);
+  const dist = (f: NwgFarg) => Math.min(till(f.hex), f.hexForut ? till(f.hexForut) : Infinity);
   return [...farger].sort((a, c) => dist(a) - dist(c))[0];
+}
+
+/** Färgens nuvarande hex, för ett värde som är exakt en av plaggets färger nu eller förut. Annars undefined. */
+export function nwgHexNu(nr: string, hex: string): string | undefined {
+  const p = nwgPlagg(nr);
+  return p ? exaktFarg(nwgFarger(p), hex)?.hex : undefined;
 }
 
 export const nwgFotoUrl = (nr: string, fargkod: string, vinkel: Vinkel, size?: number) => `/api/v1/nwg/foto/${nr}/${fargkod}-${vinkel}.jpg${size ? `?s=${size}` : ""}`;

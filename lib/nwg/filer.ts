@@ -11,6 +11,7 @@ import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
 import { nwgPlagg } from "./sortiment";
 import type { NwgFarg, Ruta, Vinkel } from "./types";
+import { motYtor } from "./ytor";
 
 /**
  * Underlaget till New Wave för en klubbprodukt på ett av deras blankplagg: tryckfilen (PDF, sidan är trycket i skala
@@ -31,6 +32,11 @@ export type NwgUnderlag = {
   vektor: boolean;
   /** Klubbmärket i tryckfilen: klubbens godkända vektormärke, en bild (med upplösningen i tryckstorlek) eller inget märke. */
   marke: { typ: "vektor" } | { typ: "bild"; dpi: number } | null;
+  /**
+   * Ett fingeravtryck av det som trycks: motivet (bild och vektor) och tryckets mått och plats. PDF-filerna får en ny
+   * tidsstämpel vid varje bygge och går inte att jämföra byte för byte; det här ändras bara när innehållet ändras.
+   */
+  motiv: string;
   filer: NwgFil[];
   kontroll: { ok: boolean; problem: string[] };
 };
@@ -43,6 +49,12 @@ const cm = (mm: number) => Math.round(mm * 10) / 100;
 const VY_NAMN: Record<Vinkel, string> = { fram: "front", bak: "back", vanster: "left", hoger: "right" };
 
 export const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+
+/**
+ * Ökas när produktbilden eller placeringsbilden ritas på ett nytt sätt (t.ex. fotona i sRGB): stilar som redan
+ * laddats upp räknas då som ändrade och laddas upp igen.
+ */
+const BILD_VERSION = 2;
 
 /** Under så här många punkter per tum blir ett märke suddigt i tryck. */
 const MIN_DPI = 100;
@@ -138,6 +150,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const foto = await nwgFoto(nr, farg.kod, vy);
   if (!foto) throw new Error(`Fotot för ${nr} i ${farg.namn} gick inte att hämta`);
   if (vy !== tryck.zon.vy) problem.push(`Fotot ${tryck.zon.vy === "bak" ? "bakifrån" : "från sidan"} saknas i ${farg.namn}: placeringsbilden visar framsidan`);
+  // New Waves egna ytor i just det här fotot: inget tryck över en yta som inte går att trycka på, eller utanför en gräns.
+  else for (const nej of motYtor(bild.ytor, iBild(tryck.ruta, bild.ruta))) problem.push(`Trycket ${nej} i ${farg.namn}`);
   const visning = await sharp(art.png).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const placering = await placeringsPdf({
     foto,
@@ -154,7 +168,9 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   // Intersport får aldrig 3D-bilder eller fotografier från bildmodellen (Christophers besked 1 december 2026).
   const bilder: NwgFil[] = [];
   const mockup = await nwgMockup(base, art.png, 1600, spec.print.zone, farg.hex);
-  if (mockup) bilder.push({ namn: `${slug}_${VY_NAMN[vy]}.jpg`, etikett: `Produktbild med trycket, ${vy === "fram" ? "framifrån" : vy === "bak" ? "bakifrån" : vy === "vanster" ? "vänster sida" : "höger sida"}`, typ: "produktbild", mime: "image/jpeg", data: mockup });
+  // New Wave vill ha produktbilderna i sRGB: bilden är det, och får profilen med sig så att det inte går att ta miste.
+  const produktbild = mockup ? await sharp(mockup).withIccProfile("srgb").jpeg({ quality: 92 }).toBuffer() : null;
+  if (produktbild) bilder.push({ namn: `${slug}_${VY_NAMN[vy]}.jpg`, etikett: `Produktbild med trycket, ${vy === "fram" ? "framifrån" : vy === "bak" ? "bakifrån" : vy === "vanster" ? "vänster sida" : "höger sida"}`, typ: "produktbild", mime: "image/jpeg", data: produktbild });
   else problem.push("Produktbilden med trycket gick inte att rita");
 
   const filer: NwgFil[] = [
@@ -165,5 +181,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const bytes = filer.reduce((s, f) => s + f.data.length, 0);
   if (bytes > MAX_BYTES) problem.push(`Filerna väger ${Math.round(bytes / 1e6)} MB tillsammans – New Waves gräns är 90 MB`);
 
-  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, filer, kontroll: { ok: problem.length === 0, problem } };
+  // Ordmallens SVG är text och blir densamma vid varje bygge; en uppladdad fil jämförs som bild.
+  const motiv = sha256(Buffer.from(JSON.stringify([skarp && vektor ? sha256(Buffer.from(skarp.svg)) : sha256(art.png), vektor, tryck.zon.id, tryck.breddMm, tryck.hojdMm, tryck.ruta, bild.url, BILD_VERSION])));
+  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, motiv, filer, kontroll: { ok: problem.length === 0, problem } };
 }

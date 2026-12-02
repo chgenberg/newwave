@@ -2,7 +2,8 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { nwgBild } from "./client";
-import { nwgPlagg } from "./sortiment";
+import { FOTO_VERSION, fotoISrgb, mittfarg, rgbAv } from "./farg";
+import { nwgPlagg, sortiment } from "./sortiment";
 import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "./types";
 
 /**
@@ -10,8 +11,8 @@ import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "./types";
  * Waves bildvärd – originalet (3 000 × 4 000), annars förhandsbilden – och sparas på volymen som JPEG med långsidan
  * 2 000 bildpunkter. Den kvadratiska varianten, med fotot mitt på vit botten, sparas per storlek bredvid.
  *
- * Bredvid fotot ligger adressen det gjordes av (`.kalla`). Byter New Wave bild får fotot en ny adress i sortimentet
- * vid nästa synk, och då hämtas det om.
+ * Bredvid fotot ligger adressen det gjordes av och hur färgerna räknades om (`.kalla`). Byter New Wave bild får fotot
+ * en ny adress i sortimentet vid nästa synk, och då hämtas det om – liksom när omräkningen ändras.
  */
 
 /** Fotona på volymen: `<produktnummer>/<färgkod>-<vinkel>.jpg`, och `…-<sida>.jpg` för de kvadratiska. */
@@ -65,15 +66,20 @@ function delad<T>(nyckel: string, gor: () => Promise<T>): Promise<T> {
 const originalAv = (url: string) => url.replace("/preview/", "/original/");
 
 /**
- * Fotot som JPEG med långsidan högst 2 000 bildpunkter, rättvänt och på vit botten (några av New Waves bilder är PNG).
+ * Fotot som JPEG i sRGB med långsidan högst 2 000 bildpunkter, rättvänt och på vit botten (några av New Waves bilder
+ * är PNG).
  *
- * Originalen bär färgprofilen Adobe RGB, men New Waves bildvärd tar bort den ur förhandsbilderna utan att räkna om
- * färgerna. Vi gör likadant (`ignoreIcc`): färgvärdena behålls som de står. Då ser fotot ut som New Waves egna
- * förhandsbilder, vare sig det gjorts av originalet eller av förhandsbilden, och stämmer med färgen som synken mätt
- * (`hex`). Med profilen blir starka färger tydligt klarare – Club Red #D81435 i stället för #B91B37.
+ * New Waves foton är i Adobe RGB, med eller utan profilen kvar (lib/nwg/farg.ts). De räknas om till sRGB, som New Wave
+ * vill ha produktbilderna: starka färger blir klarare än i New Waves egna förhandsbilder, där profilen tappats bort –
+ * Club Red #D81435 i stället för #B91B37. Färgen som synken mäter (`hex`) är omräknad på samma sätt.
  */
-const somJpeg = (foto: Buffer) =>
-  sharp(foto, { ignoreIcc: true }).rotate().flatten({ background: "#ffffff" }).resize(LANGSIDA, LANGSIDA, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
+async function somJpeg(foto: Buffer) {
+  const r = await fotoISrgb(foto, LANGSIDA);
+  return sharp(r.data, { raw: { width: r.width, height: r.height, channels: 3 } }).jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
+}
+
+/** Märket bredvid ett sparat foto: hur det räknades om och vilken adress det gjordes av. */
+const marke = (kalla: string) => `${FOTO_VERSION}|${kalla}`;
 
 /** Hämtar originalet och gör om det. Går det inte, eller är det inte samma bild som förhandsbilden, används förhandsbilden. */
 async function hamtaFoto(f: Foto): Promise<{ data: Buffer; kalla: string }> {
@@ -95,10 +101,10 @@ async function hamtaFoto(f: Foto): Promise<{ data: Buffer; kalla: string }> {
 function sakra(f: Foto): Promise<void> {
   return delad(f.fil, async () => {
     const [kalla, finns] = await Promise.all([readFile(`${f.fil}.kalla`, "utf8").catch(() => null), stat(f.fil).catch(() => null)]);
-    if (finns && (kalla === originalAv(f.bild.url) || (kalla === f.bild.url && Date.now() - finns.mtimeMs < NYTT_FORSOK_MS))) return;
+    if (finns && (kalla === marke(originalAv(f.bild.url)) || (kalla === marke(f.bild.url) && Date.now() - finns.mtimeMs < NYTT_FORSOK_MS))) return;
     const foto = await hamtaFoto(f);
     await skriv(f.fil, foto.data);
-    await skriv(`${f.fil}.kalla`, foto.kalla);
+    await skriv(`${f.fil}.kalla`, marke(foto.kalla));
   });
 }
 
@@ -146,4 +152,31 @@ export async function nwgFotoKvadrat(nr: string, fargkod: string, vinkel: Vinkel
     return ut;
   });
   return { data, ruta: rutaIKvadrat(f.bild.ruta, f.bild.bredd, f.bild.hojd) };
+}
+
+/**
+ * Stämmer färgerna som synken mätt i förhandsbilderna med de sparade fotona, som är gjorda av originalen? Synken
+ * räknar om förhandsbildernas värden från Adobe RGB, eftersom New Waves bildvärd tappar profilen utan att räkna om
+ * färgerna. New Wave har sagt att de ska rätta det (Robin, 2 december 2026). Den dag förhandsbilderna kommer i sRGB
+ * blir vår omräkning fel, och då säger den här kontrollen till. Ger en varning på svenska, eller null.
+ */
+export async function fargkoll(): Promise<string | null> {
+  const avstand = (a: string, b: string) => Math.hypot(...rgbAv(a).map((v, i) => v - rgbAv(b)[i]));
+  let jamforda = 0;
+  let somRa = 0;
+  for (const p of sortiment()?.plagg ?? []) {
+    for (const f of p.farger) {
+      const bild = f.bilder.fram;
+      // Bara färger där omräkningen gör skillnad säger något, och bara foton som är omräknade på det nya sättet.
+      if (!bild || !f.hexForut || avstand(f.hex, f.hexForut) < 14 || jamforda >= 40) continue;
+      const fil = path.join(FOTO_DIR, p.nr, `${f.kod}-fram.jpg`);
+      if (!(await readFile(`${fil}.kalla`, "utf8").catch(() => ""))?.startsWith(`${FOTO_VERSION}|`)) continue;
+      const foto = await readFile(fil).catch(() => null);
+      const hex = foto ? await mittfarg(foto, bild.ruta).catch(() => null) : null;
+      if (!hex) continue;
+      jamforda++;
+      if (avstand(hex, f.hexForut) < avstand(hex, f.hex)) somRa++;
+    }
+  }
+  return jamforda >= 6 && somRa / jamforda > 0.6 ? "Förhandsbildernas färger stämmer inte längre med originalen: New Wave verkar ha rättat färgprofilen. Färgmätningen i synken (lib/nwg/sortiment.ts) behöver ses över." : null;
 }

@@ -17,7 +17,8 @@ export async function synkaAction(): Promise<MerchState> {
   try {
     const r = await synkaSortiment();
     refresh();
-    return { done: `Hämtade ${r.plagg} plagg med ${r.skuer.toLocaleString("sv-SE")} varianter och ${r.bilder} bilder.` };
+    const text = `Hämtade ${r.plagg} plagg med ${r.skuer.toLocaleString("sv-SE")} varianter och ${r.bilder} bilder.`;
+    return r.varningar.length ? { error: `${text} ${r.varningar.join(" ")}` } : { done: text };
   } catch (e) {
     console.error("[craft] nwg synk", e instanceof Error ? e.message : e);
     return { error: e instanceof Error && e.message ? e.message.slice(0, 200) : "Sortimentet gick inte att hämta just nu." };

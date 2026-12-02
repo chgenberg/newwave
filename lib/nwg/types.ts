@@ -27,17 +27,32 @@ export type NwgBild = {
   ruta: Ruta;
   /** Måttlinjen ur API:et, om bilden har en: plaggets längd i cm mellan (x, y) och (x2, y2), i andelar av bilden. */
   matt?: { x: number; y: number; x2: number; y2: number; langdCm: number };
-  /** New Waves rekommenderade tryckyta i bilden, om den har en. */
+  /** New Waves rekommenderade tryckyta i bilden, om den har en (den första av typen `preffered`). */
   yta?: Ruta;
+  /** Alla ytor New Wave ritat in i bilden, med sin typ. Saknas i ett sortiment som synkats före 2 december 2026. */
+  ytor?: NwgBildyta[];
 };
+
+/**
+ * En yta som New Wave ritat in i ett produktfoto, i andelar av bilden. Typen avgör vad den betyder (Robin, 2 december
+ * 2026): "rekommenderad" (`preffered` i API:et) är ett förslag och ingen gräns, "grans" (`constrained`) är en gräns
+ * som trycket måste ligga innanför, och "ejtryck" (`nonPrintable`) är en yta där det inte går att trycka, t.ex. en
+ * dragkedja eller knappar. `not` är kommentaren efter understrecket i API:ets typ, t.ex. "Left chest".
+ */
+export type NwgBildyta = Ruta & { typ: "rekommenderad" | "grans" | "ejtryck"; not?: string };
 
 export type NwgFarg = {
   /** Färgens kod i SKU:n, t.ex. "100". */
   kod: string;
   /** New Waves namn, t.ex. "White". Kan saknas i deras data; då är det koden. */
   namn: string;
-  /** Plaggets färg uppmätt i fotot framifrån. */
+  /** Plaggets färg uppmätt i fotot framifrån, i sRGB. */
   hex: string;
+  /**
+   * Färgen som den mättes före 2 december 2026: fotots värden utan omräkning från Adobe RGB. Klubbprodukter skapade
+   * dessförinnan har det här värdet sparat som plaggets färg, och hittar sin färg genom det.
+   */
+  hexForut?: string;
   bilder: Partial<Record<Vinkel, NwgBild>>;
 };
 

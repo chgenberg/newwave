@@ -31,11 +31,15 @@ export type NwgInstallning = {
 
 const env = (name: string) => process.env[name]?.trim() || undefined;
 
-/** En https-adress utan inloggning, frågetecken och #, eller null. */
+/**
+ * En https-adress utan inloggning, frågetecken och #, eller null. Utanför produktion godtas också http mot den egna
+ * datorn, för låtsasservern (scripts/nwg-mock.mjs).
+ */
 function httpsAdress(raw: string): string | null {
   try {
     const u = new URL(raw);
-    if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return null;
+    const egen = process.env.NODE_ENV !== "production" && u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost");
+    if ((u.protocol !== "https:" && !egen) || u.username || u.password || u.search || u.hash) return null;
     return u.toString();
   } catch {
     return null;

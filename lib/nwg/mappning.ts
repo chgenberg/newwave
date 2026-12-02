@@ -66,6 +66,11 @@ export const REFERENS = /^[A-Za-z0-9._]+(?:-[A-Za-z0-9._]+)*$/;
 export type StilIn = {
   butik: string;
   klubb: { id: string; namn: string; idrott: string };
+  /**
+   * Klubbens id:n i New Waves produktträd som de sparades vid första uppladdningen (tabellen `nwg_lag`). Finns de
+   * gäller de, så att en rättning i klubbregistret inte flyttar klubbens produkter till en annan nod.
+   */
+  lag?: { teamId: string; leagueId: string; leagueName: string };
   kollektion?: { id: string; namn: string };
   plagg: NwgPlagg;
   farg: { kod: string; namn: string };
@@ -82,7 +87,8 @@ export const nwgSkuer = (plagg: NwgPlagg, fargkod: string) => plagg.storlekar.fi
 
 /** JSON:en i fältet `data`. */
 export function stilData(i: StilIn) {
-  const liga = nwgLiga(i.klubb.idrott);
+  const ny = nwgLiga(i.klubb.idrott);
+  const liga = i.lag ? { id: i.lag.leagueId, namn: i.lag.leagueName } : ny;
   return {
     source: NWG_KALLA,
     shop: {
@@ -90,7 +96,7 @@ export function stilData(i: StilIn) {
       shopName: NWG_BUTIKSNAMN,
       leagueId: liga.id,
       leagueName: liga.namn,
-      teamId: nwgId(i.klubb.id),
+      teamId: i.lag?.teamId ?? nwgId(i.klubb.id),
       teamName: i.klubb.namn,
       ...(i.kollektion ? { collectionId: nwgId(i.kollektion.id), collectionName: i.kollektion.namn } : {}),
     },
@@ -107,4 +113,47 @@ export function kontrolleraData(d: ReturnType<typeof stilData>): string[] {
   for (const [falt, id] of [["leagueId", d.shop.leagueId], ["teamId", d.shop.teamId], ["shopId", d.shop.shopId]] as const) if (!NWG_ID.test(id)) problem.push(`${falt} "${id}" får bara ha bokstäverna a–z och siffror`);
   if (!d.shop.teamName.trim()) problem.push("Klubben saknar namn");
   return problem;
+}
+
+const kort = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 240);
+const somText = (v: unknown): string => {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const t = [o.message, o.detail, o.description, o.error, o.reason].find((x) => typeof x === "string" && x.trim());
+    const falt = [o.field, o.property, o.propertyName, o.path, o.name, o.file].find((x) => typeof x === "string" && x.trim());
+    return t ? `${falt ? `${falt}: ` : ""}${t}` : JSON.stringify(v);
+  }
+  return String(v);
+};
+
+/**
+ * New Waves fel ur ett svar, en rad per fel. Formen är inte beskriven, så de vanliga tolkas: fel per fält
+ * (`errors: { fält: [text] }`), en lista (`errors: [...]`), eller bara en text i `detail`, `message` eller `title`.
+ * En webbsida (skyddet framför API:et) ger inga rader.
+ */
+export function nwgFelrader(svar: unknown): string[] {
+  if (typeof svar === "string") return svar.trim() && !/^\s*</.test(svar) ? [kort(svar)] : [];
+  if (!svar || typeof svar !== "object") return [];
+  const o = svar as Record<string, unknown>;
+  const ut: string[] = [];
+  for (const k of ["errors", "validationErrors", "problems", "issues", "failures"]) {
+    const e = o[k];
+    if (Array.isArray(e)) ut.push(...e.map(somText));
+    else if (e && typeof e === "object") for (const [falt, v] of Object.entries(e)) for (const t of Array.isArray(v) ? v : [v]) ut.push(`${falt}: ${somText(t)}`);
+  }
+  if (!ut.length) {
+    const t = ["detail", "message", "title", "error_description", "error"].map((k) => o[k]).find((x) => typeof x === "string" && x.trim());
+    if (typeof t === "string") ut.push(t);
+  }
+  return [...new Set(ut.map(kort).filter(Boolean))].slice(0, 20);
+}
+
+/** Ett svar med 2xx som ändå säger nej: `valid`, `isValid`, `success` eller `ok` är falskt, eller listan med fel har innehåll. */
+export function nwgNekadISvar(svar: unknown): boolean {
+  if (!svar || typeof svar !== "object") return false;
+  const o = svar as Record<string, unknown>;
+  if ([o.valid, o.isValid, o.success, o.ok].some((v) => v === false)) return true;
+  const e = o.errors ?? o.validationErrors;
+  return Array.isArray(e) ? e.length > 0 : Boolean(e && typeof e === "object" && Object.keys(e).length);
 }

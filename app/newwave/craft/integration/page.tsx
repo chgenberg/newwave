@@ -44,8 +44,9 @@ const SOURCE_NAME = { hubb: "New Waves hubb", import: "Crafts importerade produk
 
 const orderHref = (number: string) => `/newwave/craft/ordrar/${encodeURIComponent(number)}`;
 
-export default async function CraftIntegration() {
+export default async function CraftIntegration({ searchParams }: { searchParams: Promise<{ design?: string | string[] }> }) {
   await requireRole("craft", "/newwave/craft/integration");
+  const { design } = await searchParams;
   const cfg = hubConfig();
   const [outbox, events, stock, products] = await Promise.all([
     safe("utkorgen", () => outboxSummary(15)),
@@ -94,7 +95,7 @@ export default async function CraftIntegration() {
         <Info label="Om integrationen">Här syns kopplingen mot New Wave. Blankplaggen hämtas ur deras Merch API, och produkterna förbereds här innan de laddas upp.</Info>
       </div>
 
-      <MerchPanel />
+      <MerchPanel design={typeof design === "string" ? design : undefined} />
 
       <div className="mt-12 flex items-center gap-2.5">
         <h2 className="text-[18px] font-semibold text-[var(--nw-ink)]">Demoflödets hubb</h2>

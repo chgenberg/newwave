@@ -14,7 +14,7 @@ import { fitPlacement, METHOD_INFO, type Method, zoneLabel, zonesFor } from "@/l
 import { fileSlug, isDarkHex, type MadeJob, makeJob } from "@/lib/newwave/printFiles";
 import { MOCKUP_VERSION, printFit, printOnPhoto } from "@/lib/newwave/printSurface";
 import { htmlToPdf } from "@/lib/pdf";
-import { isNwgBase, nwgMockup, nwgNr } from "@/lib/nwg/bas";
+import { isNwgBase, nwgHexNu, nwgMockup, nwgNr } from "@/lib/nwg/bas";
 import { beskedOk, nwgValjZon, VALBARA_YTOR, type ZonBesked } from "@/lib/nwg/val";
 import { type FontRole, FONTS, fontFor } from "@/lib/newwave/wordmark/fonts";
 import { wordmarkJob } from "@/lib/newwave/wordmark/printJob";
@@ -535,7 +535,9 @@ export function garmentColor(p: CatalogProduct, base: NwProduct, design: Design,
   const dark = clubDark(p, base, colors);
   const options = [...garmentOptions(p, base), ...(dark ? [dark] : [])];
   if (pick === CLUB_COLOR && dark) return { ...dark, how: "vald" };
-  const chosen = pick && options.find((o) => sameHex(o.hex, pick));
+  // Ett val av en av New Waves färger som den stod före omräkningen till sRGB gäller samma färg.
+  const nu = pick && isNwgBase(base) ? nwgHexNu(nwgNr(base.id), pick) : undefined;
+  const chosen = pick && options.find((o) => sameHex(o.hex, nu ?? pick));
   if (chosen) return { ...chosen, how: "vald" };
   return garmentColorRanking(p, base, design, colors)[0];
 }
