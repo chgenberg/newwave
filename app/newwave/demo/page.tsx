@@ -34,7 +34,7 @@ export default async function DemoPage() {
               <circle cx="12" cy="12" r="9" />
               <path d="M10 8.5v7l5.5-3.5L10 8.5Z" fill="currentColor" />
             </svg>
-            Se filmen · 2 min
+            Se filmen · 3 min
           </FilmDialogButton>
         </header>
         <main className="flex-1 px-4 py-8 min-[900px]:px-10 min-[900px]:py-10">
