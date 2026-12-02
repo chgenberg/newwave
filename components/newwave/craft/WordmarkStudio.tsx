@@ -151,7 +151,7 @@ function PanelTitle({ children, right }: { children: ReactNode; right?: ReactNod
 /** En rad i egenskaperna: namnet till vänster, reglaget till höger. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[68px_minmax(0,1fr)] items-center gap-2">
+    <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
       <span className="truncate text-[12px] text-[var(--nw-muted)]">{label}</span>
       <div className="flex min-w-0 items-center gap-1.5">{children}</div>
     </div>
@@ -1073,7 +1073,11 @@ function TextProps({ l, palette, weak, matches, set, remember }: PropsOf<TextIn>
       {outline ? <Slide label="Konturbredd" value={Math.round(outline.width)} min={1} max={30} onStart={remember} onChange={(width) => set({ outline: { color: outline.color, width } }, false)} /> : null}
       <Slide label="Lutning" value={Math.round(l.rotate ?? 0)} min={-45} max={45} unit="°" onStart={remember} onChange={(rotate) => set({ rotate: rotate || undefined }, false)} />
       <Slide label="Båge" value={Math.round(l.arc ?? 0)} min={-120} max={120} unit="°" onStart={remember} onChange={(arc) => set({ arc: arc || undefined }, false)} />
-      <Slide label="Spärrning" value={Math.round(tracking[0] * 100)} min={0} max={60} onStart={remember} onChange={(v) => set({ tracking: v ? [v / 100, Math.round(v * share) / 100] : undefined }, false)} />
+      <Slide label="Spärrning" value={Math.round(tracking[0] * 100)} min={0} max={150} onStart={remember} onChange={(v) => set({ tracking: v ? [v / 100, Math.round(v * share) / 100] : undefined }, false)} />
+      {/* Bredden och den kursiva lutningen sätts av mätningen mot originalet vid en uppladdning. De hör till typsnittet
+          som mättes: byts typsnittet för hand ska de gå att se och ställa om här. */}
+      <Slide label="Teckenbredd" value={Math.round((l.condense ?? 1) * 100)} min={40} max={160} unit="%" onStart={remember} onChange={(v) => set({ condense: v === 100 ? undefined : v / 100 }, false)} />
+      <Slide label="Kursiv" value={Math.round(l.skew ?? 0)} min={-30} max={30} unit="°" onStart={remember} onChange={(skew) => set({ skew: skew || undefined }, false)} />
     </>
   );
 }
