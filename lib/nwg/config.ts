@@ -6,7 +6,9 @@ import type { NwgLage } from "./types";
  * hemligheten har standardvärden. Hemlighetens värde lämnar aldrig den här filen och klienten (client.ts): `nwgLage()`
  * säger bara om den finns.
  *
- * Uppladdningen är avstängd tills `NWG_SEND=1`. Utan den hämtar vi bara.
+ * Uppladdningen är avstängd tills `NWG_SEND` sätts. Utan den hämtar vi bara. `NWG_SEND=dryrun` släpper bara igenom
+ * kontrollen hos New Wave (`PUT /styles/…?dryRun=true`, där inget sparas). `NWG_SEND=1` släpper igenom allt: en
+ * produkt som laddas upp blir säljbar direkt och syns för Intersport – det finns ingen testbutik.
  */
 
 export const STANDARD_TOKEN_URL = "https://id.gateway.nwg.se/connect/token";
@@ -57,7 +59,8 @@ export function nwgLage(): NwgLage {
   if (!i.tokenUrl) problem.push("NWG_TOKEN_URL är ingen giltig https-adress (utan frågetecken, # och inloggning i adressen)");
   if (!i.merchUrl) problem.push("NWG_MERCH_URL är ingen giltig https-adress (utan frågetecken, # och inloggning i adressen)");
   if (!env("NWG_CLIENT_SECRET")) problem.push("NWG_CLIENT_SECRET saknas: hemligheten till New Waves Merch API");
-  return { redo: problem.length === 0, skickar: env("NWG_SEND") === "1", adress: i.merchUrl ?? "", butik: i.butik, problem };
+  const skickar = env("NWG_SEND") === "1";
+  return { redo: problem.length === 0, skickar, kontrollerar: skickar || env("NWG_SEND")?.toLowerCase() === "dryrun", adress: i.merchUrl ?? "", butik: i.butik, problem };
 }
 
 /** Hemligheten till inloggningstjänsten. Bara för klienten (client.ts); skrivs aldrig ut och skickas bara till `NWG_TOKEN_URL`. */

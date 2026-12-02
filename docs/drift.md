@@ -73,7 +73,7 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
 | Variabel | Vad |
 | --- | --- |
 | **`NWG_CLIENT_SECRET`** | Hemligheten för klienten `nextwave-merch`. Utan den går inget att hämta |
-| `NWG_SEND` | `1` slår på uppladdningen (`PUT /styles`). Allt annat betyder bara hämtning: stilarna byggs och kontrolleras, men inget lämnar oss |
+| `NWG_SEND` | Osatt: bara hämtning – stilarna byggs och kontrolleras, men inget lämnar oss. `dryrun`: också New Waves kontroll (`PUT /styles/…?dryRun=true`), där inget sparas. `1`: också uppladdning, avstängning och påslagning. En uppladdad produkt blir säljbar hos Intersport direkt – det finns ingen testbutik |
 | `NWG_GRANSKA` | `0` stänger av bildgranskningen av tryckytorna. Standard: på, när `OPENAI_API_KEY` finns |
 | `NWG_TOKEN_URL`, `NWG_MERCH_URL`, `NWG_CLIENT_ID`, `NWG_SCOPE`, `NWG_SHOP_ID` | Har standardvärden i koden (`lib/nwg/config.ts`). Sätts bara om New Wave ändrar något |
 

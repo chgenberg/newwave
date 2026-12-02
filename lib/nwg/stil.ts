@@ -9,7 +9,7 @@ import { nwgPutStyle } from "./client";
 import { nwgLage } from "./config";
 import { nwgUnderlag, sha256, type NwgUnderlag } from "./filer";
 import { granskaZon } from "./granska";
-import { nwgReferens, REFERENS, stilData } from "./mappning";
+import { kontrolleraData, nwgReferens, REFERENS, stilData } from "./mappning";
 import { nwgPlagg } from "./sortiment";
 
 /**
@@ -18,7 +18,7 @@ import { nwgPlagg } from "./sortiment";
  * JSON:en – och kontrollera det. Resultatet sparas här, med ett fingeravtryck av filerna. Filerna själva sparas inte:
  * de byggs om ur klubbproduktens specifikation när någon hämtar paketet, som produktionsfilerna i övrigt.
  *
- * Inget skickas härifrån så länge NWG_SEND inte är påslaget (se lib/nwg/client.ts).
+ * Inget skickas härifrån så länge NWG_SEND inte är satt (se lib/nwg/client.ts).
  */
 
 const SCHEMA = `
@@ -128,6 +128,7 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
     hojdCm: underlag.hojdCm,
   });
   if (!data.skus.length) problem.push(`Färgen ${underlag.farg.namn} finns inte i någon storlek hos New Wave`);
+  problem.push(...kontrolleraData(data));
   return { underlag, referens, data, problem, granskad };
 }
 
@@ -221,15 +222,15 @@ export async function stilPaket(clubProductId: string): Promise<{ namn: string; 
       b.problem.length ? `Kontrollen har ${b.problem.length} anmärkning${b.problem.length === 1 ? "" : "ar"}:` : "Kontrollen har inga anmärkningar.",
       ...b.problem.map((x) => `- ${x}`),
       "",
-      "Fältnamnen i data.json följer Robins beskrivning 1 december 2026. Det som är antaget står i lib/nwg/mappning.ts.",
+      "data.json följer New Waves exempel från 2 december 2026 (lib/nwg/mappning.ts).",
     ].join("\n"),
   );
   return { namn: `${b.referens}-${b.underlag.nr}.zip`, data: await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) };
 }
 
 /**
- * Laddar upp stilen till New Wave, eller kontrollerar den där med `dryRun`. Avstängt tills NWG_SEND=1:
- * `nwgPutStyle` kastar då innan något lämnar oss.
+ * Laddar upp stilen till New Wave, eller kontrollerar den där med `dryRun` (inget sparas). Avstängt tills NWG_SEND är
+ * satt – `dryrun` för kontrollen, `1` för uppladdningen: `nwgPutStyle` kastar annars innan något lämnar oss.
  */
 export async function laddaUppStil(clubProductId: string, opts: { dryRun: boolean }): Promise<{ status: number; body: unknown }> {
   const b = await stilUnderlag(clubProductId);

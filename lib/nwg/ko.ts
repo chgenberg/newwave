@@ -8,6 +8,7 @@ import { forberedPublicerade, stilLage } from "./stil";
  *
  * Kön laddar aldrig upp något. Uppladdningen (`laddaUppStil` i lib/nwg/stil.ts) görs bara på en uttrycklig begäran
  * för en design, och bara när NWG_SEND=1 – så att inget som förberetts som prov följer med när uppladdningen slås på.
+ * En uppladdad produkt blir säljbar direkt och syns för Intersport.
  *
  * En körning åt gången per process. Två processer kan förbereda samma produkt samtidigt; resultatet blir detsamma.
  */

@@ -3,8 +3,8 @@
  * med tryckfiler, placeringsbild och produktbilder. New Wave sköter priser, shoppar, ordrar och tryckeriet.
  * Se docs/merch-api-plan.md och docs/produktplan.md.
  *
- * Uppladdningen är avstängd tills `NWG_SEND=1`: allt byggs och kontrolleras som om det skulle skickas, men inget
- * lämnar oss.
+ * Uppladdningen är avstängd tills `NWG_SEND` sätts: allt byggs och kontrolleras som om det skulle skickas, men inget
+ * lämnar oss. `NWG_SEND=dryrun` släpper bara igenom New Waves kontroll, `NWG_SEND=1` också uppladdningen.
  */
 
 /** Vinklarna i New Waves produktfoton, med våra namn. */
@@ -106,8 +106,10 @@ export type NwgPlaggData = {
 export type NwgLage = {
   /** Adress och klient är satta och hemligheten finns. */
   redo: boolean;
-  /** Uppladdning påslagen (`NWG_SEND=1`). Annars hämtar vi bara. */
+  /** Uppladdning påslagen (`NWG_SEND=1`): produkter kan laddas upp, stängas av och slås på. */
   skickar: boolean;
+  /** Kontrollen hos New Wave påslagen (`NWG_SEND=dryrun` eller `1`): `?dryRun=true`, där inget sparas. */
+  kontrollerar: boolean;
   adress: string;
   butik: string;
   /** Vad som saknas, på svenska, utan värden. */

@@ -6,8 +6,12 @@ import { nwgHemlighet, nwgInstallning, nwgLage } from "./config";
  * omdirigering (så att token inte skickas vidare till en annan adress) och får nya försök vid nätfel, tidsgräns, 5xx,
  * 408 och 429.
  *
- * Vi hämtar bara. Det enda som skriver är `nwgPutStyle`, och den vägrar tills `NWG_SEND=1`. Varken hemligheten eller
- * token hamnar i ett felmeddelande eller i loggen.
+ * Vi hämtar bara, tills `NWG_SEND` sätts. Det som skriver är `nwgPutStyle` (ladda upp en stil, eller låta New Wave
+ * kontrollera den med `dryRun`) och `nwgSetActive` (stänga av och slå på en uppladdad produkt). `NWG_SEND=dryrun`
+ * släpper bara igenom kontrollen, där inget sparas hos New Wave; `NWG_SEND=1` släpper igenom allt. En produkt som
+ * laddas upp utan `dryRun` blir säljbar direkt och syns för Intersport – det finns ingen testbutik.
+ *
+ * Varken hemligheten eller token hamnar i ett felmeddelande eller i loggen.
  */
 
 const USER_AGENT = "NextWave-Merch/1.0";
@@ -26,6 +30,9 @@ const BILDVARD = "nwgmedia.com";
 const MAX_BILD_BYTE = 60 * 1024 * 1024;
 
 const AVSTANGD = "Uppladdningen till New Wave är avstängd (NWG_SEND).";
+const KONTROLL_AVSTANGD = "Kontrollen hos New Wave är avstängd (NWG_SEND).";
+/** Det enda skrivande anropet som bara kontrollerar: en stil med `dryRun`. */
+const BARA_KONTROLL = /^\/styles\/[^/?#]+\/[^/?#]+\?dryRun=true$/;
 
 export class NwgFel extends Error {
   /** Svarskoden, när New Wave svarade. Saknas vid nätfel, tidsgräns och när kopplingen inte är inställd. */
@@ -180,10 +187,12 @@ export async function nwgToken(): Promise<string> {
 // ── Anropen ─────────────────────────────────────────────────────────────────
 
 type Svar = { status: number; body: unknown };
-type Anrop = { body?: FormData; forsok: number; timeoutMs: number };
+/** `body` är ett formulär (stilen med sina filer) eller JSON som text. */
+type Anrop = { body?: FormData | string; forsok: number; timeoutMs: number };
 
 async function ettAnrop(metod: "GET" | "PUT", url: string, token: string, o: Anrop): Promise<Svar> {
-  const r = await hamta("New Wave", url, { method: metod, headers: { accept: "application/json", "user-agent": USER_AGENT, authorization: `Bearer ${token}` }, body: o.body }, o.timeoutMs, token);
+  const headers = { accept: "application/json", "user-agent": USER_AGENT, authorization: `Bearer ${token}`, ...(typeof o.body === "string" ? { "content-type": "application/json" } : {}) };
+  const r = await hamta("New Wave", url, { method: metod, headers, body: o.body }, o.timeoutMs, token);
   const text = utanHemligheter(r.text, token);
   const svar = tolka(text);
   if (r.status >= 200 && r.status < 300) {
@@ -198,8 +207,12 @@ async function ettAnrop(metod: "GET" | "PUT", url: string, token: string, o: Anr
 
 /** Ett anrop till API:et med token, nya försök och en ny token en gång vid 401. Ger svaret vid 2xx, annars kastas `NwgFel`. */
 async function anrop(metod: "GET" | "PUT", path: string, o: Anrop): Promise<Svar> {
-  // Dubbel spärr: inget annat än läsning lämnar oss medan uppladdningen är avstängd.
-  if (metod !== "GET" && !nwgLage().skickar) throw new NwgFel(AVSTANGD);
+  // Dubbel spärr: inget annat än läsning lämnar oss medan uppladdningen är avstängd – och med bara kontrollen
+  // påslagen ingenting annat än en stil med `dryRun`.
+  if (metod !== "GET") {
+    const lage = nwgLage();
+    if (!lage.skickar && !(lage.kontrollerar && BARA_KONTROLL.test(path))) throw new NwgFel(BARA_KONTROLL.test(path) ? KONTROLL_AVSTANGD : AVSTANGD);
+  }
   if (!path.startsWith("/")) throw new NwgFel("Sökvägen till New Wave ska börja med ett snedstreck.");
   const { merchUrl } = installd();
   let nyToken = false;
@@ -231,17 +244,35 @@ const PRODUKTNUMMER = /^[0-9]{1,20}$/;
 
 /**
  * Laddar upp en stil: `PUT /styles/{referens}/{produktnummer}` med JSON i formulärfältet `data` och filerna bredvid.
- * `dryRun` låter New Wave kontrollera utan att spara. Vägrar tills uppladdningen är påslagen (`NWG_SEND=1`).
+ * `dryRun` låter New Wave kontrollera utan att spara, och går med `NWG_SEND=dryrun`. Utan `dryRun` blir produkten
+ * säljbar direkt; det kräver `NWG_SEND=1`.
  *
  * Ger svaret vid 2xx. Allt annat kastas som `NwgFel` med `status` och New Waves svar i `svar` (felen per fält), så
  * att inget kast alltid betyder att New Wave tog emot stilen. Ett anrop per gång, utan nya försök: kön som skickar
  * avgör när det är dags igen (`igen` säger om felet kan gå över).
  */
 export async function nwgPutStyle(referens: string, produktnummer: string, form: FormData, opts: { dryRun: boolean }): Promise<{ status: number; body: unknown }> {
-  if (!nwgLage().skickar) throw new NwgFel(AVSTANGD);
+  const lage = nwgLage();
+  if (!lage.skickar && !(opts.dryRun && lage.kontrollerar)) throw new NwgFel(opts.dryRun ? KONTROLL_AVSTANGD : AVSTANGD);
+  kontrolleraAdress(referens, produktnummer);
+  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}${opts.dryRun ? "?dryRun=true" : ""}`, { body: form, forsok: 1, timeoutMs: SKICKA_TIMEOUT_MS });
+}
+
+function kontrolleraAdress(referens: string, produktnummer: string): void {
   if (!REFERENS.test(referens)) throw new NwgFel("Referensen får bara ha bokstäver, siffror, punkt, bindestreck och understreck (högst 100 tecken).");
   if (!PRODUKTNUMMER.test(produktnummer)) throw new NwgFel("Produktnumret ska bara ha siffror.");
-  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}${opts.dryRun ? "?dryRun=true" : ""}`, { body: form, forsok: 1, timeoutMs: SKICKA_TIMEOUT_MS });
+}
+
+/**
+ * Stänger av eller slår på en uppladdad produkt: `PUT /styles/{referens}/{produktnummer}/active` med
+ * `{ "active": false }` eller `{ "active": true }`. En avstängd produkt syns inte i katalogen, varken för oss eller för
+ * Intersport – att den finns och är avstängd vet bara vår egen tabell. Laddas en avstängd produkt upp igen förblir den
+ * avstängd. Kräver `NWG_SEND=1`. Anropet ger samma resultat hur många gånger det än görs, så det får nya försök.
+ */
+export async function nwgSetActive(referens: string, produktnummer: string, aktiv: boolean): Promise<{ status: number; body: unknown }> {
+  if (!nwgLage().skickar) throw new NwgFel(AVSTANGD);
+  kontrolleraAdress(referens, produktnummer);
+  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}/active`, { body: JSON.stringify({ active: aktiv }), forsok: FORSOK, timeoutMs: TIMEOUT_MS });
 }
 
 // ── Bilderna ────────────────────────────────────────────────────────────────

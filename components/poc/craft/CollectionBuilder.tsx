@@ -150,10 +150,10 @@ const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as
 const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
 /** Var ytans mått kommer ifrån, som Craft ska kunna läsa det. */
 const ZONE_SOURCE: Record<PrintZoneOption["kalla"], string> = {
-  api: "New Waves yta, ur deras API.",
+  api: "New Waves rekommenderade yta, ur deras API.",
   lånad: "New Waves yta, lånad från systerplagget – API:et har inga mått för det här plagget än.",
   härledd: "Speglad från New Waves yta.",
-  förslag: "Vårt förslag: API:et tillåter tryck mitt på bröstet men ger ingen storlek för det. New Wave har inte bekräftat måtten än.",
+  förslag: "Vårt förslag. New Wave sätter ingen största storlek: trycket får vara större än deras rekommenderade yta, så länge det inte ligger där det inte går att trycka.",
 };
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
 /** Bildgranskarens besked som en mening. */

@@ -13,7 +13,7 @@ const cm = (v: number) => v.toLocaleString("sv-SE");
 
 /**
  * New Waves Merch API på Crafts integrationssida: om vi når API:et, sortimentet vi hämtat, och produkterna som är
- * förberedda för New Wave – med filerna som skulle skickas. Uppladdningen är avstängd tills NWG_SEND=1.
+ * förberedda för New Wave – med filerna som skulle skickas. Uppladdningen är avstängd tills NWG_SEND är satt.
  */
 export async function MerchPanel() {
   const lage = nwgLage();
@@ -34,7 +34,7 @@ export async function MerchPanel() {
             {lage.skickar ? "Förberedda produkter kan laddas upp." : "Inget skickas till New Wave förrän uppladdningen slås på."}
           </Info>
           <Pill tone={lage.redo ? "grön" : "röd"}>{lage.redo ? "Klar" : "Inställningar saknas"}</Pill>
-          <Pill tone={lage.skickar ? "blå" : "grå"}>{lage.skickar ? "Uppladdning på" : "Bara hämtning"}</Pill>
+          <Pill tone={lage.skickar ? "blå" : "grå"}>{lage.skickar ? "Uppladdning på" : lage.kontrollerar ? "Bara kontroll hos New Wave" : "Bara hämtning"}</Pill>
           <Pill tone={granskarenPa() ? "grön" : "grå"}>{granskarenPa() ? "Bildgranskning på" : "Bildgranskning av"}</Pill>
         </div>
         {lage.problem.length ? (

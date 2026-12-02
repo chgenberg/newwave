@@ -15,11 +15,12 @@ Wave men skickar inget. Provat i produktionen med `scripts/nwg-flode.mjs` (29 ko
 | 3D-modeller och 3D-vy på produktsidan | Klart för alla 14 plagg |
 | Tryckfil (PDF i exakt storlek, vektor), placeringsbild, produktbilder, JSON | Klart. Fältnamnen i JSON:en är delvis antagna (`lib/nwg/mappning.ts`) |
 | Förberedda produkter på Crafts integrationssida, med paketet att ladda ner | Klart |
-| Uppladdningen (`PUT /styles`) | Byggd men avstängd (`NWG_SEND`). Aldrig körd, inte ens med `dryRun` |
+| Uppladdningen (`PUT /styles`) | Byggd men avstängd (`NWG_SEND`). Aldrig körd, inte ens med `dryRun`. JSON:en följer Robins exempel från 2 december |
 | Kön för uppladdning i volym, och knappen i klubbkollektionen | Kvar |
 | Klubbens sida med magisk länk, veckokörningen, chatten (spår 3) | Kvar. Materialet per produkt (3a) finns redan under Utskick |
 
-Nästa steg: Robins svar på frågorna 1–7 i `docs/merch-api-plan.md`, sedan en `dryRun` mot New Wave för en provprodukt.
+Robin svarade 2 december (avsnitt 2 i `docs/merch-api-plan.md`). Nästa steg står i den planens avsnitt 5: den nya
+hemligheten in, sedan en `dryRun` mot New Wave för en provprodukt.
 
 ## 1. Vad tjänsten är
 
@@ -105,8 +106,8 @@ och modell utan handarbete.
 Faserna 2–5 i `merch-api-plan.md`: tryckfil och placeringsbild som PDF, produktbilder, kontroll med `dryRun`,
 uppladdning med kö, Crafts gränssnitt och körning i volym. Cirka 8–12 arbetsdagar.
 
-Frågorna 1–7 till Robin behöver svar före första riktiga uppladdningen. Två av dem kan ändra designen: hur stort ett
-tryck får vara, och vilka plagg kollektionen ska byggas på.
+Robin har svarat på frågorna 1–6 (2 december). Plagget sätter ingen största storlek för trycket, så vårt brösttryck
+håller. Kvar är fråga 7: vilka plagg kollektionen ska byggas på.
 
 **Klart när:** en provprodukt ligger i New Waves katalog och tryckeriet har godkänt filerna, och Craft kan sedan
 ladda upp för tio klubbar utan vår hjälp.
@@ -154,8 +155,9 @@ Fyra regler som gäller i guiden:
 - **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et, med deras mått
   (cirka 9 × 4,5 cm och 22 × 7 cm; 120-serien lånar systerplaggens, eftersom API:et saknar mått för den). Mitt på
   bröstet är förvalet: API:et tillåter placeringen ("Chest") men ger ingen storlek för den, så måttet är vårt –
-  högst 22 × 26 cm på alla plagg, bredden ordmallarna är gjorda för (fråga 6 i `merch-api-plan.md`; förut 28 × 32 cm,
-  vilket fyllde hela framstycket på en t-shirt). Trycket blir aldrig större än ytan.
+  högst 22 × 26 cm på alla plagg, bredden ordmallarna är gjorda för (förut 28 × 32 cm, vilket fyllde hela framstycket
+  på en t-shirt). Robin bekräftade 2 december att plagget inte sätter någon största storlek: New Waves ytor är
+  rekommendationer, utom de som är märkta som gräns eller som ej tryckbara. Trycket blir aldrig större än ytan.
 - **På en hoodie ligger brösttrycket under snörena.** Plagget trycks med snörena undanlagda, och i bilden hänger de
   ovanpå trycket. Snörena hänger olika i varje färgs foto, så de är uppletade i vart och ett
   (`nwg-modeller/snoren.mjs` → `lib/nwg/snoren.json`, bladen `snoren-N.jpg` i `~/Desktop/NWG-tryckytor`), och mockupen
