@@ -3,7 +3,7 @@ import { pocClub } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
 import { filmLage, filmUrl, hasFfmpeg } from "@/lib/poc/film";
-import { FOTON_FRAN, fotoKoLage, fotoMinuter, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
+import { filmKoLage, FOTON_FRAN, fotoKoLage, fotoMinuter, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
 import { mejlLage } from "@/lib/poc/klubbmejl";
 import { getDesign, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
@@ -35,8 +35,9 @@ export type OversiktUtkast = {
   /**
    * Filmen till Stories och TikTok (lib/poc/film.ts). `finns`: den är gjord för utkastets nuvarande underlag; annars
    * klipps den första gången adressen hämtas. Adressen bär underlagets version, så en ny film får en ny adress.
+   * `iKo`: kön klipper filmen av sig själv när fotografierna är klara.
    */
-  film: { url: string; finns: boolean };
+  film: { url: string; finns: boolean; iKo: boolean };
 };
 /**
  * `vantar`: fotografierna saknas men kön på servern gör dem. `minuter`: ungefär hur länge det dröjer, efter klubbens
@@ -49,6 +50,8 @@ export type OversiktFoton = { miljo?: string; plagg?: string; vantar: boolean; m
  * (`perTimme`) och hur många klubbar vars fotografier vilar efter ett misslyckat försök.
  */
 export type OversiktFotoKo = { klubbar: number; klara: number; minuter: number | null; perTimme: number; vilar: number };
+/** Filmerna för designernas klubbar: hur många som ska ha en film och hur många som har den, med fotografierna i. */
+export type OversiktFilmKo = { klubbar: number; klara: number };
 export type OversiktKlubb = { clubId: string; clubName: string; logo: string; colors: string[]; draft: OversiktUtkast | null; foton: OversiktFoton; products: OversiktProdukt[] };
 export type Oversikt = {
   designs: { id: string; name: string }[];
@@ -63,6 +66,8 @@ export type Oversikt = {
   mejl: { installt: boolean; pa: boolean; prov: boolean };
   /** Filmer går att göra här (ffmpeg finns på servern). */
   filmGar: boolean;
+  /** Läget för filmerna, alla sidor. Null när filmer inte görs här. */
+  filmKo: OversiktFilmKo | null;
   /**
    * Klubbar som har produkter men inget utkast, per design – underlaget till knappen "Skapa inlägg och mejl".
    * Högst `UTAN_MAX` klubbar per design; `fler` säger att det finns fler än så.
@@ -147,7 +152,7 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
               harAdress: draft.mail.to.length > 0,
               // Storyn och affischen ritas om när fotot i miljö finns: adressen byts då, så att webbläsaren hämtar den nya bilden.
               filer: { story: `${filer.story}${f?.miljo ? "?foto=1" : ""}`, affisch: `${filer.poster}${f?.miljo ? "?foto=1" : ""}`, paket: filer.zip, mejl: `/api/v1/craft/innehall/${draft.id}/mejl` },
-              film: { url: `${filmUrl(draft.id)}?v=${film.get(draft.id)?.v ?? ""}`, finns: Boolean(film.get(draft.id)?.finns) },
+              film: { url: `${filmUrl(draft.id)}?v=${film.get(draft.id)?.v ?? ""}`, finns: Boolean(film.get(draft.id)?.finns), iKo: filmGar && draft.status === "utkast" && Date.parse(draft.updatedAt) >= FOTON_FRAN },
             }
           : null,
       foton: {
@@ -175,6 +180,7 @@ export async function oversikt(designIds: string[], opts: { offset?: number; lim
     fotoKo,
     mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
     filmGar,
+    filmKo: filmGar ? await filmKoLage(egna, kravs ? foton : null).catch(() => null) : null,
     utanUtkast,
     offset: opts.klubb ? 0 : offset,
     items,

@@ -1,8 +1,10 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import type { Tre } from "@/lib/nwg/tre";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
@@ -83,12 +85,18 @@ type Run = {
   drafts: number;
   draftsKnown: boolean;
   contentFailed: boolean;
+  /** Klubbar per anrop i den här publiceringen. */
+  batch: number;
 };
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
+/** Så många klubbar hämtas samtidigt till förhandsvisningen. */
+const PREVIEW_SAMTIDIGT = 4;
 /** Klubbar per anrop när Craft publicerar: tusentals klubbar går i omgångar, med förlopp. Också högst så många per innehållsanrop. */
 const BATCH = 250;
+/** Publiceringen delas i ungefär så här många omgångar, så att förloppet rör sig också för en liten kollektion. */
+const OMGANGAR = 20;
 const PAGE = 40;
 /** Klubbar i fördelningen innan Craft vill se fler. */
 const DIST_PAGE = 60;
@@ -333,7 +341,13 @@ export function CollectionBuilder({
   const [open, setOpen] = useState<string | null>(null);
   const [distLimit, setDistLimit] = useState(DIST_PAGE);
   // 5–6. Förhandsvisning och publicering
-  const [preview, setPreview] = useState<{ key: string; items: PreviewItem[] } | null>(null);
+  /**
+   * Förhandsvisningen, klubb för klubb allt eftersom den hämtas. `total` är antalet klubbar som hämtas, och `visad` att
+   * laddningsbannern har stått klart på 100 % och lämnat plats åt beskedet.
+   */
+  const [preview, setPreview] = useState<{ key: string; perKlubb: Record<string, PreviewItem[]>; total: number; visad: boolean } | null>(null);
+  /** Förhandsvisningen som senast hämtades färdigt: den hämtas inte om när steget öppnas igen utan att något ändrats. */
+  const previewKlar = useRef("");
   const [content, setContent] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -438,12 +452,28 @@ export function CollectionBuilder({
   const previewKey = previewBodies.length && steg === "forhandsvisning" ? JSON.stringify([again, previewBodies]) : "";
 
   useEffect(() => {
-    if (!previewKey) return;
+    if (!previewKey || previewKlar.current === previewKey) return;
     let live = true;
+    type Body = { clubIds: string[]; variants: Record<string, VariantChoice[]> } & Record<string, unknown>;
+    // En förfrågan per klubb, några åt gången: klubbarna fylls i allt eftersom, och förloppet i bannern är det verkliga.
+    const bodies = (JSON.parse(previewKey) as [number, Body[]])[1].flatMap((b) => b.clubIds.map((id) => ({ ...b, clubIds: [id], variants: b.variants[id] ? { [id]: b.variants[id] } : {} })));
     const t = setTimeout(() => {
-      Promise.all(((JSON.parse(previewKey) as [number, unknown[]])[1]).map((body) => post<{ items: PreviewItem[] }>("/api/v1/craft/preview", body).then((r) => r.items).catch(() => [] as PreviewItem[])))
-        .then((parts) => live && setPreview({ key: previewKey, items: parts.flat() }))
-        .catch(() => live && setPreview({ key: previewKey, items: [] }));
+      setPreview({ key: previewKey, perKlubb: {}, total: bodies.length, visad: false });
+      let next = 0;
+      const arbeta = async () => {
+        while (live && next < bodies.length) {
+          const body = bodies[next++];
+          const items = await post<{ items: PreviewItem[] }>("/api/v1/craft/preview", body).then((r) => r.items).catch(() => [] as PreviewItem[]);
+          if (!live) return;
+          setPreview((v) => (v?.key === previewKey ? { ...v, perKlubb: { ...v.perKlubb, [body.clubIds[0]]: items } } : v));
+        }
+      };
+      void Promise.all(Array.from({ length: Math.min(PREVIEW_SAMTIDIGT, bodies.length) }, arbeta)).then(() => {
+        if (!live) return;
+        previewKlar.current = previewKey;
+        // Bannern står kvar på 100 % ett ögonblick innan beskedet tar över.
+        setTimeout(() => setPreview((v) => (v?.key === previewKey ? { ...v, visad: true } : v)), 900);
+      });
     }, 250);
     return () => {
       live = false;
@@ -526,6 +556,7 @@ export function CollectionBuilder({
         drafts: 0,
         draftsKnown: true,
         contentFailed: false,
+        batch: Math.min(BATCH, Math.max(1, Math.ceil(picked.length / OMGANGAR))),
       } satisfies Run);
     setRun(job);
     try {
@@ -540,7 +571,7 @@ export function CollectionBuilder({
           setChosen((list) => list.map((c) => (c.key === group.key ? { ...c, designId: made.design.id } : c)));
         }
         while (group.done < group.clubIds.length) {
-          const part = group.clubIds.slice(group.done, group.done + BATCH);
+          const part = group.clubIds.slice(group.done, group.done + job.batch);
           const vars = Object.fromEntries(part.filter((id) => job.variants[id]).map((id) => [id, job.variants[id]]));
           const res = await post<{ published: number; clubIds: string[]; skus: string[]; stoppadeAntal?: number }>(`/api/v1/craft/designs/${group.designId}/publish`, {
             clubIds: part,
@@ -579,7 +610,10 @@ export function CollectionBuilder({
     }
   };
 
-  const previewItems = preview?.key === previewKey ? preview.items : null;
+  const previewNow = preview?.key === previewKey ? preview : null;
+  const previewDone = Boolean(previewNow && Object.keys(previewNow.perKlubb).length >= previewNow.total);
+  // Beskeden gäller allt som visas, så de räknas först när alla klubbar är hämtade – i klubbarnas ordning.
+  const previewItems = previewNow && previewDone ? previewClubs.flatMap((id) => previewNow.perKlubb[id] ?? []) : null;
   /** Klubbarna i förhandsvisningen vars halsduk inte kan bära ordmallen. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
@@ -635,11 +669,8 @@ export function CollectionBuilder({
       Bildgranskaren tittar på varje plagg i sin färg, mot New Waves foto, så att trycket inte hamnar över dragkedja, fickor eller sömmar. På en hoodie ligger brösttrycket under snörena, som på det färdiga plagget; ett bröstmärke får inte nudda dem. Är ytan stoppad i en färg läggs trycket i nästa yta som går fri. Alla produkter granskas på samma sätt innan de skapas – också de som inte visas här – och det som inte är godkänt skapas inte.
     </Info>
   );
-  const reviewNote = !ready ? null : reviewing ? (
-    <p className="mb-3 flex items-center gap-2 text-[13.5px] text-[var(--nw-muted)]" role="status">
-      Bildgranskaren tittar på plaggen… {reviewInfo}
-    </p>
-  ) : stopped.length || unreviewed.length ? (
+  // Medan bildgranskaren arbetar visar laddningsbannern vid knapparna förloppet; beskedet står här när den är klar.
+  const reviewNote = !ready || reviewing ? null : stopped.length || unreviewed.length ? (
     <div className="mb-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#7A1414]" role="alert">
       {stopped.length ? (
         <p>
@@ -673,6 +704,44 @@ export function CollectionBuilder({
   const savedInShops = designs.filter((d) => (d.published ?? 0) > 0);
   const totalClubs = run ? run.groups.reduce((n, x) => n + x.clubIds.length, 0) : 0;
   const doneClubs = run ? run.groups.reduce((n, x) => n + x.done, 0) : 0;
+  // Laddningsbannern, samma som när ett eget märke tolkas: från 0 till 100 % medan bildgranskaren tittar på plaggen i
+  // förhandsvisningen, och sedan medan kollektionen skapas. Den står ovanför knapparna, där den alltid syns.
+  const reviewDone = previewNow ? Object.keys(previewNow.perKlubb).length : 0;
+  const reviewTotal = previewNow?.total ?? previewClubs.length;
+  const banner =
+    (busy && run) || leaving ? (
+      <AgentLoader
+        key="skapandet"
+        inline
+        title="Godkänd – öppnar sociala medier…"
+        doneText=""
+        stages={["Bildgranskaren tittar på varje tryck…", "Skapar produkterna…", ...(run?.content ? ["Gör inläggen till klubbarna…"] : [])]}
+        done={doneClubs}
+        total={totalClubs}
+        complete={leaving}
+        sub={`${fmtN(doneClubs)} av ${plural(totalClubs, "klubb klar", "klubbar klara")}`}
+        seconds={Math.max(20, totalClubs * 5)}
+      />
+    ) : steg === "forhandsvisning" && ready && previewKey && !previewNow?.visad ? (
+      <AgentLoader
+        key={`granskningen ${previewKey}`}
+        inline
+        title="Granskningen är klar"
+        doneText={
+          stopped.length || unreviewed.length
+            ? "Alla tryck gick inte igenom – se överst i steget."
+            : reviewed.length
+              ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}.`
+              : ""
+        }
+        stages={["Gör designen till varje klubbs egen…", "Bildgranskaren tittar på plaggen…", "Lägger trycken på plaggen…"]}
+        done={reviewDone}
+        total={reviewTotal}
+        complete={previewDone}
+        sub={`${fmtN(reviewDone)} av ${plural(reviewTotal, "klubb klar", "klubbar klara")}`}
+        seconds={Math.max(8, reviewTotal * 2)}
+      />
+    ) : null;
 
   return (
     <div className="mt-5 flex flex-col gap-6">
@@ -1259,7 +1328,8 @@ export function CollectionBuilder({
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {previewClubs.map((id) => {
               const c = byId.get(id);
-              const mine = previewItems?.filter((i) => i.clubId === id) ?? null;
+              // Klubbens plagg visas så snart just den klubben är hämtad.
+              const mine = previewNow?.perKlubb[id] ?? null;
               const keys = resolved(id);
               return (
                 <li key={id} className="nw-fade min-w-0 rounded-[22px] border border-[var(--nw-line)] p-2.5">
@@ -1331,7 +1401,9 @@ export function CollectionBuilder({
         </div>
       ) : null}
 
-      <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-10 overflow-hidden rounded-[24px] border border-[var(--nw-line)] bg-white/90 shadow-[var(--nw-shadow)] backdrop-blur min-[900px]:bottom-4">
+      <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 min-[900px]:bottom-4">
+        <AnimatePresence>{banner}</AnimatePresence>
+        <div className="overflow-hidden rounded-[24px] border border-[var(--nw-line)] bg-white/90 shadow-[var(--nw-shadow)] backdrop-blur">
         <div className="flex items-center justify-between gap-2 p-2 max-[899px]:pr-[68px] sm:gap-3 sm:p-3">
           {at > 0 ? (
             <button type="button" disabled={busy || leaving} onClick={() => go(ORDER[at - 1])} className="nw-btn nw-btn-ghost shrink-0 disabled:opacity-40">
@@ -1343,7 +1415,7 @@ export function CollectionBuilder({
               <span className="text-[var(--nw-ink)]">Godkänd – öppnar sociala medier…</span>
             ) : busy && run ? (
               <span className="text-[var(--nw-ink)]">
-                Skapar {fmtN(Math.min(doneClubs + BATCH, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
+                Skapar {fmtN(Math.min(doneClubs + run.batch, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
               </span>
             ) : error ? (
               <span className="text-[#9B1C1C]">{error}</span>
@@ -1380,11 +1452,13 @@ export function CollectionBuilder({
             </button>
           )}
         </div>
-        {run ? (
+        {/* Medan skapandet pågår visar bannern förloppet; den tunna stapeln står kvar när det har stannat och kan fortsätta. */}
+        {run && !busy ? (
           <div className="h-1 bg-[var(--nw-soft)]" role="progressbar" aria-label="Skapandet" aria-valuemin={0} aria-valuemax={totalClubs} aria-valuenow={doneClubs}>
             <div className="h-full bg-[var(--nw-ink)] transition-[width] duration-500" style={{ width: `${totalClubs ? (doneClubs / totalClubs) * 100 : 0}%` }} />
           </div>
         ) : null}
+        </div>
       </div>
 
       {view ? (

@@ -1,8 +1,10 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
+import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import { Info } from "./Info";
@@ -16,16 +18,22 @@ import { KOLLEKTION_STEG, Stegrad } from "./Stegrad";
  *
  * Sidan visar rubriker, bilder och knappar. Förklaringarna ligger bakom frågetecknen (`Info`).
  *
- * Fotografierna görs av kön på servern, högst ett visst antal i timmen. Sidan visar köläget som det är: hur många
- * klubbar som har sina fotografier, ungefär hur länge resten dröjer, och var den valda klubben står i kön. Den läser om
- * läget medan kön arbetar – var tolfte sekund när klubbens fotografier är på väg, annars en gång i minuten – och
- * beställer aldrig några foton själv. Filmen klipps av kön när fotografierna är klara, eller när Craft ber om den.
+ * Fotografierna görs av kön på servern, högst ett visst antal i timmen, och filmerna klipps direkt efteråt: först
+ * alla klubbars fotografier, sedan filmerna. Medan sidan står öppen driver den på kön, så att det går utan att vänta
+ * på serverns minuttimer; stängs sidan gör timern resten. Laddningsbannern visar förloppet från 0 till 100 % över båda
+ * delarna, med köläget som det är: hur många klubbar som har sina fotografier och sin film, och ungefär hur länge
+ * fotografierna dröjer.
  */
 
 const SIDA = 12;
-/** Hur ofta sidan läser om: tätt när den valda klubbens fotografier görs nu, glest medan den står i kö. */
-const LAS_OM_MS = 12_000;
-const LAS_OM_KO_MS = 60_000;
+/** Pausen mellan två anrop som driver kön: kort när något blev gjort, längre när kön inte hade något att göra just nu. */
+const DRIV_PAUS_MS = 600;
+const DRIV_VILA_MS = 8_000;
+/** När fotografierna står i kö länge (timmens gräns) läser sidan om glest, som serverns timer går. */
+const DRIV_KO_MS = 60_000;
+/** Så länge står bannern kvar på 100 % när allt blivit klart medan sidan var öppen. */
+const KLART_MS = 4_000;
+const paus = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Så nära kön räknas som "görs nu". */
 const NU_MIN = 4;
 /** En sida som stått öppen så här länge slutar läsa om. */
@@ -105,7 +113,7 @@ function Text({ kanal, text }: { kanal: string; text: string }) {
  * Filmen till klubbens Stories och TikTok. Finns den visas spelaren; annars klipps den när Craft ber om det – hämtningen
  * av filmens första byte räcker för att servern ska göra och spara den.
  */
-function Film({ film, gar, vantarFoton, onKlar }: { film: OversiktUtkast["film"]; gar: boolean; vantarFoton: boolean; onKlar: () => void }) {
+function Film({ film, gar, vantarFoton, auto, onKlar }: { film: OversiktUtkast["film"]; gar: boolean; vantarFoton: boolean; /** Kön klipper filmen av sig själv, efter fotografierna. */ auto: boolean; onKlar: () => void }) {
   const [gor, setGor] = useState(false);
   const [fel, setFel] = useState("");
   const skapa = async () => {
@@ -128,7 +136,9 @@ function Film({ film, gar, vantarFoton, onKlar }: { film: OversiktUtkast["film"]
         <video key={film.url} src={film.url} poster={`${film.url}&omslag=1`} controls muted loop playsInline preload="metadata" className={`${ruta} bg-black object-cover`} />
       ) : (
         <div className={`${ruta} grid place-items-center ${gor ? "animate-pulse" : ""}`}>
-          <span className="px-4 text-center text-[12.5px] leading-snug text-[var(--nw-muted)]">{gor ? "Filmen klipps – upp till en halv minut" : gar ? "Ingen film än" : "Filmer går inte att göra här"}</span>
+          <span className="px-4 text-center text-[12.5px] leading-snug text-[var(--nw-muted)]">
+            {gor ? "Filmen klipps – upp till en halv minut" : auto ? (vantarFoton ? "Filmen klipps när fotografierna är klara" : "Filmen klipps strax") : gar ? "Ingen film än" : "Filmer går inte att göra här"}
+          </span>
         </div>
       )}
       <div className="flex min-w-0 flex-col items-start gap-2 pb-1">
@@ -136,12 +146,12 @@ function Film({ film, gar, vantarFoton, onKlar }: { film: OversiktUtkast["film"]
           <a href={`${film.url}&ladda=1`} className="nw-btn nw-btn-ghost">
             Ladda ner
           </a>
-        ) : gar ? (
+        ) : gar && !auto ? (
           <button type="button" onClick={skapa} disabled={gor} className="nw-btn disabled:opacity-50">
             {gor ? "Skapar…" : "Skapa filmen"}
           </button>
         ) : null}
-        {!film.finns && vantarFoton && !gor ? <p className="max-w-[26ch] text-[12.5px] text-[var(--nw-muted)]">Bäst när fotografierna är klara.</p> : null}
+        {!film.finns && vantarFoton && !gor && !auto ? <p className="max-w-[26ch] text-[12.5px] text-[var(--nw-muted)]">Bäst när fotografierna är klara.</p> : null}
         {fel ? (
           <p className="max-w-[30ch] text-[12.5px] text-[#9B1C1C]" role="alert">
             {fel}
@@ -244,41 +254,68 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
   const vald = items.find((k) => k.clubId === valdId) ?? items[0];
   const valdKlubb = vald?.clubId;
   const ko = data.fotoKo;
-  /** Kön har fotografier kvar att göra för kollektionen. */
+  const filmKo = data.filmKo;
+  /** Kön har fotografier kvar att göra för kollektionen, och filmer kvar att klippa. */
   const koGar = Boolean(ko && ko.klara < ko.klubbar);
+  const filmerGar = Boolean(filmKo && filmKo.klara < filmKo.klubbar);
   /** Den valda klubbens fotografier: på väg (`vantar`), och i så fall görs de nu eller står i kö. */
   const vantar = Boolean(vald?.foton.vantar);
   const nu = vantar && !vald?.foton.vilar && (vald?.foton.minuter ?? 0) <= NU_MIN;
-  const lasOm = (vantar || koGar) && !gavUpp;
+  const lasOm = (vantar || koGar || filmerGar) && !gavUpp;
+  /** Allt blev klart medan sidan stod öppen: bannern står kvar på 100 % en stund. */
+  const [klartNyss, setKlartNyss] = useState(false);
   /** När sidan började läsa om köläget (sätts i effekten – renderingen får inte läsa klockan). */
   const oppnad = useRef(0);
   const forsta = useRef(true);
 
-  // Kön på servern gör fotografierna: läs om den valda klubben och köläget medan den arbetar.
+  // Kön på servern gör fotografierna och sedan filmerna. Medan sidan står öppen driver den på kön – annars går den en
+  // gång i minuten – och läser om den valda klubben och köläget efter varje varv.
   useEffect(() => {
     if (!lasOm || !valdKlubb) return;
     if (!oppnad.current) oppnad.current = Date.now();
     let stop = false;
-    const las1 = async () => {
-      // En flik som ligger i bakgrunden frågar inte servern.
-      if (document.hidden) return;
-      if (Date.now() - oppnad.current > GE_UPP_MS) return setGavUpp(true);
+    const las1 = async (): Promise<Oversikt | null> => {
       const svar = await las(designs, { klubb: valdKlubb });
       const ny = svar?.items[0];
-      if (stop || !svar || !ny) return;
-      setData((d) => (JSON.stringify(d.fotoKo) === JSON.stringify(svar.fotoKo) ? d : { ...d, fotoKo: svar.fotoKo }));
+      if (stop || !svar || !ny) return null;
+      setData((d) => (JSON.stringify([d.fotoKo, d.filmKo]) === JSON.stringify([svar.fotoKo, svar.filmKo]) ? d : { ...d, fotoKo: svar.fotoKo, filmKo: svar.filmKo }));
       // Bara fotona och utkastet byts, så att 3D-vyn inte ritas om medan någon vrider på plagget.
       setItems((l) => l.map((k) => (k.clubId === ny.clubId && JSON.stringify([k.foton, k.draft]) !== JSON.stringify([ny.foton, ny.draft]) ? { ...k, foton: ny.foton, draft: ny.draft } : k)));
+      // Det sista blev klart nu: bannern visar 100 % en stund innan den försvinner.
+      const kvar = (svar.fotoKo ? svar.fotoKo.klubbar - svar.fotoKo.klara : 0) + (svar.filmKo ? svar.filmKo.klubbar - svar.filmKo.klara : 0);
+      if (kvar <= 0 && !ny.foton.vantar) {
+        setKlartNyss(true);
+        setTimeout(() => setKlartNyss(false), KLART_MS);
+      }
+      return svar;
     };
-    // En klubb som väljs senare kan ha fått sina fotografier sedan sidan lästes: läs om den direkt.
-    if (forsta.current) forsta.current = false;
-    else void las1();
-    const t = setInterval(las1, nu ? LAS_OM_MS : LAS_OM_KO_MS);
+    (async () => {
+      // En klubb som väljs senare kan ha fått sina fotografier sedan sidan lästes: läs om den direkt.
+      if (forsta.current) forsta.current = false;
+      else await las1();
+      while (!stop) {
+        // En flik som ligger i bakgrunden driver inte kön; serverns timer går ändå.
+        if (document.hidden) {
+          await paus(DRIV_VILA_MS);
+          continue;
+        }
+        if (Date.now() - oppnad.current > GE_UPP_MS) return setGavUpp(true);
+        const res = await fetch("/api/v1/craft/innehall/kor", { method: "POST" }).catch(() => null);
+        const gjort = (res?.ok ? ((await res.json().catch(() => null)) as { foton?: number; filmer?: number } | null) : null) ?? {};
+        if (stop) return;
+        const fore = Date.now();
+        const svar = await las1();
+        const lasTid = Date.now() - fore;
+        // Blev inget gjort går kön redan på servern, eller så är timmens gräns för fotografier nådd: vänta före nästa
+        // varv – längre när fotografierna står i kö länge, och aldrig tätare än att läsningen av en stor kollektion hinner med.
+        const iKo = Boolean(svar?.fotoKo && svar.fotoKo.klara < svar.fotoKo.klubbar && (svar.fotoKo.minuter ?? 0) > NU_MIN);
+        await paus(Math.max(gjort.foton || gjort.filmer ? DRIV_PAUS_MS : iKo ? DRIV_KO_MS : DRIV_VILA_MS, lasTid * 4));
+      }
+    })();
     return () => {
       stop = true;
-      clearInterval(t);
     };
-  }, [lasOm, nu, valdKlubb, designs]);
+  }, [lasOm, valdKlubb, designs]);
 
   const visaFler = async () => {
     setLaddar(true);
@@ -323,6 +360,31 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
   const kvar = data.clubs - items.length;
   const draft = vald?.draft ?? null;
   const fotoText = !vantar ? undefined : vald?.foton.vilar ? "Nytt försök senare" : nu ? "Görs nu" : "I kön";
+  // Laddningsbannern: fotografierna för alla klubbar först, sedan filmerna, från 0 till 100 % över båda.
+  const fotoKvar = ko ? Math.max(0, ko.klubbar - ko.klara) : 0;
+  const filmKvar = filmKo ? Math.max(0, filmKo.klubbar - filmKo.klara) : 0;
+  const arbetar = (fotoKvar > 0 || filmKvar > 0) && !gavUpp;
+  const banner =
+    arbetar || klartNyss ? (
+      <AgentLoader
+        key="materialet"
+        inline
+        title={filmKo ? "Fotografierna och filmerna är klara" : "Fotografierna är klara"}
+        doneText=""
+        stages={[fotoKvar > 0 ? "Fotografierna görs…" : "Filmerna klipps…"]}
+        done={(ko?.klara ?? 0) + (filmKo?.klara ?? 0)}
+        total={(ko?.klubbar ?? 0) + (filmKo?.klubbar ?? 0)}
+        complete={!arbetar}
+        sub={
+          fotoKvar > 0 && ko
+            ? `Fotografier klara för ${fmtN(ko.klara)} av ${plural(ko.klubbar, "klubb", "klubbar")}${ko.minuter ? ` · ${tid(ko.minuter)} kvar` : ""}${filmKo ? " · sedan filmerna" : ""}`
+            : filmKo
+              ? `Filmer klara för ${fmtN(filmKo.klara)} av ${plural(filmKo.klubbar, "klubb", "klubbar")}`
+              : ""
+        }
+        seconds={Math.max(40, (ko?.minuter ?? fotoKvar) * 60 + filmKvar * 20)}
+      />
+    ) : null;
   const i3d = Boolean(vald?.products.some((x) => x.tre));
 
   return (
@@ -340,20 +402,12 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
           <Info label="Om kollektionen">
             Varje klubb har fått designen med sitt eget namn, sina färger och sitt märke.{data.drafts ? " Till varje klubb finns ett inlägg: fotografier, story, affisch, film, texter och ett mejl." : ""}
             {data.drafts && !data.mejl.pa ? (data.mejl.prov ? " Utskicket är i provläge: mejlen går till provadressen, inte till klubbarna." : " Inget skickas till klubbarna än – utskicket är inte påslaget.") : ""}
+            {ko && (koGar || filmerGar)
+              ? ` Varje klubb får två fotografier gjorda med bildmodellen, högst ${fmtN(ko.perTimme)} i timmen. Först görs alla klubbars fotografier, sedan klipps filmerna. Det går på servern, så sidan behöver inte vara öppen.${ko.vilar ? ` För ${plural(ko.vilar, "klubb", "klubbar")} gick fotografierna inte att göra; de provas igen inom en halvtimme.` : ""}`
+              : ""}
           </Info>
         </p>
-        {ko && koGar ? (
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--nw-ink)]" role="status">
-            <span>
-              Fotografier klara för {fmtN(ko.klara)} av {plural(ko.klubbar, "klubb", "klubbar")}
-              {ko.minuter ? ` · ${tid(ko.minuter)} kvar` : ""}
-            </span>
-            <Info label="Om fotografierna">
-              Varje klubb får två fotografier gjorda med bildmodellen. Kön gör högst {fmtN(ko.perTimme)} i timmen, nyaste kollektionen först, och går på servern – sidan behöver inte vara öppen. Filmen klipps när klubbens fotografier är klara.
-              {ko.vilar ? ` För ${plural(ko.vilar, "klubb", "klubbar")} gick fotografierna inte att göra; de provas igen inom en halvtimme.` : ""}
-            </Info>
-          </p>
-        ) : null}
+        <AnimatePresence>{banner ? <div className="mt-4">{banner}</div> : null}</AnimatePresence>
         {stoppade > 0 ? (
           <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-[var(--nw-ink)]" role="status">
             <span>{plural(stoppade, "produkt skapades inte", "produkter skapades inte")}</span>
@@ -471,7 +525,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                   Filmen
                 </Rubrik>
                 <div className="mt-3">
-                  <Film key={draft.film.url} film={draft.film} gar={data.filmGar} vantarFoton={vantar} onKlar={() => filmKlar(vald.clubId)} />
+                  <Film key={draft.film.url} film={draft.film} gar={data.filmGar} vantarFoton={vantar} auto={draft.film.iKo && !gavUpp} onKlar={() => filmKlar(vald.clubId)} />
                 </div>
               </div>
             ) : null}

@@ -62,6 +62,8 @@ const g = globalThis as unknown as {
   pocFilmKo?: boolean;
   pocFilmFel?: Map<string, number>;
   pocFilmKlar?: Map<string, string>;
+  /** Sedan när filmerna väntar på fotografier som går att göra. */
+  pocFilmVantat?: number;
   pocFotoLage?: { at: number; lage: Promise<FotoKoLage> };
 };
 /** Ett foto som inte gick att göra provas igen först efter en halvtimme. */
@@ -165,6 +167,8 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
         console.error(`poc/foton ${k.slag} ${k.produktId}: ${e instanceof Error ? e.message : e}`);
       }
     }
+    // Fotografier blir gjorda: filmerna fortsätter vänta på resten.
+    if (res.gjorda) g.pocFilmVantat = undefined;
     if (res.gjorda || res.fel) {
       g.pocFotoLage = undefined;
       console.log(`poc/foton: ${res.gjorda} gjorda, ${res.fel} fel, ${res.vantar} väntar`);
@@ -178,25 +182,45 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
 /** Så många utkast kön kontrollerar åt gången, och hur länge ett varv får leta efter en film att göra. */
 const FILM_OMGANG = 25;
 const FILM_LETA_MS = 15_000;
+/** Så länge väntar filmerna på fotografier som går att göra men inte blir gjorda (bildmodellen svarar inte) innan de klipps ändå. */
+const FILM_VANTAR_MS = 4 * 60_000;
+
+/** Filmens underlag som en stämpel: ändras utkastet eller dess fotografier ska filmen klippas om. */
+const filmStampel = (updatedAt: string, l?: FotoLage | null) => `${Date.parse(updatedAt)}|${l?.miljo ?? ""}|${l?.plagg ?? ""}`;
+/** Utkastets fotografier saknas och går att göra: de vilar inte efter ett misslyckat försök. */
+const fotonPaVag = (l: FotoLage | undefined, nu: number) =>
+  Boolean(l?.produktId && !l.klara && !(["plagg", "miljo"] as const).filter((slag) => !l[slag]).every((slag) => (g.pocFotoFel?.get(`${slag}:${l.produktId}`) ?? 0) > nu));
 
 /**
- * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade: en per varv, eftersom ffmpeg tar
- * tio–tjugo sekunder. Den görs när fotografierna är klara, så att den klipps en gång och med dem i. Kostar inga pengar.
- * Null när kön redan går eller ffmpeg saknas; annars antalet filmer som gjordes.
+ * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade. Den görs när utkastets fotografier
+ * är klara, så att den klipps en gång och med dem i. Kostar inga pengar. Null när kön redan går eller ffmpeg saknas;
+ * annars antalet filmer som gjordes.
  *
- * Kön går igenom alla utkast, inte bara de senaste. Utkast vars film redan finns kommer den ihåg (tills utkastet eller
- * dess fotografier ändras), så att ett varv inte behöver fråga filsystemet om tusentals filmer.
+ * Fotografierna går först: så länge kön kan göra fotografier åt något utkast väntar filmerna, så att alla klubbars
+ * bilder blir klara innan filmerna klipps. Kan fotografierna inte göras nu – timmens gräns är nådd, eller de vilar
+ * efter ett misslyckat försök – klipps filmerna för de klubbar som har sina.
+ *
+ * Serverns timer gör en film per varv, eftersom ffmpeg tar tio–tjugo sekunder; sidan Sociala medier driver på med flera
+ * (`max`, `maxMs`). Kön går igenom alla utkast, inte bara de senaste. Utkast vars film redan finns kommer den ihåg
+ * (tills utkastet eller dess fotografier ändras), så att ett varv inte behöver fråga filsystemet om tusentals filmer.
  */
-export async function korFilmKo(): Promise<number | null> {
+export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Promise<number | null> {
   if (g.pocFilmKo || !(await hasFfmpeg())) return null;
   g.pocFilmKo = true;
   const fel = (g.pocFilmFel ??= new Map());
   const klar = (g.pocFilmKlar ??= new Map());
-  const slut = Date.now() + FILM_LETA_MS;
+  const nu = Date.now();
+  const slut = nu + FILM_LETA_MS;
+  const gorTill = nu + (opts.maxMs ?? 0);
+  let gjorda = 0;
   try {
     const utkast = await koUtkast(FOTON_FRAN);
     const foton = fotonKravs() ? await fotonFor(utkast) : null;
-    const stampel = (d: KoUtkast) => `${d.updatedAt}|${foton?.get(d.id)?.miljo ?? ""}|${foton?.get(d.id)?.plagg ?? ""}`;
+    if (foton && utkast.some((d) => fotonPaVag(foton.get(d.id), nu)) && (await scenesLeft()) > 0) {
+      g.pocFilmVantat ??= nu;
+      if (nu - g.pocFilmVantat < FILM_VANTAR_MS) return 0;
+    } else g.pocFilmVantat = undefined;
+    const stampel = (d: KoUtkast) => filmStampel(d.updatedAt, foton?.get(d.id));
     const kvar = utkast.filter((d) => {
       const l = foton?.get(d.id);
       return !(l?.produktId && !l.klara) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
@@ -206,7 +230,7 @@ export async function korFilmKo(): Promise<number | null> {
       const finns = new Set(utkast.map((d) => d.id));
       for (const id of klar.keys()) if (!finns.has(id)) klar.delete(id);
     }
-    for (let i = 0; i < kvar.length && Date.now() < slut; i += FILM_OMGANG) {
+    for (let i = 0; i < kvar.length && (gjorda ? Date.now() < gorTill : Date.now() < slut); i += FILM_OMGANG) {
       const omgang = kvar.slice(i, i + FILM_OMGANG);
       const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), status: "utkast", limit: FILM_OMGANG })).map((d) => [d.id, d]));
       for (const k of omgang) {
@@ -223,11 +247,49 @@ export async function korFilmKo(): Promise<number | null> {
           fel.set(d.id, Date.now() + VILA_MS);
           console.error(`poc/film ${d.clubId} ${d.designId}: ${e instanceof Error ? e.message : e}`);
         }
-        return 1;
+        gjorda++;
+        if (gjorda >= (opts.max ?? 1) || Date.now() > gorTill) return gjorda;
       }
     }
-    return 0;
+    return gjorda;
   } finally {
     g.pocFilmKo = false;
   }
+}
+
+/**
+ * Hur många av utkasten som ska ha en film (`klubbar`) och hur många som har den (`klara`), till förloppet på sidan
+ * Sociala medier. Räknar utkasten som kön gör filmer för. Filmer kön redan känner till kostar inget att räkna;
+ * filsystemet frågas bara för några åt gången, så att tusentals utkast inte bromsar sidan. `foton` är null när
+ * fotografier inte görs här.
+ */
+export async function filmKoLage(drafts: Pick<ContentDraft, "id" | "status" | "updatedAt" | "clubId" | "designId" | "products">[], foton: Map<string, FotoLage> | null): Promise<{ klubbar: number; klara: number }> {
+  const klar = (g.pocFilmKlar ??= new Map());
+  const mina = drafts.filter((d) => d.status === "utkast" && Date.parse(d.updatedAt) >= FOTON_FRAN);
+  let klara = 0;
+  let fragade = 0;
+  for (const d of mina) {
+    const l = foton?.get(d.id);
+    const st = filmStampel(d.updatedAt, l);
+    if (klar.get(d.id) === st) klara++;
+    // En film räknas först när utkastets fotografier är med i den.
+    else if (!(l?.produktId && !l.klara) && fragade++ < 40 && (await filmLage(d as ContentDraft).catch(() => ({ finns: false }))).finns) {
+      klar.set(d.id, st);
+      klara++;
+    }
+  }
+  return { klubbar: mina.length, klara };
+}
+
+/**
+ * Driver på köerna åt sidan Sociala medier medan den står öppen: först fotografierna (som serverns timer annars gör en
+ * gång i minuten, med samma gräns per timme), sedan filmerna för klubbarna vars fotografier är klara. Går en kö redan
+ * görs inget dubbelt. Ger hur mycket som blev gjort.
+ */
+export async function drivKoerna(maxMs = 40_000): Promise<{ foton: number; filmer: number }> {
+  const slut = Date.now() + maxMs;
+  const foton = (await korFotoKo({ maxMs: Math.max(5_000, maxMs - 10_000) }))?.gjorda ?? 0;
+  const tid = slut - Date.now();
+  const filmer = tid > 3_000 ? ((await korFilmKo({ max: 6, maxMs: tid })) ?? 0) : 0;
+  return { foton, filmer };
 }

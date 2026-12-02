@@ -86,6 +86,12 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
   välja, och står på integrationssidan.
 - **Bildgranskningen** anropar språkmodellen en gång per plagg, färg och yta, och sparar beskedet i databasen
   (`nwg_granskningar`). Den anropas aldrig per klubb.
+- **Fotografierna först, sedan filmerna.** Filmkön väntar så länge fotokön kan göra fotografier (`korFilmKo` i
+  `lib/poc/fotoko.ts`), så att alla klubbars bilder blir klara innan filmerna klipps – högst fyra minuter om
+  bildmodellen inte svarar, och inte alls när timmens gräns är nådd. Medan sidan Sociala medier står öppen driver den
+  på köerna (`POST /api/v1/craft/innehall/kor`), så att det går direkt i stället för en gång i minuten; gränsen per
+  timme är densamma. Laddningsbannern (`components/newwave/shop/AgentLoader.tsx`) visar förloppet där, i
+  förhandsvisningen och när kollektionen skapas.
 - **Crafts dashboard visar bara klubbflödet** (`BARA_KLUBBFLODET` i `lib/poc/urval.ts`): klubbkollektionen och sidorna
   den leder till – eget märke, utskick och produkterna hos New Wave. Menyn, växlingen mellan ingångarna, hjälpen och
   demoflödets hubb är dolda, och startsidan leder till klubbkollektionen. Övriga sidor finns kvar på sina adresser.
