@@ -1,7 +1,7 @@
 import { readSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import type { ClubProduct } from "@/lib/poc/types";
-import { isNwgBase, nwgHinder, nwgNr, nwgOverst, nwgZon, nwgZoner } from "./bas";
+import { isNwgBase, nwgHinder, nwgNr, nwgOverst, nwgRek, nwgZon, nwgZoner } from "./bas";
 import type { Vinkel } from "./types";
 
 /** Det 3D-vyn behöver för en klubbprodukt på ett av New Waves blankplagg: modellen, plaggets färg och trycket i sin yta. */
@@ -43,7 +43,7 @@ export function nwgTreSpec(raw: Record<string, unknown>, url: string): Tre | nul
     farg: spec.product.garment,
     vy: z.vy,
     tryck: [{ url, zon: ruta(z), overst: nwgOverst(z) }],
-    zoner: nwgZoner(nr).map(ruta),
+    zoner: nwgZoner(nr).filter((x) => !nwgRek(x.id)).map(ruta),
     hinder: nwgHinder(nr).map(({ x, y, w, h }) => ({ x, y, w, h })),
   };
 }

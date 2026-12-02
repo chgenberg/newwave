@@ -135,7 +135,9 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   // ovanpå trycket i bilden, och då gäller den vanliga regeln.
   const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
   const arm = zon.id.startsWith("arm");
-  const nyckel = `${nr}|${fargkod}|${zon.id}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}${arm ? "|arm" : ""}`;
+  // New Waves egen yta för bröstmärket ("vanster-rek") är samma ruta som "vanster" var före det högre taket: beskeden
+  // som redan finns för den gäller.
+  const nyckel = `${nr}|${fargkod}|${zon.id.replace(/-rek$/, "")}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}${arm ? "|arm" : ""}`;
   await ready();
   const [hit] = await query("SELECT * FROM nwg_granskningar WHERE nyckel = $1", [nyckel]);
   if (hit) return { godkand: Boolean(hit.godkand), hinder: (hit.hinder as string[]) ?? [], utanfor: Boolean(hit.utanfor), motivering: String(hit.motivering), sparad: true };

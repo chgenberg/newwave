@@ -164,7 +164,9 @@ Fyra regler som gäller i guiden:
   vara upp till 10 cm räknat från ytans överkant (`BROSTMARKE_HOJD_CM` i `lib/nwg/bas.ts`; juniorplaggen 7,5 cm). Ett
   märke som Hjälmen blir då 10,1 × 8,6 cm på en t-shirt i stället för 6,3 × 5,4. Måttet 10 cm är vårt, inte New Waves:
   deras API anger bara den rekommenderade ytan och säger att plagget inte sätter någon största storlek. Bildgranskaren
-  ser den högre ytan i varje färg, och flyttar märket till höger bröst där ett snöre eller en dragkedja kommer för nära.
+  ser den högre ytan i varje färg. Går den inte fri där – ett snöre eller en dragkedja kommer för nära – hålls märket
+  inom New Waves egen lägre yta på samma sida (ytan `vanster-rek`), och först om inte heller den går flyttas det till
+  höger bröst. Ett brett och lågt märke sitter alltså kvar på vänster bröst.
 - **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et, med deras mått
   (cirka 9 × 4,5 cm och 22 × 7 cm; 120-serien lånar systerplaggens, eftersom API:et saknar mått för den). Mitt på
   bröstet är förvalet: API:et tillåter placeringen ("Chest") men ger ingen storlek för den, så måttet är vårt –

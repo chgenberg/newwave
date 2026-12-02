@@ -38,9 +38,16 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
  */
 const BROSTMARKE_HOJD_CM = 10;
 const BROSTMARKEN = new Set(["vanster", "hoger"]);
-function medTak(z: NwgZon, tak = BROSTMARKE_HOJD_CM): NwgZon {
-  if (!BROSTMARKEN.has(z.id) || !z.hojdCm || z.hojdCm >= tak) return z;
-  return { ...z, h: Math.round(z.h * (tak / z.hojdCm) * 10_000) / 10_000, hojdCm: tak, utokad: true };
+/**
+ * New Waves egen, lägre yta för bröstmärket finns kvar bredvid den utökade, med `-rek` sist i id:t ("vanster-rek").
+ * Den går inte att välja, men provas på samma sida när den högre ytan är stoppad i en färg (lib/nwg/val.ts) – så att
+ * ett brett och lågt märke får sitta kvar på vänster bröst i stället för att flyttas till höger.
+ */
+const REK = "-rek";
+export const nwgRek = (id: string) => id.endsWith(REK);
+function medTak(z: NwgZon, tak = BROSTMARKE_HOJD_CM): NwgZon[] {
+  if (!BROSTMARKEN.has(z.id) || !z.hojdCm || z.hojdCm >= tak) return [z];
+  return [{ ...z, h: Math.round(z.h * (tak / z.hojdCm) * 10_000) / 10_000, hojdCm: tak, utokad: true }, { ...z, id: `${z.id}${REK}` }];
 }
 
 /** Trycket läggs överst i ytan, som ett brösttryck sitter, i stället för mitt i den: mitt på bröstet och bröstmärket. */
@@ -53,7 +60,7 @@ export function nwgData(nr: string): NwgPlaggData | undefined {
     const d = DATA[nr];
     const ref = DATA[JUNIOR.efter];
     if (!d) data.set(nr, null);
-    else if (d.hojdCm != null && d.breddCm != null) data.set(nr, { ...d, zoner: d.zoner.map((z) => medTak(z)) });
+    else if (d.hojdCm != null && d.breddCm != null) data.set(nr, { ...d, zoner: d.zoner.flatMap((z) => medTak(z)) });
     else if (!ref?.hojdCm || !ref.breddCm) data.set(nr, null);
     else
       data.set(nr, {
@@ -63,7 +70,7 @@ export function nwgData(nr: string): NwgPlaggData | undefined {
         breddCm: r1(ref.breddCm * JUNIOR.andel),
         zoner: d.zoner.flatMap((z) => {
           const like = ref.zoner.find((x) => x.id === z.id);
-          return like?.breddCm && like.hojdCm ? [medTak({ ...z, breddCm: r1(like.breddCm * JUNIOR.andel), hojdCm: r1(like.hojdCm * JUNIOR.andel) }, r1(BROSTMARKE_HOJD_CM * JUNIOR.andel))] : [];
+          return like?.breddCm && like.hojdCm ? medTak({ ...z, breddCm: r1(like.breddCm * JUNIOR.andel), hojdCm: r1(like.hojdCm * JUNIOR.andel) }, r1(BROSTMARKE_HOJD_CM * JUNIOR.andel)) : [];
         }),
       });
   }
@@ -219,7 +226,7 @@ function bygg(id: string): NwProduct | undefined {
   const off = (v: number) => Math.round(v * 1000) / 1000 || 0;
   const bilaga2: Bilaga2Zone[] = zoner.map((z) => ({
     id: MOTOR_ID[z.id] ?? z.id,
-    label: z.yta,
+    label: nwgRek(z.id) ? `${z.yta}, New Waves yta` : z.yta,
     widthMm: Math.round(z.breddCm! * 10),
     heightMm: Math.round(z.hojdCm! * 10),
     techniques: ["transfer"],

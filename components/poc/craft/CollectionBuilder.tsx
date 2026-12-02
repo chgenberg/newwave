@@ -169,6 +169,8 @@ const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad
 function reviewText(r: Review, color?: string): string {
   const i = color ? ` i ${color}` : "";
   if (r.besked === "godkänd" && r.snoren) return `${r.yta} är godkänd${i} – trycket ligger fritt från fickor och sömmar. Snörena hänger ovanpå trycket, som på det färdiga plagget.`;
+  // Bröstmärkets högre yta gick inte fri i färgen: trycket hålls inom New Waves egen yta på samma sida.
+  if (r.besked === "godkänd" && r.skal) return `${r.yta} är godkänd${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
   if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;

@@ -29,9 +29,10 @@ export const YTANS_ZON: Record<ValbarYta, string> = { mitt: "mitt", vanster: "va
 
 /**
  * Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ärmen likaså, ryggen har ingen
- * annan.
+ * annan. Bröstmärket provas först i sin högre yta, sedan i New Waves egen lägre yta på samma sida ("-rek", se
+ * lib/nwg/bas.ts), och först därefter på andra sidan – så att märket hellre sitter kvar på sin sida än flyttas.
  */
-const ORDNING: Record<ValbarYta, string[]> = { mitt: ["mitt", "vanster", "hoger"], vanster: ["vanster", "hoger"], rygg: ["rygg"], arm: ["arm-v", "arm-h"] };
+const ORDNING: Record<ValbarYta, string[]> = { mitt: ["mitt", "vanster", "vanster-rek", "hoger", "hoger-rek"], vanster: ["vanster", "vanster-rek", "hoger", "hoger-rek"], rygg: ["rygg"], arm: ["arm-v", "arm-h"] };
 const FOTO: Record<string, string> = { fram: "framifrån", bak: "bakifrån", vanster: "från vänster sida", hoger: "från höger sida" };
 
 /**
@@ -74,7 +75,9 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
           continue;
         }
         const g = await granskaZon(nr, farg.kod, zon).catch(() => null);
-        if (g?.godkand) return av(zon, zon === kandidater[0] ? "godkänd" : "flyttad", stopp || undefined);
+        // New Waves egen yta på den önskade sidan är fortfarande den önskade platsen: godkänd, med skälet till att
+        // den högre ytan inte gick.
+        if (g?.godkand) return av(zon, zon === kandidater[0] || zon.id === `${kandidater[0].id}-rek` ? "godkänd" : "flyttad", stopp || undefined);
         if (g) {
           stopp ||= g.motivering || `Ytan ${zon.yta.toLowerCase()} är stoppad i ${farg.namn}`;
           continue;
