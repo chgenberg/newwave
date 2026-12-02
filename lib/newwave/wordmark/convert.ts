@@ -11,6 +11,7 @@ import type { Word } from "./importSvg";
  * Gör om en design som inte är SVG till en SVG som importen kan dela upp och läsagenten tolka.
  * AI- och PDF-filer blir vektorer med pdftocairo (poppler), med orden och typsnittsnamnen bredvid – texten blir former.
  * EPS-filer (och äldre Illustrator-filer, som är PostScript) görs först om till PDF med Ghostscript och går sedan samma väg.
+ * Ligger bokstäver som punktbilder i en sådan fil ritas hela sidan som bild och går bildernas väg.
  * Bilder vektoriseras: färgerna delas upp och varje sammanhängande form ritas om med potrace, störst först så att det
  * som ligger ovanpå hamnar ovanpå. Bokstäverna hålls ihop till ord i importen (describeSvg), som för AI-filer.
  */
@@ -117,7 +118,9 @@ async function fromPdf(buf: Buffer): Promise<Converted> {
           .filter((f) => f && f !== "[none]"),
       ),
     ].slice(0, 20);
-    const out = round(await stencilerTillBanor(svg), 2);
+    // Punktbilder i filen: hela sidan ritas som bild och vektoriseras som en PNG, så att alla bokstäver följer med.
+    if (harPunktbilder(svg)) return fromImage(await sidanSomBild(file, dir, svg));
+    const out = round(svg, 2);
     if (out.length > MAX_SVG) throw new ConvertError("Designen är för tung att läsa – ta bort inbäddade bilder eller exportera som SVG.");
     return { svg: out, source: "vector", words: words.slice(0, 400), fonts };
   } finally {
@@ -125,92 +128,31 @@ async function fromPdf(buf: Buffer): Promise<Converted> {
   }
 }
 
-const attr = (tag: string, namn: string) => new RegExp(`\\s${namn}="([^"]*)"`).exec(tag)?.[1];
-
 /**
- * Bokstäver och former som ligger som punktbilder i filen ritas om som banor. pdftocairo skriver en sådan stencil som
- * en fylld ruta med bilden som mask (`<rect mask="url(#mask-3)">`): importen läser varken bilder eller masker, och utan
- * det här steget blir varje sådan bokstav en fylld ruta. Vanligt i EPS-filer som gjorts av en PDF, där typsnitten
- * blivit punktbilder. Bilden täcker där den är ljus (masken är dess ljushet); den dras om med potrace i tre gånger
- * storleken, så att kanterna blir mjuka.
+ * Ligger bokstäver eller former som punktbilder i filen? Vanligt i EPS-filer som gjorts av en PDF, där typsnitten
+ * blivit bilder. pdftocairo skriver dem som en bild bakom en mask, eller – i äldre versioner – som en ruta per
+ * bildpunkt. Ingetdera går att göra om till former på ett sätt som håller mellan versionerna: med cairo 1.16, som
+ * servern har, saknar masken dessutom sitt läge på sidan. Importen läser varken bilder eller masker, så utan den här
+ * kontrollen blir bokstäverna fyllda rutor eller försvinner.
  */
-async function stencilerTillBanor(svg: string): Promise<string> {
-  if (!svg.includes("<mask")) return svg;
-  const bilder = new Map<string, { tag: string; data: Buffer; bredd: number }>();
-  for (const m of svg.matchAll(/<image\b[^>]*>/g)) {
-    const [id, href, bredd] = [attr(m[0], "id"), attr(m[0], "xlink:href") ?? attr(m[0], "href"), Number(attr(m[0], "width"))];
-    const data = /^data:image\/(?:png|jpe?g);base64,(.+)$/.exec(href ?? "")?.[1];
-    if (id && data && bredd > 0) bilder.set(id, { tag: m[0], data: Buffer.from(data, "base64"), bredd });
+function harPunktbilder(svg: string): boolean {
+  if ((svg.match(/<rect x="-?\d+" y="-?\d+" width="1" height="1"\/>/g) ?? []).length >= 40) return true;
+  if (!svg.includes("<mask")) return false;
+  const bilder = new Set([...svg.matchAll(/<image\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]));
+  for (const m of svg.matchAll(/<mask\b[^>]*>([\s\S]*?)<\/mask>/g)) {
+    if (/<image\b/.test(m[1])) return true;
+    for (const u of m[1].matchAll(/<use\b[^>]*(?:xlink:href|href)="#([^"]+)"/g)) if (bilder.has(u[1])) return true;
   }
-  // Masker som är en enda bild: bildens id och förflyttningen den ligger med i masken.
-  const masker = new Map<string, { hela: string; bild: string; transform: string }>();
-  for (const m of svg.matchAll(/<mask id="([^"]+)"[^>]*>([\s\S]*?)<\/mask>/g)) {
-    const anvand = [...m[2].matchAll(/<use\b[^>]*>/g)];
-    const bild = anvand.length === 1 ? (attr(anvand[0][0], "xlink:href") ?? attr(anvand[0][0], "href"))?.slice(1) : undefined;
-    if (bild && bilder.has(bild) && !/<(?:path|rect|image)\b/.test(m[2])) masker.set(m[1], { hela: m[0], bild, transform: attr(anvand[0][0], "transform") ?? "" });
-  }
-  if (!masker.size) return svg;
+  return false;
+}
 
-  const SKALA = 3;
-  const banor = new Map<string, { d: string; tillbaka: string } | null>();
-  const bana = async (bildId: string) => {
-    if (banor.has(bildId)) return banor.get(bildId)!;
-    const b = bilder.get(bildId)!;
-    const ritad = await (async () => {
-      const { data, info } = await sharp(b.data).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-      if (info.width * info.height > 4_000_000) return null;
-      // Svart där masken täcker: ljusheten gånger genomskinligheten.
-      const gra = Buffer.alloc(info.width * info.height);
-      for (let p = 0; p < gra.length; p++) {
-        const i = p * 4;
-        gra[p] = 255 - Math.round(((0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) * data[i + 3]) / 255);
-      }
-      const png = await sharp(gra, { raw: { width: info.width, height: info.height, channels: 1 } })
-        .extend({ top: 1, bottom: 1, left: 1, right: 1, background: "#ffffff" })
-        .resize({ width: (info.width + 2) * SKALA, kernel: "cubic" })
-        .png({ compressionLevel: 0 })
-        .toBuffer();
-      const tag = await new Promise<string>((resolve, reject) => {
-        const p = new Potrace({ turdSize: 2, alphaMax: 1, optCurve: true, optTolerance: 0.2, threshold: 128, blackOnWhite: true });
-        p.loadImage(png, (err) => (err ? reject(err) : resolve(p.getPathTag("#000"))));
-      });
-      const d = /\sd="([^"]+)"/.exec(tag)?.[1]?.trim();
-      // Tillbaka till bildens egna mått: ned från förstoringen och utan kanten på en bildpunkt.
-      return d ? { d: round(d, 1), tillbaka: `scale(${Number((b.bredd / info.width / SKALA).toFixed(5))}) translate(${-SKALA} ${-SKALA})` } : null;
-    })().catch(() => null);
-    banor.set(bildId, ritad);
-    return ritad;
-  };
-
-  // Två skrivsätt: rutan bär masken själv (en bokstav i ett typsnitt av punktbilder), eller en grupp bär masken och
-  // har rutan som enda innehåll (en stencil ritad direkt på sidan).
-  const RUTA = /<rect\b[^>]*\smask="url\(#([^)"]+)\)"[^>]*\/>/g;
-  const GRUPP = /<g\b[^>]*\smask="url\(#([^)"]+)\)"[^>]*>\s*(<rect\b[^>]*\/>)\s*<\/g>/g;
-  const UTAN = /\s(?:x|y|width|height|mask|transform)="[^"]*"/g;
-  const nya = new Map<string, string>();
-  const klara = new Set<string>();
-  for (const m of [...svg.matchAll(GRUPP), ...svg.matchAll(RUTA)]) {
-    const mask = masker.get(m[1]);
-    const ritad = mask && !nya.has(m[0]) ? await bana(mask.bild) : null;
-    if (!mask || !ritad) continue;
-    // Rutans övriga egenskaper (färgen) följer med; läget och måtten hörde till rutan. Masken ligger i det
-    // koordinatsystem som gäller för den som bär den: rutans egen förflyttning räknas bara när rutan bär masken.
-    const [barare, ruta] = m[2] ? [/^<g\b[^>]*>/.exec(m[0])![0], m[2]] : [m[0], m[0]];
-    const ovrigt = ruta.replace(/^<rect/, "").replace(/\/>$/, "").replace(UTAN, "");
-    const transform = [attr(barare, "transform"), mask.transform, ritad.tillbaka].filter(Boolean).join(" ");
-    nya.set(m[0], `<path d="${ritad.d}" fill-rule="evenodd" transform="${transform}"${ovrigt}/>`);
-    klara.add(m[1]);
-  }
-  if (!nya.size) return svg;
-  let ut = svg.replace(GRUPP, (r) => nya.get(r) ?? r).replace(RUTA, (r) => nya.get(r) ?? r);
-  // Maskerna och bilderna som nu är banor behövs inte längre: de är det tunga i filen.
-  const anvandaBilder = new Set<string>();
-  for (const id of klara) {
-    ut = ut.replace(masker.get(id)!.hela, "");
-    anvandaBilder.add(masker.get(id)!.bild);
-  }
-  for (const id of anvandaBilder) if (!new RegExp(`href="#${id}"`).test(ut)) ut = ut.replace(bilder.get(id)!.tag, "");
-  return ut;
+/** Sidan ritad som bild med genomskinlig botten, så stor att den längsta sidan blir omkring 3 000 bildpunkter. */
+async function sidanSomBild(file: string, dir: string, svg: string): Promise<Buffer> {
+  const sida = /<svg\b[^>]*>/.exec(svg)?.[0] ?? "";
+  const [w, h] = [/\swidth="([\d.]+)pt"/.exec(sida)?.[1], /\sheight="([\d.]+)pt"/.exec(sida)?.[1]].map(Number);
+  const dpi = Math.round(Math.min(600, Math.max(72, (3000 / Math.max(w || 600, h || 600)) * 72)));
+  await run("pdftocairo", ["-png", "-transp", "-r", String(dpi), "-f", "1", "-l", "1", "-singlefile", file, join(dir, "sida")], TOOL);
+  return readFile(join(dir, "sida.png"));
 }
 
 type Glyphs = { text: string; x0: number; y0: number; x1: number; y1: number };

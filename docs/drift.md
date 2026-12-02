@@ -170,8 +170,10 @@ Ett wordmark laddas upp på `/newwave/craft/designa/ordmarken?flik=import` som S
 - **EPS** först till PDF med Ghostscript (`gs`, paketet `ghostscript` i `Dockerfile`), med `-dSAFER` eftersom en
   EPS-fil är ett program. Sidan beskärs till det som faktiskt är ritat, och en EPS med förhandsbild framför (DOS EPS)
   läses också. Saknas `gs` svarar uppladdningen 503 med rådet att spara som PDF eller SVG.
-- **Bokstäver som ligger som punktbilder** i en PDF eller EPS (typsnitt som blivit bilder när filen gjorts om) ritas
-  om som former med potrace. Utan det blir de fyllda rutor.
+- **Bokstäver som ligger som punktbilder** i en PDF eller EPS (typsnitt som blivit bilder när filen gjorts om): då
+  ritas hela sidan som bild (`pdftocairo -png`) och går samma väg som en PNG. pdftocairos SVG går inte att lita på
+  för sådana filer: servern har cairo 1.16, som skriver bokstäverna som en ruta per bildpunkt och tappar bort var
+  stencilerna ligger på sidan. Nyare versioner skriver dem annorlunda, så prova mot serverns verktyg, inte bara lokalt.
 - **PNG och JPG** vektoriseras färg för färg med potrace.
 
 Läsagenten (`OPENAI_API_KEY`) tolkar sedan vad som är namn, märke och dekor. Tolkningen rättas under Justera
