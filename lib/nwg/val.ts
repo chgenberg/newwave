@@ -20,12 +20,19 @@ import { motYtor } from "./ytor";
  * gick att granska skapas inte (`godkandaUtkast` i lib/poc/build.ts).
  */
 
-/** Ytorna Craft kan välja för ett plagg: vårt förslag mitt på bröstet, eller New Waves egna ytor. */
-export const VALBARA_YTOR = ["mitt", "vanster", "rygg"] as const;
+/** Ytorna Craft kan välja för ett plagg: vårt förslag mitt på bröstet, eller New Waves egna ytor – vänster bröst, rygg och ärm. */
+export const VALBARA_YTOR = ["mitt", "vanster", "rygg", "arm"] as const;
 export type ValbarYta = (typeof VALBARA_YTOR)[number];
 
-/** Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ryggen har ingen annan. */
-const ORDNING: Record<ValbarYta, string[]> = { mitt: ["mitt", "vanster", "hoger"], vanster: ["vanster", "hoger"], rygg: ["rygg"] };
+/** Ytan i plaggets data (lib/nwg/plagg.json) som varje val börjar med. Ärmen är vänster ärm. */
+export const YTANS_ZON: Record<ValbarYta, string> = { mitt: "mitt", vanster: "vanster", rygg: "rygg", arm: "arm-v" };
+
+/**
+ * Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ärmen likaså, ryggen har ingen
+ * annan.
+ */
+const ORDNING: Record<ValbarYta, string[]> = { mitt: ["mitt", "vanster", "hoger"], vanster: ["vanster", "hoger"], rygg: ["rygg"], arm: ["arm-v", "arm-h"] };
+const FOTO: Record<string, string> = { fram: "framifrån", bak: "bakifrån", vanster: "från vänster sida", hoger: "från höger sida" };
 
 /**
  * - "godkänd": bildgranskaren har godkänt den önskade ytan i färgen.
@@ -53,9 +60,15 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
       const av = (zon: NwgZon, besked: ZonBesked, skal?: string): ZonVal => ({ zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0], besked, ...(skal ? { skal } : {}) });
       let stopp = "";
       for (const zon of kandidater) {
-        // New Waves egna ytor i färgens foto gäller först, och kostar inget modellanrop.
+        // Ytan visas och granskas i fotot från sin sida. Saknas det fotot i färgen (några färger har inte alla
+        // vinklar) går ytan inte att använda där.
         const bild = farg.bilder[zon.vy];
-        const nej = bild ? motYtor(bild.ytor, iBild(zon, bild.ruta)) : [];
+        if (!bild) {
+          stopp ||= `Fotot ${FOTO[zon.vy] ?? "av ytan"} saknas för ${farg.namn}`;
+          continue;
+        }
+        // New Waves egna ytor i färgens foto gäller först, och kostar inget modellanrop.
+        const nej = motYtor(bild.ytor, iBild(zon, bild.ruta));
         if (nej.length) {
           stopp ||= `Ytan ${zon.yta.toLowerCase()} ${nej.join(" och ")} i ${farg.namn}`;
           continue;

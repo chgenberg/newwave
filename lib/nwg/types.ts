@@ -90,6 +90,11 @@ export type NwgZon = Ruta & {
   /** Bildgranskarens besked om ytan: ligger den fri från snören, dragkedja, ficka och sömmar? */
   granskad?: { godkand: boolean; motivering: string };
   /**
+   * Ytan är högre än New Waves rekommenderade: bredden och läget är deras, höjden är utökad till vårt tak för
+   * bröstmärket (lib/nwg/bas.ts). Trycket läggs då överst i ytan.
+   */
+  utokad?: boolean;
+  /**
    * Huvans snören hänger över ytan (brösttrycket på en hoodie): plagget trycks med snörena undanlagda, och i bilden
    * läggs de tillbaka ovanpå trycket (lib/nwg/snoren.ts). Snörena är då inget hinder för ytan.
    */

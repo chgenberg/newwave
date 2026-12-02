@@ -164,7 +164,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     hojdCm: cm(tryck.hojdMm),
     rubrik: `${spec.club.name} · ${plagg.namn} · ${farg.namn}`,
     rader: [`Yta: ${tryck.zon.yta.toLowerCase()}`, `Plagg: ${nr}, färg ${farg.kod} ${farg.namn}`, `Tryckfil: ${slug}-tryck.pdf, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm`],
-    avstand: { franOverkantCm: tryck.franOverkantCm, franMittenCm: tryck.franMittenCm },
+    // Från sidan (ärmen) finns ingen mittlinje att mäta från: där anges bara avståndet från plaggets överkant.
+    avstand: { franOverkantCm: tryck.franOverkantCm, ...(vy === "fram" || vy === "bak" ? { franMittenCm: tryck.franMittenCm } : {}) },
   });
 
   // Produktbilden: plagget i färgen med trycket på, i den vy där trycket sitter – och ingenting annat. New Wave och

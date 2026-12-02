@@ -29,6 +29,23 @@ const DATA = raw as unknown as Record<string, NwgPlaggData>;
 const JUNIOR = { efter: "3410010", andel: 0.75 };
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+/**
+ * Bröstmärkets tak. New Waves yta för vänster bröst är liten – cirka 9 × 4,5 cm – och ett märke som är högre än brett
+ * blev därför bara några centimeter. Ytan är en rekommendation, ingen gräns: plagget sätter ingen största storlek, så
+ * länge trycket inte hamnar på en yta som inte går att trycka på (Robin, 2 december 2026). Bredden och läget följer
+ * därför New Waves yta, och höjden får vara upp till 10 cm räknat från ytans överkant (Christopher, 2 december 2026).
+ * Bildgranskaren ser den högre ytan i varje färgs foto innan något skapas, som för alla ytor.
+ */
+const BROSTMARKE_HOJD_CM = 10;
+const BROSTMARKEN = new Set(["vanster", "hoger"]);
+function medTak(z: NwgZon, tak = BROSTMARKE_HOJD_CM): NwgZon {
+  if (!BROSTMARKEN.has(z.id) || !z.hojdCm || z.hojdCm >= tak) return z;
+  return { ...z, h: Math.round(z.h * (tak / z.hojdCm) * 10_000) / 10_000, hojdCm: tak, utokad: true };
+}
+
+/** Trycket läggs överst i ytan, som ett brösttryck sitter, i stället för mitt i den: mitt på bröstet och bröstmärket. */
+export const nwgOverst = (z: Pick<NwgZon, "id" | "utokad">) => z.id === "mitt" || Boolean(z.utokad);
+
 const data = new Map<string, NwgPlaggData | null>();
 /** Det vi vet om plagget utöver API:et: skala, ytor, hinder och modell. Alltid med mått i cm. */
 export function nwgData(nr: string): NwgPlaggData | undefined {
@@ -36,7 +53,7 @@ export function nwgData(nr: string): NwgPlaggData | undefined {
     const d = DATA[nr];
     const ref = DATA[JUNIOR.efter];
     if (!d) data.set(nr, null);
-    else if (d.hojdCm != null && d.breddCm != null) data.set(nr, d);
+    else if (d.hojdCm != null && d.breddCm != null) data.set(nr, { ...d, zoner: d.zoner.map((z) => medTak(z)) });
     else if (!ref?.hojdCm || !ref.breddCm) data.set(nr, null);
     else
       data.set(nr, {
@@ -46,7 +63,7 @@ export function nwgData(nr: string): NwgPlaggData | undefined {
         breddCm: r1(ref.breddCm * JUNIOR.andel),
         zoner: d.zoner.flatMap((z) => {
           const like = ref.zoner.find((x) => x.id === z.id);
-          return like?.breddCm && like.hojdCm ? [{ ...z, breddCm: r1(like.breddCm * JUNIOR.andel), hojdCm: r1(like.hojdCm * JUNIOR.andel) }] : [];
+          return like?.breddCm && like.hojdCm ? [medTak({ ...z, breddCm: r1(like.breddCm * JUNIOR.andel), hojdCm: r1(like.hojdCm * JUNIOR.andel) }, r1(BROSTMARKE_HOJD_CM * JUNIOR.andel))] : [];
         }),
       });
   }
@@ -159,7 +176,7 @@ export type NwgTryck = {
 
 /**
  * Trycket i ytan: så stort som ytan tillåter med motivets proportioner (`aspect` = bredd genom höjd), centrerat i
- * sidled. Mitt på bröstet läggs det överst i ytan, som ett brösttryck sitter; i övriga ytor mitt i.
+ * sidled. Mitt på bröstet och som bröstmärke läggs det överst i ytan, som ett brösttryck sitter; i övriga ytor mitt i.
  */
 export function nwgTryck(nr: string, zon: string | undefined, aspect: number): NwgTryck | undefined {
   const d = nwgData(nr);
@@ -168,7 +185,7 @@ export function nwgTryck(nr: string, zon: string | undefined, aspect: number): N
   const breddMm = Math.floor(Math.min(z.breddCm, z.hojdCm * aspect) * 100) / 10;
   const hojdMm = Math.round((breddMm / aspect) * 10) / 10;
   const [w, h] = [(z.w * breddMm) / 10 / z.breddCm, (z.h * hojdMm) / 10 / z.hojdCm];
-  const ruta = { x: z.x + (z.w - w) / 2, y: z.id === "mitt" ? z.y : z.y + (z.h - h) / 2, w, h };
+  const ruta = { x: z.x + (z.w - w) / 2, y: nwgOverst(z) ? z.y : z.y + (z.h - h) / 2, w, h };
   return { zon: z, breddMm, hojdMm, ruta, franOverkantCm: r1(ruta.y * d.hojdCm), franMittenCm: r1((ruta.x + ruta.w / 2 - 0.5) * d.breddCm) };
 }
 
@@ -213,7 +230,7 @@ function bygg(id: string): NwProduct | undefined {
   }));
   const yta = (z: NwgZon) => {
     const r = iBild(z, plagg);
-    return surface({ cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h, bend: z.breddCm! > 15 ? 14 : 6, top: z.id === "mitt" });
+    return surface({ cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h, bend: z.breddCm! > 15 ? 14 : 6, top: nwgOverst(z) });
   };
   const [mitt, vanster] = [zoner.find((z) => z.id === "mitt"), zoner.find((z) => z.id === "vanster")];
   return {

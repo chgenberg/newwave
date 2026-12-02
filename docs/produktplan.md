@@ -152,6 +152,19 @@ Fyra regler som gäller i guiden:
   (kepsen) är dolda i flödet tills vidare, inte borttagna (`lib/poc/urval.ts`, Christophers besked 1 december). De
   gamla platshållarplaggen har inga tryckytor och ingen bildgranskning och väljs ingenstans: också den guidade demon och
   säsongsförslagen använder New Waves plagg, och platshållarnas namn börjar inte längre med "Craft".
+- **Ärmtryck (2 december).** Vänster ärm är en fjärde plats att välja, på New Waves egen yta (cirka 8–10 × 4–5 cm) i
+  fotot från sidan. Bildgranskaren har en egen regel för ärmen: trycket ska ligga på ärmens släta tyg, inte över
+  ärmsömmen, mudden eller in på bålen. Stoppas vänster ärm i en färg provas höger. Plagg utan foton från sidan
+  (120-serien) har inget ärmtryck. Ett plagg har fortfarande ett enda tryck – bröst och ärm på samma plagg är inte byggt.
+- **Storlekarna är kontrollerade mot New Waves data (2 december).** Ytornas mått räknades om ur rådata, oberoende av
+  vår uträkning: de stämmer inom 0,15 cm för bröst och ärm, och bilderna ritar trycket i rätt skala inom några procent.
+  Bröstmärket blir litet för att New Waves rekommenderade yta är liten (cirka 9 × 4,5 cm) och trycket hålls innanför
+  den. Ytan är en rekommendation, ingen gräns.
+- **Bröstmärkets tak (2 december).** Bredden och läget följer New Waves yta för vänster bröst (8–10 cm), och höjden får
+  vara upp till 10 cm räknat från ytans överkant (`BROSTMARKE_HOJD_CM` i `lib/nwg/bas.ts`; juniorplaggen 7,5 cm). Ett
+  märke som Hjälmen blir då 10,1 × 8,6 cm på en t-shirt i stället för 6,3 × 5,4. Måttet 10 cm är vårt, inte New Waves:
+  deras API anger bara den rekommenderade ytan och säger att plagget inte sätter någon största storlek. Bildgranskaren
+  ser den högre ytan i varje färg, och flyttar märket till höger bröst där ett snöre eller en dragkedja kommer för nära.
 - **Tryckets plats följer plaggets ytor.** Vänster bröst och rygg är New Waves egna ytor ur API:et, med deras mått
   (cirka 9 × 4,5 cm och 22 × 7 cm; 120-serien lånar systerplaggens, eftersom API:et saknar mått för den). Mitt på
   bröstet är förvalet: API:et tillåter placeringen ("Chest") men ger ingen storlek för den, så måttet är vårt –

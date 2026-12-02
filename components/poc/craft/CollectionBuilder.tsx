@@ -37,7 +37,8 @@ export type ProductOption = CatalogProduct & { photo?: string; method?: string; 
  * En yta trycket kan ligga i på ett av New Waves blankplagg. `kalla` säger var regeln kommer ifrån: New Waves API,
  * lånad från systerplagget (120-serien saknar ytor i API:et), speglad, eller vårt eget förslag.
  */
-export type PrintZoneOption = { id: "mitt" | "vanster" | "rygg"; yta: string; breddCm?: number; hojdCm?: number; kalla: "api" | "lånad" | "härledd" | "förslag" };
+/** `utokad`: ytan är högre än New Waves rekommenderade – bredden och läget är deras, höjden vårt tak för bröstmärket. */
+export type PrintZoneOption = { id: "mitt" | "vanster" | "rygg" | "arm"; yta: string; breddCm?: number; hojdCm?: number; kalla: "api" | "lånad" | "härledd" | "förslag"; utokad?: boolean };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
 type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
@@ -1052,6 +1053,7 @@ export function CollectionBuilder({
                           <Info label="Om tryckets plats">
                             {zone.yta}
                             {zone.breddCm && zone.hojdCm ? `: högst ${cm(zone.breddCm)} × ${cm(zone.hojdCm)} cm.` : "."} {ZONE_SOURCE[zone.kalla]}
+                            {zone.utokad ? " Bredden och läget är New Waves. Höjden är utökad, eftersom deras yta är en rekommendation och ingen gräns." : ""}
                           </Info>
                         </p>
                         <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label={`Tryckets plats på ${p.name}`}>

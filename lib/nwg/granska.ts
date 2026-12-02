@@ -84,6 +84,23 @@ const SYSTEM_SNOREN = SYSTEM.replace("- snöre (också snörets ände), dragkedj
   "Huvans snören får hänga över rutan: plagget trycks med snörena undanlagda, och i bilden ligger de ovanpå trycket. Snören och snörändar är alltså inget hinder här, och ska inte stå i listan över hinder.\nUnderkänn också om rutan går ut på en ärm",
 );
 
+/**
+ * För ärmens yta: där ska trycket ligga på ärmen, så regeln om att rutan inte får gå ut på en ärm gäller omvänt –
+ * rutan får inte lämna ärmen.
+ */
+const SYSTEM_ARM = `Du granskar var ett tryck placeras på ärmen av ett plagg, åt ett tryckeri. Du får tre bilder av samma plagg, sett från sidan (mörka plagg är ljusade så att detaljerna syns):
+1. Hela plagget med tryckrutan inritad: en gul, halvgenomskinlig ruta med rosa kant.
+2. En närbild av rutan med omgivning.
+3. Samma närbild utan rutan, så att du ser vad som ligger under.
+Rutan visar hela trycket: inget av trycket hamnar utanför den.
+
+Trycket ska sitta på ärmen. Godkänn bara om hela rutan ligger på ärmens släta tyg. Underkänn om rutan täcker eller nuddar något av det här:
+- sömmen där ärmen sitter fast i plagget, vid axeln eller armhålan
+- mudd eller fåll i ärmslutet
+- huva, krage, dragkedja, snöre eller ficka
+Underkänn också om rutan går utanför ärmen: in på plaggets bål, över ärmens kant eller utanför plagget. Sätt då utanforKroppen till sant. Ett veck i tyget är inget hinder.
+Var noga i närbilden: titta längs hela rutans kant. Är du osäker på om rutan nuddar ett hinder, underkänn och säg vad du ser.`;
+
 const W = 1000;
 
 /** De tre bilderna till granskaren: hela plagget med rutan, närbilden med och utan. Mörka plagg ljusas. */
@@ -117,7 +134,8 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   // Snörena får bara hänga över ytan där de är uppletade i färgens foto – annars går de inte att lägga tillbaka
   // ovanpå trycket i bilden, och då gäller den vanliga regeln.
   const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
-  const nyckel = `${nr}|${fargkod}|${zon.id}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}`;
+  const arm = zon.id.startsWith("arm");
+  const nyckel = `${nr}|${fargkod}|${zon.id}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}${arm ? "|arm" : ""}`;
   await ready();
   const [hit] = await query("SELECT * FROM nwg_granskningar WHERE nyckel = $1", [nyckel]);
   if (hit) return { godkand: Boolean(hit.godkand), hinder: (hit.hinder as string[]) ?? [], utanfor: Boolean(hit.utanfor), motivering: String(hit.motivering), sparad: true };
@@ -130,7 +148,7 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   if (!foto) return null;
   try {
     const svar = await generateJson<{ hinder: string[]; utanforKroppen: boolean; godkand: boolean; motivering: string }>({
-      system: snorenOver ? SYSTEM_SNOREN : SYSTEM,
+      system: arm ? SYSTEM_ARM : snorenOver ? SYSTEM_SNOREN : SYSTEM,
       user: `Plagg: ${plagg.namn}, ${vald.namn}, sett ${zon.vy === "fram" ? "framifrån" : zon.vy === "bak" ? "bakifrån" : "från sidan"}. Ytan: ${zon.yta.toLowerCase()}${zon.breddCm ? `, ${zon.breddCm} × ${zon.hojdCm} cm` : ""}. Är placeringen godkänd?`,
       schemaName: "placering",
       schema: JSON_SCHEMA,

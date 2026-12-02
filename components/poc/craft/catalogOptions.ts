@@ -1,5 +1,6 @@
 import { isNwgBase, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
-import { VALBARA_YTOR } from "@/lib/nwg/val";
+import { nwgPlagg } from "@/lib/nwg/sortiment";
+import { VALBARA_YTOR, YTANS_ZON } from "@/lib/nwg/val";
 import { garmentOptions, recolorable } from "@/lib/poc/build";
 import { baseProduct, catalogInfo, methodLabelOf, pocCatalog } from "@/lib/poc/catalog";
 import { stockMap } from "@/lib/poc/hub/stock";
@@ -49,10 +50,14 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" }
     const common = { ...p, photo: base.photo, method: methodLabelOf(base), clubColor: recolorable(base) && !(p.colors && p.colors.length >= 2), ...(s ? { stock: s } : {}) };
     if (!isNwgBase(base)) return { ...common, colorOptions: garmentOptions(p, base) };
     const nr = nwgNr(base.id);
-    const zones = nwgZoner(nr)
-      .filter((z) => (VALBARA_YTOR as readonly string[]).includes(z.id))
-      .sort((a, b) => VALBARA_YTOR.indexOf(a.id as PrintZoneOption["id"]) - VALBARA_YTOR.indexOf(b.id as PrintZoneOption["id"]))
-      .map((z): PrintZoneOption => ({ id: z.id as PrintZoneOption["id"], yta: z.yta, ...(z.breddCm && z.hojdCm ? { breddCm: z.breddCm, hojdCm: z.hojdCm } : {}), kalla: z.kalla }));
+    const ytor = nwgZoner(nr);
+    // Ärmen går bara att välja på plagg som har foton från sidan: där visas och granskas ärmtrycket.
+    const sidofoto = Boolean(nwgPlagg(nr)?.farger.some((f) => f.bilder.vanster || f.bilder.hoger));
+    const zones = VALBARA_YTOR.flatMap((id): PrintZoneOption[] => {
+      const z = ytor.find((x) => x.id === YTANS_ZON[id]);
+      if (!z || (id === "arm" && !sidofoto)) return [];
+      return [{ id, yta: z.yta, ...(z.breddCm && z.hojdCm ? { breddCm: z.breddCm, hojdCm: z.hojdCm } : {}), kalla: z.kalla, ...(z.utokad ? { utokad: true } : {}) }];
+    });
     return {
       ...common,
       nwg: true,
