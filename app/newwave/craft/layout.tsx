@@ -1,6 +1,7 @@
 import type { NavItem } from "@/components/newwave/DashNav";
 import { DashShell } from "@/components/newwave/DashShell";
 import { craftOverview } from "@/lib/newwave/craft";
+import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 
 const BASE = "/newwave/craft";
 const ITEMS: NavItem[] = [
@@ -19,14 +20,24 @@ const ITEMS: NavItem[] = [
   { href: `${BASE}/regler`, label: "Regler", icon: "rules" },
 ];
 
+const FLODET = `${BASE}/klubbkollektion`;
+const STIL = { "--club": "#111111", "--club-accent": "#FFFFFF", "--club-on-accent": "#111111", "--club-soft": "#F2F2F0" } as React.CSSProperties;
+
 export default async function CraftLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Bara klubbflödet (lib/poc/urval.ts): inga menyer, och allt som leder "hem" leder till klubbkollektionen. Menyvalen
+  // finns kvar som namn på sidorna i toppraden, för sidorna flödet själv leder till.
+  if (BARA_KLUBBFLODET)
+    return (
+      <div className="nw-club nw-club--plain" style={STIL}>
+        <DashShell portal="craft" base={BASE} home={FLODET} items={ITEMS.filter((i) => i.href !== BASE)} label="Crafts dashboard" title="Craft" subtitle="Klubbkollektion" overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} width={980} enkel>
+          {children}
+        </DashShell>
+      </div>
+    );
   const queue = (await craftOverview()).reduce((n, r) => n + r.stats.queue, 0);
   const badges = { [`${BASE}/material`]: queue };
   return (
-    <div
-      className="nw-club nw-club--plain"
-      style={{ "--club": "#111111", "--club-accent": "#FFFFFF", "--club-on-accent": "#111111", "--club-soft": "#F2F2F0" } as React.CSSProperties}
-    >
+    <div className="nw-club nw-club--plain" style={STIL}>
       <DashShell portal="craft" base={BASE} items={ITEMS} label="Crafts dashboard" title="Craft" subtitle="Klubbmerch centralt" overview={["klubb/"]} badges={badges} cta={{ href: `${BASE}/skapa`, label: "Skapa och tilldela" }} width={980}>
         {children}
       </DashShell>

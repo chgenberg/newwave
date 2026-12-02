@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AgentStrip } from "@/components/newwave/craft/AgentStrip";
 import { ClubList } from "@/components/newwave/craft/ClubList";
 import { fmtN, INFO_ON_DARK } from "@/components/newwave/craft/parts";
@@ -7,12 +8,15 @@ import { Info } from "@/components/poc/craft/Info";
 import { craftData } from "@/lib/newwave/craft";
 import { clubSuggestions } from "@/lib/newwave/craftAgent";
 import { CountUp } from "@/components/newwave/motion/Motion";
+import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Craft · Klubbar" };
 
 export default async function CraftClubs({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  // Dashboarden visar bara klubbflödet: översikten över klubbarna är dold, och startsidan leder till flödet.
+  if (BARA_KLUBBFLODET) redirect("/newwave/craft/klubbkollektion");
   const { q } = await searchParams;
   const now = new Date().getTime();
   const data = await craftData(now);

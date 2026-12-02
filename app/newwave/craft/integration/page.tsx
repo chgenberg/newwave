@@ -6,6 +6,7 @@ import { RunHubButton } from "@/components/poc/craft/integration/RunHubButton";
 import { Empty, Failed, Pill, relative, Section, Stats, type Tone, when } from "@/components/poc/craft/integration/parts";
 import { AutoRefresh } from "@/components/poc/craft/OrderControls";
 import { requireRole } from "@/lib/poc/auth";
+import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 import { DEFAULT_FILE_TTL_H, DEFAULT_PUBLIC_BASE_URL, hubConfig } from "@/lib/poc/hub/config";
 import { eventSummary, type InboxStatus, type NoticeKey } from "@/lib/poc/hub/inbox";
 import { outboxSummary } from "@/lib/poc/hub/outbox";
@@ -48,12 +49,10 @@ export default async function CraftIntegration({ searchParams }: { searchParams:
   await requireRole("craft", "/newwave/craft/integration");
   const { design } = await searchParams;
   const cfg = hubConfig();
-  const [outbox, events, stock, products] = await Promise.all([
-    safe("utkorgen", () => outboxSummary(15)),
-    safe("händelserna", () => eventSummary(20)),
-    safe("lagret", () => stockSummary()),
-    safe("produkterna", () => productSummary()),
-  ]);
+  // Demoflödets hubb läses bara när den visas.
+  const [outbox, events, stock, products] = BARA_KLUBBFLODET
+    ? [null, null, null, null]
+    : await Promise.all([safe("utkorgen", () => outboxSummary(15)), safe("händelserna", () => eventSummary(20)), safe("lagret", () => stockSummary()), safe("produkterna", () => productSummary())]);
   const http = cfg.mode === "http";
   const webhookUrl = `${cfg.publicBaseUrl}/api/v1/hub/webhook`;
   const prod = process.env.NODE_ENV === "production";
@@ -97,6 +96,9 @@ export default async function CraftIntegration({ searchParams }: { searchParams:
 
       <MerchPanel design={typeof design === "string" ? design : undefined} />
 
+      {/* Demoflödets hubb hör inte till klubbflödet och är dold när dashboarden bara visar det (lib/poc/urval.ts). */}
+      {BARA_KLUBBFLODET ? null : (
+        <>
       <div className="mt-12 flex items-center gap-2.5">
         <h2 className="text-[18px] font-semibold text-[var(--nw-ink)]">Demoflödets hubb</h2>
         <Info label="Om demoflödets hubb">Ordrarna i demon går genom den simulerade hubben nedan. I produktionen sköter New Wave ordrarna själva.</Info>
@@ -362,6 +364,9 @@ export default async function CraftIntegration({ searchParams }: { searchParams:
           )}
         </Section>
       </div>
+
+        </>
+      )}
 
       <p className="mt-6 text-[12.5px] text-[var(--nw-faint)]">Uppdateras av sig själv · tider i svensk tid</p>
     </div>

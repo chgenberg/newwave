@@ -86,6 +86,10 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
   välja, och står på integrationssidan.
 - **Bildgranskningen** anropar språkmodellen en gång per plagg, färg och yta, och sparar beskedet i databasen
   (`nwg_granskningar`). Den anropas aldrig per klubb.
+- **Crafts dashboard visar bara klubbflödet** (`BARA_KLUBBFLODET` i `lib/poc/urval.ts`): klubbkollektionen och sidorna
+  den leder till – eget märke, utskick och produkterna hos New Wave. Menyn, växlingen mellan ingångarna, hjälpen och
+  demoflödets hubb är dolda, och startsidan leder till klubbkollektionen. Övriga sidor finns kvar på sina adresser.
+  `NEXT_PUBLIC_HELA_DASHBOARDEN=1` visar allt igen och kräver en ny byggning.
 - **Fotona och färgerna:** New Waves foton är i Adobe RGB och räknas om till sRGB (`lib/nwg/farg.ts`). Sparade foton
   och mockuper bär en version och görs om av sig själva när omräkningen ändras. Efter en ändring där ska sortimentet
   hämtas på nytt, så att plaggens färger mäts om.

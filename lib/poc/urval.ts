@@ -14,3 +14,14 @@ export const BARA_API_PLAGG = process.env.NEXT_PUBLIC_ANDRA_PRODUKTER !== "1";
 
 /** Är produkten dold i flödet? Stickat hör till stickeriet; allt annat som inte är ett plagg likaså. */
 export const doldIFlodet = (p: { kind: string }) => BARA_API_PLAGG && p.kind !== "plagg";
+
+/**
+ * Crafts dashboard visar bara klubbflödet: klubbkollektionen i sina sex steg och sidorna flödet själv leder till –
+ * eget märke, utskicket till klubbarna och produkterna hos New Wave. Menyn till vänster, växlingen mellan ingångarna,
+ * hjälpen och demoflödets hubb är dolda, och dashboardens startsida leder till klubbkollektionen. Det är det enda
+ * New Wave och Craft ska ha till en början (Christopher, 2 december 2026).
+ *
+ * Inget är borttaget: de övriga sidorna finns kvar på sina adresser. `NEXT_PUBLIC_HELA_DASHBOARDEN=1` visar allt igen,
+ * och kräver som den andra omkopplaren en ny byggning.
+ */
+export const BARA_KLUBBFLODET = process.env.NEXT_PUBLIC_HELA_DASHBOARDEN !== "1";

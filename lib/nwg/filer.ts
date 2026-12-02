@@ -9,6 +9,7 @@ import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
 import { iBild, isNwgBase, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
 import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
+import { nwgSnoren } from "./snoren";
 import { nwgPlagg } from "./sortiment";
 import type { NwgFarg, Ruta, Vinkel } from "./types";
 import { motYtor } from "./ytor";
@@ -142,6 +143,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     // Över ett brösttryck på en hoodie hänger snörena: plagget trycks med dem undanlagda, så de är inget hinder där.
     const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h) && !(tryck.zon.snorenOvanpa && h.vad === "snöre"));
     if (hit.length) problem.push(`Trycket ligger över ${[...new Set(hit.map((h) => h.vad))].join(", ")}`);
+    // Snörena läggs tillbaka ovanpå trycket i bilden – det går bara där de är uppletade i just det här fotot.
+    if (tryck.zon.snorenOvanpa && !nwgSnoren(nr, farg.kod)) problem.push(`Snörena är inte uppletade i fotot för ${farg.namn}, så bilden kan inte visa dem ovanpå trycket`);
   }
 
   // Placeringsbilden på plaggets eget foto i rätt färg och vinkel.

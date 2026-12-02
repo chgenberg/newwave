@@ -3,6 +3,7 @@ import Link from "next/link";
 import { WordmarkLab } from "@/components/newwave/craft/WordmarkLab";
 import { Info } from "@/components/poc/craft/Info";
 import { craftClub } from "@/lib/newwave/craft";
+import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 
 export const metadata: Metadata = { title: "Craft · Wordmarks" };
 
@@ -17,8 +18,8 @@ export default async function CraftWordmarks({ searchParams }: { searchParams: P
   });
   return (
     <div className="nw-page">
-      <Link href="/newwave/craft/designa" className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
-        ← Designa
+      <Link href={BARA_KLUBBFLODET ? "/newwave/craft/klubbkollektion" : "/newwave/craft/designa"} className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
+        ← {BARA_KLUBBFLODET ? "Klubbkollektion" : "Designa"}
       </Link>
       <div className="mt-2 flex items-center gap-2.5">
         <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Wordmarks</h1>

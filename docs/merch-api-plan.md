@@ -164,7 +164,7 @@ Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den
 | Tryckfil och placeringsbild som PDF, produktbild, egen kontroll (`pdf`, `filer`) | I produktion |
 | Stilarna förberedda i `nwg_styles`, kön som förbereder (`stil`, `ko`) | I produktion: 95 förberedda, 7 med anmärkning, inget uppladdat |
 | Steg 1: JSON:en efter Robins exempel, avstängningen i klienten, läget som bara släpper igenom `dryRun` | I produktion sedan 2 december (`13dca50`). Stilarna där är ombyggda i det nya formatet |
-| Steg 2, 3, 5 och 6: ytornas typer, fotona i sRGB, läget per stil med kö mot New Wave, gränssnittet | Klart lokalt 2 december, inte pushat |
+| Steg 2, 3, 5 och 6: ytornas typer, fotona i sRGB, läget per stil med kö mot New Wave, gränssnittet | I produktion sedan 2 december (`e26857b`). Sortimentet är hämtat på nytt där, och kön byggde om alla 102 stilar: 95 förberedda, 7 med anmärkning, alla med den färg de skapades med |
 | Steg 4: `dryRun` på fem provprodukter | Klart 2 december: alla fem godkända, också med den slutliga koden |
 | En riktig provprodukt, skarpt läge, halsduken | Återstår: steg 7–9 |
 
@@ -200,7 +200,7 @@ Nästa byte görs enklast i Railways flik Variables (Edit på raden, sedan Deplo
 - `lib/nwg/client.ts` har `nwgSetActive` (`PUT …/active`) och läget `NWG_SEND=dryrun`.
 - Pushat som `13dca50`, och de 102 stilarna i produktionen är ombyggda.
 
-### Steg 2 – Ytornas typer (klart lokalt)
+### Steg 2 – Ytornas typer (klart, i produktion)
 
 - Synken sparar varje ytas typ och kommentar per bild (`ytor` i sortimentet): rekommenderad, gräns eller ej tryckbar.
   En typ vi inte känner tas inte med, och synken säger till.
@@ -214,7 +214,7 @@ Nästa byte görs enklast i Railways flik Variables (Edit på raden, sedan Deplo
 
 Känd begränsning: en gräns som är mindre än vår yta stoppar hela ytan i den färgen. Trycket krymps inte in i gränsen.
 
-### Steg 3 – Produktbilderna i sRGB (klart lokalt)
+### Steg 3 – Produktbilderna i sRGB (klart, i produktion)
 
 - New Waves foton är i Adobe RGB. Fyra av fem original bär profilen. Resten saknar den men har samma färgvärden
   (kontrollerat mot samma plagg i olika vinklar), och förhandsbilderna tappar den nästan alltid. Alla räknas om till
@@ -228,7 +228,8 @@ Känd begränsning: en gräns som är mindre än vår yta stoppar hela ytan i de
 Starka färger blir klarare i hela flödet: Club Red #D81436 i stället för #B91B38, Club Cobalt #0F3C87 i stället för
 #273E84. Jämförelsen ligger i `~/Desktop/Next-Wave-plaggfarger-fore-och-efter.jpg`.
 
-**Efter pushen:** hämta sortimentet i produktionen, så att färgerna och ytornas typer kommer in där.
+Efter en ändring av omräkningen ska sortimentet hämtas på nytt i produktionen, så att färgerna mäts om. Det gjordes
+2 december: 130 färger med sitt gamla värde kvar, och 393 av 492 bilder med ytornas typer.
 
 ### Steg 4 – `dryRun` på provprodukter (klart 2 december)
 
@@ -236,7 +237,7 @@ Fem stilar, en av varje slag, gick igenom New Waves kontroll från utvecklingsda
 med den slutliga koden (sRGB-bilderna). Ingenting sparades hos New Wave. Det kontrollen ser och inte ser står i
 avsnitt 2.
 
-### Steg 5 – Läget per stil, avstängningen och kön (klart lokalt)
+### Steg 5 – Läget per stil, avstängningen och kön (klart, i produktion)
 
 - `nwg_styles` har New Waves kontrollsvar, uppladdningen, om stilen är aktiv och versionen den byggdes med. Läget
   räknas ur det: förberedd, kontrollerad, nekad, uppladdad, ändrad, avstängd, anmärkning eller fel.
@@ -251,12 +252,12 @@ avsnitt 2.
 - En produkt som tas ur shoppen stängs av hos New Wave, och slås på igen om den publiceras på nytt. Det är det enda
   som sker utan begäran. En produkt som Craft stängt av för hand rörs inte.
 - En begäran som blivit liggande ett dygn släpps, så att inget gammalt skickas när uppladdningen slås på.
-- Stilar byggda med en äldre version byggs om av kön. Efter nästa push bygger produktionen alltså om sina av sig själv.
+- Stilar byggda med en äldre version byggs om av kön. I produktionen tog det knappt tre minuter för 102 stilar.
 
 Inte byggt än: avstämningen mot `GET /catalog/products`. Katalogens svar har ingen referens, så den görs när den
 första riktiga produkten visat hur våra stilar känns igen där (steg 7).
 
-### Steg 6 – Crafts gränssnitt (klart lokalt)
+### Steg 6 – Crafts gränssnitt (klart, i produktion)
 
 - Efter godkännandet i klubbkollektionen (steget Sociala medier): läget hos New Wave på en rad och knapparna
   "Kontrollera hos New Wave", "Ladda upp till New Wave", "Stäng av" och "Slå på". Uppladdningen bekräftas med ett
@@ -349,6 +350,6 @@ namnen på fransens färg inte nämnda).
 
 ## 8. Först i tur
 
-1. Steg 2, 3, 5 och 6 pushas, på Christophers besked.
-2. Sortimentet hämtas i produktionen (färgerna i sRGB och ytornas typer). Kön bygger om stilarna där av sig själv.
-3. En tid avtalas med Robin för den riktiga provprodukten (steg 7), och följdfrågorna i avsnitt 6 ställs.
+1. En tid avtalas med Robin för den riktiga provprodukten (steg 7), och följdfrågorna i avsnitt 6 ställs.
+2. Provprodukten laddas upp, läses tillbaka och stängs av, på Christophers besked.
+3. Beslut om första kollektionen och dagen (steg 8).

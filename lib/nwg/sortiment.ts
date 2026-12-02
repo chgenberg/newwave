@@ -301,9 +301,12 @@ async function synka(): Promise<Synkresultat> {
   const skuer = plagg.reduce((n, p) => n + Object.keys(p.skuer).length, 0);
   // Stämmer förhandsbildernas färger fortfarande med originalen? (New Wave har sagt att de ska rätta förhandsbilderna.)
   const fargvarning = await import("./foto").then((m) => m.fargkoll()).catch(() => null);
+  // Har New Wave bytt foto på en hoodie, eller lagt till en färg, behöver snörena letas upp på nytt.
+  const snorvarning = await import("./snoren").then((m) => m.snorenKoll()).catch(() => null);
   const varningar = [
     okandaTyper.size ? `New Wave har yttyper vi inte känner: ${[...okandaTyper].slice(0, 5).join(", ")}. De ytorna är inte med.` : "",
     fargvarning ?? "",
+    snorvarning ?? "",
   ].filter(Boolean);
   const avvikelser = [olasta ? `${olasta} SKU:er gick inte att läsa` : "", utan ? `${utan} foton gick inte att mäta (${senasteFel})` : "", okandaBilder ? `${okandaBilder} bildadresser låg inte hos New Waves bildvärd` : "", ...varningar].filter(Boolean);
   console.log(`nwg/synk: ${plagg.length} plagg, ${skuer} SKU:er och ${matt.size} foton på ${Math.round((Date.now() - start) / 1000)} s${avvikelser.length ? ` – ${avvikelser.join(", ")}` : ""}`);
