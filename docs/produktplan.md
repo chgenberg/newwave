@@ -131,11 +131,11 @@ avstängt tills mejltjänsten är inställd och `KLUBBMEJL_SEND=1`). Provas med 
 
 | Steg | Vad Craft gör |
 |---|---|
-| 1. Design | Väljer wordmarks, en egen fil eller sparade designer – eller laddar upp ett eget märke |
-| 2. Produkter | Väljer plagg. Vid varje valt plagg: plaggets färg och tryckets plats, med ytans mått och var regeln kommer ifrån |
+| 1. Design | Väljer wordmarks (de egna först), en egen fil eller sparade designer – eller laddar upp ett wordmark, som efter Spara i uppladdningen eller designstudion kommer tillbaka hit, redan valt |
+| 2. Produkter | Väljer plagg. Vid varje valt plagg: plaggets färg och tryckets plats, med ytan inritad på plaggets foto (framifrån, bakifrån eller från sidan för ärmen), ytans mått och var regeln kommer ifrån |
 | 3. Klubbar | Söker och väljer klubbar |
 | 4. Texter | Wordmarkets texter och fördelningen av flera designer |
-| 5. Förhandsvisning | Ser varje klubbs produkter med bildgranskarens besked, kan vrida plagget i 3D, och godkänner |
+| 5. Förhandsvisning | Ser varje klubbs produkter i stora bilder med bildgranskarens besked och kontrollen av texterna (klubbar där namnet blir för litet eller sporten står på två rader), kan vrida plagget i 3D, och godkänner |
 | 6. Sociala medier | Egen sida (`/newwave/craft/klubbkollektion/sociala-medier?design=`): fotografierna, filmen till Stories och TikTok, produkterna i 3D, story, affisch och texter per klubb |
 
 Flikraden fyller hela bredden med lika breda flikar. Förklarande text ligger bakom ett litet frågetecken

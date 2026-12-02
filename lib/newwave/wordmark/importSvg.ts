@@ -559,7 +559,8 @@ function measure(svg: SVGSVGElement, fileName: string, reading?: Reading): Omit<
     }
     const style = els.map((el) => reading?.styles?.[Number(el.getAttribute(MARK))]).find(Boolean);
     const top = topCopies(els, boxOf, reading);
-    const said = els.map((el) => el.getAttribute(SAID)).find(Boolean) ?? readText(top, boxOf, reading);
+    // De översta kopiorna räcker: en text med en kontur- eller skuggkopia under sig ska inte läsas två gånger.
+    const said = saidText(top, boxOf) || saidText(els, boxOf) || readText(top, boxOf, reading);
     const tilt = Number(els.map((el) => el.getAttribute(TILT)).find(Boolean) ?? 0);
     const layer = textLayer(role, lead(role)!, box, place(box), toRoot, slot, s, notes, sample, spacingOf, { style, said, tilt });
     if (layer.kind === "text" && !els.some((el) => textEl(el)) && said) {
@@ -620,6 +621,25 @@ function topCopies(els: SVGGraphicsElement[], boxOf: (el: SVGGraphicsElement) =>
 }
 
 /** Agentens text per del, vänster till höger – delar som ligger tätt (ett svängt D och resten av ordet) blir ett ord. */
+/**
+ * Texten som filen själv anger för delarna (orden ur en PDF), från vänster till höger. Flera delar med samma roll –
+ * "SEDAN" och "1932" som båda är raden under namnet – blir en text. Tas bara den första mäts typsnittet mot fel ord:
+ * formen är hela raden, texten bara dess början, och spärrningen blir orimlig.
+ */
+function saidText(els: SVGGraphicsElement[], boxOf: (el: SVGGraphicsElement) => Box | null) {
+  const said = els.flatMap((el) => {
+    const text = el.getAttribute(SAID)?.trim();
+    const box = boxOf(el);
+    return text && box ? [{ text, box }] : [];
+  });
+  const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) > 0.6 * Math.min(a.w, b.w);
+  return said
+    .filter((p, i) => !said.slice(0, i).some((q) => q.text === p.text && overlap(q.box, p.box)))
+    .sort((a, b) => a.box.x - b.box.x)
+    .map((p) => p.text)
+    .join(" ");
+}
+
 function readText(els: SVGGraphicsElement[], boxOf: (el: SVGGraphicsElement) => Box | null, reading?: Reading) {
   const marks = new Map<number, Box>();
   for (const el of els) {

@@ -113,8 +113,15 @@ function Variant({ value, onChange }: { value: WordmarkVariant; onChange: (v: Wo
   );
 }
 
-/** `open`: verktygen står utfällda från början, när någon kommer hit för att ladda upp ett eget märke. */
-export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: boolean }) {
+/** Var klubbkollektionen öppnas med ett wordmark förvalt: nästa steg efter att ett wordmark är sparat. */
+export const kollektionMed = (id: string) => `/newwave/craft/klubbkollektion?mall=${encodeURIComponent(id)}`;
+
+/**
+ * `open`: verktygen står utfällda från början, när någon kommer hit för att ladda upp ett eget märke.
+ * `enkel`: klubbflödet (lib/poc/urval.ts). Sidan har då bara uppladdningen och de egna wordmarken, och ett sparat
+ * wordmark leder rakt till klubbkollektionen – den enda vägen till klubbarna, genom plagg, granskning och godkännande.
+ */
+export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: LabClub[]; open?: boolean; enkel?: boolean }) {
   const [list, setList] = useState<Listed[] | null>(null);
   const [variant, setVariant] = useState<WordmarkVariant>("light");
   const [worn, setWorn] = useState(false);
@@ -163,7 +170,7 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
   const save = async (template: TemplateInput, source: "import" | "agent") => {
     const { template: saved } = await post<{ template: Listed & SavedTemplate }>("/api/v1/newwave/wordmark/templates", { template, source });
     await load();
-    setToast(`"${saved.name}" finns nu bland wordmarken i Designa`);
+    if (!enkel) setToast(`"${saved.name}" finns nu bland wordmarken i Designa`);
     return saved;
   };
   /** En sparad design öppnas som en kopia; originalet finns kvar tills någon tar bort det. */
@@ -182,6 +189,67 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
 
   const own = list?.filter((t) => t.source !== "inbyggd") ?? [];
   const spec = (template: string) => ({ template, icon: true, ornament: true, worn });
+  /** Sparat i klubbflödet: vidare till klubbkollektionen med wordmarket valt. */
+  const vidare = (t: SavedTemplate) => window.location.assign(kollektionMed(t.id));
+  const studio = editing ? (
+    <WordmarkStudio
+      initial={editing.template}
+      from={editing.from}
+      clubs={focus && !clubs.some((c) => c.id === focus.id) ? [focus, ...clubs] : clubs}
+      onSave={(t) => save(t, editing.source)}
+      onClose={() => setEditing(null)}
+      onKlar={enkel ? vidare : undefined}
+    />
+  ) : null;
+  if (enkel)
+    return (
+      <div className="mt-6 flex flex-col gap-8">
+        <ImportPanel clubs={clubs} variant="light" enkel onKlar={vidare} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
+        <section aria-labelledby="nw-wm-egna">
+          <div className="flex items-center gap-2.5">
+            <h2 id="nw-wm-egna" className="text-[17px] font-semibold text-[var(--nw-ink)]">
+              Era wordmarks
+            </h2>
+            <Info label="Om era wordmarks">
+              Wordmarks ni laddat upp. Varje visas med ett kort, ett mellanlångt och ett långt klubbnamn. De ligger också först bland mallarna i klubbkollektionen.
+              <span className="mt-2 block">Redigera öppnar en kopia i designstudion, så att kollektioner som redan använder wordmarket inte ändras. Ett wordmark som används av en klubb eller kollektion går inte att ta bort.</span>
+            </Info>
+          </div>
+          {list && !own.length ? <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Inga egna wordmarks än.</p> : null}
+          <ul className="mt-3 grid gap-3 min-[900px]:grid-cols-2">
+            {own.map((t) => (
+              <li key={t.id} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-3">
+                <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--nw-ink)]">{t.name}</p>
+                  <a href={kollektionMed(t.id)} className="shrink-0 text-[12.5px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+                    Välj plagg och klubbar
+                  </a>
+                  <button type="button" onClick={() => void edit(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+                    Redigera i studion
+                  </button>
+                  <button type="button" onClick={() => void remove(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+                    Ta bort
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {clubs.map((c) => (
+                    <figure key={c.id} className="min-w-0">
+                      <div className={tile("light")}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
+                        <img src={wordmarkUrl(spec(t.id), c.id, "light", 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
+                      </div>
+                      <figcaption className="mt-1 truncate text-[12px] text-[var(--nw-muted)]">{c.name}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {studio}
+        <Toast message={toast} onClose={closeToast} />
+      </div>
+    );
   return (
     <div className="mt-6 flex flex-col gap-3">
       {/* Alla tre verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
@@ -301,7 +369,7 @@ export function WordmarkLab({ clubs, open = false }: { clubs: LabClub[]; open?: 
         )}
       </section>
       {detail && focus ? <WordmarkDetail spec={spec(detail.id)} name={detail.name} club={focus} onClose={closeDetail} /> : null}
-      {editing ? <WordmarkStudio initial={editing.template} from={editing.from} clubs={focus && !clubs.some((c) => c.id === focus.id) ? [focus, ...clubs] : clubs} onSave={(t) => save(t, editing.source)} onClose={() => setEditing(null)} /> : null}
+      {studio}
       <Toast message={toast} onClose={closeToast} />
     </div>
   );

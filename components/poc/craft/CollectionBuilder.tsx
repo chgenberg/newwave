@@ -8,7 +8,9 @@ import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import type { Tre } from "@/lib/nwg/tre";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
+import { summera, worthSeeing } from "@/components/newwave/craft/kontroll";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
+import type { ClubCheck } from "@/lib/newwave/wordmark/render";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
 import type { CatalogProduct } from "@/lib/poc/types";
@@ -38,7 +40,16 @@ export type ProductOption = CatalogProduct & { photo?: string; method?: string; 
  * lånad från systerplagget (120-serien saknar ytor i API:et), speglad, eller vårt eget förslag.
  */
 /** `utokad`: ytan är högre än New Waves rekommenderade – bredden och läget är deras, höjden vårt tak för bröstmärket. */
-export type PrintZoneOption = { id: "mitt" | "vanster" | "rygg" | "arm"; yta: string; breddCm?: number; hojdCm?: number; kalla: "api" | "lånad" | "härledd" | "förslag"; utokad?: boolean };
+export type PrintZoneOption = {
+  id: "mitt" | "vanster" | "rygg" | "arm";
+  yta: string;
+  breddCm?: number;
+  hojdCm?: number;
+  kalla: "api" | "lånad" | "härledd" | "förslag";
+  utokad?: boolean;
+  /** Plaggets foto i ytans vy (fram, bak eller sidan) och ytans ruta i den kvadratiska bilden, i andelar av den. */
+  foto?: { url: string; vy: "fram" | "bak" | "vanster" | "hoger"; x: number; y: number; w: number; h: number };
+};
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
 type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
@@ -327,6 +338,10 @@ export function CollectionBuilder({
   const [colors, setColors] = useState<Record<string, string>>({});
   /** Tryckets plats per artikelnummer på New Waves plagg; saknas = mitt på bröstet. */
   const [zones, setZones] = useState<Record<string, PrintZoneOption["id"]>>({});
+  /** Färger som saknar foto i en vy ("artikel färg vy"): då visas plaggets första färg i den vyn. */
+  const [utanVy, setUtanVy] = useState<string[]>([]);
+  /** Det kontrollen av texterna såg i förhandsvisningen, för just de valen (`key`). */
+  const [textKoll, setTextKoll] = useState<{ key: string; rows: { id: string; name: string; design: string; text: string }[] } | null>(null);
   // 3. Klubbarna
   const [clubs, setClubs] = useState<Club[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -613,6 +628,29 @@ export function CollectionBuilder({
     }
   };
 
+  // Kontrollen av texterna: varje wordmark ritas för sina klubbar, utan AI, och det som blir för litet eller står på
+  // två rader räknas – samma kontroll som i designstudion. Klubbar med egna texter (varianter) hoppas över.
+  const textPar = steg === "forhandsvisning" ? chosen.flatMap((c) => (c.type === "ordmall" && c.template ? [{ template: c.template, design: c.name, clubs: previewClubs.filter((id) => assigned[id] === c.key && resolved(id).every((k) => !k.key)) }] : [])).filter((x) => x.clubs.length) : [];
+  const textKey = JSON.stringify(textPar);
+  useEffect(() => {
+    const par = JSON.parse(textKey) as typeof textPar;
+    if (!par.length) return;
+    let live = true;
+    Promise.all(
+      par.map(async (x) => {
+        const res = await fetch("/api/v1/newwave/wordmark/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: x.template, clubs: x.clubs.slice(0, 60) }) });
+        if (!res.ok) return [];
+        const { checked } = (await res.json()) as { checked: ClubCheck[] };
+        return summera(checked).flagged.map((c) => ({ id: c.id, name: c.name, design: x.design, text: worthSeeing(c.notes)[0]?.text ?? "" }));
+      }),
+    )
+      .then((rows) => live && setTextKoll({ key: textKey, rows: rows.flat() }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [textKey]);
+  const textRader = textKoll?.key === textKey ? textKoll.rows : [];
   const previewNow = preview?.key === previewKey ? preview : null;
   const previewDone = Boolean(previewNow && Object.keys(previewNow.perKlubb).length >= previewNow.total);
   // Beskeden gäller allt som visas, så de räknas först när alla klubbar är hämtade – i klubbarnas ordning.
@@ -779,9 +817,9 @@ export function CollectionBuilder({
           <>
             <p className="mb-3 flex items-center gap-2 text-[13.5px]">
               <Link href="/newwave/craft/designa/ordmarken?flik=import" className="font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                Ladda upp eget märke
+                Ladda upp ett wordmark
               </Link>
-              <Info label="Om eget märke">Har ni ett eget märke gjort för en klubb? Ladda upp det, så läser agenten av det och gör en liknande design för varje klubb ni väljer.</Info>
+              <Info label="Om att ladda upp ett wordmark">Har ni en färdig design, gjord för en klubb? Ladda upp den, så läser agenten av den och gör samma design för varje klubb ni väljer. Era egna wordmarks ligger först bland mallarna här.</Info>
             </p>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
               {(allTemplates ? templates : templates.slice(0, TEMPLATES_SHOWN)).map((t) => {
@@ -813,12 +851,9 @@ export function CollectionBuilder({
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
               {templates.length > TEMPLATES_SHOWN ? (
                 <button type="button" onClick={() => setAllTemplates((v) => !v)} className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  {allTemplates ? "Visa färre mallar" : `Visa alla ${templates.length} mallar`}
+                  {allTemplates ? "Visa färre" : `Visa alla ${templates.length} wordmarks`}
                 </button>
               ) : null}
-              <Link href="/newwave/craft/designa/ordmarken" className="text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                Gör ett eget wordmark av en fil
-              </Link>
             </div>
           </>
         ) : mode === "fil" ? (
@@ -986,17 +1021,36 @@ export function CollectionBuilder({
                   return label ? [{ name: c.name, label }] : [];
                 })
               : [];
-            const photo = (on && shown?.photo) || p.photo;
+            // Med ett valt plagg visas fotot i tryckytans vy (ryggen för ryggtryck, sidan för ärmen) i den valda färgen,
+            // med ytan inritad. Saknar färgen det fotot visas plaggets första färg.
+            const zonFoto = on ? zone?.foto : undefined;
+            const zonUrl = zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
+            const photo = zonUrl ?? ((on && shown?.photo) || p.photo);
             return (
               <li key={p.sku} className={`flex min-w-0 flex-col rounded-2xl border p-1.5 transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>
                 <button type="button" onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))} aria-pressed={on} className="relative w-full text-left">
                   <span className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)]">
                     {photo ? (
                       /* eslint-disable-next-line @next/next/no-img-element -- produktfoto */
-                      <img src={photo} alt="" loading="lazy" className="h-full w-full object-contain" />
+                      <img
+                        src={photo}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-contain"
+                        onError={zonFoto && shown && photo !== zonFoto.url ? () => setUtanVy((u) => [...u, `${p.sku} ${shown.hex} ${zonFoto.vy}`]) : undefined}
+                      />
                     ) : (
                       <ScarfIcon />
                     )}
+                    {/* Tryckytan på plagget: en streckad ruta där trycket får ligga, i New Waves mått. */}
+                    {zonFoto ? (
+                      <span
+                        aria-hidden
+                        data-tryckyta={zone?.id}
+                        className="pointer-events-none absolute rounded-[3px] border-[1.5px] border-dashed border-[#0A84FF] bg-[#0A84FF]/10 shadow-[0_0_0_1px_rgba(255,255,255,0.75)]"
+                        style={{ left: `${zonFoto.x * 100}%`, top: `${zonFoto.y * 100}%`, width: `${zonFoto.w * 100}%`, height: `${zonFoto.h * 100}%` }}
+                      />
+                    ) : null}
                   </span>
                   <span className="mt-1.5 block truncate px-1 text-[13px] font-medium text-[var(--nw-ink)]">{p.name}</span>
                   <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
@@ -1326,10 +1380,33 @@ export function CollectionBuilder({
         }
       >
         {reviewNote}
+        {ready && !reviewing && textRader.length ? (
+          <div className="mb-3 flex items-start gap-2 text-[13.5px] text-[#8A5300]" role="status" data-textkontroll={textRader.length}>
+            <p className="min-w-0">
+              <span className="font-semibold">{plural(textRader.length, "klubb får en text som bör ses över", "klubbar får en text som bör ses över")}:</span>{" "}
+              {textRader
+                .slice(0, 4)
+                .map((r) => `${r.name}${chosen.length > 1 ? ` (${r.design})` : ""}`)
+                .join(", ")}
+              {textRader.length > 4 ? ` och ${fmtN(textRader.length - 4)} till` : ""}.
+            </p>
+            <Info label="Om kontrollen av texterna">
+              Designen är ritad för varje klubb, utan AI. Här står klubbarna där namnet blir mindre än hälften så stort som designen är gjord för, eller där samma text hamnar på två rader.
+              <span className="mt-2 block">Ge klubben en annan design eller en egen text i steg 4, eller låt det vara – produkterna skapas ändå.</span>
+              <span className="mt-2 block">
+                {textRader.slice(0, 12).map((r) => (
+                  <span key={`${r.id} ${r.design}`} className="block">
+                    <span className="font-semibold">{r.name}:</span> {r.text}
+                  </span>
+                ))}
+              </span>
+            </Info>
+          </div>
+        ) : null}
         {!chosen.length || !skus.length || !picked.length ? (
           <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">{!chosen.length ? "Välj en design först." : !skus.length ? "Välj minst en produkt." : "Välj minst en klubb."}</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {previewClubs.map((id) => {
               const c = byId.get(id);
               // Klubbens plagg visas så snart just den klubben är hämtad.
@@ -1351,7 +1428,8 @@ export function CollectionBuilder({
                       return (
                         <div key={k.key}>
                           {keys.length > 1 || k.label ? <p className="mb-1 truncate px-0.5 text-[11.5px] font-medium text-[var(--nw-ink)]">{k.label || "Mallens texter"}</p> : null}
-                          <div className="grid grid-cols-3 gap-1.5">
+                          {/* Plaggen fyller kortets bredd: två plagg blir två stora bilder, fler blir tre i bredd. */}
+                          <div className={`grid gap-1.5 ${items.length <= 1 ? "max-w-[260px] grid-cols-1" : items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
                             {items.map((i) => (
                               <figure key={i.sku} className="min-w-0">
                                 <button

@@ -180,10 +180,31 @@ Läsagenten (`OPENAI_API_KEY`) tolkar sedan vad som är namn, märke och dekor. 
 tolkningen, och designen finjusteras i designstudion (`components/newwave/craft/WordmarkStudio.tsx`): verktyg till
 vänster, duken i mitten, egenskaper och lager till höger. Kortkommandona står bakom frågetecknet i studions topprad.
 
+**En väg till klubbarna.** I klubbflödet (`BARA_KLUBBFLODET`) har sidan Wordmarks bara uppladdningen och de egna
+wordmarken. "Spara och välj plagg" i utkastet och Spara i studion öppnar klubbkollektionen med wordmarket valt
+(`?mall=<id>`); där väljs plagg och klubbar, och allt går genom granskningen och godkännandet. Vyn där klubbar
+tilldelades direkt, inspirationsbanken, granskningskön och listan med alla mallar är dolda, inte borttagna: de finns
+kvar med hela dashboarden. Rätten att använda designen måste bekräftas innan den sparas eller öppnas i studion –
+bekräftelsen sparas med designen.
+
+**Typsnitten** mäts mot originalets bokstäver utan AI (`lib/newwave/wordmark/match.ts`). Tre saker avgör att
+småraderna blir rätt: flera delar med samma roll ("SEDAN" och "1932") mäts som en text, spärrad text ur en PDF läses
+som ett ord ("INNEBANDY", inte "I N N E BA N DY"), och rader i samma stil delar det typsnitt som är bäst för dem
+tillsammans (`withMatches` i `DesignImport.tsx`). Byts typsnittet för hand i studion nollställs bredd och lutning,
+eller sätts till det typsnittets egna uppmätta värden.
+
+**Kontrollen** ritar designen för klubbar utan AI (`/api/v1/newwave/wordmark/check`, också för en mall som inte är
+sparad) och räknar namn som blir för små (under 55 % av den tänkta storleken), sporten på två rader (designen har
+både sport och en rad för grundandeåret, och klubben saknar år), saknade märken och kortade namn. Den visas i studions
+statusrad för de 200 största klubbarna – med en lista där ett klick visar klubben på duken – och i klubbkollektionens
+förhandsvisning för de valda klubbarna. Under duken i studion syns designen för tre klubbar med kort, mellanlångt och
+långt namn.
+
 Ett sparat wordmark **delas direkt** med alla som är inloggade (`.data/newwave/wordmarks/published.json`), inte bara
-med webbläsaren det sparades i. Det går att ta bort så länge ingen klubb, ingen kollektion och ingen favoritlista
-använder det; annars svarar borttagningen 409. Att redigera ett sparat wordmark öppnar en kopia: originalet ligger kvar,
-eftersom shoppar och tryckfiler kan vara ritade med det.
+med webbläsaren det sparades i. De egna ligger först bland mallarna i klubbkollektionens steg 1, det senast sparade
+överst. Ett wordmark går att ta bort så länge ingen klubb, ingen kollektion och ingen favoritlista använder det;
+annars svarar borttagningen 409. Att redigera ett sparat wordmark öppnar en kopia: originalet ligger kvar, eftersom
+shoppar och tryckfiler kan vara ritade med det.
 
 ### Resten av demosajten
 

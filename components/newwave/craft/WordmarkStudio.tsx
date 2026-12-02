@@ -5,10 +5,11 @@ import { Info } from "@/components/poc/craft/Info";
 import { FONT_ROLE_LABEL, FONT_ROLES, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { COLOR_SLOTS, type ColorSlot, SHAPES, type ShapeKind, TEXT_SLOTS, type TemplateInput, type TextSlot } from "@/lib/newwave/wordmark/schema";
 import type { MatchOption } from "@/lib/newwave/wordmark/match";
-import type { Note } from "@/lib/newwave/wordmark/render";
+import type { ClubCheck, Note } from "@/lib/newwave/wordmark/render";
 import type { WordmarkVariant } from "@/lib/newwave/wordmark/spec";
 import { likeness } from "@/lib/newwave/wordmark/likeness";
 import { ClubBatch, type FromImport, iconBoxes, matchPatch, type SavedTemplate } from "./DesignImport";
+import { kontrollDelar, summera, worthSeeing } from "./kontroll";
 import { Provenance } from "./Provenance";
 import type { LabClub } from "./WordmarkLab";
 
@@ -74,6 +75,12 @@ const [ZOOM_MIN, ZOOM_MAX] = [0.1, 8];
 /** Luften runt duken i arbetsytan, i bildpunkter. */
 const PAD = 56;
 const BLUE = "#0A84FF";
+const PREVIEW = "/api/v1/newwave/wordmark/preview";
+const CHECK = "/api/v1/newwave/wordmark/check";
+const JSON_HEADERS = { "Content-Type": "application/json" };
+/** Så många av de största klubbarna kontrollen ritar designen för, och så många klubbar som visas under duken. */
+const KONTROLL_KLUBBAR = 200;
+const UNDER_DUKEN = 4;
 /** Klubbvalet som ritar mallen med originalets egna texter och färger. */
 const ORIGINAL = "__original";
 /** Det som ritas – inte namnet eller hur mallen kom till – för att se om designen ändrats för hand. */
@@ -252,7 +259,22 @@ const SELECT = "h-7 w-full min-w-0 rounded-[7px] border-0 bg-[var(--nw-soft)] px
  * lagren till höger. Delarna dras på plats och ändrar storlek i handtagen; förhandsvisningen ritas av servern med en
  * riktig klubb. Spara gör en ny design som sedan tilldelas klubbar.
  */
-export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { initial: TemplateInput; clubs: LabClub[]; from?: FromImport; onSave: (t: TemplateInput) => Promise<SavedTemplate>; onClose: () => void }) {
+export function WordmarkStudio({
+  initial,
+  clubs,
+  from,
+  onSave,
+  onClose,
+  onKlar,
+}: {
+  initial: TemplateInput;
+  clubs: LabClub[];
+  from?: FromImport;
+  onSave: (t: TemplateInput) => Promise<SavedTemplate>;
+  onClose: () => void;
+  /** Klubbflödet: efter Spara tar `onKlar` vid (klubbkollektionen öppnas) i stället för vyn där klubbar tilldelas. */
+  onKlar?: (t: SavedTemplate) => void;
+}) {
   const [t, setT] = useState<TemplateInput>(() => ({ ...initial, source: undefined, hidden: undefined, small: undefined }));
   const [drawnAtStart] = useState(() => drawing(initial));
   const [past, setPast] = useState<TemplateInput[]>([]);
@@ -279,6 +301,14 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
   const [draft, setDraft] = useState<BoxIn | null>(null);
   const [hand, setHand] = useState(false);
   const [over, setOver] = useState<{ row: number; after: boolean } | null>(null);
+  /** Samma design för några klubbar under duken (kort, mellanlångt och långt namn), som bildadresser per klubb. */
+  const [strip, setStrip] = useState<Record<string, string>>({});
+  /** Kontrollen av designen för de största klubbarna: null medan den första körs. */
+  const [koll, setKoll] = useState<ClubCheck[] | "fel" | null>(null);
+  const [kollOppen, setKollOppen] = useState(false);
+  /** Klubbar som lagts till i listan härifrån, för att se en klubb som kontrollen pekat ut. */
+  const [extra, setExtra] = useState<LabClub[]>([]);
+  const stripUrls = useRef<string[]>([]);
   const view = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
@@ -295,7 +325,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const r = await fetch("/api/v1/newwave/wordmark/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ template: JSON.parse(key), club: club === ORIGINAL ? (clubs[0]?.id ?? "") : club, variant, canvas: true, ...(club === ORIGINAL && from ? { original: from.sample } : {}) }), signal: ctrl.signal });
+        const r = await fetch(PREVIEW, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ template: JSON.parse(key), club: club === ORIGINAL ? (clubs[0]?.id ?? "") : club, variant, canvas: true, ...(club === ORIGINAL && from ? { original: from.sample } : {}) }), signal: ctrl.signal });
         if (!r.ok) throw new Error();
         const palette = JSON.parse(r.headers.get("X-Nw-Palette") ?? "null") as Palette;
         const text = JSON.parse(r.headers.get("X-Nw-Text-Palette") ?? "null") as Palette;
@@ -314,6 +344,54 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
       ctrl.abort();
     };
   }, [key, club, variant, from, clubs]);
+  // Remsan under duken: designen för några klubbar med olika långa namn, beskuren till sitt innehåll – så syns också
+  // det som hamnar utanför duken för ett kort eller långt namn. Ritas om en stund efter senaste ändringen.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const template = JSON.parse(key);
+        const urls = await Promise.all(
+          clubs.slice(0, UNDER_DUKEN).map(async (c) => {
+            const r = await fetch(PREVIEW, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ template, club: c.id, variant }), signal: ctrl.signal });
+            if (!r.ok) throw new Error();
+            return [c.id, URL.createObjectURL(await r.blob())] as const;
+          }),
+        );
+        if (ctrl.signal.aborted) return urls.forEach(([, u]) => URL.revokeObjectURL(u));
+        const gamla = stripUrls.current;
+        stripUrls.current = urls.map(([, u]) => u);
+        setStrip(Object.fromEntries(urls));
+        // De gamla bilderna släpps när de nya har ritats.
+        setTimeout(() => gamla.forEach((u) => URL.revokeObjectURL(u)), 1000);
+      } catch {
+        /* Remsan står kvar som den var; duken visar felet. */
+      }
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [key, variant, clubs]);
+  // Kontrollen: designen ritas för de största klubbarna, utan AI, och det som blir för litet eller dubbelt räknas.
+  // Den körs om när ändringarna har stannat av; under tiden står förra resultatet kvar.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const r = await fetch(CHECK, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ template: JSON.parse(key), sample: KONTROLL_KLUBBAR, variant }), signal: ctrl.signal });
+        if (!r.ok) throw new Error();
+        const { checked } = (await r.json()) as { checked: ClubCheck[] };
+        if (!ctrl.signal.aborted) setKoll(checked);
+      } catch {
+        if (!ctrl.signal.aborted) setKoll("fel");
+      }
+    }, 1500);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [key, variant]);
   const comparing = Boolean(from) && club === ORIGINAL && variant === "light";
   useEffect(() => {
     if (!comparing || !from || !shot) return;
@@ -331,6 +409,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
   useEffect(
     () => () => {
       if (shown.current) URL.revokeObjectURL(shown.current);
+      stripUrls.current.forEach((u) => URL.revokeObjectURL(u));
     },
     [],
   );
@@ -686,12 +765,15 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
       // Likheten gäller bara bilden som jämfördes; ändrades designen utan jämförelse är den gamla siffran inaktuell.
       const likeness = comparing && like !== null ? like : edited ? undefined : t.made?.likeness;
       const made = { ...t.made, likeness, ...(edited ? { edited: new Date().toISOString() } : {}) };
-      setSaved(await onSave({ ...t, name: t.name.trim().slice(0, 40) || "Egen design", made }));
+      const sparad = await onSave({ ...t, name: t.name.trim().slice(0, 40) || "Egen design", made });
       setPast([]);
       setFuture([]);
+      // I klubbflödet lämnas studion direkt; knappen står kvar som "Sparar…" tills nästa sida har öppnats.
+      if (onKlar) return onKlar(sparad);
+      setSaved(sparad);
+      setBusy(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kunde inte spara.");
-    } finally {
       setBusy(false);
     }
   };
@@ -717,6 +799,15 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
   const notes = club === ORIGINAL ? [] : (shot?.notes.filter((n) => n.kind !== "weak-color") ?? []);
   const worst = notes.find((n) => n.level === "varning") ?? notes[0];
   const px = (v: number) => Math.round(v * scale * 100) / 100;
+  const allaKlubbar = [...clubs, ...extra.filter((e) => !clubs.some((c) => c.id === e.id))];
+  const klubbNamn = club === ORIGINAL ? "originalets namn" : (allaKlubbar.find((c) => c.id === club)?.name ?? "klubben");
+  const summa = Array.isArray(koll) ? summera(koll) : null;
+  /** Visar en klubb som kontrollen pekat ut på duken. */
+  const visaKlubb = (c: { id: string; name: string }) => {
+    setExtra((e) => (e.some((x) => x.id === c.id) || clubs.some((x) => x.id === c.id) ? e : [...e, { id: c.id, name: c.name }]));
+    setClub(c.id);
+    setKollOppen(false);
+  };
   const TOOLS: { id: Tool; label: string; off?: boolean; icon: ReactNode }[] = [
     { id: "move", label: "Markera och flytta (V)", icon: <Icon d="m5 3 14 8.5-6.2 1.800L10.5 20Z" /> },
     { id: "text", label: "Text (T) – dra upp en textruta på duken", off: full, icon: <Icon d="M5 7V5h14v2M12 5v14M9.5 19h5" /> },
@@ -745,6 +836,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
         <input value={t.name} onChange={(e) => setT({ ...t, name: e.target.value.slice(0, 40) })} aria-label="Designens namn" className="h-8 w-[150px] min-w-0 rounded-[8px] border border-transparent bg-transparent px-2 text-[13.5px] font-semibold outline-none hover:border-[var(--nw-line)] focus:border-[#0A84FF] min-[700px]:w-[220px]" />
         <Info label="Om designstudion">
           Välj en del på duken eller bland lagren. Dra den för att flytta, och dra i handtagen för att ändra storlek. Texterna byts mot varje klubbs namn, märket mot klubbens märke och färgerna mot klubbens färger.
+          <span className="mt-2 block">Under duken syns designen för klubbar med kort, mellanlångt och långt namn. Nere till höger står kontrollen: designen ritad för de 200 största klubbarna, med de som får för liten text eller samma text på två rader.</span>
           <span className="mt-2 block">
             <b>Kortkommandon</b> · V markera · T text · U form · M märke · piltangenter flyttar (Skift = tio steg) · Alt + dra kopierar · ⌘D duplicerar · ⌘Z ångrar, ⇧⌘Z gör om · [ och ] byter ordning · Mellanslag + dra flyttar vyn · ⌘ + rullning zoomar · ⌘0 anpassar · ⌘ medan man drar stänger av fästningen.
           </span>
@@ -764,7 +856,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
         ) : null}
         <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Visa med klubben" title="Visa med klubben" className="h-8 max-w-[150px] rounded-[8px] border-0 bg-[var(--nw-soft)] px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-[#0A84FF] min-[700px]:max-w-[210px]">
           {from ? <option value={ORIGINAL}>Originalets namn och färger</option> : null}
-          {clubs.map((c) => (
+          {allaKlubbar.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
@@ -777,7 +869,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
             </button>
           ))}
         </div>
-        <button type="button" disabled={busy} onClick={() => void save()} title="Spara och välj klubbar" className="nw-btn ml-1 h-8 px-4 text-[13px] disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void save()} title={onKlar ? "Spara och välj plagg i klubbkollektionen" : "Spara och välj klubbar"} className="nw-btn ml-1 h-8 px-4 text-[13px] disabled:opacity-50">
           {busy ? "Sparar…" : "Spara"}
         </button>
       </header>
@@ -830,7 +922,7 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
             <div className="flex min-h-full min-w-full w-max" style={{ padding: PAD }}>
               <div ref={canvas} className={`relative m-auto shrink-0 select-none shadow-[0_1px_3px_rgba(0,0,0,0.12),0_12px_32px_-16px_rgba(0,0,0,0.25)] ${dark ? "bg-[#1C1C1E]" : "bg-white"}`} style={{ width: px(1000), height: px(t.height) }}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern vid varje ändring */}
-                {shot ? <img src={shot.url} alt={`${t.name} med ${club === ORIGINAL ? "originalets namn" : (clubs.find((c) => c.id === club)?.name ?? "klubben")}`} draggable={false} className="pointer-events-none absolute inset-0 h-full w-full" /> : null}
+                {shot ? <img src={shot.url} alt={`${t.name} med ${klubbNamn}`} draggable={false} className="pointer-events-none absolute inset-0 h-full w-full" /> : null}
                 {/* eslint-disable-next-line @next/next/no-img-element -- originalfilen över exakt mallens duk */}
                 {from && ghost ? <img src={from.image} alt="" aria-hidden draggable={false} className="pointer-events-none absolute left-0 top-0 w-full opacity-45" style={{ height: `${(originalHeight / t.height) * 100}%` }} /> : null}
                 {t.layers.map((l, i) => {
@@ -875,8 +967,20 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
               </div>
             </div>
           </div>
+          {/* Under duken: samma design för några klubbar med olika långa namn. Ett klick visar klubben på duken. */}
+          <div className="flex shrink-0 items-stretch gap-1.5 overflow-x-auto border-t border-[var(--nw-line)] bg-white px-2 py-1.5" role="group" aria-label="Designen för klubbar med olika långa namn">
+            {clubs.slice(0, UNDER_DUKEN).map((c) => (
+              <button key={c.id} type="button" aria-pressed={club === c.id} onClick={() => setClub(c.id)} title={`Visa ${c.name} på duken`} className="group flex w-[150px] shrink-0 flex-col gap-1 rounded-[8px] p-1 text-left hover:bg-[var(--nw-soft)] aria-pressed:bg-[#E8F1FF]">
+                <span className={`relative block h-[66px] overflow-hidden rounded-[6px] ${dark ? "bg-[#1C1C1E]" : "bg-[#F2F2F0]"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern vid varje ändring */}
+                  {strip[c.id] ? <img src={strip[c.id]} alt={`${t.name} med ${c.name}`} draggable={false} className="absolute inset-0 h-full w-full object-contain p-1.5" /> : null}
+                </span>
+                <span className="truncate px-0.5 text-[11px] text-[var(--nw-muted)] group-aria-pressed:font-medium group-aria-pressed:text-[var(--nw-ink)]">{c.name}</span>
+              </button>
+            ))}
+          </div>
           {/* Statusraden: zoomen, det verktyget väntar på och det kontrollen säger om designen med den valda klubben. */}
-          <footer className="flex h-8 shrink-0 items-center gap-1 border-t border-[var(--nw-line)] px-2 text-[12px] text-[var(--nw-muted)]">
+          <footer className="relative flex h-8 shrink-0 items-center gap-1 border-t border-[var(--nw-line)] px-2 text-[12px] text-[var(--nw-muted)]">
             <button type="button" aria-label="Zooma ut (⌘−)" title="Zooma ut (⌘−)" onClick={() => zoomTo(scale / 1.25)} className="grid h-6 w-6 place-items-center rounded-[6px] hover:bg-[var(--nw-soft)]">
               −
             </button>
@@ -903,6 +1007,39 @@ export function WordmarkStudio({ initial, clubs, from, onSave, onClose }: { init
                 </span>
               ) : null}
             </span>
+            {summa ? (
+              <button
+                type="button"
+                aria-expanded={kollOppen}
+                data-kontroll={summa.flagged.length}
+                onClick={() => setKollOppen((o) => !o)}
+                title={`Designen ritad för de ${summa.antal} största klubbarna – klicka för att se klubbarna`}
+                className={`h-6 shrink-0 rounded-[6px] px-2 hover:bg-[var(--nw-soft)] aria-expanded:bg-[var(--nw-soft)] ${summa.flagged.length ? "text-[#9A5B00]" : ""}`}
+              >
+                {summa.antal} klubbar: {kontrollDelar(summa).slice(0, 2).join(" · ") || "alla ser bra ut"}
+              </button>
+            ) : koll === "fel" ? null : (
+              <span className="shrink-0 px-2">Kontrollerar…</span>
+            )}
+            {summa && kollOppen ? (
+              <div role="dialog" aria-label="Kontrollen av designen" className="absolute bottom-[calc(100%+6px)] right-2 z-[80] flex max-h-[min(420px,60vh)] w-[340px] flex-col rounded-[12px] border border-[var(--nw-line)] bg-white shadow-[0_18px_44px_-18px_rgba(0,0,0,0.4)]">
+                <p className="border-b border-[var(--nw-line)] px-3 py-2 text-[12px] leading-snug text-[var(--nw-ink)]">
+                  Designen är ritad för de {summa.antal} största klubbarna. {kontrollDelar(summa).join(", ") || "Alla ser bra ut"}.
+                </p>
+                {summa.flagged.length ? (
+                  <ul className="flex min-h-0 flex-col overflow-y-auto p-1">
+                    {summa.flagged.slice(0, 60).map((c) => (
+                      <li key={c.id}>
+                        <button type="button" onClick={() => visaKlubb(c)} title="Visa klubben på duken" className="flex w-full flex-col rounded-[7px] px-2 py-1.5 text-left hover:bg-[var(--nw-soft)]">
+                          <span className="text-[12.5px] font-medium text-[var(--nw-ink)]">{c.name}</span>
+                          <span className="text-[11.5px] leading-snug text-[var(--nw-muted)]">{worthSeeing(c.notes)[0]?.text}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             {comparing && like !== null ? (
               <span data-likeness={like} title="Mallen med originalets texter och färger jämförd pixel för pixel med filen – klubbmärkets ruta räknas inte">
                 Likhet med originalet <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{like} %</span>
@@ -1020,7 +1157,17 @@ function TextProps({ l, palette, weak, matches, set, remember }: PropsOf<TextIn>
         </select>
       </Row>
       <Row label="Typsnitt">
-        <select value={l.font} onChange={(e) => set({ font: e.target.value })} aria-label="Typsnitt" className={SELECT}>
+        <select
+          value={l.font}
+          onChange={(e) => {
+            // Bredden och lutningen mättes för typsnittet som stod här. Ett annat typsnitt får sina egna uppmätta mått
+            // om det också är mätt mot originalet, annars inga – så att en gammal lutning inte följer med.
+            const matt = matches?.find((o) => o.font === e.target.value);
+            set(matt ? matchPatch(matt) : { font: e.target.value, condense: undefined, skew: undefined });
+          }}
+          aria-label="Typsnitt"
+          className={SELECT}
+        >
           <optgroup label="Stil">
             {FONT_ROLES.map((r) => (
               <option key={r} value={`role:${r}`}>

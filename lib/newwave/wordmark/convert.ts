@@ -161,27 +161,41 @@ type Glyphs = { text: string; x0: number; y0: number; x1: number; y1: number };
  * Orden i filen som de syns. Spärrad text, skrivstil och text i båge kommer ur pdftotext tecken för tecken – ofta som
  * egna rader – så tecken i samma block som har samma storlek, ligger i höjd och står kant i kant blir ett ord igen.
  */
+/**
+ * Texten i en rad, med mellanslag där det är ett ordmellanrum. Spärrad text kommer bokstav för bokstav med luft
+ * emellan ("I N N E B A N D Y"): där är luften mellan bokstäverna det vanliga avståndet, och ett mellanslag sätts bara
+ * där avståndet är tydligt större än så.
+ */
+function radText(parts: Glyphs[]): string {
+  const gaps = parts.slice(1).map((g, i) => g.x0 - parts[i].x1);
+  const sparrad = parts.length >= 4 && parts.filter((p) => [...p.text].length <= 2).length >= 0.7 * parts.length;
+  const vanligt = sparrad ? [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 0;
+  return parts.reduce((text, g, i) => {
+    if (!i) return g.text;
+    const h = g.y1 - g.y0;
+    const mellanslag = sparrad ? gaps[i - 1] > Math.max(1.8 * vanligt, 0.3 * h) : gaps[i - 1] > 0.08 * h;
+    return text + (mellanslag ? " " : "") + g.text;
+  }, "");
+}
+
 function textRuns(layout: string): Word[] {
   const runs: { text: string; parts: Glyphs[] }[] = [];
   for (const block of layout.matchAll(/<block[^>]*>([\s\S]*?)<\/block>/g)) {
     const glyphs: Glyphs[] = [...block[1].matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)<\/word>/g)]
       .map((m) => ({ text: m[5].replace(/&\w+;/g, (e) => ENTITY[e] ?? e), x0: Number(m[1]), y0: Number(m[2]), x1: Number(m[3]), y1: Number(m[4]) }))
       .sort((a, b) => a.x0 - b.x0);
-    const open: { text: string; parts: Glyphs[] }[] = [];
+    const open: Glyphs[][] = [];
     for (const g of glyphs) {
       const h = g.y1 - g.y0;
       const into = open.find((r) => {
-        const last = r.parts.at(-1)!;
+        const last = r.at(-1)!;
         const lh = last.y1 - last.y0;
         return Math.abs(h - lh) <= 0.15 * Math.max(h, lh) && Math.min(g.y1, last.y1) - Math.max(g.y0, last.y0) >= 0.5 * Math.min(h, lh) && g.x0 - last.x1 <= 0.35 * h;
       });
-      if (into) {
-        const gap = g.x0 - into.parts.at(-1)!.x1;
-        into.text += (gap > 0.08 * h ? " " : "") + g.text;
-        into.parts.push(g);
-      } else open.push({ text: g.text, parts: [g] });
+      if (into) into.push(g);
+      else open.push([g]);
     }
-    runs.push(...open);
+    runs.push(...open.map((parts) => ({ text: radText(parts), parts })));
   }
   return runs.slice(0, 200).map((r) => ({ text: r.text.slice(0, 80), boxes: r.parts.slice(0, 80).map((g) => [g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0] as [number, number, number, number]) }));
 }

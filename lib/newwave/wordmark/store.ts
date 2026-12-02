@@ -36,10 +36,16 @@ async function readList(rel: string, shared: boolean): Promise<Template[]> {
 const saved = () => readList(FILE, false);
 const published = () => readList(PUBLISHED, true);
 
+/**
+ * Alla mallar: de inbyggda, sedan de egna i den ordning de sparades (äldst först). De delade står i sparordning; en
+ * besökares egen version av en delad mall gäller före den delade, och egna som aldrig delats (sparade före 2 december
+ * 2026) räknas som äldst.
+ */
 export async function allTemplates(): Promise<Template[]> {
-  const own = await saved();
-  const ids = new Set(own.map((t) => t.id));
-  return [...TEMPLATES, ...own, ...(await published()).filter((t) => !ids.has(t.id))];
+  const [own, shared] = [await saved(), await published()];
+  const egen = new Map(own.map((t) => [t.id, t]));
+  const delade = new Set(shared.map((t) => t.id));
+  return [...TEMPLATES, ...own.filter((t) => !delade.has(t.id)), ...shared.map((t) => egen.get(t.id) ?? t)];
 }
 
 export async function findTemplate(id: string) {

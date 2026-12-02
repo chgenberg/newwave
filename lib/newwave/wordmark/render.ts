@@ -35,7 +35,7 @@ export type WordmarkInput = {
   texts?: Partial<Record<TextSlot, string>>;
 };
 /** Det kontrollen såg när märket ritades för klubben – och det den rättade själv. */
-export type NoteKind = "shortened" | "small" | "weak-color" | "no-logo";
+export type NoteKind = "shortened" | "small" | "weak-color" | "no-logo" | "double";
 export type Note = { kind: NoteKind; level: "varning" | "info"; text: string };
 export type ClubCheck = { id: string; name: string; notes: Note[] };
 export type Rendered = { svg: string; width: number; height: number; notes: Note[] };
@@ -634,6 +634,12 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
 
   const set = new Map<Layer, Cmd[]>();
   for (const layer of template.layers as Layer[]) if (layer.kind === "text" && texts[layer.slot].trim()) set.set(layer, await textLayer(layer, texts[layer.slot].trim(), notes));
+  // Sporten på två rader: raden under namnet ("Sedan 1904") får klubbens sport när grundandeåret saknas. Har mallen
+  // också ett fält för sporten står den då två gånger ("FOTBOLL · FOTBOLL"). Mallen ritas som den är, men kontrollen
+  // säger till.
+  const slots = new Set([...set.keys()].flatMap((l) => (l.kind === "text" ? [l.slot] : [])));
+  if (slots.has("sport") && slots.has("tagline") && texts.sport.trim().toLocaleUpperCase("sv-SE") === texts.tagline.trim().toLocaleUpperCase("sv-SE"))
+    notes.push({ kind: "double", level: "varning", text: `”${texts.sport.trim()}” står på två rader – klubben saknar grundandeår, så raden för året får sporten.` });
   const lines = [...set];
   for (const [i, [layer, cmds]] of lines.entries()) {
     if (layer.kind !== "text" || !layer.clear) continue;

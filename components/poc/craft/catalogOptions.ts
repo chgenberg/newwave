@@ -1,4 +1,4 @@
-import { isNwgBase, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
+import { isNwgBase, kvadratRuta, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import { VALBARA_YTOR, YTANS_ZON } from "@/lib/nwg/val";
 import { garmentOptions, recolorable } from "@/lib/poc/build";
@@ -53,10 +53,17 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" }
     const ytor = nwgZoner(nr);
     // Ärmen går bara att välja på plagg som har foton från sidan: där visas och granskas ärmtrycket.
     const sidofoto = Boolean(nwgPlagg(nr)?.farger.some((f) => f.bilder.vanster || f.bilder.hoger));
+    // Ytan ritas på plaggets foto när platsen väljs: fotot i ytans vy (fram, bak eller sidan) i plaggets första färg,
+    // och ytans ruta i den kvadratiska bilden.
+    const forsta = nwgFarg(nr);
     const zones = VALBARA_YTOR.flatMap((id): PrintZoneOption[] => {
       const z = ytor.find((x) => x.id === YTANS_ZON[id]);
       if (!z || (id === "arm" && !sidofoto)) return [];
-      return [{ id, yta: z.yta, ...(z.breddCm && z.hojdCm ? { breddCm: z.breddCm, hojdCm: z.hojdCm } : {}), kalla: z.kalla, ...(z.utokad ? { utokad: true } : {}) }];
+      const bild = forsta?.bilder[z.vy];
+      const k = bild ? kvadratRuta(bild) : null;
+      const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+      const foto = forsta && k ? { url: nwgFotoUrl(nr, forsta.kod, z.vy, 480), vy: z.vy, x: r4(k.x + z.x * k.w), y: r4(k.y + z.y * k.h), w: r4(z.w * k.w), h: r4(z.h * k.h) } : undefined;
+      return [{ id, yta: z.yta, ...(z.breddCm && z.hojdCm ? { breddCm: z.breddCm, hojdCm: z.hojdCm } : {}), kalla: z.kalla, ...(z.utokad ? { utokad: true } : {}), ...(foto ? { foto } : {}) }];
     });
     return {
       ...common,

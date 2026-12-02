@@ -49,7 +49,9 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
   }));
   const sasong = one(p.sasong);
   const season = sasong ? await seasonById(sasong).catch(() => null) : null;
-  const shown = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name, style: t.style, own: t.source !== "inbyggd" }));
+  // De egna wordmarken först, det senast sparade överst: det man just laddat upp ska synas utan att leta.
+  const alla = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name, style: t.style, own: t.source !== "inbyggd" }));
+  const shown = [...alla.filter((t) => t.own).reverse(), ...alla.filter((t) => !t.own)];
   const preset: Preset = {
     templates: many(p.mall).filter((id) => shown.some((t) => t.id === id)),
     designIds: many(p.design).filter((id) => saved.some((d) => d.id === id)),

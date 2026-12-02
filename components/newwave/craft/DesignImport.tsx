@@ -14,6 +14,7 @@ import type { ColorSlot, Made, TemplateInput, TextSlot } from "@/lib/newwave/wor
 import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { AgentLoader } from "../shop/AgentLoader";
 import { ClubPicker } from "./ClubPicker";
+import { kontrollDelar, summera, worthSeeing } from "./kontroll";
 import { Provenance } from "./Provenance";
 import { WordmarkClubs } from "./WordmarkClubs";
 import { WordmarkDetail } from "./WordmarkDetail";
@@ -172,20 +173,48 @@ async function matchFonts(glyphs: Glyph[]): Promise<Matches> {
 /** Typsnittet, versalerna, spärrningen, bredden och lutningen från en matchning; det som inte behövs tas bort. */
 export const matchPatch = (o: MatchOption) => ({ font: o.font, case: o.case, tracking: o.tracking, condense: o.condense, skew: o.skew, arc: o.arc, rotate: o.rotate });
 
+/** Så många procentenheter sämre än radens eget bästa får det gemensamma typsnittet vara på en enskild rad. */
+const SAMMA_STIL_TOLERANS = 12;
+
 /**
  * Bästa matchningen per text när den är nära nog, eller när den har stilen agenten såg – eller, när Craft själv valt en
  * stil, den bästa i den stilen.
+ *
+ * Rader i samma stil delar typsnitt: i en design är småraderna ("IK", "SEDAN 1947") nästan alltid satta i ett och
+ * samma typsnitt, men mätta var för sig vinner olika – ett kort ord har för få bokstäver för att skilja två tunga
+ * typsnitt åt. För varje stil väljs därför det typsnitt som är bäst för raderna tillsammans, så länge det inte är
+ * tydligt sämre än någon rads eget bästa. Namnet (den största texten) väljs alltid för sig.
  */
 function withMatches(draft: Imported, matches: Matches): Imported {
+  const glyphOf = (slot: string) => draft.original.glyphs.find((g) => g.slot === slot);
   const pick = (slot: string) => {
     const options = matches[slot as TextRole] ?? [];
-    const glyph = draft.original.glyphs.find((g) => g.slot === slot);
+    const glyph = glyphOf(slot);
     const own = glyph?.picked ? options.find((o) => FONTS[o.font].role === glyph.prefer) : undefined;
     const best = options[0];
     return own ?? (best && (best.score >= MATCH_MIN || FONTS[best.font].role === glyph?.prefer) ? best : undefined);
   };
+  const picked = new Map<string, MatchOption>();
+  for (const g of draft.original.glyphs) {
+    const o = pick(g.slot);
+    if (o) picked.set(g.slot, o);
+  }
+  // Namnet: den högsta texten i originalet.
+  const namn = [...draft.original.glyphs].sort((a, b) => b.viewBox[3] - a.viewBox[3])[0]?.slot;
+  const stilar = new Map<FontRole, string[]>();
+  for (const g of draft.original.glyphs) if (g.slot !== namn && g.prefer && !g.picked && picked.has(g.slot)) stilar.set(g.prefer, [...(stilar.get(g.prefer) ?? []), g.slot]);
+  for (const [stil, rader] of stilar) {
+    if (rader.length < 2) continue;
+    const poang = (slot: string, font: string) => (matches[slot as TextRole] ?? []).find((o) => o.font === font);
+    const gemensamt = (Object.keys(FONTS) as (keyof typeof FONTS)[])
+      .filter((f) => FONTS[f].role === stil)
+      .map((f) => ({ f, per: rader.map((r) => poang(r, f)) }))
+      .filter((x): x is { f: keyof typeof FONTS; per: MatchOption[] } => x.per.every((o, i) => o && o.score >= picked.get(rader[i])!.score - SAMMA_STIL_TOLERANS))
+      .sort((a, b) => b.per.reduce((n, o) => n + o.score, 0) - a.per.reduce((n, o) => n + o.score, 0))[0];
+    if (gemensamt) rader.forEach((r, i) => picked.set(r, gemensamt.per[i]));
+  }
   const layers = draft.template.layers.map((l) => {
-    const best = l.kind === "text" ? pick(l.slot) : undefined;
+    const best = l.kind === "text" ? picked.get(l.slot) : undefined;
     return l.kind === "text" && best ? { ...l, ...matchPatch(best) } : l;
   });
   return { ...draft, template: { ...draft.template, layers } };
@@ -226,6 +255,12 @@ function MatchLine({ draft, matches }: { draft: Imported; matches: Matches }) {
     </div>
   );
 }
+
+/**
+ * Har designen både ett fält för sporten och en rad för grundandeåret? Raden får klubbens sport när året saknas, och då
+ * står sporten två gånger ("FOTBOLL · FOTBOLL"). Kontrollen ser det klubb för klubb; här sägs det redan vid uppladdningen.
+ */
+const dubbelRad = (t: TemplateInput) => (["sport", "tagline"] as const).every((slot) => t.layers.some((l) => l.kind === "text" && l.slot === slot));
 
 const sampleOf = (draft: Imported, club?: string): OriginalSample => ({
   name: club || draft.sample.name || [draft.sample.name1, draft.sample.name2].filter(Boolean).join(" ") || "Originalet",
@@ -395,7 +430,22 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
  * vilken del som är namnet, märket och dekoren och vilka färger som är klubbens. Tolkningen går att rätta innan mallen sparas,
  * och sedan görs designen för de klubbar Craft väljer.
  */
-export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; variant: WordmarkVariant; onSave: (t: TemplateInput) => Promise<SavedTemplate>; onEdit: (t: TemplateInput, from?: FromImport) => void }) {
+export function ImportPanel({
+  clubs,
+  variant,
+  onSave,
+  onEdit,
+  enkel = false,
+  onKlar,
+}: {
+  clubs: LabClub[];
+  variant: WordmarkVariant;
+  onSave: (t: TemplateInput) => Promise<SavedTemplate>;
+  onEdit: (t: TemplateInput, from?: FromImport) => void;
+  /** Klubbflödet: inga klubbar tilldelas här. Designen sparas, och `onKlar` tar vid (klubbkollektionen öppnas). */
+  enkel?: boolean;
+  onKlar?: (t: SavedTemplate) => void;
+}) {
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -492,12 +542,12 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
   /** Mallen sparas och läggs sedan i varje vald klubbs shop – eller hos alla klubbar – med klubbens namn, märke och färger. */
   const create = async () => {
     if (step.kind !== "draft") return;
-    if (!rights) return setError("Bekräfta att ni har rätt att använda designen innan den görs för klubbarna.");
+    if (!rights) return setError(enkel ? "Bekräfta att ni har rätt att använda designen innan den sparas." : "Bekräfta att ni har rätt att använda designen innan den görs för klubbarna.");
     setBusy(true);
     setError("");
     learn();
     const id = Date.now();
-    const total = 1 + (all ? 1 : picked.length);
+    const total = enkel ? 1 : 1 + (all ? 1 : picked.length);
     const phase = (status: string, done: number) => setRun({ id, status, done, total, complete: false, title: "Designen skapas", doneText: "" });
     let template: SavedTemplate;
     try {
@@ -507,6 +557,11 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
       setRun(null);
       setBusy(false);
       return setError(e instanceof Error ? e.message : "Kunde inte spara designen.");
+    }
+    if (enkel && onKlar) {
+      // Klubbflödet: klubbarna väljs i klubbkollektionen, som öppnas med wordmarket valt.
+      setRun({ id, status: "Öppnar klubbkollektionen…", done: 1, total: 1, complete: false, title: "Designen är sparad", doneText: "" });
+      return onKlar(template);
     }
     /** Mallen är sparad – det som inte går att tilldela nu görs om i vyn efteråt, så den sparas aldrig två gånger. */
     let missed: string[] = [];
@@ -655,11 +710,12 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
               {step.draft.template.layers.length} lager · namngivna lager i filen{[step.draft.sample.name, step.draft.sample.name1, step.draft.sample.name2].some(Boolean) ? ` · ${[step.draft.sample.name, step.draft.sample.name1, step.draft.sample.name2].filter(Boolean).join(" · ")}` : ""}
             </p>
           )}
-          {step.draft.notes.length ? (
+          {step.draft.notes.length || dubbelRad(step.draft.template) ? (
             <ul className="flex flex-col gap-1 text-[13px] text-[#8A5300]">
               {step.draft.notes.map((n) => (
                 <li key={n}>{n}</li>
               ))}
+              {dubbelRad(step.draft.template) ? <li data-dubbel-rad>Designen har både sporten och en rad för grundandeåret. Klubbar utan grundandeår får sporten på båda raderna – ta bort den ena delen under Justera tolkningen.</li> : null}
             </ul>
           ) : null}
           <div className="flex flex-col gap-2.5">
@@ -683,35 +739,39 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
             </label>
           </div>
           {step.read ? <Parts read={step.read} onChange={(r) => void reinterpret(r)} /> : null}
-          <section className="flex flex-col gap-3 border-t border-[var(--nw-line)] pt-5" aria-labelledby="nw-import-assign">
-            <div className="flex items-center gap-2.5">
-              <h3 id="nw-import-assign" className="text-[15px] font-semibold text-[var(--nw-ink)]">
-                Tilldela klubbar
-              </h3>
-              <Info label="Om att välja klubbar">Sök och välj en, flera eller alla klubbar. Var och en får en liknande design med sitt eget namn, märke och sina färger – utan AI.</Info>
-            </div>
-            <div className="grid gap-4 min-[900px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-              <ClubPicker selected={picked} all={all} onChange={setPicked} onAll={setAll} max={MAX_CLUBS} />
-              <div className="min-w-0">
-                <p className="text-[13px] text-[var(--nw-muted)]">
-                  {all
-                    ? "Alla klubbar får designen i sin shop – här några av dem."
-                    : picked.length
-                      ? `Så blir designen för ${picked.length === 1 ? picked[0].name : `de ${picked.length} klubbarna`}${picked.length > PREVIEWS ? ` – de första ${PREVIEWS} visas` : ""}.`
-                      : "Välj klubbar i listan, så syns designen för dem här."}
-                </p>
-                {all || picked.length ? (
-                  <div className="mt-2 grid grid-cols-2 gap-2 min-[700px]:grid-cols-3 min-[1200px]:grid-cols-4">
-                    {(all ? clubs : picked.slice(0, PREVIEWS)).map((c) => (
-                      <Draft key={c.id} template={step.draft.template} club={c} variant={variant} />
-                    ))}
+          <section className="flex flex-col gap-3 border-t border-[var(--nw-line)] pt-5" aria-labelledby={enkel ? undefined : "nw-import-assign"} aria-label={enkel ? "Rätten att använda designen" : undefined}>
+            {enkel ? null : (
+              <>
+                <div className="flex items-center gap-2.5">
+                  <h3 id="nw-import-assign" className="text-[15px] font-semibold text-[var(--nw-ink)]">
+                    Tilldela klubbar
+                  </h3>
+                  <Info label="Om att välja klubbar">Sök och välj en, flera eller alla klubbar. Var och en får en liknande design med sitt eget namn, märke och sina färger – utan AI.</Info>
+                </div>
+                <div className="grid gap-4 min-[900px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+                  <ClubPicker selected={picked} all={all} onChange={setPicked} onAll={setAll} max={MAX_CLUBS} />
+                  <div className="min-w-0">
+                    <p className="text-[13px] text-[var(--nw-muted)]">
+                      {all
+                        ? "Alla klubbar får designen i sin shop – här några av dem."
+                        : picked.length
+                          ? `Så blir designen för ${picked.length === 1 ? picked[0].name : `de ${picked.length} klubbarna`}${picked.length > PREVIEWS ? ` – de första ${PREVIEWS} visas` : ""}.`
+                          : "Välj klubbar i listan, så syns designen för dem här."}
+                    </p>
+                    {all || picked.length ? (
+                      <div className="mt-2 grid grid-cols-2 gap-2 min-[700px]:grid-cols-3 min-[1200px]:grid-cols-4">
+                        {(all ? clubs : picked.slice(0, PREVIEWS)).map((c) => (
+                          <Draft key={c.id} template={step.draft.template} club={c} variant={variant} />
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
-              </div>
-            </div>
+                </div>
+              </>
+            )}
             <label className="flex max-w-[70ch] items-start gap-2 text-[13px] leading-snug text-[var(--nw-ink)]">
               <input type="checkbox" checked={Boolean(rights)} onChange={(e) => setRights(e.target.checked ? new Date().toISOString() : null)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--nw-ink)]" />
-              <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck. Bekräftelsen sparas med mallen.</span>
+              <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck. Bekräftelsen sparas med designen.</span>
             </label>
             {error ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
           </section>
@@ -719,6 +779,11 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
             <button type="button" disabled={busy} onClick={() => void create()} className="nw-btn h-10 disabled:opacity-50">
               {busy ? (
                 "Skapar…"
+              ) : enkel ? (
+                <>
+                  <span className="sm:hidden">Spara</span>
+                  <span className="hidden sm:inline">Spara och välj plagg</span>
+                </>
               ) : all || picked.length ? (
                 <>
                   <span className="sm:hidden">Skapa</span>
@@ -734,6 +799,9 @@ export function ImportPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub
             <button
               type="button"
               onClick={() => {
+                // Studion sparar designen med bekräftelsen: den måste vara gjord innan, som när designen sparas härifrån.
+                if (!rights) return setError("Bekräfta att ni har rätt att använda designen innan den öppnas i designstudion.");
+                setError("");
                 learn();
                 onEdit(finished(step), { image: step.draft.original.image, sample: sampleOf(step.draft, step.read?.club), matches: step.matches });
               }}
@@ -803,21 +871,17 @@ function follow(template: string, variant: WordmarkVariant, list: LabClub[], onN
   }
 }
 
-/** Det som är värt att se över: för små namn och saknade märken först, sedan kortade namn. Svaga färger syns i bilden. */
-const worthSeeing = (notes: Note[]) => notes.filter((n) => n.kind !== "weak-color").sort((a, b) => Number(b.level === "varning") - Number(a.level === "varning"));
-
 /** Kontrollen av designen för de största klubbarna, innan den går till alla. */
 function SampleCheck({ checked }: { checked: ClubCheck[] | null | "error" }) {
   if (checked === null) return <p className="text-[12.5px] text-[var(--nw-muted)]">Kontrollerar designen för de {SAMPLE} största klubbarna…</p>;
   if (checked === "error") return <p className="text-[12.5px] text-[var(--nw-muted)]">Kontrollen kunde inte köras just nu.</p>;
-  const count = (kind: Note["kind"]) => checked.filter((c) => c.notes.some((n) => n.kind === kind)).length;
-  const flagged = checked.filter((c) => c.notes.some((n) => n.level === "varning"));
-  const [small, missing, shortened] = [count("small"), count("no-logo"), count("shortened")];
+  const sum = summera(checked);
+  const { flagged } = sum;
   return (
     <div className="text-[12.5px] leading-snug">
       <p className={flagged.length ? "text-[#9A5B00]" : "text-[#1F7A4D]"}>
         {flagged.length ? "⚠ " : "✓ "}Kontrollerad för de {checked.length} största klubbarna:{" "}
-        {[small ? `${small} får för liten text` : "", missing ? `${missing} saknar märke` : "", shortened ? `${shortened} namn kortas automatiskt` : ""].filter(Boolean).join(", ") || "alla ser bra ut"}.
+        {kontrollDelar(sum).join(", ") || "alla ser bra ut"}.
       </p>
       {flagged.length ? (
         <details className="mt-1 text-[var(--nw-muted)]">

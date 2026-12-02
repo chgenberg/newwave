@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { queryClubs } from "@/lib/newwave/clubRegistry";
+import { sanitizeArt } from "@/lib/newwave/wordmark/art";
 import { type ClubCheck, renderWordmark } from "@/lib/newwave/wordmark/render";
+import { TemplateSchema } from "@/lib/newwave/wordmark/schema";
 import { findTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
 
 const Body = z.object({
-  template: z.string().min(1).max(60),
+  /** En sparad malls id, eller en mall som ännu inte är sparad – det som just nu ritas i designstudion. */
+  template: z.union([z.string().min(1).max(60), TemplateSchema]),
   clubs: z.array(z.string().max(40)).max(60).optional(),
   /** Så många av de största klubbarna med märke, för att se hur designen klarar sig innan den går till alla. */
   sample: z.number().int().min(1).max(200).optional(),
@@ -20,8 +23,10 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || (!parsed.data.clubs?.length && !parsed.data.sample)) return Response.json({ error: "Ange designen och klubbarna." }, { status: 400 });
   const { variant, sample } = parsed.data;
-  const template = await findTemplate(parsed.data.template);
+  const given = parsed.data.template;
+  const template = typeof given === "string" ? await findTemplate(given) : given;
   if (!template) return Response.json({ error: "Designen finns inte." }, { status: 404 });
+  if (typeof given !== "string" && given.layers.some((l) => l.kind === "art" && sanitizeArt(l.svg) === null)) return Response.json({ error: "Grafiken innehåller något som inte är tillåtet." }, { status: 400 });
   const ids = parsed.data.clubs?.length
     ? parsed.data.clubs
     : ((await queryClubs({ q: "", county: "", sport: "", sort: "size", offset: 0, limit: sample! }))?.items.map((c) => c.id) ?? []);
