@@ -106,7 +106,7 @@ const layerHelp = (l: LayerIn) =>
     : l.kind === "art" && artSlots(l).length
       ? "Formen kommer från originalfilen. Färgerna följer varje klubbs färger – här byter ni vilken av dem varje del får."
       : l.kind === "text"
-        ? "Texten byts mot varje klubbs egen. Rutan är ytan texten får ta: ett långt namn krymper så att det ryms."
+        ? "Texten byts mot varje klubbs egen. Rutan är ytan texten får ta: ett långt namn krymper så att det ryms. Den lilla raden över namnet får växa i sidled när klubbens ord är långt, som Sportklubb, så länge inget står i vägen bredvid."
         : null;
 
 function Icon({ d, children, size = 16 }: { d?: string; children?: ReactNode; size?: number }) {

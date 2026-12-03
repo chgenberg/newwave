@@ -8,6 +8,13 @@ export type NameParts = { name1: string; name2: string };
 /** IF, men också sammanslagna former som IF/FK. */
 const isType = (word: string) => word.toUpperCase().split("/").every((w) => TYPES.has(w));
 
+/** Ord som bara säger vad föreningen är eller vilken sektion det gäller – Ishockeyförening, Fotbollsklubb, Fotboll. */
+const KIND_WORD = /^([a-zåäö]*(förening|klubb|sällskap|allians)|fotboll|ishockey|hockey|handboll|innebandy|bandy|basket|friidrott|volleyboll)$/i;
+
+/**
+ * Namnet delat i den lilla raden (Namn 1) och den stora (Namn 2): föreningsförkortningarna blir den lilla raden och
+ * resten – oftast orten – den stora ("Åsa IF" → IF / Åsa). Utan förkortning blir första ordet den lilla raden.
+ */
 export function splitName(name: string): NameParts {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const kinds = words.filter(isType);
@@ -17,8 +24,19 @@ export function splitName(name: string): NameParts {
   return { name1: "", name2: words[0] ?? "" };
 }
 
-/** Ord som bara säger vad föreningen är eller vilken sektion det gäller – Ishockeyförening, Fotbollsklubb, Fotboll. */
-const KIND_WORD = /^([a-zåäö]*(förening|klubb|sällskap|allians)|fotboll|ishockey|hockey|handboll|innebandy|bandy|basket|friidrott|volleyboll)$/i;
+/**
+ * Den andra delningen av ett namn utan förkortning: de hela föreningsorden blir den lilla raden och resten den stora
+ * ("Södertälje Sportklubb" → Sportklubb / Södertälje, "Tyresö Handboll" → Handboll / Tyresö) – i stället för att
+ * första ordet, som oftast är orten, hamnar på den lilla raden. Null när namnet inte har någon sådan delning.
+ * Mallen avgör vilken som används: den här när föreningsordet får plats på den lilla raden (render.ts).
+ */
+export function splitByKind(name: string): NameParts | null {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.some(isType)) return null;
+  const said = words.filter((w) => KIND_WORD.test(w));
+  const place = words.filter((w) => !KIND_WORD.test(w));
+  return said.length && place.length ? { name1: said.join(" "), name2: place.join(" ") } : null;
+}
 
 /** Namnet utan föreningsorden, "Hammarby Ishockeyförening" → "Hammarby"; oförändrat när inget annat skulle bli kvar. */
 export function shortName(text: string) {

@@ -560,7 +560,7 @@ export function garmentColorRanking(p: CatalogProduct, base: NwProduct, design: 
 // ── Förhandsbilder och mockuper ─────────────────────────────────────────────
 
 /** Höjs när förhandsbilderna ritas annorlunda, så att webbläsarna släpper de gamla. */
-const PREVIEW_VERSION = 5;
+const PREVIEW_VERSION = 6;
 
 /** Halsdukens förhandsbild: klassisk utan design, annars med wordmarket (i variantens texter) eller den uppladdade filen. */
 export const scarfPreviewUrl = (clubId: string, size: 480 | 800 = 800, source?: { template: string } | { designId: string }, variant?: VariantTexts) =>

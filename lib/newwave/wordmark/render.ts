@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { readAsset } from "@/lib/newwave/asset";
 import { cleanArt } from "./art";
 import { FONTS, fontFor } from "./fonts";
-import { monogramFor, nextJubilee, shortName, splitName, taglineFor } from "./names";
+import { monogramFor, nextJubilee, shortName, splitByKind, splitName, taglineFor } from "./names";
 import type { ColorSlot, Layer, ShapeLayerT, Template, TextLayerT, TextSlot } from "./schema";
 import type { WordmarkNames, WordmarkVariant } from "./spec";
 
@@ -375,24 +375,98 @@ const USUAL: Partial<Record<TextSlot, string>> = { name: "IFK Göteborg", name1:
 const SMALL = 0.55;
 const KEEP = 0.75;
 
-async function textLayer(layer: TextLayerT, text: string, notes: Note[]) {
+/** Luften mot dukens kanter och mot det som står bredvid, när den lilla raden får växa i sidled. */
+const WIDE_MARGIN = 20;
+const WIDE_GAP = 16;
+
+/**
+ * Rutan den lilla raden (Namn 1) får växa till när ordet är långt. Rutan i mallen är gjord för en förkortning (IF,
+ * IBK); ett helt ord som Sportklubb eller Skytteförening blir oläsligt litet om det ska rymmas där. Raden får därför
+ * ta det som är ledigt i sidled: ut till dukens kanter, eller till det som står bredvid på samma höjd (linjer,
+ * stjärnor, en annan text). Ligger något över själva raden – en platta, en banderoll eller grafik som omsluter den –
+ * går det inte att veta var det är fritt, och raden stannar i sin ruta. Böjd eller lutad text växer inte heller.
+ */
+function widerBox(layer: TextLayerT, layers: readonly Layer[]): TextLayerT["box"] | null {
+  if (layer.arc || layer.warp || Math.abs(layer.rotate ?? 0) >= 1) return null;
+  const b = layer.box;
+  let [left, right] = [WIDE_MARGIN, 1000 - WIDE_MARGIN];
+  for (const o of layers) {
+    if (o === layer) continue;
+    const ob = o.box;
+    const sameHeight = Math.min(b.y + b.h, ob.y + ob.h) - Math.max(b.y, ob.y) > 0.25 * Math.min(b.h, ob.h);
+    if (!sameHeight) continue;
+    if (ob.x < b.x + b.w && ob.x + ob.w > b.x) return null;
+    if (ob.x + ob.w <= b.x) left = Math.max(left, ob.x + ob.w + WIDE_GAP);
+    else right = Math.min(right, ob.x - WIDE_GAP);
+  }
+  const mid = b.x + b.w / 2;
+  const half = Math.min(mid - left, right - mid);
+  // Raden står kvar där den är riktad: centrerad text växer lika åt båda håll, vänsterställd åt höger och tvärtom.
+  const [x0, x1] = layer.align === "left" ? [b.x, right] : layer.align === "right" ? [left, b.x + b.w] : [mid - half, mid + half];
+  return x1 - x0 > b.w + 1 ? { ...b, x: x0, w: x1 - x0 } : null;
+}
+
+/**
+ * Texten satt i sitt lager, och hur stor del av den tänkta storleken den fick (1 för lager utan tänkt storlek). Ett
+ * långt ord på den lilla raden får växa i sidled till `wide` i stället för att krympa – men aldrig bli större än raden
+ * är tänkt, så att "SPORTKLUBB" får samma bokstavshöjd som "IF" skulle ha haft. Ett namn som blir litet provas utan
+ * föreningsorden (`short`). Kontrollen och valet av namndelning använder samma mått som ritningen.
+ */
+async function fitText(layer: TextLayerT, text: string, wide: TextLayerT["box"] | null) {
   const font = await loadFont(fontFor(layer.font));
   let best = await setText(font, layer, text);
   const usual = USUAL[layer.slot];
-  if (!usual) return best.cmds;
+  if (!usual) return { cmds: best.cmds, share: 1, short: null as string | null };
   const size = (await setText(font, layer, usual)).scale;
+  if (wide && best.scale < size) {
+    const roomy = await setText(font, { ...layer, box: wide, size: Math.min(layer.size ?? Infinity, size * EM) }, text);
+    if (roomy.scale > best.scale) best = roomy;
+  }
   let share = best.scale / size;
-  const short = share < KEEP && (layer.slot === "name" || layer.slot === "name2") ? shortName(text) : text;
-  if (short !== text) {
-    const tried = await setText(font, layer, short);
-    if (tried.scale > best.scale * 1.2) {
-      notes.push({ kind: "shortened", level: "info", text: `”${text}” kortades till ”${short}” för att få plats.` });
-      best = tried;
-      share = tried.scale / size;
+  let short: string | null = null;
+  const tried = share < KEEP && (layer.slot === "name" || layer.slot === "name2") ? shortName(text) : text;
+  if (tried !== text) {
+    const set = await setText(font, layer, tried);
+    if (set.scale > best.scale * 1.2) {
+      short = tried;
+      best = set;
+      share = set.scale / size;
     }
   }
-  if (share < SMALL) notes.push({ kind: "small", level: "varning", text: `”${text}” blir ${Math.round(share * 100)} % av den tänkta storleken – korta namnet för klubben.` });
-  return best.cmds;
+  return { cmds: best.cmds, share, short };
+}
+
+/**
+ * Vilken delning av klubbens namn mallen ritas med. Ett namn utan förkortning har två: första ordet på den lilla
+ * raden ("Södertälje" över SPORTKLUBB), eller föreningsordet på den lilla raden och orten som det stora ordet
+ * ("Sportklubb" över SÖDERTÄLJE). Den andra läses bäst, och används när föreningsordet går att läsa på mallens lilla
+ * rad. Sitter raden trångt – i en kapsel eller en båge – och ordet skulle bli för litet, väljs den delning som ger
+ * störst text. Så blir orten det stora ordet där det går, och ingen klubb får mindre text än med den gamla delningen.
+ * Namn som klubben själv har godkänt, eller som satts för en variant, rörs inte.
+ */
+async function namesFor(template: Template, club: WordmarkClub, input: WordmarkInput, texts: Record<TextSlot, string>): Promise<{ name1: string; name2: string } | null> {
+  if (input.name1 !== undefined || input.name2 !== undefined || club.names?.name1 !== undefined || club.names?.name2 !== undefined || input.texts?.name1 !== undefined || input.texts?.name2 !== undefined) return null;
+  const other = splitByKind(club.name);
+  if (!other) return null;
+  const layers = (template.layers as Layer[]).filter((l): l is TextLayerT => l.kind === "text" && (l.slot === "name1" || l.slot === "name2"));
+  if (!layers.length) return null;
+  const least = async (names: { name1: string; name2: string }) => {
+    let min = 1;
+    for (const l of layers) {
+      const text = names[l.slot as "name1" | "name2"].trim();
+      if (text) min = Math.min(min, (await fitText(l, text, l.slot === "name1" ? widerBox(l, template.layers as Layer[]) : null)).share);
+    }
+    return min;
+  };
+  const better = await least(other);
+  return better >= SMALL || better >= (await least({ name1: texts.name1, name2: texts.name2 })) ? other : null;
+}
+
+async function textLayer(layer: TextLayerT, text: string, notes: Note[], wide: TextLayerT["box"] | null = null) {
+  const set = await fitText(layer, text, wide);
+  if (set.short) notes.push({ kind: "shortened", level: "info", text: `”${text}” kortades till ”${set.short}” för att få plats.` });
+  if (set.share < SMALL) notes.push({ kind: "small", level: "varning", text: `”${text}” blir ${Math.round(set.share * 100)} % av den tänkta storleken – korta namnet för klubben.` });
+  return set.cmds;
 }
 
 // --- Former -----------------------------------------------------------------
@@ -626,6 +700,7 @@ export const lacksText = (template: Pick<Template, "needs">, texts: Record<TextS
 export async function renderWordmark(template: Template, club: WordmarkClub, input: WordmarkInput): Promise<Rendered> {
   const colors = paletteFor(club.colors, input.variant);
   const texts = { ...textsFor(club, input), ...input.texts };
+  Object.assign(texts, await namesFor(template, club, input, texts));
   const crest = input.icon && template.layers.some((l) => l.kind === "icon") ? await crestImage(club, isDarkVariant(club.colors, input.variant)) : null;
   const out: string[] = [];
   const defs: string[] = [];
@@ -633,13 +708,19 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
   let box: Box | null = null;
 
   const set = new Map<Layer, Cmd[]>();
-  for (const layer of template.layers as Layer[]) if (layer.kind === "text" && texts[layer.slot].trim()) set.set(layer, await textLayer(layer, texts[layer.slot].trim(), notes));
+  for (const layer of template.layers as Layer[])
+    if (layer.kind === "text" && texts[layer.slot].trim()) set.set(layer, await textLayer(layer, texts[layer.slot].trim(), notes, layer.slot === "name1" ? widerBox(layer, template.layers as Layer[]) : null));
   // Sporten på två rader: raden under namnet ("Sedan 1904") får klubbens sport när grundandeåret saknas. Har mallen
   // också ett fält för sporten står den då två gånger ("FOTBOLL · FOTBOLL"). Mallen ritas som den är, men kontrollen
   // säger till.
+  // Detsamma gäller namnet: "Tyresö Handboll" har Handboll på namnraden, och får Handboll igen som sport.
   const slots = new Set([...set.keys()].flatMap((l) => (l.kind === "text" ? [l.slot] : [])));
-  if (slots.has("sport") && slots.has("tagline") && texts.sport.trim().toLocaleUpperCase("sv-SE") === texts.tagline.trim().toLocaleUpperCase("sv-SE"))
-    notes.push({ kind: "double", level: "varning", text: `”${texts.sport.trim()}” står på två rader – klubben saknar grundandeår, så raden för året får sporten.` });
+  const same = (a: TextSlot, b: TextSlot) => slots.has(a) && slots.has(b) && texts[a].trim().toLocaleUpperCase("sv-SE") === texts[b].trim().toLocaleUpperCase("sv-SE");
+  if (same("sport", "tagline")) notes.push({ kind: "double", level: "varning", text: `”${texts.sport.trim()}” står på två rader – klubben saknar grundandeår, så raden för året får sporten.` });
+  else {
+    const twice = (["name1", "name2"] as const).flatMap((n) => (["sport", "tagline"] as const).filter((r) => same(n, r)).map(() => n))[0];
+    if (twice) notes.push({ kind: "double", level: "varning", text: `”${texts[twice].trim()}” står på två rader – i klubbens namn och som sport.` });
+  }
   const lines = [...set];
   for (const [i, [layer, cmds]] of lines.entries()) {
     if (layer.kind !== "text" || !layer.clear) continue;
