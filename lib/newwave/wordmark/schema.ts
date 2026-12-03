@@ -82,6 +82,7 @@ export const LayerSchema = z.discriminatedUnion("kind", [TextLayer, ShapeLayer, 
 export type Layer = z.infer<typeof LayerSchema>;
 export type TextLayerT = z.infer<typeof TextLayer>;
 export type ShapeLayerT = z.infer<typeof ShapeLayer>;
+export type ArtLayerT = z.infer<typeof ArtLayer>;
 
 /**
  * Hur mallen kom till: vad en AI-modell läste eller föreslog, vad som mättes fram utan AI och vad en människa ändrade –

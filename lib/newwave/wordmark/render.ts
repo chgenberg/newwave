@@ -3,10 +3,10 @@ import path from "node:path";
 import { type Font, parse } from "opentype.js";
 import sharp from "sharp";
 import { readAsset } from "@/lib/newwave/asset";
-import { cleanArt } from "./art";
+import { type ArtPart, artParts, cleanArt, cutRules } from "./art";
 import { FONTS, fontFor } from "./fonts";
 import { monogramFor, nextJubilee, shortName, splitByKind, splitName, taglineFor } from "./names";
-import type { ColorSlot, Layer, ShapeLayerT, Template, TextLayerT, TextSlot } from "./schema";
+import type { ArtLayerT, ColorSlot, Layer, ShapeLayerT, Template, TextLayerT, TextSlot } from "./schema";
 import type { WordmarkNames, WordmarkVariant } from "./spec";
 
 /**
@@ -379,31 +379,77 @@ const KEEP = 0.75;
 const WIDE_MARGIN = 20;
 const WIDE_GAP = 16;
 
+/** En linje står kvar med minst så här stor del av sin längd – och minst radens höjd – när ordet tränger undan den. */
+const RULE_KEEP = 0.2;
+
+/** Grafikens delar på duken: lagrets ruta visar hela fragmentet, delarna visar var det faktiskt är ritat. */
+const measured = new WeakMap<ArtLayerT, { parts: ArtPart[]; s: number; ox: number; oy: number } | null>();
+function partsOf(layer: ArtLayerT) {
+  if (!measured.has(layer)) {
+    const parts = artParts(layer.svg);
+    const [vx, vy, vw, vh] = layer.viewBox;
+    const s = Math.min(layer.box.w / vw, layer.box.h / vh);
+    measured.set(layer, parts && { parts, s, ox: layer.box.x + (layer.box.w - vw * s) / 2 - vx * s, oy: layer.box.y + (layer.box.h - vh * s) / 2 - vy * s });
+  }
+  return measured.get(layer) ?? null;
+}
+
+/** En liggande linje bredvid den lilla raden: var den ligger på duken och hur mycket luft mallen har mellan den och raden. */
+type Flank = { layer: ArtLayerT; part: number; side: -1 | 1; x0: number; x1: number; gap: number };
+type Room = { box: TextLayerT["box"]; flanks: Flank[] };
+
 /**
  * Rutan den lilla raden (Namn 1) får växa till när ordet är långt. Rutan i mallen är gjord för en förkortning (IF,
  * IBK); ett helt ord som Sportklubb eller Skytteförening blir oläsligt litet om det ska rymmas där. Raden får därför
- * ta det som är ledigt i sidled: ut till dukens kanter, eller till det som står bredvid på samma höjd (linjer,
- * stjärnor, en annan text). Ligger något över själva raden – en platta, en banderoll eller grafik som omsluter den –
- * går det inte att veta var det är fritt, och raden stannar i sin ruta. Böjd eller lutad text växer inte heller.
+ * ta det som är ledigt i sidled: ut till dukens kanter, eller till det som står bredvid på samma höjd (stjärnor, ett
+ * märke, en annan text). Liggande linjer bredvid raden ger vika: de kortas inifrån så långt ordet behöver, med samma
+ * luft som i mallen, men en stump av varje linje står alltid kvar (`flanks`). Ligger något över själva raden – en
+ * platta, en banderoll eller grafik som omsluter den – går det inte att veta var det är fritt, och raden stannar i sin
+ * ruta. Böjd eller lutad text växer inte heller.
  */
-function widerBox(layer: TextLayerT, layers: readonly Layer[]): TextLayerT["box"] | null {
+function roomFor(layer: TextLayerT, layers: readonly Layer[]): Room | null {
   if (layer.arc || layer.warp || Math.abs(layer.rotate ?? 0) >= 1) return null;
   const b = layer.box;
   let [left, right] = [WIDE_MARGIN, 1000 - WIDE_MARGIN];
+  const flanks: Flank[] = [];
   for (const o of layers) {
     if (o === layer) continue;
-    const ob = o.box;
-    const sameHeight = Math.min(b.y + b.h, ob.y + ob.h) - Math.max(b.y, ob.y) > 0.25 * Math.min(b.h, ob.h);
-    if (!sameHeight) continue;
-    if (ob.x < b.x + b.w && ob.x + ob.w > b.x) return null;
-    if (ob.x + ob.w <= b.x) left = Math.max(left, ob.x + ob.w + WIDE_GAP);
-    else right = Math.min(right, ob.x - WIDE_GAP);
+    const art = o.kind === "art" ? partsOf(o) : null;
+    const beside = art ? art.parts.map((p, part) => ({ x0: art.ox + art.s * p.x0, y0: art.oy + art.s * p.y0, x1: art.ox + art.s * p.x1, y1: art.oy + art.s * p.y1, rule: p.rule ? { layer: o as ArtLayerT, part } : null })) : [{ x0: o.box.x, y0: o.box.y, x1: o.box.x + o.box.w, y1: o.box.y + o.box.h, rule: null }];
+    for (const ob of beside) {
+      const sameHeight = Math.min(b.y + b.h, ob.y1) - Math.max(b.y, ob.y0) > 0.25 * Math.min(b.h, ob.y1 - ob.y0);
+      if (!sameHeight) continue;
+      if (ob.x0 < b.x + b.w && ob.x1 > b.x) return null;
+      const side = ob.x1 <= b.x ? -1 : 1;
+      if (ob.rule) flanks.push({ ...ob.rule, side, x0: ob.x0, x1: ob.x1, gap: Math.min(Math.max(WIDE_GAP, b.h), Math.max(WIDE_GAP, side < 0 ? b.x - ob.x1 : ob.x0 - b.x - b.w)) });
+      else if (side < 0) left = Math.max(left, ob.x1 + WIDE_GAP);
+      else right = Math.min(right, ob.x0 - WIDE_GAP);
+    }
+  }
+  for (const f of flanks) {
+    const keep = Math.min(f.x1 - f.x0, Math.max(RULE_KEEP * (f.x1 - f.x0), b.h));
+    if (f.side < 0) left = Math.max(left, f.x0 + keep + f.gap);
+    else right = Math.min(right, f.x1 - keep - f.gap);
   }
   const mid = b.x + b.w / 2;
   const half = Math.min(mid - left, right - mid);
   // Raden står kvar där den är riktad: centrerad text växer lika åt båda håll, vänsterställd åt höger och tvärtom.
   const [x0, x1] = layer.align === "left" ? [b.x, right] : layer.align === "right" ? [left, b.x + b.w] : [mid - half, mid + half];
-  return x1 - x0 > b.w + 1 ? { ...b, x: x0, w: x1 - x0 } : null;
+  return x1 - x0 > b.w + 1 ? { box: { ...b, x: x0, w: x1 - x0 }, flanks } : null;
+}
+
+/** Linjerna bredvid raden, kortade så att den satta texten får mallens luft – i grafikens egna enheter, per lager. */
+function cutsFor(room: Room, cmds: Cmd[], cuts: Map<ArtLayerT, Map<number, [number, number]>>) {
+  const set = bboxOf(cmds);
+  if (!set) return;
+  for (const f of room.flanks) {
+    const art = partsOf(f.layer);
+    if (!art) continue;
+    const [x0, x1] = f.side < 0 ? [f.x0, Math.min(f.x1, set.x0 - f.gap)] : [Math.max(f.x0, set.x1 + f.gap), f.x1];
+    if (x1 - x0 > f.x1 - f.x0 - 0.5) continue;
+    if (!cuts.has(f.layer)) cuts.set(f.layer, new Map());
+    cuts.get(f.layer)!.set(f.part, [(x0 - art.ox) / art.s, (Math.max(x0, x1) - art.ox) / art.s]);
+  }
 }
 
 /**
@@ -454,7 +500,7 @@ async function namesFor(template: Template, club: WordmarkClub, input: WordmarkI
     let min = 1;
     for (const l of layers) {
       const text = names[l.slot as "name1" | "name2"].trim();
-      if (text) min = Math.min(min, (await fitText(l, text, l.slot === "name1" ? widerBox(l, template.layers as Layer[]) : null)).share);
+      if (text) min = Math.min(min, (await fitText(l, text, l.slot === "name1" ? (roomFor(l, template.layers as Layer[])?.box ?? null) : null)).share);
     }
     return min;
   };
@@ -708,8 +754,14 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
   let box: Box | null = null;
 
   const set = new Map<Layer, Cmd[]>();
-  for (const layer of template.layers as Layer[])
-    if (layer.kind === "text" && texts[layer.slot].trim()) set.set(layer, await textLayer(layer, texts[layer.slot].trim(), notes, layer.slot === "name1" ? widerBox(layer, template.layers as Layer[]) : null));
+  const cuts = new Map<ArtLayerT, Map<number, [number, number]>>();
+  for (const layer of template.layers as Layer[]) {
+    if (layer.kind !== "text" || !texts[layer.slot].trim()) continue;
+    const room = layer.slot === "name1" ? roomFor(layer, template.layers as Layer[]) : null;
+    const cmds = await textLayer(layer, texts[layer.slot].trim(), notes, room?.box ?? null);
+    set.set(layer, cmds);
+    if (room?.flanks.length && input.ornament) cutsFor(room, cmds, cuts);
+  }
   // Sporten på två rader: raden under namnet ("Sedan 1904") får klubbens sport när grundandeåret saknas. Har mallen
   // också ett fält för sporten står den då två gånger ("FOTBOLL · FOTBOLL"). Mallen ritas som den är, men kontrollen
   // säger till.
@@ -774,7 +826,8 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
       box = union(box, { x0: x, y0: y, x1: x + w, y1: y + h });
     } else if (layer.kind === "art") {
       if (!input.ornament) continue;
-      const art = cleanArt(layer.svg, colors);
+      const cut = cuts.get(layer);
+      const art = cleanArt(cut ? cutRules(layer.svg, partsOf(layer)?.parts ?? [], cut) : layer.svg, colors);
       if (!art) continue;
       const [vx, vy, vw, vh] = layer.viewBox;
       parts.push(`<svg x="${layer.box.x}" y="${layer.box.y}" width="${layer.box.w}" height="${layer.box.h}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" overflow="visible">${art}</svg>`);

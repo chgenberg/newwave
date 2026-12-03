@@ -198,9 +198,12 @@ lilla raden ("Åsa IF" → IF över ÅSA). Ett namn utan förkortning har två d
 första ordet på den lilla raden ("Södertälje" över SPORTKLUBB), eller föreningsordet där och orten som det stora ordet
 ("Sportklubb" över SÖDERTÄLJE). Mallen väljer vid ritningen (`namesFor` i `render.ts`): den andra när föreningsordet
 går att läsa på mallens lilla rad, annars den delning som ger störst text – så får ingen klubb mindre text än förut.
-Den lilla raden får växa i sidled när ordet är långt (`widerBox`): ut till dukens kanter eller till det som står
-bredvid på samma höjd. Sitter raden i en kapsel, på en platta eller i en båge stannar den i sin ruta. Namn som klubben
-själv godkänt, och texter satta för en variant, rörs inte. Ändras hur motorn ritar höjs `WORDMARK_VERSION`
+Den lilla raden får växa i sidled när ordet är långt (`roomFor`): ut till dukens kanter eller till det som står
+bredvid på samma höjd. Grafik från en uppladdad fil mäts del för del (`artParts` i `art.ts`), så att raden ser vad som
+faktiskt står bredvid den och inte hela lagrets ruta. Liggande linjer bredvid raden ger vika: de kortas inifrån så långt
+ordet behöver, med samma luft som i designen, och en stump av varje linje står alltid kvar (`cutRules`). Sitter raden i
+en kapsel, på en platta eller i en båge stannar den i sin ruta. Namn som klubben själv godkänt, och texter satta för en
+variant, rörs inte. Ändras hur motorn ritar höjs `WORDMARK_VERSION`
 (`spec.ts`), `PREVIEW_VERSION` (`lib/poc/build.ts`) och `NWG_VERSION` (`lib/nwg/stil.ts`), så att sparade bilder
 släpps och det som förberetts för New Wave byggs om. Fotografier och filmer som redan är gjorda görs inte om.
 
