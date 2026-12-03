@@ -8,15 +8,16 @@ type Vad = "kontroll" | "uppladdning" | "av" | "pa";
 
 const KNAPP: Record<Vad, { text: string; arbetar: string; fraga?: string; ja?: string }> = {
   kontroll: { text: "Kontrollera hos New Wave", arbetar: "Kontrollerar hos New Wave" },
-  uppladdning: { text: "Ladda upp till New Wave", arbetar: "Laddar upp till New Wave", fraga: "Produkterna blir säljbara hos Intersport direkt.", ja: "Ladda upp" },
+  uppladdning: { text: "Ladda upp till New Wave", arbetar: "Laddar upp till New Wave", fraga: "Nya produkter laddas upp avstängda och syns inte hos Intersport förrän de slås på.", ja: "Ladda upp" },
   av: { text: "Stäng av hos New Wave", arbetar: "Stänger av hos New Wave", fraga: "Produkterna försvinner ur Intersports katalog.", ja: "Stäng av" },
-  pa: { text: "Slå på hos New Wave", arbetar: "Slår på hos New Wave", fraga: "Produkterna blir säljbara hos Intersport igen.", ja: "Slå på" },
+  pa: { text: "Slå på hos New Wave", arbetar: "Slår på hos New Wave", fraga: "Produkterna blir säljbara hos Intersport direkt.", ja: "Slå på" },
 };
 
 /**
  * Knapparna mot New Wave för en kollektion (`designIds`) eller en produkt (`ids`): kontrollera, ladda upp, stäng av
- * och slå på. Vilka som visas följer läget och vad servern tillåter (NWG_SEND). Det som blir synligt eller försvinner
- * hos Intersport bekräftas med ett klick till. Efter en begäran driver sidan på kön tills allt är utfört; stängs den
+ * och slå på. Vilka som visas följer läget och vad servern tillåter (NWG_SEND). En ny produkt laddas upp avstängd och
+ * blir säljbar först när den slås på. Det som sparas hos New Wave, blir synligt eller försvinner hos Intersport
+ * bekräftas med ett klick till. Efter en begäran driver sidan på kön tills allt är utfört; stängs den
  * tar serverns kö resten.
  */
 export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, uppdatera, onSummor }: { designIds?: string[]; ids?: string[]; summor: NwgSummor; tillatet: NwgTillatet; liten?: boolean; uppdatera?: boolean; onSummor?: (s: NwgSummor) => void }) {
@@ -76,7 +77,7 @@ export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, up
   const okontrollerade = summor.forberedda - summor.kontrollerade;
   const visas: Vad[] = [
     ...(tillatet.kontrollerar && okontrollerade > 0 ? (["kontroll"] as const) : []),
-    ...(tillatet.skickar && summor.forberedda - summor.nekade + summor.andrade > 0 ? (["uppladdning"] as const) : []),
+    ...(tillatet.skickar && summor.forberedda - summor.nekade + summor.andrade + summor.avstangdaAndrade > 0 ? (["uppladdning"] as const) : []),
     ...(tillatet.skickar && summor.uppladdade + summor.andrade > 0 ? (["av"] as const) : []),
     ...(tillatet.skickar && summor.avstangda > 0 ? (["pa"] as const) : []),
   ];

@@ -110,9 +110,33 @@ export function stilData(i: StilIn) {
 /** Det i JSON:en som New Wave skulle neka: id:n med andra tecken än a–z och siffror, eller en produkt utan storlekar. */
 export function kontrolleraData(d: ReturnType<typeof stilData>): string[] {
   const problem: string[] = [];
-  for (const [falt, id] of [["leagueId", d.shop.leagueId], ["teamId", d.shop.teamId], ["shopId", d.shop.shopId]] as const) if (!NWG_ID.test(id)) problem.push(`${falt} "${id}" får bara ha bokstäverna a–z och siffror`);
+  const idn: [string, string][] = [["leagueId", d.shop.leagueId], ["teamId", d.shop.teamId], ["shopId", d.shop.shopId]];
+  if ("collectionId" in d.shop && typeof d.shop.collectionId === "string") idn.push(["collectionId", d.shop.collectionId]);
+  for (const [falt, id] of idn) if (!NWG_ID.test(id)) problem.push(`${falt} "${id}" får bara ha bokstäverna a–z och siffror`);
   if (!d.shop.teamName.trim()) problem.push("Klubben saknar namn");
   return problem;
+}
+
+/**
+ * Produktens id:n hos New Wave ur ett svar: `styleId` är alltid produktnumret följt av `configId`, och `configId` är
+ * detsamma för alla plagg under samma referens. Uppladdningens svar har dem i `items` (tomt när produkten laddats upp
+ * avstängd); svaret på av- och påslagningen har `styleId`. Null när svaret inte har något id för produktnumret.
+ */
+export function nwgIdn(svar: unknown, produktnummer: string): { styleId: string; configId: string } | null {
+  const sedda: unknown[] = [svar];
+  if (svar && typeof svar === "object") {
+    const o = svar as Record<string, unknown>;
+    if (Array.isArray(o.items)) sedda.push(...o.items);
+    if (o.item && typeof o.item === "object") sedda.push(o.item);
+  }
+  for (const v of sedda) {
+    if (!v || typeof v !== "object") continue;
+    const o = v as Record<string, unknown>;
+    const styleId = typeof o.styleId === "string" ? o.styleId.trim() : "";
+    if (!styleId.startsWith(produktnummer) || styleId.length <= produktnummer.length) continue;
+    return { styleId, configId: typeof o.configId === "string" && o.configId.trim() ? o.configId.trim() : styleId.slice(produktnummer.length) };
+  }
+  return null;
 }
 
 const kort = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 240);

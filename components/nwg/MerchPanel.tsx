@@ -23,7 +23,7 @@ const LAGE: Record<StilLage, { tone: Tone; text: string }> = {
 };
 const cm = (v: number) => v.toLocaleString("sv-SE");
 const DESIGN_ID = /^[A-Za-z0-9_-]{1,80}$/;
-const NOLL: NwgSummor = { forberedda: 0, kontrollerade: 0, nekade: 0, uppladdade: 0, andrade: 0, avstangda: 0, anmarkningar: 0, fel: 0, vantar: 0, begarda: 0 };
+const NOLL: NwgSummor = { forberedda: 0, kontrollerade: 0, nekade: 0, uppladdade: 0, andrade: 0, avstangda: 0, ejPaslagna: 0, avstangdaAndrade: 0, anmarkningar: 0, fel: 0, vantar: 0, begarda: 0 };
 /** En enda stils läge som summor, så att knapparna för en rad följer samma regler som för en kollektion. */
 const radSummor = (x: NwgStil): NwgSummor => ({
   ...NOLL,
@@ -33,6 +33,7 @@ const radSummor = (x: NwgStil): NwgSummor => ({
   uppladdade: x.lage === "uppladdad" ? 1 : 0,
   andrade: x.lage === "ändrad" ? 1 : 0,
   avstangda: x.lage === "avstängd" ? 1 : 0,
+  ejPaslagna: x.lage === "avstängd" && x.avSkal === "ny" ? 1 : 0,
   begarda: x.begard ? 1 : 0,
 });
 
@@ -62,7 +63,7 @@ export async function MerchPanel({ design }: { design?: string }) {
           <Info label="Om Merch API:et">
             Blankplaggen hämtas från New Wave. Produkterna förbereds här – tryckfil, placeringsbild och produktbild – och kontrolleras.{" "}
             {lage.skickar
-              ? "New Wave kontrollerar varje produkt innan den laddas upp. En uppladdad produkt blir säljbar hos Intersport direkt och går att stänga av igen."
+              ? "New Wave kontrollerar varje produkt innan den laddas upp. En ny produkt laddas upp avstängd: den sparas hos New Wave med sina filer, men syns inte hos Intersport förrän den slås på. Avstämningen jämför det vi laddat upp med New Waves katalog."
               : lage.kontrollerar
                 ? "New Waves kontroll går att köra, och sparar ingenting hos dem. Uppladdningen är inte påslagen."
                 : "Inget skickas till New Wave förrän uppladdningen slås på."}
@@ -83,6 +84,7 @@ export async function MerchPanel({ design }: { design?: string }) {
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <MerchKnapp vad="synka" disabled={!lage.redo} ghost={Boolean(s)} />
           <MerchKnapp vad="forbered" disabled={!baser.length || !tal?.vantar} />
+          {(tal?.uppladdade ?? 0) + (tal?.andrade ?? 0) + (tal?.avstangda ?? 0) > 0 ? <MerchKnapp vad="stamAv" disabled={!lage.redo} ghost /> : null}
         </div>
       </div>
 
@@ -90,7 +92,7 @@ export async function MerchPanel({ design }: { design?: string }) {
         items={[
           { label: "Plagg i sortimentet", value: baser.length, hint: s ? `${skuer.toLocaleString("sv-SE")} varianter · hämtat ${when(s.synkadAt)}` : "inte hämtat än", tone: s ? undefined : "gul" },
           { label: "Förberedda för New Wave", value: tal?.forberedda ?? 0, hint: tal?.vantar ? `${tal.vantar.toLocaleString("sv-SE")} väntar på att förberedas` : tal?.kontrollerade ? `${tal.kontrollerade.toLocaleString("sv-SE")} kontrollerade hos New Wave` : "inte kontrollerade hos New Wave" },
-          { label: "Hos New Wave", value: tal?.uppladdade ?? 0, hint: tal?.avstangda ? `${tal.avstangda.toLocaleString("sv-SE")} avstängda` : tal?.uppladdade ? "säljbara hos Intersport" : "inget uppladdat" },
+          { label: "Hos New Wave", value: (tal?.uppladdade ?? 0) + (tal?.andrade ?? 0) + (tal?.avstangda ?? 0), hint: tal?.uppladdade || tal?.andrade || tal?.avstangda ? `${((tal?.uppladdade ?? 0) + (tal?.andrade ?? 0)).toLocaleString("sv-SE")} påslagna · ${(tal?.avstangda ?? 0).toLocaleString("sv-SE")} avstängda` : "inget uppladdat" },
           { label: "Att se över", value: attSe, tone: attSe ? "gul" : undefined, hint: [tal?.nekade ? `${tal.nekade} nekade av New Wave` : "", tal?.andrade ? `${tal.andrade} ändrade` : "", tal?.fel ? `${tal.fel} gick inte att bygga` : ""].filter(Boolean).join(" · ") || "anmärkningar och fel" },
         ]}
       />
@@ -119,7 +121,7 @@ export async function MerchPanel({ design }: { design?: string }) {
           <ul className="mt-3 divide-y divide-[var(--nw-line)] rounded-[22px] border border-[var(--nw-line)]">
             {senaste.map((x) => {
               const p = titlar.get(x.clubProductId);
-              const st = LAGE[x.lage];
+              const st = x.lage === "avstängd" && x.avSkal === "ny" ? { tone: "blå" as Tone, text: "Uppladdad, inte påslagen" } : LAGE[x.lage];
               const fil = (namn: string) => `/api/v1/craft/nwg/stil/${encodeURIComponent(x.clubProductId)}/fil/${namn}`;
               return (
                 <li key={x.clubProductId} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
@@ -133,6 +135,7 @@ export async function MerchPanel({ design }: { design?: string }) {
                       </p>
                       <p className="mt-0.5 truncate font-mono text-[11.5px] text-[var(--nw-faint)]">
                         PUT /styles/{x.referens}/{x.produktnummer}
+                        {x.styleId ? ` · styleId ${x.styleId}` : ""}
                       </p>
                       {x.problem.map((t) => (
                         <p key={t} className="mt-1 text-[12.5px] text-[#9B1C1C]">

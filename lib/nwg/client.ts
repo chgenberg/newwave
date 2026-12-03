@@ -8,8 +8,12 @@ import { nwgHemlighet, nwgInstallning, nwgLage } from "./config";
  *
  * Vi hämtar bara, tills `NWG_SEND` sätts. Det som skriver är `nwgPutStyle` (ladda upp en stil, eller låta New Wave
  * kontrollera den med `dryRun`) och `nwgSetActive` (stänga av och slå på en uppladdad produkt). `NWG_SEND=dryrun`
- * släpper bara igenom kontrollen, där inget sparas hos New Wave; `NWG_SEND=1` släpper igenom allt. En produkt som
- * laddas upp utan `dryRun` blir säljbar direkt och syns för Intersport – det finns ingen testbutik.
+ * släpper bara igenom kontrollen, där inget sparas hos New Wave; `NWG_SEND=1` släpper igenom allt. Det finns ingen
+ * testbutik: en produkt som laddas upp utan `dryRun` syns för Intersport direkt, om den inte laddas upp avstängd
+ * (`"active": false` i JSON:en) – så laddar vi upp allt nytt.
+ *
+ * New Waves gränser hålls här, för alla anrop: högst två skrivande samtidigt och högst 120 i minuten. Går vi ändå
+ * över (429) eller har New Wave ett tillfälligt fel (503) görs samma anrop om efter den tid de anger.
  *
  * Varken hemligheten eller token hamnar i ett felmeddelande eller i loggen.
  */
@@ -22,6 +26,17 @@ const SKICKA_TIMEOUT_MS = 180_000;
 const FORSOK = 3;
 /** Längsta paus mellan två försök. Ber New Wave oss vänta längre (Retry-After) ger vi upp i stället. */
 const MAX_PAUS_MS = 30_000;
+/**
+ * New Waves gränser per konto (3 december 2026): högst 2 skrivande anrop samtidigt – allt som inte är GET – och högst
+ * 120 anrop i minuten, läsande och skrivande tillsammans. Vi håller oss en bit under minutgränsen, så att ett prov
+ * från utvecklingsdatorn ryms bredvid produktionen.
+ */
+const SKRIVANDE_SAMTIDIGT = 2;
+const PER_MINUT = 100;
+/** Så många gånger görs samma anrop om när New Wave ber oss vänta (429) eller har ett tillfälligt fel (503). */
+const VANTA_FORSOK = 4;
+/** Längsta väntan på New Waves begäran. Ber de om mer kastas felet, och kön kommer tillbaka senare. */
+const MAX_VANTA_MS = 60_000;
 /** Token byts så här långt innan den går ut. */
 const MARGINAL_MS = 60_000;
 /** Bilderna ligger öppet hos New Waves bildvärd; inget annat hämtas som bild. */
@@ -184,6 +199,46 @@ export async function nwgToken(): Promise<string> {
   return (await pagaende.lofte).varde;
 }
 
+// ── Takten ──────────────────────────────────────────────────────────────────
+
+/** Delas av hela processen, också när modulen laddas mer än en gång. */
+const takt = globalThis as unknown as { nwgTakt?: { tider: number[]; skrivande: number; ko: (() => void)[] } };
+
+/**
+ * Väntar tills anropet ryms inom New Waves gränser: i minuten, och – för ett skrivande anrop – tills färre än två
+ * pågår. Ger funktionen som lämnar platsen vidare; den får anropas flera gånger.
+ */
+async function plats(skrivande: boolean): Promise<() => void> {
+  const t = (takt.nwgTakt ??= { tider: [], skrivande: 0, ko: [] });
+  if (skrivande) {
+    // Den som väntar får platsen överlämnad av den som blir klar, så räknaren ändras inte då.
+    if (t.skrivande >= SKRIVANDE_SAMTIDIGT) await new Promise<void>((r) => t.ko.push(r));
+    else t.skrivande++;
+  }
+  for (;;) {
+    const nu = Date.now();
+    while (t.tider.length && t.tider[0] <= nu - 60_000) t.tider.shift();
+    if (t.tider.length < PER_MINUT) break;
+    await new Promise((r) => setTimeout(r, t.tider[0] + 60_000 - nu + 5));
+  }
+  t.tider.push(Date.now());
+  let lamnad = false;
+  return () => {
+    if (lamnad || !skrivande) return;
+    lamnad = true;
+    const nasta = t.ko.shift();
+    if (nasta) nasta();
+    else t.skrivande--;
+  };
+}
+
+/** Takten just nu, för prov och felsökning: anrop den senaste minuten och skrivande anrop som pågår eller väntar. */
+export function nwgTakt(): { senasteMinuten: number; skrivande: number; vantar: number } {
+  const t = takt.nwgTakt;
+  const nu = Date.now();
+  return { senasteMinuten: t ? t.tider.filter((x) => x > nu - 60_000).length : 0, skrivande: t?.skrivande ?? 0, vantar: t?.ko.length ?? 0 };
+}
+
 // ── Anropen ─────────────────────────────────────────────────────────────────
 
 type Svar = { status: number; body: unknown };
@@ -216,19 +271,36 @@ async function anrop(metod: "GET" | "PUT", path: string, o: Anrop): Promise<Svar
   if (!path.startsWith("/")) throw new NwgFel("Sökvägen till New Wave ska börja med ett snedstreck.");
   const { merchUrl } = installd();
   let nyToken = false;
+  let vantat = 0;
   for (let n = 1; ; ) {
     // Tokenhämtningen har egna försök; ett fel där går rakt ut.
     const token = await nwgToken();
+    const lamna = await plats(metod !== "GET");
     try {
       return await ettAnrop(metod, `${merchUrl}${path}`, token, o);
     } catch (e) {
+      // Platsen lämnas innan vi väntar, så att ett annat anrop kan gå under tiden.
+      lamna();
       if (e instanceof NwgFel && e.status === 401 && !nyToken) {
         // Token kan ha dragits in i förtid: en ny hämtas, en gång.
         nyToken = true;
         if (sparad?.varde === token) sparad = null;
         continue;
       }
+      // 429: vi gick över en gräns, och ingenting av anropet är utfört. 503: ett tillfälligt fel hos New Wave, och
+      // samma anrop ger samma resultat hur många gånger det än görs. Båda görs om efter den tid New Wave anger –
+      // också en uppladdning, som annars inte får nya försök här.
+      if (e instanceof NwgFel && (e.status === 429 || e.status === 503) && vantat < VANTA_FORSOK) {
+        const paus = e.pausMs ?? (e.status === 429 ? 5_000 : 2_000) * 2 ** vantat;
+        if (paus <= MAX_VANTA_MS) {
+          vantat++;
+          await new Promise((r) => setTimeout(r, paus));
+          continue;
+        }
+      }
       await inforNasta(e, n++, o.forsok);
+    } finally {
+      lamna();
     }
   }
 }
@@ -244,12 +316,13 @@ const PRODUKTNUMMER = /^[0-9]{1,20}$/;
 
 /**
  * Laddar upp en stil: `PUT /styles/{referens}/{produktnummer}` med JSON i formulärfältet `data` och filerna bredvid.
- * `dryRun` låter New Wave kontrollera utan att spara, och går med `NWG_SEND=dryrun`. Utan `dryRun` blir produkten
- * säljbar direkt; det kräver `NWG_SEND=1`.
+ * `dryRun` låter New Wave kontrollera utan att spara, och går med `NWG_SEND=dryrun`. Utan `dryRun` sparas produkten,
+ * vilket kräver `NWG_SEND=1`: med `"active": false` i JSON:en avstängd, annars säljbar direkt.
  *
  * Ger svaret vid 2xx. Allt annat kastas som `NwgFel` med `status` och New Waves svar i `svar` (felen per fält), så
- * att inget kast alltid betyder att New Wave tog emot stilen. Ett anrop per gång, utan nya försök: kön som skickar
- * avgör när det är dags igen (`igen` säger om felet kan gå över).
+ * att inget kast alltid betyder att New Wave tog emot stilen. Nya försök görs bara när New Wave ber oss vänta (429)
+ * eller har ett tillfälligt fel (503); för allt annat avgör kön som skickar när det är dags igen (`igen` säger om
+ * felet kan gå över).
  */
 export async function nwgPutStyle(referens: string, produktnummer: string, form: FormData, opts: { dryRun: boolean }): Promise<{ status: number; body: unknown }> {
   const lage = nwgLage();
@@ -268,6 +341,8 @@ function kontrolleraAdress(referens: string, produktnummer: string): void {
  * `{ "active": false }` eller `{ "active": true }`. En avstängd produkt syns inte i katalogen, varken för oss eller för
  * Intersport – att den finns och är avstängd vet bara vår egen tabell. Laddas en avstängd produkt upp igen förblir den
  * avstängd. Kräver `NWG_SEND=1`. Anropet ger samma resultat hur många gånger det än görs, så det får nya försök.
+ * Svaret innehåller produktens `styleId` – också när läget inte ändras, vilket är sättet att få veta id:t för en
+ * produkt som laddats upp avstängd (då är uppladdningens `items` tomt).
  */
 export async function nwgSetActive(referens: string, produktnummer: string, aktiv: boolean): Promise<{ status: number; body: unknown }> {
   if (!nwgLage().skickar) throw new NwgFel(AVSTANGD);

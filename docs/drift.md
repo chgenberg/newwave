@@ -73,10 +73,16 @@ New Wave sköter priser, shoppar, ordrar och tryckeriet. Se `docs/merch-api-plan
 | Variabel | Vad |
 | --- | --- |
 | **`NWG_CLIENT_SECRET`** | Hemligheten för klienten `nextwave-merch`. Utan den går inget att hämta |
-| `NWG_SEND` | Osatt: bara hämtning – stilarna byggs och kontrolleras, men inget lämnar oss. `dryrun`: också New Waves kontroll (`PUT /styles/…?dryRun=true`), där inget sparas. `1`: också uppladdning, avstängning och påslagning. En uppladdad produkt blir säljbar hos Intersport direkt – det finns ingen testbutik |
+| `NWG_SEND` | Osatt: bara hämtning – stilarna byggs och kontrolleras, men inget lämnar oss. `dryrun`: också New Waves kontroll (`PUT /styles/…?dryRun=true`), där inget sparas. `1`: också uppladdning, avstängning och påslagning. Det finns ingen testbutik: en ny produkt laddas därför upp avstängd (`"active": false`) och blir säljbar hos Intersport först när den slås på |
 | `NWG_GRANSKA` | `0` stänger av bildgranskningen av tryckytorna. Standard: på, när `OPENAI_API_KEY` finns |
 | `NWG_TOKEN_URL`, `NWG_MERCH_URL`, `NWG_CLIENT_ID`, `NWG_SCOPE`, `NWG_SHOP_ID` | Har standardvärden i koden (`lib/nwg/config.ts`). Sätts bara om New Wave ändrar något |
 
+- **New Waves gränser** hålls i klienten (`lib/nwg/client.ts`): högst två skrivande anrop samtidigt och 100 i minuten
+  (deras gräns är 120). Svarar de ändå 429 eller 503 görs samma anrop om efter den tid de anger. Kör aldrig två
+  uppladdningar mot samma konto från två ställen samtidigt i onödan – gränserna gäller kontot, inte processen.
+- **Avstämningen** ("Stäm av mot katalogen" på integrationssidan) jämför tabellen `nwg_styles` med New Waves katalog på
+  `styleId`. Katalogen visar bara påslagna produkter och inget anrop listar de avstängda, så tabellen är det enda som
+  vet vad som ligger avstängt hos New Wave: ta aldrig bort en rad som har `sent_at`.
 - **Sortimentet** hämtas med knappen "Hämta sortimentet" på Crafts integrationssida, eller i tjänstens skal:
   `node node_modules/.bin/jiti scripts/nwg-synk.ts`. Det sparas på volymen (`.data/nwg/sortiment.json`), och fotona
   hämtas dit första gången de visas (`.data/nwg/foto/`). Ett nytt bygge behöver alltså ingen ny hämtning.

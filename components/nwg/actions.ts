@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { synkaSortiment } from "@/lib/nwg/sortiment";
-import { forberedPublicerade } from "@/lib/nwg/stil";
+import { forberedPublicerade, stamAvKatalogen } from "@/lib/nwg/stil";
 import { hasRole } from "@/lib/poc/auth";
 
 /** Knapparna i Merch API-delen på Crafts integrationssida. Kontrollerar Crafts inloggning vid varje anrop. */
@@ -37,5 +37,29 @@ export async function forberedAction(): Promise<MerchState> {
   } catch (e) {
     console.error("[craft] nwg förbered", e instanceof Error ? e.message : e);
     return { error: "Produkterna gick inte att förbereda just nu. Försök igen." };
+  }
+}
+
+/**
+ * Stämmer av det vi laddat upp mot New Waves katalog. Bara läsning hos New Wave, så det går också när uppladdningen
+ * är avstängd. Katalogen visar bara påslagna produkter: en avstängd stämmer när den inte finns där.
+ */
+export async function stamAvAction(): Promise<MerchState> {
+  if (!(await hasRole("craft"))) return { error: UTLOGGAD };
+  try {
+    const a = await stamAvKatalogen();
+    const n = (antal: number, en: string, flera: string) => `${antal.toLocaleString("sv-SE")} ${antal === 1 ? en : flera}`;
+    const visa = (rader: { referens: string; produktnummer: string }[]) => rader.slice(0, 3).map((r) => `${r.referens}/${r.produktnummer}`).join(", ") + (rader.length > 3 ? " …" : "");
+    const avvikelser = [
+      a.synliga.length ? `${n(a.synliga.length, "avstängd produkt syns", "avstängda produkter syns")} i katalogen (${visa(a.synliga)})` : "",
+      a.saknas.length ? `${n(a.saknas.length, "påslagen produkt saknas", "påslagna produkter saknas")} i katalogen (${visa(a.saknas)})` : "",
+      a.okanda.length ? `${n(a.okanda.length, "produkt", "produkter")} under våra klubbar finns inte i vår tabell (${a.okanda.slice(0, 3).map((o) => o.styleId).join(", ")}${a.okanda.length > 3 ? " …" : ""})` : "",
+      a.utanId.length ? `${n(a.utanId.length, "uppladdad produkt saknar", "uppladdade produkter saknar")} id hos New Wave och går inte att stämma av` : "",
+    ].filter(Boolean);
+    const text = `${a.stammer.toLocaleString("sv-SE")} av ${n(a.uppladdade, "uppladdad produkt", "uppladdade produkter")} ligger som de ska hos New Wave.`;
+    return avvikelser.length ? { error: `${text} ${avvikelser.join(". ")}.` } : { done: text };
+  } catch (e) {
+    console.error("[craft] nwg avstämning", e instanceof Error ? e.message : e);
+    return { error: e instanceof Error && e.message ? e.message.slice(0, 200) : "New Waves katalog gick inte att läsa just nu." };
   }
 }

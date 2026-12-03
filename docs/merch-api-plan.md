@@ -3,8 +3,10 @@
 Den här planen gäller kopplingen mot API:et. Hela tjänsten – sortiment och 3D, uppladdning, klubbens material och
 agenten – står i `docs/produktplan.md`.
 
-Skriven 1 december 2026 och omskriven 2 december, när Robin svarat på frågorna 1–6 och flera av de övriga. Det mesta
-som var antaget är nu bestämt. Det som fortfarande är antaget är utmärkt, och avsnitt 5 är vägen till färdigt.
+Skriven 1 december 2026 och omskriven 2 december, när Robin svarat på frågorna 1–6 och flera av de övriga. Uppdaterad
+3 december efter Robins nästa svar: produkter kan laddas upp avstängda, svaret har produktens id, och API:et har
+gränser för antal anrop. Det mesta som var antaget är nu bestämt. Det som fortfarande är antaget är utmärkt, och
+avsnitt 5 är vägen till färdigt.
 
 ## 1. Ansvarsfördelningen
 
@@ -30,9 +32,10 @@ som trycket: genom API:et (avsnitt 2).
 | Adress | `https://merch.gateway.nwg.se`, alla anrop med `Authorization: Bearer <token>` |
 | Butik | `nextwave` |
 | Blankplagg | `GET /garments?page=&pageSize=` (högst 100). Per SKU: `sku` (produktnummer-färg-storlek), `gtin`, `productNumber`, `name`, `color`, `size`, `applicationAreas`, `images` med `measurement` och `areas` |
-| Ladda upp | `PUT /styles/{referens}/{produktnummer}`, `multipart/form-data`: JSON i fältet `data`, filerna bredvid. Samma referens igen uppdaterar |
+| Ladda upp | `PUT /styles/{referens}/{produktnummer}`, `multipart/form-data`: JSON i fältet `data`, filerna bredvid. Samma referens igen uppdaterar. Med `"active": false` i JSON:en laddas produkten upp avstängd |
 | Kontrollera | Samma anrop med `?dryRun=true`: allt kontrolleras, ingenting sparas |
-| Stänga av | `PUT /styles/{referens}/{produktnummer}/active` med `{ "active": false }`, och på igen med `{ "active": true }` |
+| Stänga av | `PUT /styles/{referens}/{produktnummer}/active` med `{ "active": false }`, och på igen med `{ "active": true }`. Svaret har produktens `styleId` |
+| Gränser | Högst 2 skrivande anrop samtidigt (allt som inte är GET) och högst 120 anrop i minuten. Över gränsen: 429 med `Retry-After` |
 | Läsa | `GET /catalog/products?shop=nextwave`. Testprodukten `test-intersport-1` ska lämnas i fred |
 
 ### Robins svar 2 december
@@ -103,6 +106,43 @@ bildpunkter, högst 7 färger) och fransens färg i `color`. Ingen placeringsbil
 - Den nya hemligheten kommer som engångslänk i ett eget mejl. Den gamla slutar gälla när den nya är skapad.
 - `dryRun` på en provprodukt: ja, kör gärna.
 
+### Robins svar 3 december
+
+**Avstängd från början.** `PUT /styles` har ett valfritt fält `active`. Med `"active": false` laddas produkten upp
+avstängd och syns inte i katalogen förrän den slås på med `PUT …/active`. Utan fältet blir en ny produkt påslagen, och
+en befintlig behåller sitt läge när den laddas upp igen. Med fältet sätts läget också för en produkt som laddas upp
+igen. Tryckfilen och placeringsbilden sparas hos New Wave oavsett läge.
+
+**Att känna igen vår produkt.** Svaret på uppladdningen har `items`, och varje item har `styleId` och `configId`.
+`styleId` är alltid produktnumret följt av `configId`, och `configId` är detsamma för alla plagg under samma referens.
+En produkt som laddas upp avstängd finns inte i katalogen, och då är `items` tomt: då anropas `PUT …/active` med
+`"active": false` direkt efteråt. Det ändrar ingenting, men svaret har `styleId`. Det finns inget anrop som listar
+avstängda produkter; `GET /catalog/products` visar bara påslagna.
+
+**Bilderna per färg.** Bilderna på en färgs första SKU gäller alla storlekar i färgen.
+
+**`collectionId` och `collectionName`** gäller och är valfria. Med `collectionId` blir trädet idrott → klubb →
+kollektion → shop. Utan ligger produkten direkt under klubben. Saknas `collectionName` används id:t som namn.
+
+**Kontrollen** ser nu också `technique` (bara `DTF` och `Knit` godtas; `Knit` är för stickade halsdukar, som New Wave
+återkommer om) och att varje SKU är en aktiv SKU på plagget – det nekas innan placeringsbilderna kontrolleras:
+
+```
+prints[0]: Technique "Transfer" is not one of ours: DTF, Knit.
+skus[1]: Sku 3410010-999-99 is not an active SKU of garment 3410010.
+```
+
+**Antal anrop.** Två gränser per konto: högst 2 skrivande anrop samtidigt, och högst 120 anrop i minuten, läsande och
+skrivande tillsammans. Över en gräns svarar New Wave 429 med `Retry-After` i sekunder. Ingenting av anropet har då
+utförts, så det är säkert att göra om det. 503 ("Make the same call again") är ett tillfälligt fel hos dem: samma anrop
+igen ger samma resultat hur många gånger det än görs.
+
+**Provprodukten** laddas upp med `"active": false`. Vi säger till när den är uppe, så tittar New Wave och tryckeriet på
+filerna och kontrollerar att den inte syns i katalogen.
+
+**Inte bråttom:** 120-seriens mått och ytor kommer från produktdatan, och New Wave återkommer om de läggs in.
+Produktbilden som JPEG i sRGB, 1 600 × 1 600 bildpunkter, fungerar bra – det är vad vi skickar.
+
 ### New Waves kontroll (dryRun 2 december)
 
 Fem provprodukter gick igenom kontrollen utan fel: t-shirt och hoodie med tryck mitt på bröstet, ziphoodie med vänster
@@ -121,8 +161,8 @@ Tio avsiktligt felaktiga varianter visade vad kontrollen ser:
 | `leagueId` med versal och å | `shop: LeagueId "Konståkning" must be letters and digits only.` |
 | Ingen placeringsbild för färgen | `Color 100 has no placement picture.` |
 
-Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den kontrollerar **inte** värdet i
-`technique` (det gamla "Transfer" gick igenom) och inte att en SKU finns – det ansvaret är vårt.
+Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den 2 december kontrollerade den inte värdet i
+`technique` (det gamla "Transfer" gick igenom) och inte att en SKU finns. Sedan 3 december gör den båda.
 
 ### Det vi sett i de riktiga svaren
 
@@ -135,6 +175,10 @@ Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den
   `hierarchy.club`, `collection`, `shops`, `addons`, `images` och `price` (tomt på testprodukten).
 - **Hemligheten (2 december):** den gamla slutade gälla på morgonen (`invalid_client`). Den nya är inlagd på Railway
   och i `.env.local` samma förmiddag, och både produktionen och utvecklingsdatorn får token och läser `/garments`.
+- **Provprodukten 3 december:** kontrollen godtar `active` och `collectionId`/`collectionName`. Uppladdningen av en
+  avstängd produkt svarar `{ "success": true, "dryRun": false, "errors": [], "items": [] }`, och avstängningen som inte
+  ändrar något svarar `{ "styleId": "3410010200002", "active": false }`. Katalogen visar efteråt bara New Waves egen
+  testprodukt (`3410010200001`).
 - **Sortimentet och ytorna 2 december:** oförändrade sedan dagen före – samma 14 plagg, 1 212 SKU:er och 497 bilder,
   fortfarande bara `preffered`-ytor och ingen halsduk.
 
@@ -147,12 +191,14 @@ Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den
 | Klubbprodukt: design × klubb × plagg × variant | En stil: referens × produktnummer | Referensen är `<klubbens id>-<designens id>` och variantens nyckel sist. Kombinationen är unik i vår databas, så två produkter kan inte skriva över varandra |
 | Klubben | `teamId` och `teamName` | Vårt klubb-id utan bindestreck: `spanga-is` blir `spangais`. Unikt för alla 4 920 klubbar, 3–41 tecken (kontrollerat) |
 | Klubbens idrott | `leagueId` och `leagueName` | `fotboll` och "Fotboll". 68 idrotter i registret. Två stavfel rättas i översättningen (Vollyboll, Triatthlon), och de 197 klubbarna utan idrott eller med "Övriga" hamnar under `ovrigt` |
-| Kollektionen eller säsongen | `collectionId` och `collectionName` | Valfritt enligt första beskedet, finns inte i exemplet. Skickas inte i dag |
+| Kollektionen | `collectionId` och `collectionName` | Designens id utan bindestreck (`ds8cd84b97ca1e`) och dess namn. Trädet blir idrott → klubb → kollektion |
 | Tryckmetoden | `technique` | `DTF`. Halsduken `Knit` |
 | Tryckets färger | `color` | `Fyrfärg`: motiven har klubbens märke och färger |
 | Tryckets plats | Placeringsbilden | Inget fält i JSON:en |
 | Priset | – | Skickas inte. New Wave sätter det |
 | Ta bort en produkt | `active: false` | Det finns inget sätt att radera |
+| En ny produkt | `"active": false` i uppladdningen | Allt nytt laddas upp avstängt och slås på för sig |
+| Produkten i New Waves katalog | `styleId` = produktnumret + `configId` | Sparas per stil (`style_id`, `config_id`) och används i avstämningen |
 | Namn och nummer | `addons` | Senare |
 
 ## 4. Läget i koden
@@ -166,7 +212,9 @@ Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den
 | Steg 1: JSON:en efter Robins exempel, avstängningen i klienten, läget som bara släpper igenom `dryRun` | I produktion sedan 2 december (`13dca50`). Stilarna där är ombyggda i det nya formatet |
 | Steg 2, 3, 5 och 6: ytornas typer, fotona i sRGB, läget per stil med kö mot New Wave, gränssnittet | I produktion sedan 2 december (`e26857b`). Sortimentet är hämtat på nytt där, och kön byggde om alla 102 stilar: 95 förberedda, 7 med anmärkning, alla med den färg de skapades med |
 | Steg 4: `dryRun` på fem provprodukter | Klart 2 december: alla fem godkända, också med den slutliga koden |
-| En riktig provprodukt, skarpt läge, halsduken | Återstår: steg 7–9 |
+| Robins svar 3 december: avstängd uppladdning, `styleId`, kollektionen, gränserna och avstämningen mot katalogen | Byggt 3 december och provat mot låtsasservern (50 kontroller) och i webbläsaren |
+| Provprodukten (steg 7) | Uppladdad avstängd 3 december: `kk-sundbyberg-ds-fb521faa9af2` / `3410010`, `styleId` `3410010200002`. Väntar på New Waves och tryckeriets besked om filerna |
+| Skarpt läge, halsduken | Återstår: steg 8–9 |
 
 `NWG_SEND` styr vad som får lämna oss. Osatt: bara hämtning. `dryrun`: också kontrollen hos New Wave, där inget
 sparas. `1`: också uppladdning, avstängning och påslagning. På Railway är den osatt.
@@ -177,7 +225,7 @@ sparas. `1`: också uppladdning, avstängning och påslagning. På Railway är d
 | --- | --- |
 | `scripts/nwg-dryrun.ts <id …>` | New Waves egen kontroll av en eller flera stilar. Sätter `NWG_SEND=dryrun` bara för sig självt |
 | `scripts/nwg-mock.mjs` | En låtsasserver som svarar som New Wave gjorde i kontrollen |
-| `scripts/nwg-uppladdning-prov.ts` | Hela vägen mot låtsasservern: kontroll, uppladdning, avstängning, påslagning, nya försök, fel (34 kontroller) |
+| `scripts/nwg-uppladdning-prov.ts` | Hela vägen mot låtsasservern: kontroll, uppladdning avstängd, id:n, påslagning, avstängning, avstämning, gränserna, nya försök, fel (50 kontroller) |
 
 De två TypeScript-skripten körs med `JITI_ALIAS="{\"@\":\"$PWD\"}" node node_modules/.bin/jiti <skript>`.
 
@@ -247,6 +295,15 @@ avsnitt 2.
   kön (`korBegarda`): två stilar åt gången, låsta medan de arbetas med, nya försök efter 2, 4, 8, 16 och 32 minuter
   vid nätfel och 5xx, och stopp med New Waves feltext när de säger nej.
 - En uppladdning är alltid `dryRun` först och sedan det riktiga anropet, med samma filer.
+- **En ny produkt laddas upp avstängd** (`"active": false`, skälet `ny` i tabellen) och blir säljbar först när den slås
+  på. En produkt som redan ligger hos New Wave laddas upp med det läge vår tabell har, så att en ny uppladdning aldrig
+  ändrar om den syns.
+- **Produktens id sparas** (`style_id`, `config_id`). För en avstängd produkt är `items` tomt: då räknas id:t ur
+  referensens `configId` om ett annat plagg under referensen redan har det, och annars frågas New Wave med en
+  avstängning som inte ändrar något.
+- **Gränserna hålls i klienten** (`lib/nwg/client.ts`), för alla anrop: högst två skrivande samtidigt och 100 i
+  minuten, en bit under New Waves 120. 429 och 503 görs om efter `Retry-After`, högst fyra gånger och högst en minut
+  åt gången; sedan tar kön det senare.
 - Det som redan är godkänt eller uppladdat med samma innehåll skickas inte igen. Innehållet jämförs med ett
   fingeravtryck av JSON:en och motivet – inte av PDF-filerna, som får en ny tidsstämpel vid varje bygge.
 - En produkt som tas ur shoppen stängs av hos New Wave, och slås på igen om den publiceras på nytt. Det är det enda
@@ -254,38 +311,61 @@ avsnitt 2.
 - En begäran som blivit liggande ett dygn släpps, så att inget gammalt skickas när uppladdningen slås på.
 - Stilar byggda med en äldre version byggs om av kön. I produktionen tog det knappt tre minuter för 102 stilar.
 
-Inte byggt än: avstämningen mot `GET /catalog/products`. Katalogens svar har ingen referens, så den görs när den
-första riktiga produkten visat hur våra stilar känns igen där (steg 7).
+**Avstämningen** (`stamAvKatalogen`, knappen "Stäm av mot katalogen" på integrationssidan) läser `GET
+/catalog/products` och jämför med tabellen på `styleId`: en påslagen produkt ska finnas i katalogen och en avstängd
+ska inte finnas där. Den pekar ut avstängda som syns, påslagna som saknas, produkter under våra klubbar som tabellen
+inte känner, och uppladdade utan id. Bara läsning, så den går också med uppladdningen avstängd.
 
 ### Steg 6 – Crafts gränssnitt (klart, i produktion)
 
 - Efter godkännandet i klubbkollektionen (steget Sociala medier): läget hos New Wave på en rad och knapparna
   "Kontrollera hos New Wave", "Ladda upp till New Wave", "Stäng av" och "Slå på". Uppladdningen bekräftas med ett
-  klick till, med texten "Produkterna blir säljbara hos Intersport direkt."
-- Integrationssidan visar läget per produkt med New Waves feltext, samma knappar per produkt, och en kollektions
-  produkter med `?design=`.
+  klick till ("Nya produkter laddas upp avstängda och syns inte hos Intersport förrän de slås på"), och påslagningen
+  likaså ("Produkterna blir säljbara hos Intersport direkt").
+- En ny produkt står som "Uppladdad, inte påslagen" tills den slås på.
+- Integrationssidan visar läget per produkt med New Waves feltext och `styleId`, samma knappar per produkt, en
+  kollektions produkter med `?design=`, och knappen "Stäm av mot katalogen".
 - Vilka knappar som finns avgör `NWG_SEND`. I produktionen, där den är osatt, syns bara läget.
 
-Provat i webbläsaren mot låtsasservern: förberedd → kontrollerad → uppladdad → en produkt avstängd.
+Provat i webbläsaren mot låtsasservern 3 december: förberedd → uppladdad, inte påslagen → påslagen → avstämd.
 
-### Steg 7 – En riktig provprodukt (kräver Christophers "kör" och en tid avtalad med Robin)
+### Steg 7 – En riktig provprodukt (kräver Christophers "kör")
 
-Eftersom det inte finns någon testbutik blir provprodukten synlig för Intersport tills den stängs av.
+Provprodukten laddas upp avstängd, så den syns aldrig för Intersport.
 
-1. En enda stil laddas upp, från utvecklingsdatorn.
-2. Den läses tillbaka ur `GET /catalog/products`: rätt klubb och idrott i trädet, alla storlekar, bilden på varje
-   storlek.
-3. Den stängs av direkt (`active: false`), och vi ser att den försvinner ur katalogen.
-4. Avstämningen mot katalogen byggs klart på det svaret: hur en stil känns igen där.
-5. Robin bekräftar att tryckeriet kan använda tryckfilen och placeringsbilden.
+1. New Waves kontroll (`dryRun`) av provprodukten med den nya JSON:en (`active` och kollektionen).
+2. En enda stil laddas upp med `"active": false`, från utvecklingsdatorn. Direkt efteråt hämtas `styleId`.
+3. Vi ser att den inte finns i `GET /catalog/products`.
+4. Robin får referensen, produktnumret och `styleId`. New Wave och tryckeriet tittar på tryckfilen och
+   placeringsbilden.
+5. Om Robin vill: produkten slås på en kort stund och läses tillbaka ur katalogen – rätt klubb, idrott och kollektion i
+   trädet, alla storlekar, bilden på varje storlek – och stängs av igen.
 
 **Klart när:** Robin har sagt att filerna håller. Det är den viktigaste milstolpen: först här vet vi att en riktig
 order går att trycka.
 
+**Gjort 3 december, på Christophers "kör":** punkt 1–3. Provprodukten är KK Sundbybergs t-shirt (UM T-Shirt Regular
+Fit, `3410010`) i White, kollektionen "Kapselbåge", med tryck mitt på bröstet på 22 × 12,98 cm – tryckfilen helt i
+vektor, produktbilden 1 600 × 1 600 i sRGB.
+
+| | |
+| --- | --- |
+| Referens | `kk-sundbyberg-ds-fb521faa9af2` |
+| Produktnummer | `3410010` |
+| `styleId` / `configId` | `3410010200002` / `200002` |
+| Trädet | `konstakning` → `kksundbyberg` → `dsfb521faa9af2` ("Kapselbåge") |
+| Läge | Avstängd, aldrig påslagen. Syns inte i katalogen (kontrollerat direkt efteråt) |
+
+Den laddades upp från utvecklingsdatorn, så raden finns i den lokala databasen och inte i produktionens. Designen
+finns inte i produktionen, så produktionen kommer aldrig att röra referensen. Det som skickades och New Waves svar
+ligger i `.data/nwg/prov-2026-12-03/`. Punkt 4–5 återstår: mejlet till Robin och beskedet om filerna.
+
 ### Steg 8 – Skarpt läge och skala
 
 - Beslutet är inte tekniskt: vilken kollektion, vilka klubbar och vilken dag. `NWG_SEND=1` sätts på Railway först då.
-- 10 klubbar, sedan 100, sedan resten. Tiden per stil mäts, och hur många anrop API:et tål (fråga 13).
+- 10 klubbar, sedan 100, sedan resten. Tiden per stil mäts. Gränserna är kända: 2 skrivande anrop samtidigt och 120 i
+  minuten. En ny stil är tre anrop (kontroll, uppladdning och ibland frågan om id:t), så 14 000 stilar tar ungefär sex
+  timmar.
 - Körningen går att avbryta och fortsätta, och skickar bara det som ändrats.
 - Storleksordningen: 2 811 klubbar med godkänt märke × 5 plagg är cirka 14 000 stilar för en design.
 
@@ -315,21 +395,19 @@ Mössor är inte med i New Waves första version. Broderat (kepsen) har ingen te
 16 byte av hemlighet. Delvis: 9 (produktbilderna i sRGB; format och storlek inte nämnda) och 12 (halsduken kommer;
 namnen på fransens färg inte nämnda).
 
-**Nya, före steg 7:**
+**Besvarade 3 december** (svaren står i avsnitt 2): avstängd från början · bilderna per färg · inget anrop som listar
+avstängda · `collectionId` och `collectionName` gäller · 9 produktbilden (JPEG i sRGB, 1 600 × 1 600) · 13 antal anrop.
+Delvis: 10 (120-seriens mått kommer från produktdatan; New Wave återkommer).
 
-- Går det att ladda upp en ny produkt avstängd från början, så att inget syns innan vi har sett den i katalogen?
-- Gäller bilderna på en färgs första SKU alla storlekar i färgen, som i exemplet?
-- En avstängd produkt syns inte i katalogen. Finns det ett anrop som visar våra avstängda produkter?
-- Gäller `collectionId` och `collectionName` fortfarande? De finns inte i exemplet.
+**Till mejlet om provprodukten:**
 
-**Kvar sedan förut:**
+- Får vi slå på provprodukten en kort stund när ni har tittat, för att läsa tillbaka den i katalogen?
+
+**Kvar sedan förut, inget av dem stoppar provprodukten:**
 
 7. Vilka av de 14 plaggen ska klubbkollektionen byggas på, och kommer fler (byxor, jackor)?
-9. Produktbilden: vilket format och vilken storlek? Vi skickar en bild per produkt, plagget med trycket.
-10. 120-serien saknar mått och yta i bilderna. Kommer de, eller ska vi mäta själva?
 11. Marknadsmaterialet: är det produktbilderna, eller vill ni ha mer, och i så fall vart?
-12. Halsduken: vilka namn på fransens färg godtas?
-13. Hur många anrop tål API:et? Behöver vår server släppas igenom i skyddet framför det?
+12. Halsduken: vilka namn på fransens färg godtas? (New Wave återkommer om halsduken.)
 14. Katalogen har ett prisfält som är tomt på testprodukten. Fylls det i?
 15. Kan vi läsa försäljningen per produkt?
 
@@ -337,19 +415,19 @@ namnen på fransens färg inte nämnda).
 
 | Risk | Hantering |
 | --- | --- |
-| Det vi laddar upp blir säljbart direkt, utan testmiljö | `NWG_SEND` osatt i produktionen tills beslutet är fattat. `dryRun` alltid först. Provprodukten stängs av direkt. Uppladdning bara per kollektion, på begäran |
-| En avstängd produkt syns inte i katalogen | Vår tabell är sanningen om vad som är uppladdat och avstängt. Den säkerhetskopieras med databasen |
+| Det vi laddar upp blir säljbart direkt, utan testmiljö | Allt nytt laddas upp avstängt och slås på för sig. `NWG_SEND` osatt i produktionen tills beslutet är fattat. `dryRun` alltid först. Uppladdning bara per kollektion, på begäran |
+| En avstängd produkt syns inte i katalogen, och inget anrop listar dem | Vår tabell är sanningen om vad som är uppladdat och avstängt. Den säkerhetskopieras med databasen. Avstämningen visar om en avstängd ändå syns |
 | Klubbens produkter hamnar under två noder | Id:n sparas per klubb vid första uppladdningen och återanvänds. Stavfelen i idrotterna är rättade före första uppladdningen |
 | New Waves kontroll nekar något vi inte förutsett | Steg 4 före all annan kod som bygger på formatet |
 | Tryckfilen håller inte i tryck | Tryckeriets besked på provprodukten (steg 7) före volym |
 | Trycket ligger på en yta där det inte går att trycka | Steg 2, utöver bildgranskaren och våra egna uppmätta hinder |
 | Färgerna i produktbilderna stämmer inte | Steg 3. Robin vill ha sRGB |
 | 120-seriens mått är antagna | Fråga 10. Ett plagg ur serien är med i steg 4 |
-| API:ets skydd eller gränser stoppar tusentals uppladdningar | Fråga 13. Mät i steg 8, skicka bara det som ändrats |
+| API:ets gränser stoppar tusentals uppladdningar | Gränserna hålls i klienten, 429 och 503 görs om. Skicka bara det som ändrats |
 | Hemligheten läcker | Bara i lösenordshanteraren, `.env.local` och Railway. Aldrig i repot eller i chattar |
 
 ## 8. Först i tur
 
-1. En tid avtalas med Robin för den riktiga provprodukten (steg 7), och följdfrågorna i avsnitt 6 ställs.
-2. Provprodukten laddas upp, läses tillbaka och stängs av, på Christophers besked.
+1. Mejlet till Robin om provprodukten: referensen, produktnumret och `styleId` (steg 7, punkt 4).
+2. New Waves och tryckeriets besked om tryckfilen och placeringsbilden.
 3. Beslut om första kollektionen och dagen (steg 8).

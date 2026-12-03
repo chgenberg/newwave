@@ -72,7 +72,7 @@ export function EfterGodkannande({ designIds }: { designIds: string[] }) {
         <Info label="Om förberedelsen">
           Varje produkt får en tryckfil i exakt storlek, en placeringsbild och en produktbild, kontrollerade mot plaggets tryckytor.{" "}
           {nw?.tillatet.skickar
-            ? "New Wave kontrollerar varje produkt innan den laddas upp. En uppladdad produkt blir säljbar hos Intersport direkt, och går att stänga av igen."
+            ? "New Wave kontrollerar varje produkt innan den laddas upp. En ny produkt laddas upp avstängd och syns inte hos Intersport förrän den slås på."
             : nw?.tillatet.kontrollerar
               ? "New Waves kontroll sparar ingenting hos dem. Uppladdningen är inte påslagen."
               : "Inget skickas till New Wave förrän uppladdningen slås på."}
