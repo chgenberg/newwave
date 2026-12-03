@@ -236,6 +236,8 @@ export function ScarfAgent() {
       const queue = [...ideas];
       // Rutan fylls från 34 till 98 procent i takt med att halsdukarna blir klara.
       let finished = 0;
+      // Halsdukarna som blev stickade: bara dem finns det något att välja bland efteråt.
+      const knitted = new Set<string>();
       const n = Math.max(1, ideas.length);
       const say = (label: string) => alive() && loader.stage(label, 34 + (64 * Math.min(n, finished + 1)) / n - 1, 25000);
       const worker = async () => {
@@ -247,6 +249,7 @@ export function ScarfAgent() {
             say(idea.art ? `Bildmodellen ritar motivet till ”${idea.title}”` : `Stickar ”${idea.title}” – ${SCARF.needles} × ${SCARF.rows.toLocaleString("sv-SE")} maskor`);
             let knit = await post<Knit>("/api/v1/scarf/agent/knit", { clubId, idea: strip(idea) });
             if (!alive()) return;
+            knitted.add(key);
             patch(key, { knit, files: { artFile: knit.artFile }, state: m === "ai" ? "granskas" : "klar" });
             if (m !== "ai") continue;
             say(`Granskaren ser på ”${idea.title}”`);
@@ -278,14 +281,22 @@ export function ScarfAgent() {
       };
       await Promise.all([worker(), worker()]);
       if (alive()) {
-        setStep(7);
-        loader.done();
-        // När laddningsrutan har tonat bort kommer förslagen upp, och ett av dem väljs.
-        setTimeout(() => {
-          if (!alive()) return;
-          results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-          setChoosing(true);
-        }, 750);
+        if (!knitted.size) {
+          // Ingen halsduk gick att sticka, till exempel för att servern startade om mitt i körningen. Då finns inget
+          // att välja bland: felet sägs vid knappen, där det går att köra igen, i stället för en tom ruta – och
+          // stegen står kvar vid stickningen i stället för att bockas av.
+          loader.fail();
+          setError("Halsdukarna gick inte att sticka just nu. Försök igen om en stund.");
+        } else {
+          setStep(7);
+          loader.done();
+          // När laddningsrutan har tonat bort kommer förslagen upp, och ett av dem väljs.
+          setTimeout(() => {
+            if (!alive()) return;
+            results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            setChoosing(true);
+          }, 750);
+        }
       }
     } catch (e) {
       if (alive()) {
@@ -614,7 +625,7 @@ export function ScarfAgent() {
       </div>
 
       {factory && <FactoryDialog onClose={() => setFactory(false)} />}
-      {choosing && !running && !making && profile && (
+      {choosing && !running && !making && profile && proposals.length > 0 && (
         <ChooseDialog
           club={profile.name}
           chosen={chosen}
