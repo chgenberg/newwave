@@ -396,34 +396,77 @@ function partsOf(layer: ArtLayerT) {
 
 /** En liggande linje bredvid den lilla raden: var den ligger på duken och hur mycket luft mallen har mellan den och raden. */
 type Flank = { layer: ArtLayerT; part: number; side: -1 | 1; x0: number; x1: number; gap: number };
-type Room = { box: TextLayerT["box"]; flanks: Flank[] };
+/**
+ * En kapsel eller platta som den lilla raden står i: luften mellan radens ruta och formens kant på var sida, och hur
+ * långt ut formens kanter får nå (`minX`, `maxX`).
+ */
+type Carrier = { layer: ShapeLayerT; padLeft: number; padRight: number; minX: number; maxX: number };
+
+/** Minsta luften mellan ordet och formens kant, som andel av formens höjd: ordet får gå in en bit i de runda ändarna. */
+const CARRIED_PAD = 0.35;
+/** `full` är hur stor del av den tänkta storleken ordet får växa till i den större rutan. */
+type Room = { box: TextLayerT["box"]; flanks: Flank[]; carriers: Carrier[]; full: number };
+
+/**
+ * Så stort får ordet bli när kapseln eller plattan det står i måste växa för det. Formen syns, och varje enhet den
+ * växer gör hela märket bredare – och därmed ortnamnet och klubbmärket mindre på plagget. Ordet växer därför bara
+ * tills det är väl läsbart, inte till full storlek. En rad som står fritt växer till full storlek.
+ */
+const CARRIED_FULL = 0.75;
+
+/** Formerna som bär en rad och går att bredda utan att ändra karaktär: ändarna är lika runda hur bred formen än är. */
+const CARRIES = new Set<ShapeLayerT["shape"]>(["pill", "plate"]);
 
 /**
  * Rutan den lilla raden (Namn 1) får växa till när ordet är långt. Rutan i mallen är gjord för en förkortning (IF,
  * IBK); ett helt ord som Sportklubb eller Skytteförening blir oläsligt litet om det ska rymmas där. Raden får därför
  * ta det som är ledigt i sidled: ut till dukens kanter, eller till det som står bredvid på samma höjd (stjärnor, ett
  * märke, en annan text). Liggande linjer bredvid raden ger vika: de kortas inifrån så långt ordet behöver, med samma
- * luft som i mallen, men en stump av varje linje står alltid kvar (`flanks`). Ligger något över själva raden – en
- * platta, en banderoll eller grafik som omsluter den – går det inte att veta var det är fritt, och raden stannar i sin
- * ruta. Böjd eller lutad text växer inte heller.
+ * luft som i mallen, men en stump av varje linje står alltid kvar (`flanks`). Står raden i en kapsel eller på en
+ * platta växer formen med den, med samma luft kring ordet som i mallen (`carriers`). Ligger något annat över själva
+ * raden – en sköld, en banderoll eller grafik som omsluter den – går det inte att veta var det är fritt, och raden
+ * stannar i sin ruta. Böjd eller lutad text växer inte heller.
  */
 function roomFor(layer: TextLayerT, layers: readonly Layer[]): Room | null {
   if (layer.arc || layer.warp || Math.abs(layer.rotate ?? 0) >= 1) return null;
   const b = layer.box;
-  let [left, right] = [WIDE_MARGIN, 1000 - WIDE_MARGIN];
+  // Formerna som bär raden: raka kapslar och plattor som omsluter radens ruta i sidled och täcker dess mitt i höjdled.
+  const carriers: Carrier[] = [];
+  for (const o of layers)
+    if (o.kind === "shape" && CARRIES.has(o.shape) && !o.arc && !o.rotate && !o.skew && o.box.x <= b.x && o.box.x + o.box.w >= b.x + b.w && o.box.y <= b.y + b.h / 2 && o.box.y + o.box.h >= b.y + b.h / 2)
+      carriers.push({ layer: o, padLeft: b.x - o.box.x, padRight: o.box.x + o.box.w - b.x - b.w, minX: 0, maxX: 1000 });
+  // Det yttersta som bär raden: det är dess kanter som ska hålla sig på duken och fria från grannarna.
+  const [outLeft, outRight] = [Math.max(0, ...carriers.map((c) => c.padLeft)), Math.max(0, ...carriers.map((c) => c.padRight))];
+  // Höjden där något räknas som bredvid: radens egen, eller hela formens när raden står i en.
+  const [top, bottom] = [Math.min(b.y, ...carriers.map((c) => c.layer.box.y)), Math.max(b.y + b.h, ...carriers.map((c) => c.layer.box.y + c.layer.box.h))];
+  let [left, right] = [WIDE_MARGIN + outLeft, 1000 - WIDE_MARGIN - outRight];
+  if (carriers.length) {
+    // En form som syns växer som mest till designens egen bredd – det yttersta något lager når – så att märket inte
+    // blir bredare än det är ritat för, och ortnamnet och klubbmärket inte krymper mer än nödvändigt på plagget.
+    const boxes = layers.filter((o) => o !== layer).map((o) => o.box);
+    const [farLeft, farRight] = [Math.max(WIDE_MARGIN, Math.min(...boxes.map((o) => o.x))), Math.min(1000 - WIDE_MARGIN, Math.max(...boxes.map((o) => o.x + o.w)))];
+    // När formen nått dit får ordet ta av luften i ändarna, lika mycket i varje form så att en kant med en ram
+    // innanför behåller sin bredd – men aldrig närmare kanten än en dryg tredjedel av formens höjd.
+    const tighter = Math.max(0, Math.min(...carriers.flatMap((c) => [c.padLeft, c.padRight].map((pad) => pad - Math.min(pad, CARRIED_PAD * c.layer.box.h)))));
+    for (const c of carriers) [c.minX, c.maxX] = [farLeft + outLeft - c.padLeft, farRight - outRight + c.padRight];
+    left = farLeft + outLeft - tighter;
+    right = farRight - outRight + tighter;
+  }
   const flanks: Flank[] = [];
   for (const o of layers) {
-    if (o === layer) continue;
+    if (o === layer || carriers.some((c) => c.layer === o)) continue;
     const art = o.kind === "art" ? partsOf(o) : null;
     const beside = art ? art.parts.map((p, part) => ({ x0: art.ox + art.s * p.x0, y0: art.oy + art.s * p.y0, x1: art.ox + art.s * p.x1, y1: art.oy + art.s * p.y1, rule: p.rule ? { layer: o as ArtLayerT, part } : null })) : [{ x0: o.box.x, y0: o.box.y, x1: o.box.x + o.box.w, y1: o.box.y + o.box.h, rule: null }];
     for (const ob of beside) {
-      const sameHeight = Math.min(b.y + b.h, ob.y1) - Math.max(b.y, ob.y0) > 0.25 * Math.min(b.h, ob.y1 - ob.y0);
+      const sameHeight = Math.min(bottom, ob.y1) - Math.max(top, ob.y0) > 0.25 * Math.min(b.h, ob.y1 - ob.y0);
       if (!sameHeight) continue;
       if (ob.x0 < b.x + b.w && ob.x1 > b.x) return null;
       const side = ob.x1 <= b.x ? -1 : 1;
-      if (ob.rule) flanks.push({ ...ob.rule, side, x0: ob.x0, x1: ob.x1, gap: Math.min(Math.max(WIDE_GAP, b.h), Math.max(WIDE_GAP, side < 0 ? b.x - ob.x1 : ob.x0 - b.x - b.w)) });
-      else if (side < 0) left = Math.max(left, ob.x1 + WIDE_GAP);
-      else right = Math.min(right, ob.x0 - WIDE_GAP);
+      // Det som står utanför formen ska hållas fritt från formens kant, inte bara från ordet.
+      const pad = side < 0 ? (ob.x1 <= b.x - outLeft ? outLeft : 0) : ob.x0 >= b.x + b.w + outRight ? outRight : 0;
+      if (ob.rule && !carriers.length) flanks.push({ ...ob.rule, side, x0: ob.x0, x1: ob.x1, gap: Math.min(Math.max(WIDE_GAP, b.h), Math.max(WIDE_GAP, side < 0 ? b.x - ob.x1 : ob.x0 - b.x - b.w)) });
+      else if (side < 0) left = Math.max(left, ob.x1 + WIDE_GAP + pad);
+      else right = Math.min(right, ob.x0 - WIDE_GAP - pad);
     }
   }
   for (const f of flanks) {
@@ -435,7 +478,19 @@ function roomFor(layer: TextLayerT, layers: readonly Layer[]): Room | null {
   const half = Math.min(mid - left, right - mid);
   // Raden står kvar där den är riktad: centrerad text växer lika åt båda håll, vänsterställd åt höger och tvärtom.
   const [x0, x1] = layer.align === "left" ? [b.x, right] : layer.align === "right" ? [left, b.x + b.w] : [mid - half, mid + half];
-  return x1 - x0 > b.w + 1 ? { box: { ...b, x: x0, w: x1 - x0 }, flanks } : null;
+  return x1 - x0 > b.w + 1 ? { box: { ...b, x: x0, w: x1 - x0 }, flanks, carriers, full: carriers.length ? CARRIED_FULL : 1 } : null;
+}
+
+/** Kapseln eller plattan raden står i, breddad så att den satta texten har samma luft till kanten som i mallen. */
+function grownFor(room: Room, cmds: Cmd[], grown: Map<ShapeLayerT, ShapeLayerT["box"]>) {
+  const set = bboxOf(cmds);
+  if (!set) return;
+  for (const c of room.carriers) {
+    const ob = c.layer.box;
+    // Samma luft som i mallen, tills formen når sin yttersta kant.
+    const [x0, x1] = [Math.min(ob.x, Math.max(c.minX, set.x0 - c.padLeft)), Math.max(ob.x + ob.w, Math.min(c.maxX, set.x1 + c.padRight))];
+    if (x1 - x0 > ob.w + 0.5) grown.set(c.layer, { ...ob, x: x0, w: x1 - x0 });
+  }
 }
 
 /** Linjerna bredvid raden, kortade så att den satta texten får mallens luft – i grafikens egna enheter, per lager. */
@@ -454,18 +509,19 @@ function cutsFor(room: Room, cmds: Cmd[], cuts: Map<ArtLayerT, Map<number, [numb
 
 /**
  * Texten satt i sitt lager, och hur stor del av den tänkta storleken den fick (1 för lager utan tänkt storlek). Ett
- * långt ord på den lilla raden får växa i sidled till `wide` i stället för att krympa – men aldrig bli större än raden
- * är tänkt, så att "SPORTKLUBB" får samma bokstavshöjd som "IF" skulle ha haft. Ett namn som blir litet provas utan
- * föreningsorden (`short`). Kontrollen och valet av namndelning använder samma mått som ritningen.
+ * långt ord på den lilla raden får växa i sidled till rummets ruta (`room`) i stället för att krympa – men aldrig bli
+ * större än raden är tänkt, så att "SPORTKLUBB" får samma bokstavshöjd som "IF" skulle ha haft, och i en kapsel bara
+ * tills det är väl läsbart (`room.full`). Ett namn som blir litet provas utan föreningsorden (`short`). Kontrollen och
+ * valet av namndelning använder samma mått som ritningen.
  */
-async function fitText(layer: TextLayerT, text: string, wide: TextLayerT["box"] | null) {
+async function fitText(layer: TextLayerT, text: string, room: Pick<Room, "box" | "full"> | null) {
   const font = await loadFont(fontFor(layer.font));
   let best = await setText(font, layer, text);
   const usual = USUAL[layer.slot];
   if (!usual) return { cmds: best.cmds, share: 1, short: null as string | null };
   const size = (await setText(font, layer, usual)).scale;
-  if (wide && best.scale < size) {
-    const roomy = await setText(font, { ...layer, box: wide, size: Math.min(layer.size ?? Infinity, size * EM) }, text);
+  if (room && best.scale < size * room.full) {
+    const roomy = await setText(font, { ...layer, box: room.box, size: Math.min(layer.size ?? Infinity, size * EM * room.full) }, text);
     if (roomy.scale > best.scale) best = roomy;
   }
   let share = best.scale / size;
@@ -500,7 +556,7 @@ async function namesFor(template: Template, club: WordmarkClub, input: WordmarkI
     let min = 1;
     for (const l of layers) {
       const text = names[l.slot as "name1" | "name2"].trim();
-      if (text) min = Math.min(min, (await fitText(l, text, l.slot === "name1" ? (roomFor(l, template.layers as Layer[])?.box ?? null) : null)).share);
+      if (text) min = Math.min(min, (await fitText(l, text, l.slot === "name1" ? roomFor(l, template.layers as Layer[]) : null)).share);
     }
     return min;
   };
@@ -508,8 +564,8 @@ async function namesFor(template: Template, club: WordmarkClub, input: WordmarkI
   return better >= SMALL || better >= (await least({ name1: texts.name1, name2: texts.name2 })) ? other : null;
 }
 
-async function textLayer(layer: TextLayerT, text: string, notes: Note[], wide: TextLayerT["box"] | null = null) {
-  const set = await fitText(layer, text, wide);
+async function textLayer(layer: TextLayerT, text: string, notes: Note[], room: Pick<Room, "box" | "full"> | null = null) {
+  const set = await fitText(layer, text, room);
   if (set.short) notes.push({ kind: "shortened", level: "info", text: `”${text}” kortades till ”${set.short}” för att få plats.` });
   if (set.share < SMALL) notes.push({ kind: "small", level: "varning", text: `”${text}” blir ${Math.round(set.share * 100)} % av den tänkta storleken – korta namnet för klubben.` });
   return set.cmds;
@@ -755,12 +811,14 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
 
   const set = new Map<Layer, Cmd[]>();
   const cuts = new Map<ArtLayerT, Map<number, [number, number]>>();
+  const grown = new Map<ShapeLayerT, ShapeLayerT["box"]>();
   for (const layer of template.layers as Layer[]) {
     if (layer.kind !== "text" || !texts[layer.slot].trim()) continue;
     const room = layer.slot === "name1" ? roomFor(layer, template.layers as Layer[]) : null;
-    const cmds = await textLayer(layer, texts[layer.slot].trim(), notes, room?.box ?? null);
+    const cmds = await textLayer(layer, texts[layer.slot].trim(), notes, room);
     set.set(layer, cmds);
     if (room?.flanks.length && input.ornament) cutsFor(room, cmds, cuts);
+    if (room?.carriers.length && input.ornament) grownFor(room, cmds, grown);
   }
   // Sporten på två rader: raden under namnet ("Sedan 1904") får klubbens sport när grundandeåret saknas. Har mallen
   // också ett fält för sporten står den då två gånger ("FOTBOLL · FOTBOLL"). Mallen ritas som den är, men kontrollen
@@ -810,7 +868,9 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
       box = union(box, grow(b, total));
     } else if (layer.kind === "shape") {
       if (!input.ornament) continue;
-      for (const part of shapeCmds(layer)) {
+      // Kapseln eller plattan som bär den lilla raden ritas så bred som ordet kräver.
+      const wider = grown.get(layer);
+      for (const part of shapeCmds(wider ? { ...layer, box: wider } : layer)) {
         parts.push(`<path d="${toD(part.cmds)}" fill="${colors[layer.colors[part.color % layer.colors.length]]}"${part.evenodd ? ' fill-rule="evenodd"' : ""}/>`);
         box = union(box, bboxOf(part.cmds));
       }
