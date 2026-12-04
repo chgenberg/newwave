@@ -402,6 +402,8 @@ const reviewSchema = {
 export async function reviewScarf(club: Club, idea: ScarfIdea, proof: Buffer): Promise<ScarfReview> {
   const brand = club.kind === "brand";
   const jpg = await sharp(proof).flatten({ background: "#FFFFFF" }).resize({ width: 1600 }).jpeg({ quality: 82 }).toBuffer();
+  // Logopanelen och en egen skiss har samma rader bak som fram; granskaren ska inte tro att baksidan saknar text.
+  const back = idea.recipe === "panel" ? idea.front : idea.recipe === "skiss" ? { main: idea.back.main || idea.front.main, sub: idea.front.sub } : idea.back;
   const res = await openai().responses.create({
     model: TEXT_MODEL,
     input: [
@@ -427,7 +429,7 @@ strengths/issues: korta punkter på svenska, högst tre av varje. issues är det
       {
         role: "user",
         content: [
-          { type: "input_text", text: `Halsduken "${idea.title}" (recept: ${RECIPES[idea.recipe].label}). Idén: ${idea.why} Framsida: ${[idea.front.main, idea.front.sub].filter(Boolean).join(" / ") || "ingen text"}. Baksida: ${[idea.back.main, idea.back.sub].filter(Boolean).join(" / ") || "ingen text"}.` },
+          { type: "input_text", text: `Halsduken "${idea.title}" (recept: ${RECIPES[idea.recipe].label}). Idén: ${idea.why} Framsida: ${[idea.front.main, idea.front.sub].filter(Boolean).join(" / ") || "ingen text"}. Baksida: ${[back.main, back.sub].filter(Boolean).join(" / ") || "ingen text"}.` },
           { type: "input_image", image_url: `data:image/jpeg;base64,${jpg.toString("base64")}`, detail: "auto" },
         ],
       },
