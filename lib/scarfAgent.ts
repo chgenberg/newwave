@@ -78,7 +78,13 @@ type RawIdea = {
   roster: string[];
 };
 
-const schema = (club: Club, signals: Signal[], recipes: RecipeId[] = RECIPE_IDS) => {
+/**
+ * Recepten språkmodellen väljer bland. Logopanelen är beställarens eget upplägg (önskemålet Logopanel) och görs utan
+ * modellen, så den står inte här.
+ */
+const AGENT_RECIPES: RecipeId[] = RECIPE_IDS.filter((r) => r !== "panel");
+
+const schema = (club: Club, signals: Signal[], recipes: RecipeId[] = AGENT_RECIPES) => {
   const colors = { type: "string", enum: club.palette.map((c) => c.hex) };
   const text = { type: "string" };
   return {
@@ -151,7 +157,7 @@ ${club.rules.map((r) => `- ${r}`).join("\n")}
 - Färger: ${club.palette.map((c) => `${c.name} ${c.hex}`).join(", ")}.
 
 Du väljer ett recept per idé. Stickmotorn sköter mått, marginaler och maskinens gränser.
-${RECIPE_IDS.map((id) => `- ${id} (${RECIPES[id].level}): ${RECIPES[id].hint}`).join("\n")}
+${AGENT_RECIPES.map((id) => `- ${id} (${RECIPES[id].level}): ${RECIPES[id].hint}`).join("\n")}
 
 Typsnitt: ${FONT_KEYS.map((k) => `${k} (${FONT_LABEL[k].split(" – ")[1]})`).join(", ")}.
 Ikoner: ${ICON_IDS.map((k) => `${k} (${ICON_LABEL[k]})`).join(", ")}, eller "ingen".
@@ -232,9 +238,9 @@ export function cleanIdea(club: Club, raw: RawIdea): ScarfIdea | null {
  */
 export async function createScarfIdeas(club: Club, signals: Signal[], count: number, avoid: RecipeId[] = [], want: RecipeId[] = [], order: IdeaOrder = {}): Promise<ScarfIdea[]> {
   const hasJul = signals.some((s) => /jul/i.test(s.title));
-  const wanted = [...new Set(want)].filter((r) => RECIPE_IDS.includes(r) && !avoid.includes(r)).slice(0, count);
+  const wanted = [...new Set(want)].filter((r) => AGENT_RECIPES.includes(r) && !avoid.includes(r)).slice(0, count);
   const rest = count - wanted.length;
-  const free = RECIPE_IDS.filter((r) => !wanted.includes(r) && !avoid.includes(r) && (hasJul || r !== "jul"));
+  const free = AGENT_RECIPES.filter((r) => !wanted.includes(r) && !avoid.includes(r) && (hasJul || r !== "jul"));
   // Den fria önskan hör till resten av kollektionen; är allt beställt per recept får en av de beställda bära den.
   const wish = (here: boolean) => (here ? order.wish : undefined);
   const ask = (n: number, only: RecipeId[] | null) =>
@@ -242,7 +248,7 @@ export async function createScarfIdeas(club: Club, signals: Signal[], count: num
       system: system(club, n, only ? [] : [...avoid, ...wanted], only ?? [], { notes: order.notes, wish: wish(only ? rest === 0 : true) }, Boolean(only)),
       user: `Signaler just nu:\n${signals.map(describeSignal).join("\n")}\n\nTa fram ${n} ${n === 1 ? "halsduk" : "halsdukar"}.`,
       schemaName: "scarf_ideas",
-      schema: schema(club, signals, only ?? (free.length >= n ? free : RECIPE_IDS)),
+      schema: schema(club, signals, only ?? (free.length >= n ? free : AGENT_RECIPES)),
     });
   const answers = await Promise.allSettled([wanted.length ? ask(wanted.length, wanted) : null, rest > 0 ? ask(rest, null) : null]);
   const raws = answers.flatMap((a) => (a.status === "fulfilled" && a.value ? a.value.ideas : []));
@@ -409,7 +415,7 @@ ${brand ? "Varumärkets" : "Klubbens"} riktlinjer:
 ${club.agent.guidelines.map((g) => `- ${g}`).join("\n")}
 ${club.rules.filter((r) => !/DTG|digitaltryck/i.test(r)).map((r) => `- ${r}`).join("\n")}
 
-${PERSONAL.includes(idea.recipe) ? "Den här halsduken bär namn, nummer, ansikte eller namnteckning. Den stickas först när klubben och personen har godkänt det skriftligt, och namnen i korrekturet är påhittade exempel – räkna därför inte namn, nummer, porträtt eller namnteckningar som ett regelbrott.\n\n" : ""}${idea.recipe === "autograf" ? "Namnteckningarna är autografer skrivna för hand. De ska se ut som namnteckningar och behöver inte gå att läsa bokstav för bokstav – bedöm läsbarheten på rubriken och baksidans text.\n\n" : ""}Bilden är ett korrektur: framsidan överst och baksidan under, som de ser ut stickade i jacquard med fransar. ${brand ? "Loggan" : "Skölden"} är den officiella och ska inte räknas som ett fel. Halsduken är cirka 130 cm lång och ses oftast på några meters håll.
+${idea.recipe === "panel" ? "Den här halsduken följer beställarens egen skiss: tunna ränder i märkets färger längs halsduken och märket på en vit panel i ena änden. Upplägget, färgerna och märket är beställarens val och ska inte räknas emot halsduken. Märket är deras eget och får inte ändras: mycket små rader inne i märket går inte att sticka läsbart, och räknas inte mot läsbarheten – nämn det i stället som en punkt att provsticka. Bedöm det som går att påverka: kontrasten, proportionerna och raden under märket.\n\n" : ""}${PERSONAL.includes(idea.recipe) ? "Den här halsduken bär namn, nummer, ansikte eller namnteckning. Den stickas först när klubben och personen har godkänt det skriftligt, och namnen i korrekturet är påhittade exempel – räkna därför inte namn, nummer, porträtt eller namnteckningar som ett regelbrott.\n\n" : ""}${idea.recipe === "autograf" ? "Namnteckningarna är autografer skrivna för hand. De ska se ut som namnteckningar och behöver inte gå att läsa bokstav för bokstav – bedöm läsbarheten på rubriken och baksidans text.\n\n" : ""}Bilden är ett korrektur: framsidan överst och baksidan under, som de ser ut stickade i jacquard med fransar. ${brand ? "Loggan" : "Skölden"} är den officiella och ska inte räknas som ett fel. Halsduken är cirka 130 cm lång och ses oftast på några meters håll.
 
 Betygsätt 1–10:
 - sales: hur troligt är det att en ${brand ? "kund eller medarbetare" : "supporter"} köper och bär den?

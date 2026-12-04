@@ -86,6 +86,26 @@ samma steg, samma anrop, samma laddningsrutor – men det som tar tid är förbe
   klubbkollektionens demo en gång till, så görs de nya. Ändras valen i `lib/poc/demolage.ts` gäller samma sak.
 - Utan Demo går allt som vanligt, och inget sparas i demominnet.
 
+### Halsduksagenten: receptet Logopanel
+
+Önskemålet **Logopanel** på halsduksagentens sida (`/halsduk/agent`) gör en beställares färdiga upplägg i stället för
+agentens egna idéer: tunna ränder i märkets färger längs halsduken, och en vit panel i ena änden med märket stående
+och en kort rad under (till exempel årtalet). Det kom till för World Cup Ulricehamn 2027 (december 2026), som vill ta
+fram sin halsduk själva i verktyget.
+
+- **Så används det:** välj klubben eller ladda upp loggan (klubbväljaren, Ladda upp en egen logga), välj Logopanel,
+  skriv raden under märket i fältet Egen önskan (högst 12 tecken, till exempel 2027) och tryck Skapa tre förslag. De
+  tre förslagen är samma halsduk i tre bottnar: vit, en ljus och en mörk ur märkets egna färger. Raden går att ändra
+  efteråt med Ändra. Stickfilerna hämtas som vanligt på varje kort.
+- **Så är det byggt:** receptet `panel` i `lib/scarfRecipes.ts` sätter ihop halsduken av motorns vanliga delar
+  (längsränder, en enfärgad panel, märket vridet ett kvarts varv, text tvärs över änden). Stickfilen skrivs av samma
+  kod som alla andra halsdukar, så stickeriets regler gäller oförändrade: 240 × 1 210, 50 enfärgade varv i varje ände,
+  10 nålar fritt mot vikkanterna, samma färg runt vikkanten, högst sju garner. De tre färgvarianterna görs utan
+  språkmodellen (`panelIdeas`); granskaren ser dem som andra halsdukar men gör inte om dem till något annat.
+- **Att tänka på:** ränderna och märket ger oftast fem garner på samma varv, så halsduken körs i enkelsystem (stickordern
+  säger det). Märket blir högst 15 cm brett: mycket små rader inne i märket går inte att sticka läsbart. Ladda då upp en
+  version av loggan utan den lilla raden, om varumärkets regler tillåter det.
+
 ### Kopplingen mot New Waves Merch API
 
 Blankplaggen hämtas ur API:et, och produkterna förbereds hos oss (tryckfil, placeringsbild, produktbilder och JSON).

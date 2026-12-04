@@ -31,6 +31,7 @@ const SLOTS: Partial<Record<RecipeId, { label?: Partial<Record<Slot, string>>; h
   trupp: { label: { fm: "Rubrik" }, hide: ["fs"] },
   portratt: { label: { fm: "Namn och nummer" } },
   autograf: { label: { fm: "Rubrik" } },
+  panel: { label: { fm: "Rad under märket" }, hide: ["fs", "bm", "bs"], max: { fm: 12 } },
 };
 const DEFAULT: Record<Slot, string> = { fm: "Huvudrad", fs: "Underrad", bm: "Huvudrad", bs: "Underrad" };
 

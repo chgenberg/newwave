@@ -95,7 +95,8 @@ export async function knitIdea(club: ScarfClub | Club, idea: ScarfIdea, opts: Sc
     if (again.checks.every((c) => c.id !== "loose" || c.level === "ok")) [knit, report] = [cleaned, again];
   }
   const text = (side: { main: string; sub: string }) => [side.main, side.sub].filter(Boolean).join(" / ") || "ingen text";
-  return { built, knit, report, front: idea.recipe === "bar" ? "ingen text" : text(idea.front), back: text(idea.back) };
+  // Logopanelen har samma rad under märket på båda sidor.
+  return { built, knit, report, front: idea.recipe === "bar" ? "ingen text" : text(idea.front), back: text(idea.recipe === "panel" ? idea.front : idea.back) };
 }
 
 const jpgUrl = async (png: Buffer) => `data:image/jpeg;base64,${(await sharp(png).flatten({ background: "#F5F5F7" }).jpeg({ quality: 86 }).toBuffer()).toString("base64")}`;

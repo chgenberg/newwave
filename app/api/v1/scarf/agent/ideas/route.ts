@@ -6,7 +6,7 @@ import { scarfClub, withoutYears } from "@/lib/scarfClub";
 import { demoSvar } from "@/lib/scarfDemoMinne";
 import { IdeaSchema } from "@/lib/scarfFlow";
 import { scarfLimit } from "@/lib/scarfLimit";
-import { RECIPES, type RecipeId, type ScarfIdea } from "@/lib/scarfRecipes";
+import { PANEL_LINE_MAX, RECIPES, panelIdeas, type RecipeId, type ScarfIdea } from "@/lib/scarfRecipes";
 import { BRAND_WISHES, WISHES, WISH_IDS, WISH_MAX } from "@/lib/scarfWishes";
 import { SignalSchema } from "@/lib/schemas";
 import type { Signal } from "@/lib/types";
@@ -56,6 +56,8 @@ async function svara(req: Request, data: z.infer<typeof Body>): Promise<Response
   const tidy = (i: ScarfIdea) => view(withoutYears(i, club.founded || undefined));
   try {
     if (revise || change) {
+      // Logopanelen är beställarens eget upplägg: den görs inte om till något annat, varken av granskaren eller med egna ord.
+      if ((revise?.idea ?? change!.idea).recipe === "panel") return Response.json({ mode: "ai", ideas: [] });
       const redo = revise ? reviseScarfIdea(club, revise.idea, revise.review) : changeScarfIdea(club, change!.idea, cleanText(change!.instruction, 240));
       const idea = hasOpenAIKey() ? await within(redo, WAIT_MS).catch(() => null) : null;
       return Response.json({ mode: "ai", ideas: idea ? [tidy(idea)] : [] });
@@ -71,6 +73,13 @@ async function svara(req: Request, data: z.infer<typeof Body>): Promise<Response
     const count = Math.min(10, Math.max(parsed.data.count ?? 5, want.length));
     // Den fria önskan blir en egen signal, så att idén kan peka på den.
     const all: Signal[] = wish && !signals.some((s) => s.title === wish) ? [{ id: "wish", kind: "custom", title: wish, detail: "Beställarens egen önskan." }, ...signals] : signals;
+
+    // Önskemålet Logopanel: de tre förslagen är samma halsduk i tre bottenfärger, utan språkmodellen. En kort egen
+    // önskan, till exempel årtalet, blir raden under märket. Granskaren ser dem som alla andra när den är kopplad.
+    if (want.includes("panel")) {
+      const ideas = panelIdeas(club, wish.length <= PANEL_LINE_MAX ? wish : "", all[0]?.title ?? "").map(view);
+      return Response.json({ mode: hasOpenAIKey() ? "ai" : "demo", note: null, signals: all, ideas });
+    }
 
     const demo = (note: string) => Response.json({ mode: "demo", note, signals: all, ideas: demoScarfIdeas(club, all, count, want).map(tidy) });
     if (!hasOpenAIKey()) return demo("Ingen språkmodell är kopplad, så idéerna är fyllda från klubbens profil och granskaren är avstängd.");

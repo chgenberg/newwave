@@ -669,7 +669,7 @@ export function ScarfAgent() {
           onClose={() => setNaming(false)}
         />
       )}
-      {edited?.knit && <EditDialog key={edited.key} title={edited.idea.title} idea={edited.idea} photoFile={edited.files.photoFile ?? null} strokes={edited.strokes} canAsk={mode === "ai"} onSave={(next) => void rework(edited, next)} onClose={() => setEditing(null)} />}
+      {edited?.knit && <EditDialog key={edited.key} title={edited.idea.title} idea={edited.idea} photoFile={edited.files.photoFile ?? null} strokes={edited.strokes} canAsk={mode === "ai" && edited.idea.recipe !== "panel"} onSave={(next) => void rework(edited, next)} onClose={() => setEditing(null)} />}
 
       <IFKLoader state={loader.state} crestUrl={pick.crest} lines={pick.lines.length ? pick.lines : undefined} doneLine={pick.done} wide={pick.brand} />
     </main>
