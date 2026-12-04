@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { LayoutEdit } from "@/components/ScarfLayoutEdit";
 import { Modal, fileToJpeg } from "@/components/ScarfParts";
 import { SCARF_TEXT } from "@/lib/scarf";
 import { SIGN_PAD, type SignStroke } from "@/lib/scarfDesign";
+import { LAYOUT, groundTitle, tidyLayout } from "@/lib/scarfLayout";
 import type { RecipeId, ScarfIdea } from "@/lib/scarfRecipes";
 
 /** Det beställaren kan ändra på en färdig halsduk. */
-type Editable = Pick<ScarfIdea, "recipe" | "front" | "back" | "number" | "roster">;
+type Editable = Pick<ScarfIdea, "title" | "recipe" | "front" | "back" | "number" | "roster" | "colors" | "layout">;
 
 export type ScarfEditResult<T extends Editable> = {
   idea: T;
@@ -31,7 +33,8 @@ const SLOTS: Partial<Record<RecipeId, { label?: Partial<Record<Slot, string>>; h
   trupp: { label: { fm: "Rubrik" }, hide: ["fs"] },
   portratt: { label: { fm: "Namn och nummer" } },
   autograf: { label: { fm: "Rubrik" } },
-  panel: { label: { fm: "Rad under märket" }, hide: ["fs", "bm", "bs"], max: { fm: 12 } },
+  panel: { label: { fm: "Rad vid märket" }, hide: ["fs", "bm", "bs"], max: { fm: LAYOUT.line } },
+  skiss: { label: { fm: "Text längs halsduken", fs: "Rad vid märket", bm: "Text längs halsduken" }, hide: ["bs"], max: { fm: LAYOUT.text, fs: LAYOUT.line, bm: LAYOUT.text } },
 };
 const DEFAULT: Record<Slot, string> = { fm: "Huvudrad", fs: "Underrad", bm: "Huvudrad", bs: "Underrad" };
 
@@ -45,10 +48,16 @@ async function upload(body: unknown) {
   return json.file;
 }
 
-/** Ändra en färdig halsduk: texterna direkt, eget namn, egen trupp, eget foto, egna namnteckningar – eller en rad till agenten. */
-export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0, strokes: strokes0, canAsk, onSave, onClose }: { title: string; idea: T; photoFile: string | null; strokes: SignStroke[]; canAsk: boolean; onSave: (next: ScarfEditResult<T>) => void; onClose: () => void }) {
+/**
+ * Ändra en färdig halsduk: texterna direkt, eget namn, egen trupp, eget foto, egna namnteckningar – eller en rad till
+ * agenten. En halsduk med ett upplägg (Logopanelen eller en egen skiss) får också bottnen, ränderna och märkets plats;
+ * `swatches` är klubbens garnfärger att välja bland.
+ */
+export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0, strokes: strokes0, canAsk, swatches = [], onSave, onClose }: { title: string; idea: T; photoFile: string | null; strokes: SignStroke[]; canAsk: boolean; swatches?: string[]; onSave: (next: ScarfEditResult<T>) => void; onClose: () => void }) {
   const slots = SLOTS[idea.recipe] ?? {};
   const [text, setText] = useState<Record<Slot, string>>({ fm: idea.front.main, fs: idea.front.sub, bm: idea.back.main, bs: idea.back.sub });
+  const [ground, setGround] = useState(idea.colors.ground);
+  const [layout, setLayout] = useState(idea.layout ? tidyLayout(idea.layout) : null);
   const [number, setNumber] = useState(idea.number);
   const [list, setList] = useState(idea.roster.join("\n"));
   const [photoFile, setPhotoFile] = useState(photo0);
@@ -82,8 +91,10 @@ export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0,
         setBusy("Sparar namnteckningarna …");
         signFile = await upload({ kind: "sign", strokes });
       }
+      // En halsduk som heter efter sin botten ("Vit botten") byter namn när bottnen byts, så att stickfilen heter rätt.
+      const renamed = layout && ground.toUpperCase() !== idea.colors.ground.toUpperCase() && /botten( \d)?$/i.test(idea.title) ? groundTitle(ground) : null;
       const roster = trupp || autograf ? list.split("\n").map((l) => (trupp ? upper(l) : l).replace(/\s+/g, " ").trim().slice(0, width)).filter(Boolean).slice(0, rows) : idea.roster;
-      onSave({ idea: { ...idea, front: { main: text.fm.trim(), sub: text.fs.trim() }, back: { main: text.bm.trim(), sub: text.bs.trim() }, number: number.replace(/\D/g, "").slice(0, 2), roster }, photoFile, signFile, strokes, instruction: instruction.trim() });
+      onSave({ idea: { ...idea, front: { main: text.fm.trim(), sub: text.fs.trim() }, back: { main: text.bm.trim(), sub: text.bs.trim() }, number: number.replace(/\D/g, "").slice(0, 2), roster, ...(layout ? { colors: { ...idea.colors, ground }, layout: tidyLayout(layout), ...(renamed ? { title: renamed } : {}) } : {}) }, photoFile, signFile, strokes, instruction: instruction.trim() });;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kunde inte spara ändringen.");
       setBusy(null);
@@ -114,11 +125,15 @@ export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0,
               )}
             </fieldset>
           )}
-          <fieldset className="space-y-2">
-            <legend className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-[#86868B]">Baksida</legend>
-            {back}
-          </fieldset>
+          {back.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-[#86868B]">Baksida</legend>
+              {back}
+            </fieldset>
+          )}
         </div>
+
+        {layout && <LayoutEdit ground={ground} layout={layout} swatches={[...swatches, idea.colors.ground, ...(idea.layout?.stripes?.colors ?? []), ...(idea.layout?.mark ? [idea.layout.mark.panel] : [])]} onGround={setGround} onLayout={setLayout} />}
 
         {(trupp || autograf) && (
           <label className="mt-4 block">

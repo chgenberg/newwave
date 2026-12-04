@@ -56,8 +56,9 @@ async function svara(req: Request, data: z.infer<typeof Body>): Promise<Response
   const tidy = (i: ScarfIdea) => view(withoutYears(i, club.founded || undefined));
   try {
     if (revise || change) {
-      // Logopanelen är beställarens eget upplägg: den görs inte om till något annat, varken av granskaren eller med egna ord.
-      if ((revise?.idea ?? change!.idea).recipe === "panel") return Response.json({ mode: "ai", ideas: [] });
+      // Logopanelen och en egen skiss är beställarens egna upplägg: de görs inte om till något annat, varken av
+      // granskaren eller med egna ord. Ränder, färger och märkets plats ändras i stället direkt i upplägget.
+      if (["panel", "skiss"].includes((revise?.idea ?? change!.idea).recipe)) return Response.json({ mode: "ai", ideas: [] });
       const redo = revise ? reviseScarfIdea(club, revise.idea, revise.review) : changeScarfIdea(club, change!.idea, cleanText(change!.instruction, 240));
       const idea = hasOpenAIKey() ? await within(redo, WAIT_MS).catch(() => null) : null;
       return Response.json({ mode: "ai", ideas: idea ? [tidy(idea)] : [] });

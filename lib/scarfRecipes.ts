@@ -1,5 +1,6 @@
 import { GREY_YARNS, SCARF, deltaE, hexToRgb } from "./scarf";
 import { EDGE_MM, END_MM, L_MM, W_MM, mirrored, nordicMm, type BitmapId, type Content, type Face, type Fill, type FontKey, type IconId, type NordicBand, type ScarfDesign, type Section, type SignStroke, type Stripe, type Yarn } from "./scarfDesign";
+import { LAYOUT, PANEL_STRIPES, tidyLayout, type ScarfLayout } from "./scarfLayout";
 import type { Club } from "./types";
 
 /**
@@ -25,7 +26,8 @@ export type RecipeId =
   | "vagor"
   | "profil"
   | "autograf"
-  | "panel";
+  | "panel"
+  | "skiss";
 
 export type Level = "enkel" | "mellan" | "komplex";
 
@@ -48,6 +50,7 @@ export const RECIPES: Record<RecipeId, { label: string; hint: string; level: Lev
   portratt: { label: "Porträtt", hint: "Ett foto stickat i fyra gråtoner, med namn och nummer.", level: "komplex" },
   autograf: { label: "Autografer", hint: "Spelarnas namnteckningar stickade längs halsduken, med en kort rubrik.", level: "komplex" },
   panel: { label: "Logopanel", hint: "Tunna längsränder i märkets färger och en vit panel med märket och en kort rad, till exempel årtalet, i ena änden.", level: "enkel" },
+  skiss: { label: "Egen skiss", hint: "Halsduken läst ur en uppladdad skiss: bottnen, ränderna, märkets plats och raderna.", level: "enkel" },
 };
 
 /** Recept som bär en persons namn, nummer, ansikte eller namnteckning och därför kräver godkännande. */
@@ -76,6 +79,8 @@ export type ScarfIdea = {
   number: string;
   /** Truppens spelare ("7 NILSSON"), eller för receptet autograf namnen som stickas som namnteckningar. */
   roster: string[];
+  /** Upplägget i byggstenar, för recepten Logopanel och Egen skiss: ränderna och märkets plats. */
+  layout?: ScarfLayout | null;
 };
 
 export type ScarfClub = Pick<Club, "id" | "name" | "shortName" | "palette" | "crestColors" | "founded" | "arena" | "city" | "nicknames" | "kind">;
@@ -112,7 +117,19 @@ export const markColors = (club: Pick<ScarfClub, "crestColors">) => {
 };
 
 /** Logopanelens mått i mm: ränderna längs halsduken, och panelen i ena änden. */
-const PANEL = { first: 30, stripe: 9, gap: 24, mark: 150, text: 34, band: 6 };
+const PANEL = { mark: 150, text: 34, band: 6 };
+
+/**
+ * Logopanelen som upplägg: märkets kulörer som tunna längsränder vid ena kanten, och märket på en vit panel i ena
+ * änden. Randen som är bottnens egen byts mot vitt, så att varje bottenfärg får lika många; ett märke utan kulör får
+ * en enda rand i sin mörkaste färg.
+ */
+export function panelLayout(club: Pick<ScarfClub, "crestColors">, ground: string): ScarfLayout {
+  const marks = markColors(club);
+  const dark = club.crestColors.map((h) => h.toUpperCase()).filter((h) => contrast(h, "#FFFFFF") >= 150).sort((a, b) => lum(a) - lum(b))[0] ?? "#0A0A0A";
+  const colors = (marks.length ? marks : [dark]).map((h) => (deltaE(h, ground) < 12 ? "#FFFFFF" : h));
+  return { stripes: { dir: "langs", place: "kant", colors, ...PANEL_STRIPES }, mark: { at: "ande", panel: "#FFFFFF", hangs: true } };
+}
 
 /** Garnlistan för en idé: botten, text, detalj, en ton nära botten, sköldens färger och vid porträtt fyra gråtoner. */
 function yarns(club: ScarfClub, idea: ScarfIdea, opts: { crest: boolean; portrait: boolean }) {
@@ -195,6 +212,7 @@ export function buildDesign(club: ScarfClub, idea: ScarfIdea, has: { crest: bool
   let back: Face = plainBack();
   let consent: string | null = null;
   let palette = y.palette;
+  let usesCrest = wantsCrest;
 
   switch (recipe) {
     case "klassisk":
@@ -237,10 +255,14 @@ export function buildDesign(club: ScarfClub, idea: ScarfIdea, has: { crest: bool
       break;
     }
 
-    case "panel": {
-      // En beställares egen skiss (World Cup Ulricehamn, december 2026): tunna ränder i märkets färger längs hela
-      // halsduken, och en vit panel i ena änden med märket stående och en kort rad under. Garnlistan är receptets egen:
-      // botten, panelens vita, märkets färger och radens färg – högst sju.
+    case "panel":
+    case "skiss": {
+      // Ett upplägg i byggstenar: bottnen, ränderna, märkets plats och raderna. Logopanelen är ett färdigt upplägg (en
+      // beställares skiss, World Cup Ulricehamn, december 2026); läsagenten fyller i sitt eget ur en uppladdad skiss,
+      // och beställaren kan ändra det efteråt. Garnlistan är uppläggets egen: botten, panelens färg, märkets färger,
+      // radernas färg och ränderna – högst sju.
+      const lay = tidyLayout(idea.layout ?? panelLayout(club, idea.colors.ground));
+      const skiss = recipe === "skiss";
       const pal: string[] = [];
       const put = (hex: string, min = 12) => {
         const h = hex.toUpperCase();
@@ -251,36 +273,106 @@ export function buildDesign(club: ScarfClub, idea: ScarfIdea, has: { crest: bool
         return pal.length - 1;
       };
       const g = put(idea.colors.ground);
-      const w = put("#FFFFFF");
-      const marks = wantsCrest ? club.crestColors.map((h) => put(h)) : [];
-      // Raden under märket: märkets mörkaste färg om den syns mot vitt, annars idéns textfärg eller svart.
-      const dark = [...new Set(marks)].filter((i) => contrast(pal[i], "#FFFFFF") >= 150).sort((a, b) => lum(pal[a]) - lum(pal[b]))[0];
-      const k = dark ?? put(contrast(idea.colors.ink, "#FFFFFF") >= 150 ? idea.colors.ink : "#0A0A0A");
-      // Ränderna: märkets kulörer i fast ordning. Den som är bottnens egen byts mot vitt, så att varje variant har lika många.
-      const kulorer = markColors(club).map((h) => put(h));
-      const rander = (kulorer.length ? kulorer : [k]).map((i) => (i === g ? w : i)).filter((i) => i !== g);
-      // Tvärs över halsduken, räknat från den långsida som blir vänster när panelens ände hänger nedåt: den första
-      // randen sitter 30 mm in, och resten av bredden är fri på andra sidan, som i skissen.
-      const fran = (vanster: boolean): Stripe[] => {
-        const list: Stripe[] = [{ yarn: g, mm: PANEL.first }];
-        rander.forEach((yarn, n) => list.push({ yarn, mm: PANEL.stripe }, { yarn: g, mm: n === rander.length - 1 ? W_MM - PANEL.first - rander.length * PANEL.stripe - (rander.length - 1) * PANEL.gap : PANEL.gap }));
+      const p = lay.mark ? put(lay.mark.panel) : g;
+      const marks = wantsCrest && lay.mark ? club.crestColors.map((h) => put(h)) : [];
+      usesCrest = wantsCrest && Boolean(lay.mark);
+      // Raden vid märket: märkets färg som syns bäst mot panelen, annars idéns textfärg, eller svart respektive vitt.
+      const seen = [...new Set(marks)].filter((i) => contrast(pal[i], pal[p]) >= 150).sort((a, b) => contrast(pal[b], pal[p]) - contrast(pal[a], pal[p]))[0];
+      const k = seen ?? put(contrast(idea.colors.ink, pal[p]) >= 150 ? idea.colors.ink : lum(pal[p]) > 127 ? "#0A0A0A" : "#FFFFFF");
+      // Raden vid märket är framsidans huvudrad i Logopanelen. I en egen skiss är huvudraden texten längs halsduken,
+      // och underraden står vid märket.
+      const line = up(skiss ? idea.front.sub : idea.front.main).slice(0, PANEL_LINE_MAX);
+      const along = skiss ? [up(idea.front.main).slice(0, LAYOUT.text), up(idea.back.main || idea.front.main).slice(0, LAYOUT.text)] : ["", ""];
+      // Texten längs halsduken står på bottnen: radens färg om den syns där, annars panelens, annars svart eller vitt.
+      const kg = !along[0] && !along[1] ? k : contrast(pal[k], pal[g]) >= 90 ? k : contrast(pal[p], pal[g]) >= 90 ? p : put(lum(pal[g]) > 127 ? "#0A0A0A" : "#FFFFFF");
+
+      // Ränderna. Måtten rättas så att de ryms: först krymper mellanrummet, sedan randen, och sist stryks ränder.
+      const st = lay.stripes;
+      const rander = st ? st.colors.map((h) => put(h)).filter((i) => i !== g) : [];
+      const fit = (n: number, mm: number, gap: number, room: number) => {
+        while (n > 1 && n * mm + (n - 1) * gap > room) {
+          if (gap > 3) gap = Math.max(3, Math.floor((room - n * mm) / (n - 1)));
+          else if (mm > 3) mm = Math.max(3, Math.floor((room - (n - 1) * gap) / n));
+          else n--;
+        }
+        return { n, mm: Math.max(3, Math.min(mm, room)), gap };
+      };
+      const langs = st?.dir === "langs" && rander.length > 0;
+      const tvars = st?.dir === "tvars" && rander.length > 0;
+      const first = Math.max(EDGE_MM, st?.first ?? EDGE_MM);
+      // Utrymmet tvärs över: längsränder håller sig innanför den fria kanten mot vikningen, 10 nålar från varje långsida.
+      const f = st ? fit(rander.length, st.mm, st.gap, tvars ? 240 : st.place === "kant" ? W_MM - EDGE_MM - first : st.place === "bada" ? (W_MM - 2 * first - 8) / 2 : W_MM - 2 * EDGE_MM) : { n: 0, mm: 0, gap: 0 };
+      const used = rander.slice(0, f.n);
+      const total = f.n * f.mm + Math.max(0, f.n - 1) * f.gap;
+      const run = (ys: Yarn[]): Stripe[] => ys.flatMap((yarn, i) => [{ yarn, mm: f.mm }, ...(i < ys.length - 1 ? [{ yarn: g, mm: f.gap }] : [])]).filter((s) => s.mm > 0);
+      /** Bottnen som blir fri mitt på halsduken när ränderna ligger vid båda långsidorna. */
+      const free = W_MM - 2 * (first + total);
+      // Tvärs över halsduken, räknat från den långsida som blir vänster när märkets ände hänger nedåt. I Logopanelen
+      // sitter den första randen 30 mm in, och resten av bredden är fri på andra sidan, som i skissen.
+      const across = (vanster: boolean): Stripe[] => {
+        const list: Stripe[] =
+          st?.place === "mitt"
+            ? [{ yarn: g, mm: (W_MM - total) / 2 }, ...run(used), { yarn: g, mm: (W_MM - total) / 2 }]
+            : st?.place === "bada"
+              ? [{ yarn: g, mm: first }, ...run(used), { yarn: g, mm: free }, ...run([...used].reverse()), { yarn: g, mm: first }]
+              : [{ yarn: g, mm: first }, ...run(used), { yarn: g, mm: W_MM - first - total }];
         return vanster ? list : list.reverse();
       };
-      const line = up(idea.front.main).slice(0, PANEL_LINE_MAX);
-      // Framsidan har panelen i sin högra ände. Baksidan ses bakifrån, där samma ände är den vänstra: delarna kommer
-      // i omvänd ordning och märket vrids åt andra hållet, så att panelen sitter i samma ände på båda sidor och
-      // vikkanten är vit hela vägen runt.
+      // Tvärränder: en grupp i varje ände, eller gruppen upprepad över hela halsduken. En ensam färg utan mellanrum
+      // får bottnen som varannan rand.
+      const group = run(used);
+      const period: Stripe[] = [...group, ...(f.gap > 0 || used.length === 1 ? [{ yarn: g, mm: f.gap > 0 ? f.gap : f.mm }] : [])];
+
+      // Framsidan har märkets ände till höger. Baksidan ses bakifrån, där samma ände är den vänstra: delarna kommer i
+      // omvänd ordning och märket vrids åt andra hållet, så att panelen sitter i samma ände på båda sidor, ränderna
+      // möts vid vikkanten och varje tvärrand är ett helt varv.
       const face = (bak: boolean): Face => {
-        const delar: Section[] = [
-          { fill: rander.length ? { kind: "hoops", stripes: fran(bak) } : solid(g) },
-          wantsCrest
-            ? { mm: PANEL.mark, fill: solid(w), content: { kind: "crest", yarns: [...new Set([...marks, w, k])], turn: bak ? 1 : -1 }, pad: [14, EDGE_MM] }
-            : { mm: PANEL.mark, fill: solid(w), content: { kind: "text", lines: [up(club.shortName)], font, yarn: k, rotate: true }, pad: [40, EDGE_MM] },
-          ...(line ? [{ mm: PANEL.text, fill: solid(w), content: { kind: "text" as const, lines: [line], font, yarn: k, rotate: true }, pad: [7, 44] as [number, number] }] : []),
-          // Ett smalt band i bottnens färg sist, så att ändraderna och fransen får bottnens färg och inte panelens.
-          { mm: PANEL.band, fill: solid(g) },
-        ];
-        return { sections: bak ? delar.reverse() : delar };
+        const tx = along[bak ? 1 : 0];
+        const yarnsOf = [...new Set([...marks, p, k])];
+        const markAt = (right: boolean): Section[] => {
+          if (!lay.mark) return [];
+          if (lay.mark.hangs) {
+            const turn = ((right ? -1 : 1) * (bak ? -1 : 1)) as 1 | -1;
+            const mark: Section = wantsCrest
+              ? { mm: PANEL.mark, fill: solid(p), content: { kind: "crest", yarns: yarnsOf, turn }, pad: [14, EDGE_MM] }
+              : { mm: PANEL.mark, fill: solid(p), content: { kind: "text", lines: [up(club.shortName)], font, yarn: k, rotate: true }, pad: [40, EDGE_MM] };
+            const row: Section[] = line ? [{ mm: PANEL.text, fill: solid(p), content: { kind: "text", lines: [line], font, yarn: k, rotate: true }, pad: [7, 44] }] : [];
+            // Raden står mellan märket och änden.
+            return right ? [mark, ...row] : [...row, mark];
+          }
+          // Liggande märke, som på en klassisk halsduk, med raden bredvid in mot mitten.
+          const mark: Section = wantsCrest
+            ? { mm: 170, fill: solid(p), content: { kind: "crest", yarns: yarnsOf, plate: contrast(pal[k], pal[p]) >= contrast(pal[g], pal[p]) ? k : g }, pad: [12, EDGE_MM] }
+            : { mm: 170, fill: solid(p), content: { kind: "text", lines: [up(club.shortName)], font, yarn: k, stretch: true }, pad: [14, 40] };
+          const row: Section[] = line ? [{ mm: Math.max(120, 50 + line.length * 24), fill: solid(p), content: { kind: "text", lines: [line], font, yarn: k }, pad: [12, 46] }] : [];
+          return right ? [...row, mark] : [mark, ...row];
+        };
+        // Två ord på var sida om märket får samma versalhöjd, den minsta av dem.
+        const words = (t: string, pair = false): Section => ({ mm: Math.min(600, Math.max(240, 70 + t.length * 34)), fill: solid(g), content: { kind: "text", lines: [t], font, yarn: kg, ...(pair ? { stretch: false, group: "ord" } : { stretch: t.length <= 8 }) }, pad: [18, 24] });
+        const plain = (flip = false): Section => (langs ? { fill: { kind: "hoops", stripes: across(bak) } } : tvars && st?.place === "hela" ? { fill: { kind: "bars", stripes: period }, flip } : { fill: solid(g) });
+        const ends: Section[] = tvars && st?.place === "andar" ? [{ mm: total, fill: { kind: "bars", stripes: group } }] : [];
+        const band: Section[] = ends.length ? [] : [{ mm: PANEL.band, fill: solid(g) }];
+
+        let body: Section[];
+        if (lay.mark?.at === "mitt") {
+          // Märket mitt på, med texten på var sida: två ord delas runt märket, ett ensamt ord står på båda sidor.
+          const at = tx.lastIndexOf(" ", Math.ceil(tx.length / 2));
+          const [a, b] = !tx ? ["", ""] : at > 0 ? [tx.slice(0, at), tx.slice(at + 1)] : [tx, tx];
+          const [l, r] = bak ? [b, a] : [a, b];
+          body = [plain(), ...(l ? [words(l, true)] : []), ...markAt(true), ...(r ? [words(r, true)] : []), plain(true)];
+        } else if (!tx) body = [plain()];
+        else if (langs && st?.place === "bada" && free >= 50) body = [{ fill: { kind: "hoops", stripes: across(bak) }, content: { kind: "text", lines: [tx], font, yarn: kg, stretch: tx.length <= 8 }, pad: [26, first + total + 5] }];
+        else if (langs || (tvars && st?.place === "hela")) body = [plain(), words(tx), plain(true)];
+        else body = [{ fill: solid(g), content: { kind: "text", lines: [tx], font, yarn: kg, stretch: tx.length <= 8 }, pad: [30, 24] }];
+
+        const delar: Section[] =
+          lay.mark?.at === "ande"
+            ? [...ends, ...body, ...markAt(true), ...band, ...ends.map((s) => ({ ...s, flip: true }))]
+            : lay.mark?.at === "andar"
+              ? [...ends, ...band, ...markAt(false), ...body, ...markAt(true), ...band, ...ends.map((s) => ({ ...s, flip: true }))]
+              : [...ends, ...body, ...ends.map((s) => ({ ...s, flip: true }))];
+        // Bakifrån räknas tvärränderna från andra hållet, så att de hamnar på samma varv som framsidans.
+        return { sections: bak ? delar.reverse().map((s) => (s.fill.kind === "bars" ? { ...s, flip: !s.flip } : s)) : delar };
       };
       front = face(false);
       back = face(true);
@@ -427,7 +519,7 @@ export function buildDesign(club: ScarfClub, idea: ScarfIdea, has: { crest: bool
     }
   }
 
-  return { design: { palette, front, back, backReads: "hold-up" }, uses: { crest: wantsCrest, portrait: wantsPortrait, art: wantsArt }, consent };
+  return { design: { palette, front, back, backReads: "hold-up" }, uses: { crest: usesCrest, portrait: wantsPortrait, art: wantsArt }, consent };
 }
 
 /** Längsta raden under märket i receptet Logopanel. */
@@ -465,6 +557,7 @@ export function panelIdeas(club: Pick<ScarfClub, "crestColors">, line: string, s
     art: null,
     number: "",
     roster: [],
+    layout: panelLayout(club, ground),
   }));
 }
 

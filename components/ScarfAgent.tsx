@@ -7,7 +7,7 @@ import { EditDialog, type ScarfEditResult } from "@/components/ScarfEdit";
 import { ScarfHero } from "@/components/ScarfHero";
 import { demoHeaders, demoPa, foljDemo, sattDemo } from "@/components/scarfDemolage";
 import { ChooseDialog, MaterialView, relinkPoster } from "@/components/ScarfMaterial";
-import { Badge, FactoryDialog, LEVEL, Pictures, QUIET, ScarfActions, downloadZip, type ScarfInfo } from "@/components/ScarfParts";
+import { Badge, FactoryDialog, LEVEL, Pictures, QUIET, ScarfActions, downloadZip, fileToJpeg, type ScarfInfo } from "@/components/ScarfParts";
 import { ClubPicker, OwnLogoDialog, type PickLite } from "@/components/ScarfPick";
 import { SCARF } from "@/lib/scarf";
 import type { ScarfReview } from "@/lib/scarfAgent";
@@ -55,7 +55,17 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return json as T;
 }
 
-const strip = (i: IdeaView): ScarfIdea => ({ id: i.id, title: i.title, why: i.why, signal: i.signal, recipe: i.recipe, front: i.front, back: i.back, font: i.font, colors: i.colors, icon: i.icon, art: i.art, number: i.number, roster: i.roster });
+const strip = (i: IdeaView): ScarfIdea => ({ id: i.id, title: i.title, why: i.why, signal: i.signal, recipe: i.recipe, front: i.front, back: i.back, font: i.font, colors: i.colors, icon: i.icon, art: i.art, number: i.number, roster: i.roster, ...(i.layout ? { layout: i.layout } : {}) });
+
+/** En skiss som PDF skickas som den är; servern läser första sidan. */
+const pdfUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    if (file.size > 8_000_000) return reject(new Error("PDF-filen är för stor – välj en under 8 MB."));
+    const reader = new FileReader();
+    reader.onload = () => resolve(`data:application/pdf;base64,${String(reader.result).split(",")[1] ?? ""}`);
+    reader.onerror = () => reject(new Error("Kunde inte läsa PDF-filen."));
+    reader.readAsDataURL(file);
+  });
 
 const lum = (hex: string) => parseInt(hex.slice(1, 3), 16) * 0.299 + parseInt(hex.slice(3, 5), 16) * 0.587 + parseInt(hex.slice(5, 7), 16) * 0.114;
 /** Startknappens färg: klubbens bärande färg, om den syns mot vitt. */
@@ -106,6 +116,9 @@ export function ScarfAgent() {
   const [sources, setSources] = useState<SourceStatus[]>([]);
   const [mode, setMode] = useState<"ai" | "demo" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  /** Körningen utgick från en uppladdad skiss; `missing` är det i skissen som läsagenten inte kunde återge. */
+  const [bySketch, setBySketch] = useState(false);
+  const [missing, setMissing] = useState<string[] | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [factory, setFactory] = useState(false);
@@ -127,6 +140,7 @@ export function ScarfAgent() {
   const [savedN, setSavedN] = useState(0);
   const start = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const sketchRef = useRef<HTMLInputElement>(null);
   /** Loggan laddas upp från klubbväljaren: då ska den få ett namn direkt. */
   const nameNext = useRef(false);
   const live = useRef(0);
@@ -194,7 +208,8 @@ export function ScarfAgent() {
   const allowed = WISHES.filter((w) => !pick.brand || BRAND_WISHES.includes(w.id));
   const want = allowed.filter((w) => wishes.includes(w.id)).map((w) => w.id);
 
-  const run = async () => {
+  /** En körning. Med en skiss läser läsagenten upplägget ur den; annars tar idéagenten fram tre förslag ur signalerna. */
+  const run = async (sketch?: string) => {
     if (running) return;
     const id = ++live.current;
     const alive = () => live.current === id;
@@ -207,6 +222,8 @@ export function ScarfAgent() {
     setProfile(null);
     setMode(null);
     setNote(null);
+    setBySketch(Boolean(sketch));
+    setMissing(null);
     setEditing(null);
     setChoosing(false);
     setChosen(null);
@@ -226,11 +243,20 @@ export function ScarfAgent() {
       setSources(s.sources);
 
       setStep(3);
-      loader.stage(`${s.signals.length} signaler hittade – agenten tar fram tre förslag`, 34, 40000);
-      const { mode: m, ideas, note: why, signals: used } = await post<{ mode: "ai" | "demo"; note: string | null; signals?: Signal[]; ideas: IdeaView[] }>("/api/v1/scarf/agent/ideas", { clubId, signals: s.signals, count: COUNT, want, wish: wish.trim() || undefined });
+      loader.stage(sketch ? "Läsagenten läser skissen – botten, ränder, märke och text" : `${s.signals.length} signaler hittade – agenten tar fram tre förslag`, 34, 40000);
+      const {
+        mode: m,
+        ideas,
+        note: why,
+        signals: used,
+        missing: lost,
+      } = sketch
+        ? await post<{ mode: "ai" | "demo"; note: string | null; signals?: Signal[]; ideas: IdeaView[]; missing?: string[] }>("/api/v1/scarf/agent/sketch", { clubId, sketch })
+        : await post<{ mode: "ai" | "demo"; note: string | null; signals?: Signal[]; ideas: IdeaView[]; missing?: string[] }>("/api/v1/scarf/agent/ideas", { clubId, signals: s.signals, count: COUNT, want, wish: wish.trim() || undefined });
       if (!alive()) return;
       setMode(m);
       setNote(why);
+      if (sketch) setMissing(lost ?? []);
       // Beställarens egen önskan kommer tillbaka som en signal bland de andra.
       if (used) setSignals(used);
       setItems(ideas.map((idea) => ({ key: idea.id, idea, state: "kö", files: {}, strokes: [] })));
@@ -443,7 +469,7 @@ export function ScarfAgent() {
               </button>
             </div>
             {/* På mobilen kommer knappen sist, efter önskemålen. */}
-            <button type="button" onClick={run} disabled={running || making} className="order-3 inline-flex h-16 w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-2xl px-7 text-[18px] font-semibold tracking-tight shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition hover:brightness-110 active:scale-[0.995] disabled:opacity-60 md:order-2 md:w-auto" style={{ background: action, color: lum(action) > 160 ? "#1D1D1F" : "#FFFFFF" }}>
+            <button type="button" onClick={() => void run()} disabled={running || making} className="order-3 inline-flex h-16 w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-2xl px-7 text-[18px] font-semibold tracking-tight shadow-[0_10px_30px_rgba(0,0,0,0.18)] transition hover:brightness-110 active:scale-[0.995] disabled:opacity-60 md:order-2 md:w-auto" style={{ background: action, color: lum(action) > 160 ? "#1D1D1F" : "#FFFFFF" }}>
               {running ? "Agenten arbetar …" : items.length ? "Skapa tre nya förslag" : "Skapa tre förslag"}
               {!running && (
                 <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5 fill-none stroke-current" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -470,7 +496,31 @@ export function ScarfAgent() {
                     </button>
                   );
                 })}
-                <input value={wish} maxLength={WISH_MAX} disabled={running} onChange={(e) => setWish(e.target.value)} placeholder="Egen önskan, t.ex. Derby mot AIK" aria-label="Egen önskan" className="h-10 w-full min-w-0 rounded-full border border-black/[0.12] px-4 text-[14px] outline-none placeholder:text-[#86868B] focus:border-[#1D1D1F] disabled:opacity-50 md:w-auto md:min-w-[260px] md:flex-1" />
+                <input value={wish} maxLength={WISH_MAX} disabled={running} onChange={(e) => setWish(e.target.value)} placeholder="Egen önskan, t.ex. Derby mot AIK" aria-label="Egen önskan" className="h-10 w-full min-w-0 rounded-full border border-black/[0.12] px-4 text-[14px] outline-none placeholder:text-[#86868B] focus:border-[#1D1D1F] disabled:opacity-50 md:w-auto md:min-w-[220px] md:flex-1" />
+                {/* En färdig skiss i stället för önskemål: läsagenten stickar den som den är ritad, med den valda klubbens märke. */}
+                <input
+                  ref={sketchRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,application/pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    setError(null);
+                    try {
+                      void run(f.type === "application/pdf" ? await pdfUrl(f) : await fileToJpeg(f, 1600));
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Kunde inte läsa skissen.");
+                    }
+                  }}
+                />
+                <button type="button" disabled={running || making} onClick={() => sketchRef.current?.click()} title="Har du redan en skiss? Ladda upp den, så stickas halsduken som den är ritad – med den valda klubbens märke." className="inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-black/[0.12] px-3.5 text-[14px] font-medium text-[#1D1D1F] transition hover:border-black/40 disabled:opacity-50 md:w-auto">
+                  <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+                  </svg>
+                  Ladda upp en skiss
+                </button>
               </div>
             </div>
           </div>
@@ -489,10 +539,11 @@ export function ScarfAgent() {
           <ol className="mt-7 flex flex-wrap items-center justify-center gap-x-4 gap-y-2" aria-label="Flödets steg">
             {STEPS.map((s) => {
               const state = s.n === 8 ? (made ? "klar" : making ? "nu" : "väntar") : step === 7 || s.n < current ? "klar" : s.n === current && running ? "nu" : "väntar";
+              const [title, text] = bySketch && s.n === 2 ? ["Skissen", "Skissen laddas upp tillsammans med klubbens märke."] : bySketch && s.n === 3 ? ["Upplägg", "Läsagenten läser botten, ränder, märke och text ur skissen."] : [s.title, s.text];
               return (
-                <li key={s.n} title={s.text} className={`flex items-center gap-1.5 text-[12.5px] font-medium ${state === "väntar" ? "text-[#A1A1A6]" : "text-[#1D1D1F]"}`}>
+                <li key={s.n} title={text} className={`flex items-center gap-1.5 text-[12.5px] font-medium ${state === "väntar" ? "text-[#A1A1A6]" : "text-[#1D1D1F]"}`}>
                   <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-semibold ${state === "klar" ? "bg-[#1E8E3E] text-white" : state === "nu" ? "bg-[#1D1D1F] text-white" : "bg-[#E8E8ED] text-[#86868B]"}`}>{state === "klar" ? "✓" : s.n}</span>
-                  {s.title}
+                  {title}
                 </li>
               );
             })}
@@ -535,7 +586,7 @@ export function ScarfAgent() {
               </dl>
             </div>
 
-            {signals.length > 0 && (
+            {signals.length > 0 && !bySketch && (
               <details className="group mt-3 rounded-3xl border border-black/[0.08] px-5 py-4 sm:px-6">
                 <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-[13.5px] [&::-webkit-details-marker]:hidden">
                   <span className="font-semibold">Signaler som blev halsdukar</span>
@@ -612,6 +663,8 @@ export function ScarfAgent() {
                   <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{items.length ? (running ? `${done.length} av ${items.length} halsdukar klara` : `${approved.length} av ${items.length} halsdukar klara för stickeriet`) : "Agenten tar fram idéer …"}</h2>
                   {mode === "demo" && note && <p className="max-w-sm text-[12.5px] text-[#86868B]">{note}</p>}
                 </div>
+                {/* Läsagentens besked: det i skissen som byggstenarna inte kunde återge. */}
+                {missing && items.length > 0 && <p className="mt-2 text-[13.5px] text-[#6E6E73]">{missing.length ? `Kunde inte återges ur skissen: ${missing.join("; ")}.` : "Allt i skissen gick att återge."}</p>}
                 <div className="mt-5 grid gap-5 lg:grid-cols-2">
                   {items.map((it) => (
                     <ScarfCard key={it.key} item={it} clubId={ran.ref} club={profile.name} crest={profile.crest} everyday={profile.kind === "brand"} chosen={it.key === chosen} onEdit={() => setEditing(it.key)} />
@@ -669,7 +722,7 @@ export function ScarfAgent() {
           onClose={() => setNaming(false)}
         />
       )}
-      {edited?.knit && <EditDialog key={edited.key} title={edited.idea.title} idea={edited.idea} photoFile={edited.files.photoFile ?? null} strokes={edited.strokes} canAsk={mode === "ai" && edited.idea.recipe !== "panel"} onSave={(next) => void rework(edited, next)} onClose={() => setEditing(null)} />}
+      {edited?.knit && <EditDialog key={edited.key} title={edited.idea.title} idea={edited.idea} photoFile={edited.files.photoFile ?? null} strokes={edited.strokes} canAsk={mode === "ai" && !["panel", "skiss"].includes(edited.idea.recipe)} swatches={profile?.yarns.map((y) => y.hex) ?? []} onSave={(next) => void rework(edited, next)} onClose={() => setEditing(null)} />}
 
       <IFKLoader state={loader.state} crestUrl={pick.crest} lines={pick.lines.length ? pick.lines : undefined} doneLine={pick.done} wide={pick.brand} />
     </main>

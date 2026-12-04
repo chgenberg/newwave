@@ -79,10 +79,10 @@ type RawIdea = {
 };
 
 /**
- * Recepten språkmodellen väljer bland. Logopanelen är beställarens eget upplägg (önskemålet Logopanel) och görs utan
- * modellen, så den står inte här.
+ * Recepten språkmodellen väljer bland. Logopanelen (önskemålet Logopanel) och en egen skiss (läsagenten) är
+ * beställarens egna upplägg och görs inte av idéagenten, så de står inte här.
  */
-const AGENT_RECIPES: RecipeId[] = RECIPE_IDS.filter((r) => r !== "panel");
+const AGENT_RECIPES: RecipeId[] = RECIPE_IDS.filter((r) => r !== "panel" && r !== "skiss");
 
 const schema = (club: Club, signals: Signal[], recipes: RecipeId[] = AGENT_RECIPES) => {
   const colors = { type: "string", enum: club.palette.map((c) => c.hex) };
@@ -415,7 +415,7 @@ ${brand ? "Varumärkets" : "Klubbens"} riktlinjer:
 ${club.agent.guidelines.map((g) => `- ${g}`).join("\n")}
 ${club.rules.filter((r) => !/DTG|digitaltryck/i.test(r)).map((r) => `- ${r}`).join("\n")}
 
-${idea.recipe === "panel" ? "Den här halsduken följer beställarens egen skiss: tunna ränder i märkets färger längs halsduken och märket på en vit panel i ena änden. Upplägget, färgerna och märket är beställarens val och ska inte räknas emot halsduken. Märket är deras eget och får inte ändras: mycket små rader inne i märket går inte att sticka läsbart, och räknas inte mot läsbarheten – nämn det i stället som en punkt att provsticka. Bedöm det som går att påverka: kontrasten, proportionerna och raden under märket.\n\n" : ""}${PERSONAL.includes(idea.recipe) ? "Den här halsduken bär namn, nummer, ansikte eller namnteckning. Den stickas först när klubben och personen har godkänt det skriftligt, och namnen i korrekturet är påhittade exempel – räkna därför inte namn, nummer, porträtt eller namnteckningar som ett regelbrott.\n\n" : ""}${idea.recipe === "autograf" ? "Namnteckningarna är autografer skrivna för hand. De ska se ut som namnteckningar och behöver inte gå att läsa bokstav för bokstav – bedöm läsbarheten på rubriken och baksidans text.\n\n" : ""}Bilden är ett korrektur: framsidan överst och baksidan under, som de ser ut stickade i jacquard med fransar. ${brand ? "Loggan" : "Skölden"} är den officiella och ska inte räknas som ett fel. Halsduken är cirka 130 cm lång och ses oftast på några meters håll.
+${idea.recipe === "panel" || idea.recipe === "skiss" ? `Den här halsduken följer beställarens egen skiss${idea.recipe === "panel" ? ": tunna ränder i märkets färger längs halsduken och märket på en vit panel i ena änden" : ", läst av läsagenten"}. Upplägget, färgerna och märket är beställarens val och ska inte räknas emot halsduken. Märket är deras eget och får inte ändras: mycket små rader inne i märket går inte att sticka läsbart, och räknas inte mot läsbarheten – nämn det i stället som en punkt att provsticka. Raden vid märket är liten med flit, som i skissen, och maskinkontrollen har redan godkänt dess storlek: räkna inte den, och inte heller smala ränder, mot läsbarheten. Bedöm det som går att påverka: kontrasten mellan färgerna och proportionerna.\n\n` : ""}${PERSONAL.includes(idea.recipe) ? "Den här halsduken bär namn, nummer, ansikte eller namnteckning. Den stickas först när klubben och personen har godkänt det skriftligt, och namnen i korrekturet är påhittade exempel – räkna därför inte namn, nummer, porträtt eller namnteckningar som ett regelbrott.\n\n" : ""}${idea.recipe === "autograf" ? "Namnteckningarna är autografer skrivna för hand. De ska se ut som namnteckningar och behöver inte gå att läsa bokstav för bokstav – bedöm läsbarheten på rubriken och baksidans text.\n\n" : ""}Bilden är ett korrektur: framsidan överst och baksidan under, som de ser ut stickade i jacquard med fransar. ${brand ? "Loggan" : "Skölden"} är den officiella och ska inte räknas som ett fel. Halsduken är cirka 130 cm lång och ses oftast på några meters håll.
 
 Betygsätt 1–10:
 - sales: hur troligt är det att en ${brand ? "kund eller medarbetare" : "supporter"} köper och bär den?

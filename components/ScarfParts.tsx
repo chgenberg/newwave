@@ -210,7 +210,8 @@ async function toDataUrl(src: string) {
   });
 }
 
-export function fileToJpeg(file: File): Promise<string> {
+/** Bilden som JPG, nedskalad så att längsta sidan är högst `max` bildpunkter. */
+export function fileToJpeg(file: File, max = 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) return reject(new Error("Välj en bildfil (JPG, PNG eller WebP)."));
     if (file.size > 15_000_000) return reject(new Error("Bilden är för stor – välj ett foto under 15 MB."));
@@ -218,11 +219,15 @@ export function fileToJpeg(file: File): Promise<string> {
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const scale = Math.min(1, max / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
       c.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      const ctx = c.getContext("2d")!;
+      // En genomskinlig botten blir vit och inte svart i JPG-filen.
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL("image/jpeg", 0.9));
     };
     img.onerror = () => {

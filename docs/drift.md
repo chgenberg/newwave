@@ -106,6 +106,33 @@ fram sin halsduk själva i verktyget.
   säger det). Märket blir högst 15 cm brett: mycket små rader inne i märket går inte att sticka läsbart. Ladda då upp en
   version av loggan utan den lilla raden, om varumärkets regler tillåter det.
 
+### Halsduksagenten: Ladda upp en skiss (läsagenten)
+
+Knappen **Ladda upp en skiss** på halsduksagentens sida gör en färdig skiss till stickade halsdukar utan fler steg:
+läsagenten läser bottnen, ränderna, märkets plats och raderna ur skissen, och halsduken visas stickad direkt – med
+maskinkontrollen, granskaren och stickfilerna som för alla andra halsdukar.
+
+- **Så används det:** välj klubben eller ladda upp loggan först (märket stickas från sin egen fil, inte från skissen),
+  tryck Ladda upp en skiss och välj en bild (JPG, PNG, WebP) eller en PDF (första sidan läses). Visar skissen samma
+  halsduk i flera färgställningar blir det ett kort per färgställning, högst tre. Över korten står vad läsagenten inte
+  kunde återge – till exempel mönster, ikoner, toningar, eller att märkets minsta text blir för liten att sticka.
+- **Ändra efteråt:** knappen Ändra på kortet har bottnens färg, ränderna (inga, längs eller tvärs; varje rands färg,
+  lägg till och ta bort; plats, bredd, mellanrum och avstånd från kanten) och märket (i ena änden, i båda, mitt på
+  eller inget; fältets färg; stående eller liggande), utöver texterna. Halsduken stickas om utan språkmodellen och
+  byter namn efter bottnen. Samma ruta finns på Logopanelens halsdukar.
+- **Så är det byggt:** ett upplägg (`ScarfLayout` i `lib/scarfLayout.ts`) beskriver halsduken i byggstenar, och
+  recepten `skiss` och `panel` i `lib/scarfRecipes.ts` gör det till en design med motorns vanliga delar. Logopanelen
+  är ett färdigt upplägg (`panelLayout`) och ger samma stickfil som förut, maska för maska. Läsagenten
+  (`lib/scarfSketch.ts`, rutten `POST /api/v1/scarf/agent/sketch`) är ett anrop till språkmodellen med skissen och
+  märket som bilder; färgerna rättas sedan mot skissens egna bildpunkter och byts mot märkets garn där det är samma
+  färg (skissens marinblå blir märkets blå), så att garnerna ryms i maskinens sju.
+- **Reglerna gäller alltid:** receptet rättar måtten, inte läsagenten. Längsränder håller 10 nålar från vikkanterna,
+  ränder som inte ryms blir smalare eller stryks, tvärränder ligger på samma varv fram och bak, och ändvarven är
+  enfärgade. Maskinkontrollen stoppar det som ändå inte går att sticka.
+- **Att tänka på:** byggstenarna är botten, ränder med samma bredd, ett märke med en kort rad och en text längs
+  halsduken. Mönster, ikoner, toningar och diagonaler återges inte – läsagenten säger det i sin rad. I demoläget spelas
+  samma skiss för samma klubb upp som den lästes förra gången.
+
 ### Kopplingen mot New Waves Merch API
 
 Blankplaggen hämtas ur API:et, och produkterna förbereds hos oss (tryckfil, placeringsbild, produktbilder och JSON).

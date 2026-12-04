@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { FONT_KEYS, ICONS, type FontKey, type IconId, type SignStroke } from "./scarfDesign";
 import { facePreview, knitDesign, sheetPreview, type Knitted } from "./scarfEngine";
+import { LAYOUT } from "./scarfLayout";
 import { inspect, type ProductionReport } from "./scarfProduction";
 import { RECIPE_IDS, buildDesign, type Built, type RecipeId, type ScarfClub, type ScarfIdea } from "./scarfRecipes";
 import { loadFile } from "./store";
@@ -13,6 +14,14 @@ import type { Club } from "./types";
 
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const line = (max: number) => z.string().max(max);
+
+/** Upplägget i byggstenar (recepten Logopanel och Egen skiss). Måtten rättas av receptet, så här räcker rimliga tal. */
+export const LayoutSchema = z.object({
+  stripes: z
+    .object({ dir: z.enum(["langs", "tvars"]), place: z.enum(["kant", "mitt", "bada", "hela", "andar"]), colors: z.array(hex).max(LAYOUT.colors), mm: z.number().min(0).max(400), gap: z.number().min(0).max(400), first: z.number().min(0).max(400) })
+    .nullable(),
+  mark: z.object({ at: z.enum(["ande", "andar", "mitt"]), panel: hex, hangs: z.boolean() }).nullable(),
+});
 
 export const IdeaSchema = z.object({
   id: z.string().max(60),
@@ -28,6 +37,7 @@ export const IdeaSchema = z.object({
   art: z.string().max(500).nullable(),
   number: z.string().max(2),
   roster: z.array(z.string().max(24)).max(18),
+  layout: LayoutSchema.nullish(),
 });
 
 export const ART_FILE = /^[0-9a-f-]{36}\.png$/;
@@ -95,8 +105,9 @@ export async function knitIdea(club: ScarfClub | Club, idea: ScarfIdea, opts: Sc
     if (again.checks.every((c) => c.id !== "loose" || c.level === "ok")) [knit, report] = [cleaned, again];
   }
   const text = (side: { main: string; sub: string }) => [side.main, side.sub].filter(Boolean).join(" / ") || "ingen text";
-  // Logopanelen har samma rad under märket på båda sidor.
-  return { built, knit, report, front: idea.recipe === "bar" ? "ingen text" : text(idea.front), back: text(idea.recipe === "panel" ? idea.front : idea.back) };
+  // Logopanelen har samma rad under märket på båda sidor. En egen skiss har samma text bak som fram om ingen annan anges.
+  const back = idea.recipe === "panel" ? idea.front : idea.recipe === "skiss" ? { main: idea.back.main || idea.front.main, sub: idea.front.sub } : idea.back;
+  return { built, knit, report, front: idea.recipe === "bar" ? "ingen text" : text(idea.front), back: text(back) };
 }
 
 const jpgUrl = async (png: Buffer) => `data:image/jpeg;base64,${(await sharp(png).flatten({ background: "#F5F5F7" }).jpeg({ quality: 86 }).toBuffer()).toString("base64")}`;
