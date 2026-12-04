@@ -4,6 +4,7 @@ import { CollectionBuilder, type Preset, type SavedDesign } from "@/components/p
 import { Info } from "@/components/poc/craft/Info";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
 import { requireRole } from "@/lib/poc/auth";
+import { DEMOLAGE_PARAM } from "@/lib/poc/demolage";
 import { scarfPreviewUrl } from "@/lib/poc/build";
 import { seasonById } from "@/lib/poc/seasons";
 import { designUsage, listDesigns } from "@/lib/poc/store";
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Craft · Klubbkollektion" };
 const SAMPLE = "storvreta-ibk";
 
 /** Förvalen i adressen: kontraktet med säsongerna i docs/poc-flode.md. */
-const PARAMS = ["mall", "design", "produkter", "namn", "klubbar", "sport", "lan", "kommun", "sasong"] as const;
+const PARAMS = ["mall", "design", "produkter", "namn", "klubbar", "sport", "lan", "kommun", "sasong", DEMOLAGE_PARAM] as const;
 type Params = Partial<Record<(typeof PARAMS)[number], string | string[]>>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
@@ -71,7 +72,8 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
           Gör en design en gång – ett wordmark eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
         </Info>
       </div>
-      <CollectionBuilder templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} />
+      {/* Nyckeln gör att nya förval i adressen – som demoknappens – börjar om flödet med dem. */}
+      <CollectionBuilder key={here.toString()} templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} demo={one(p[DEMOLAGE_PARAM]) === "1"} />
     </div>
   );
 }

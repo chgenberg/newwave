@@ -3,6 +3,7 @@ import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { CopySchema, FILM_CHANNELS, IMAGE_CHANNELS, type FilmChannel, type ImageChannel } from "@/lib/scarfChannels";
 import { scarfClub, sportOf } from "@/lib/scarfClub";
 import { createScarfCopy, demoScarfCopy, frontOf, mediaFor } from "@/lib/scarfContent";
+import { demoSvar } from "@/lib/scarfDemoMinne";
 import { renderFilm } from "@/lib/scarfFilm";
 import { FilesShape, IdeaSchema, PHOTO_FILE } from "@/lib/scarfFlow";
 import { scarfAllowed, scarfLimit } from "@/lib/scarfLimit";
@@ -36,7 +37,14 @@ const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<n
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
-  const body = parsed.data;
+  const steg = parsed.data.step;
+  // I demoläget spelas materialet upp. Sparas gör bara det som blev helt: texter från språkmodellen, båda
+  // fotografierna och en film som gick att klippa.
+  const helt = (svar: Record<string, unknown>) => (steg === "copy" ? svar.mode !== "demo" : steg === "photo" ? Array.isArray(svar.photos) && svar.photos.length === 2 : steg === "film" ? Boolean(svar.film) : true);
+  return demoSvar(req, ["content", parsed.data], steg === "photo" ? 1200 : steg === "copy" ? 800 : 500, helt, () => svara(req, parsed.data));
+}
+
+async function svara(req: Request, body: z.infer<typeof Body>): Promise<Response> {
   const limited = scarfLimit(req, body.step === "copy" ? "copy" : body.step === "film" ? "film" : "media");
   if (limited) return limited;
   const found = await scarfClub(body.clubId);

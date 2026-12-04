@@ -300,12 +300,15 @@ export function CollectionBuilder({
   designs: initialDesigns,
   preset = {},
   catalogNote = "plaggen är platshållare tills Crafts produktdata finns",
+  demo = false,
 }: {
   templates: TemplateOption[];
   products: ProductOption[];
   designs: SavedDesign[];
   preset?: Preset;
   catalogNote?: string;
+  /** Demoläget: kollektionen märks som demo, så att klubbarnas fotografier återanvänds i stället för att göras om. */
+  demo?: boolean;
 }) {
   // 1. Designerna
   const [mode, setMode] = useState<"ordmall" | "fil" | "sparad">(preset.designIds?.length && !preset.templates?.length ? "sparad" : "ordmall");
@@ -372,8 +375,8 @@ export function CollectionBuilder({
   const [run, setRun] = useState<Run | null>(null);
   /** Kollektionen är godkänd och sidan Sociala medier öppnas. */
   const [leaving, setLeaving] = useState(false);
-  /** Steget som visas. Med en förvald design börjar guiden på produkterna. */
-  const [steg, setSteg] = useState<StegId>(() => (chosen.length ? "produkter" : "design"));
+  /** Steget som visas. Med en förvald design börjar guiden på produkterna – utom i demoläget, där varje steg ska visas. */
+  const [steg, setSteg] = useState<StegId>(() => (chosen.length && !demo ? "produkter" : "design"));
   const [seen, setSeen] = useState<StegId[]>([]);
   /** Produkten som visas stor, med foto och 3D. */
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
@@ -581,7 +584,7 @@ export function CollectionBuilder({
       for (let g = 0; g < job.groups.length; g++) {
         let group = job.groups[g];
         if (!group.designId) {
-          const made = await post<{ design: SavedDesign }>("/api/v1/craft/designs", { name: group.name.slice(0, 60), template: group.template });
+          const made = await post<{ design: SavedDesign }>("/api/v1/craft/designs", { name: group.name.slice(0, 60), template: group.template, ...(demo ? { demo: true } : {}) });
           group = { ...group, designId: made.design.id };
           job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)) };
           setRun(job);

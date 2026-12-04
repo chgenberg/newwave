@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { demoHeaders } from "@/components/scarfDemolage";
 import { Badge, Modal, QUIET } from "@/components/ScarfParts";
 import { CHANNELS, channelText, cleanLink, linkLabel, type Channel, type ScarfCopy, type ScarfMaterial } from "@/lib/scarfChannels";
 
@@ -10,7 +11,7 @@ import { CHANNELS, channelText, cleanLink, linkLabel, type Channel, type ScarfCo
 export async function relinkPoster(base: object, copy: ScarfCopy, material: ScarfMaterial, link: string): Promise<ScarfMaterial> {
   const res = await fetch("/api/v1/scarf/agent/content", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...demoHeaders() },
     body: JSON.stringify({ step: "poster", ...base, copy, photos: material.photos.map((url) => url.split("/").pop()), link }),
   });
   const json = (await res.json().catch(() => ({}))) as { image?: string; link?: string | null; error?: string };

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { drawScarfMotif } from "@/lib/scarfAgent";
 import { scarfClub } from "@/lib/scarfClub";
+import { demoSvar } from "@/lib/scarfDemoMinne";
 import { FilesShape, IdeaSchema, knitIdea, previews } from "@/lib/scarfFlow";
 import { scarfAllowed, scarfLimit } from "@/lib/scarfLimit";
 import { saveFile } from "@/lib/store";
@@ -14,6 +15,11 @@ const Body = z.object({ clubId: z.string().max(120), idea: IdeaSchema, ...FilesS
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig idé" }, { status: 400 });
+  // Ett motiv som bildmodellen inte hann rita sparas inte: då ska nästa körning försöka igen.
+  return demoSvar(req, ["knit", parsed.data], 600, (svar) => !svar.artNote, () => svara(req, parsed));
+}
+
+async function svara(req: Request, parsed: { data: z.infer<typeof Body> }): Promise<Response> {
   const limited = scarfLimit(req, "knit");
   if (limited) return limited;
   const found = await scarfClub(parsed.data.clubId);

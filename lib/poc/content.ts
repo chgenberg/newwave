@@ -75,6 +75,17 @@ CREATE TABLE IF NOT EXISTS poc_garment_photos (
 );
 CREATE INDEX IF NOT EXISTS poc_garment_photos_club ON poc_garment_photos (club_id);
 
+-- Vad fotografiet föreställer: klubben, plagget och produktens bild med trycket (lib/poc/content.ts, fotoNyckel).
+-- I demoläget återanvänds ett fotografi med samma nyckel i stället för att ett nytt görs. Äldre rader får nyckeln här.
+ALTER TABLE poc_scene_photos ADD COLUMN IF NOT EXISTS nyckel text;
+ALTER TABLE poc_garment_photos ADD COLUMN IF NOT EXISTS nyckel text;
+CREATE INDEX IF NOT EXISTS poc_scene_photos_nyckel ON poc_scene_photos (nyckel);
+CREATE INDEX IF NOT EXISTS poc_garment_photos_nyckel ON poc_garment_photos (nyckel);
+UPDATE poc_scene_photos f SET nyckel = encode(sha256(convert_to('miljo|' || c.club_id || '|' || c.sku || '|' || c.mockup_url, 'UTF8')), 'hex')
+  FROM club_products c WHERE c.id = f.club_product_id AND f.nyckel IS NULL AND c.mockup_url <> '';
+UPDATE poc_garment_photos f SET nyckel = encode(sha256(convert_to('plagg|' || c.club_id || '|' || c.sku || '|' || c.mockup_url, 'UTF8')), 'hex')
+  FROM club_products c WHERE c.id = f.club_product_id AND f.nyckel IS NULL AND c.mockup_url <> '';
+
 CREATE TABLE IF NOT EXISTS poc_content_drafts (
   id text PRIMARY KEY,
   design_id text NOT NULL,
@@ -429,6 +440,37 @@ const PHOTO_TABLE: Record<PhotoKind, string> = { miljo: "poc_scene_photos", plag
 export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?: Buffer };
 
 /**
+ * Vad ett fotografi föreställer: klubben, plagget och produktens bild med trycket – adressen till bilden bär
+ * wordmarket, plaggets färg, tryckets plats och ritningens version. Två produkter med samma nyckel ser likadana ut.
+ * Samma uträkning görs i databasen för äldre rader (SCHEMA ovan).
+ */
+const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mockupUrl">) => createHash("sha256").update(`${kind}|${p.clubId}|${p.sku}|${p.mockupUrl}`).digest("hex");
+
+/**
+ * Demoläget (lib/poc/demolage.ts): har samma klubb fått samma plagg med samma tryck fotograferat förut används det
+ * fotografiet för den nya produkten, utan anrop till bildmodellen och utan att räknas mot timmens gräns. Ger
+ * fotografiets adress, eller null när produkten inte hör till en demokollektion eller inget sådant fotografi finns.
+ */
+export async function ateranvandFoto(kind: PhotoKind, clubProductId: string): Promise<string | null> {
+  const product = await getClubProduct(clubProductId);
+  if (!product?.mockupUrl) return null;
+  const design = await getDesign(product.designId);
+  if (!(design?.source.type === "ordmall" && design.source.demo)) return null;
+  const table = PHOTO_TABLE[kind];
+  const rows = await q(`SELECT url, season, place, model FROM ${table} WHERE nyckel = $1 AND club_product_id <> $2 ORDER BY created_at DESC LIMIT 5`, [fotoNyckel(kind, product), product.id]);
+  for (const r of rows) {
+    if (!(await fileExists(r.url as string))) continue;
+    await q(
+      `INSERT INTO ${table} (club_product_id, club_id, design_id, url, season, place, model, cost_sek, nyckel) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8)
+       ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = 0, nyckel = EXCLUDED.nyckel, created_at = now()`,
+      [product.id, product.clubId, product.designId, r.url, r.season, r.place, r.model, fotoNyckel(kind, product)],
+    );
+    return r.url as string;
+  }
+  return null;
+}
+
+/**
  * Fotografiet för en klubbprodukt: miljöbilden (plagget på en person i klubbens miljö) eller plaggfotot (plagget för
  * sig). Finns det redan ges det sparade, utan nytt anrop. Annars gör bildmodellen det utifrån produktens mockup – en
  * bild, utan granskning eller omtagning. Kastar ContentError med status 404, 429, 502 eller 503.
@@ -438,6 +480,8 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   const key = `${kind}:${clubProductId}`;
   const [hit] = await q(`SELECT url FROM ${table} WHERE club_product_id = $1`, [clubProductId]);
   if (hit && (await fileExists(hit.url as string))) return { url: hit.url as string, cached: true, costSek: 0 };
+  const igen = await ateranvandFoto(kind, clubProductId);
+  if (igen) return { url: igen, cached: true, costSek: 0 };
   const busy = making.get(key);
   if (busy) return busy;
   if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
@@ -475,9 +519,9 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     const jpg = await sharp(Buffer.from(b64, "base64")).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
     const { url } = await saveFile(jpg, "jpg");
     await q(
-      `INSERT INTO ${table} (club_product_id, club_id, design_id, url, season, place, model, cost_sek) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = EXCLUDED.cost_sek, created_at = now()`,
-      [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost],
+      `INSERT INTO ${table} (club_product_id, club_id, design_id, url, season, place, model, cost_sek, nyckel) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = EXCLUDED.cost_sek, nyckel = EXCLUDED.nyckel, created_at = now()`,
+      [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost, fotoNyckel(kind, product)],
     );
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
     return { url, cached: false, costSek: cost };

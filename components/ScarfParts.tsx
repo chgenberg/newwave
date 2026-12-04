@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
+import { demoHeaders } from "@/components/scarfDemolage";
 import { SCARF } from "@/lib/scarf";
 import type { ScarfReview } from "@/lib/scarfAgent";
 import type { ProductionCheck } from "@/lib/scarfProduction";
@@ -32,7 +33,7 @@ export type ScarfInfo = {
 };
 
 /** `everyday`: företag och föreningar utanför idrotten fotograferas på stan och utanför jobbet i stället för på läktaren. */
-export type PhotoTarget = { club: string; headline: string; crestUrl: string; wide?: boolean; everyday?: boolean; /** Klubben i flödet – då tas fotona på sportens egen plats. */ clubId?: string };
+export type PhotoTarget = { club: string; headline: string; crestUrl: string; wide?: boolean; everyday?: boolean; /** Klubben i flödet – då tas fotona på sportens egen plats. */ clubId?: string; /** Känner igen halsduken i demoläget, där de fyra fotografierna spelas upp. */ demoKey?: string };
 
 export function Badge({ children, dark }: { children: React.ReactNode; dark?: boolean }) {
   return <span className={`inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-medium ${dark ? "bg-[#1D1D1F] text-white" : "bg-[#F5F5F7] text-[#424245]"}`}>{children}</span>;
@@ -283,8 +284,8 @@ export function PhotoDialog({ target, scarf, colors, onClose }: { target: PhotoT
       loader.stage(mode === "self" ? "Sätter halsduken på fotot" : "Fotograferar fyra personer i halsduken", 95, 50000);
       const res = await fetch("/api/v1/scarf/photos", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, club: target.club, headline: target.headline, scarfDataUrl, ...(personDataUrl ? { personDataUrl } : { setting: target.everyday ? "vardag" : "sport", clubId: target.clubId }) }),
+        headers: { "Content-Type": "application/json", ...demoHeaders() },
+        body: JSON.stringify({ mode, club: target.club, headline: target.headline, scarfDataUrl, ...(personDataUrl ? { personDataUrl } : { setting: target.everyday ? "vardag" : "sport", clubId: target.clubId, demoKey: target.demoKey }) }),
       });
       const json = (await res.json().catch(() => ({}))) as { photos?: Photo[]; error?: string };
       if (!res.ok || !json.photos?.length) throw new Error(json.error || "Kunde inte skapa fotografierna.");

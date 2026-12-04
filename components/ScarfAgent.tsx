@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
 import { EditDialog, type ScarfEditResult } from "@/components/ScarfEdit";
 import { ScarfHero } from "@/components/ScarfHero";
+import { demoHeaders, demoPa, foljDemo, sattDemo } from "@/components/scarfDemolage";
 import { ChooseDialog, MaterialView, relinkPoster } from "@/components/ScarfMaterial";
 import { Badge, FactoryDialog, LEVEL, Pictures, QUIET, ScarfActions, downloadZip, type ScarfInfo } from "@/components/ScarfParts";
 import { ClubPicker, OwnLogoDialog, type PickLite } from "@/components/ScarfPick";
@@ -48,7 +49,7 @@ const STEPS = [
 ];
 
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...demoHeaders() }, body: JSON.stringify(body) });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(json.error || `Fel ${res.status}`);
   return json as T;
@@ -111,6 +112,8 @@ export function ScarfAgent() {
   const [editing, setEditing] = useState<string | null>(null);
   /** Popuprutan med de tre förslagen, det valda motivet och materialet som gjordes för det. */
   const [choosing, setChoosing] = useState(false);
+  /** Demoläget: förberedda svar i stället för modellerna. Valet ligger sparat i webbläsaren. */
+  const demo = useSyncExternalStore(foljDemo, demoPa, () => false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
   const [making, setMaking] = useState(false);
@@ -212,7 +215,7 @@ export function ScarfAgent() {
     setStep(1);
     loader.start(pick.brand ? "Läser loggan, garnerna och regelboken" : "Läser klubbens sköld, garner och regelbok", 6, 2500);
     try {
-      const s: { ai: boolean; club: Profile; signals: Signal[]; sources: SourceStatus[] } = await fetch(`/api/v1/scarf/agent/signals?clubId=${encodeURIComponent(clubId)}`).then(async (r) => {
+      const s: { ai: boolean; club: Profile; signals: Signal[]; sources: SourceStatus[] } = await fetch(`/api/v1/scarf/agent/signals?clubId=${encodeURIComponent(clubId)}`, { headers: demoHeaders() }).then(async (r) => {
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Kunde inte läsa klubbens profil.");
         return r.json();
       });
@@ -404,6 +407,8 @@ export function ScarfAgent() {
         mark={heroMark ? { url: heroMark.crest, color: heroMark.ref === pick.ref && !pick.ref.startsWith("own:") ? pick.colors[0] : undefined } : null}
         name={heroMark ? heroMark.name : ownPick?.name}
         saved={savedN}
+        demo={demo}
+        onDemo={() => sattDemo(!demo)}
         onLogo={(dataUrl) => {
           setOwnLogo(dataUrl);
           setOwnPick(null);
@@ -706,7 +711,7 @@ function ScarfCard({ item, clubId, club, crest, everyday, chosen, onEdit }: { it
           </div>
           {stopped && <p className="mt-2.5 text-[12.5px] leading-snug text-[#B3261E]">Stoppad av {knit.report.ok ? "granskaren" : "maskinkontrollen"} – se Mer information.</p>}
           <div className="mt-auto pt-4">
-            <ScarfActions info={info} download={{ clubId, idea: strip(idea), ...item.files }} photo={{ club, clubId, headline: idea.front.main || idea.back.main, crestUrl: crest, everyday }} ready={item.state === "klar"} onEdit={onEdit} />
+            <ScarfActions info={info} download={{ clubId, idea: strip(idea), ...item.files }} photo={{ club, clubId, headline: idea.front.main || idea.back.main, crestUrl: crest, everyday, demoKey: [idea.id, idea.title, idea.front.main, idea.back.main, ...Object.values(idea.colors)].join("|").slice(0, 200) }} ready={item.state === "klar"} onEdit={onEdit} />
           </div>
         </>
       )}

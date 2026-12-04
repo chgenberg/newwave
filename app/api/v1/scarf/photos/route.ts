@@ -3,6 +3,7 @@ import { z } from "zod";
 import { cleanText, clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { scarfClub, sportOf } from "@/lib/scarfClub";
+import { demoSvar } from "@/lib/scarfDemoMinne";
 import { FAITHFUL, SAME_PHOTO, SNAPSHOT, UPRIGHT, editToJpg, references, scarfReferences, shoot, worn } from "@/lib/scarfPhoto";
 import { outdoors, people, settingOf, type Season } from "@/lib/scarfScene";
 import { saveFile } from "@/lib/store";
@@ -34,6 +35,8 @@ const Body = z.discriminatedUnion("mode", [
     setting: z.enum(["sport", "vardag"]).default("sport"),
     /** Klubben i flödet, om fotot hör till en. Då tas bilderna på sportens egen plats – ishallen, idrottshallen eller planen. */
     clubId: z.string().max(120).optional(),
+    /** Känner igen halsduken i demoläget. Bilden själv duger inte som nyckel: två webbläsare packar samma bild olika. */
+    demoKey: z.string().max(200).optional(),
   }),
 ]);
 
@@ -84,6 +87,18 @@ function scenes(setting: "sport" | "vardag", sport: string | null): Scene[] {
 }
 
 export async function POST(req: Request) {
+  const body = await readJson(req, 12_000_000);
+  if (body === undefined) return Response.json({ error: "Bilden är för stor." }, { status: 413 });
+  const parsed = Body.safeParse(body);
+  if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan." }, { status: 400 });
+  const d = parsed.data;
+  // De fyra fotografierna av en halsduk ur flödet spelas upp i demoläget, när alla fyra blev gjorda. Ett foto med
+  // besökarens egen bild görs alltid på riktigt.
+  if (d.mode === "four" && d.demoKey) return demoSvar(req, ["photos", d.clubId ?? d.club, d.setting, d.demoKey], 1600, (svar) => Array.isArray(svar.photos) && svar.photos.length === 4, () => svara(req, d));
+  return svara(req, d);
+}
+
+async function svara(req: Request, d: z.infer<typeof Body>): Promise<Response> {
   if (!hasOpenAIKey()) return Response.json({ error: "OpenAI-nyckel saknas på servern." }, { status: 503 });
   const verdict = limiter.take(clientIp(req));
   if (!verdict.ok) {
@@ -92,13 +107,8 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } },
     );
   }
-  const body = await readJson(req, 12_000_000);
-  if (body === undefined) return Response.json({ error: "Bilden är för stor." }, { status: 413 });
-  const parsed = Body.safeParse(body);
-  if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan." }, { status: 400 });
 
   try {
-    const d = parsed.data;
     const clubName = cleanText(d.club, 80) || "Klubben";
     const { facts, files: scarf } = await scarfRefs(d.scarfDataUrl);
 

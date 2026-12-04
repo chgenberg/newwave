@@ -3,6 +3,7 @@ import { cleanText } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { changeScarfIdea, createScarfIdeas, demoScarfIdeas, reviseScarfIdea } from "@/lib/scarfAgent";
 import { scarfClub, withoutYears } from "@/lib/scarfClub";
+import { demoSvar } from "@/lib/scarfDemoMinne";
 import { IdeaSchema } from "@/lib/scarfFlow";
 import { scarfLimit } from "@/lib/scarfLimit";
 import { RECIPES, type RecipeId, type ScarfIdea } from "@/lib/scarfRecipes";
@@ -35,6 +36,16 @@ const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<n
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Signaler saknas" }, { status: 400 });
+  const d = parsed.data;
+  // En ändring med egna ord görs alltid på riktigt. Förslagen och omgörningen efter granskaren spelas upp i
+  // demoläget – men bara svar där språkmodellen faktiskt svarade sparas.
+  if (d.change) return svara(req, d);
+  const delar = d.revise ? ["revise", d.clubId, d.revise.idea] : ["ideas", d.clubId, [...(d.want ?? [])].sort(), (d.wish ?? "").trim().toLowerCase(), d.count ?? null];
+  return demoSvar(req, delar, d.revise ? 800 : 1300, (svar) => svar.mode === "ai" && Array.isArray(svar.ideas) && svar.ideas.length > 0, () => svara(req, d));
+}
+
+async function svara(req: Request, data: z.infer<typeof Body>): Promise<Response> {
+  const parsed = { data };
   const { signals, revise, change } = parsed.data;
   const limited = scarfLimit(req, revise || change ? "redo" : "run");
   if (limited) return limited;

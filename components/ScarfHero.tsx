@@ -83,9 +83,12 @@ type Props = {
   onUse: () => void;
   /** Antalet sparade designer i webbläsaren, bredvid länken i sidhuvudet. */
   saved?: number;
+  /** Demoläget och knappen som slår av och på det. Utan `onDemo` visas ingen knapp. */
+  demo?: boolean;
+  onDemo?: () => void;
 };
 
-export function ScarfHero({ fileRef, mark, name, onLogo, onUse, saved = 0 }: Props) {
+export function ScarfHero({ fileRef, mark, name, onLogo, onUse, saved = 0, demo = false, onDemo }: Props) {
   const [logo, setLogo] = useState<(HeroLogo & { light: number }) | null>(null);
   const [source, setSource] = useState<"standard" | "egen" | "klubb">("standard");
   /** Färgen besökaren själv har valt. Utan val får halsduken klubbens färg, eller vitt. */
@@ -189,6 +192,18 @@ export function ScarfHero({ fileRef, mark, name, onLogo, onUse, saved = 0 }: Pro
           <Link href="/halsduk/inspiration" className="inline-flex h-10 items-center rounded-full bg-white/10 px-3 text-[13px] font-medium text-white hover:bg-white/20 sm:px-4">
             Inspiration<span className="hidden sm:inline">sbank</span>
           </Link>
+          {onDemo && (
+            <button
+              type="button"
+              aria-pressed={demo}
+              title={demo ? "Demoläget är på: förberedda förslag, bilder och filmer visas direkt" : "Slå på demoläget"}
+              onClick={onDemo}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition sm:px-4 ${demo ? "bg-white text-[#0B0B0D]" : "bg-white/10 text-white hover:bg-white/20"}`}
+            >
+              {demo && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#1E8E3E]" />}
+              Demo
+            </button>
+          )}
         </nav>
       </header>
 

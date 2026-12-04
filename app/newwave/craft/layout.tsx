@@ -1,6 +1,7 @@
 import type { NavItem } from "@/components/newwave/DashNav";
 import { DashShell } from "@/components/newwave/DashShell";
 import { craftOverview } from "@/lib/newwave/craft";
+import { demoKollektionUrl } from "@/lib/poc/demolage";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 
 const BASE = "/newwave/craft";
@@ -29,7 +30,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   if (BARA_KLUBBFLODET)
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
-        <DashShell portal="craft" base={BASE} home={FLODET} items={ITEMS.filter((i) => i.href !== BASE)} label="Crafts dashboard" title="Craft" subtitle="Klubbkollektion" overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} width={980} enkel>
+        <DashShell portal="craft" base={BASE} home={FLODET} items={ITEMS.filter((i) => i.href !== BASE)} label="Crafts dashboard" title="Craft" subtitle="Klubbkollektion" overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={{ href: demoKollektionUrl(FLODET), label: "Demo" }} width={980} enkel>
           {children}
         </DashShell>
       </div>

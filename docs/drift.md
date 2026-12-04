@@ -65,6 +65,27 @@ Med `HUB_MODE=http` och en saknad eller ogiltig adress eller nyckel skickas inge
 ett larm går. Det faller aldrig tillbaka på simuleringen. Vad som saknas syns på Crafts integrationssida, utan
 nycklarnas värden.
 
+### Demoläget
+
+Knappen "Demo" finns uppe till höger på halsduksagentens sida och i Crafts sidhuvud. Flödena är desamma som annars –
+samma steg, samma anrop, samma laddningsrutor – men det som tar tid är förberett.
+
+- **Halsduksagenten** (`lib/scarfDemoMinne.ts`, `components/scarfDemolage.ts`): med Demo påslaget skickar sidan raden
+  `x-nw-demo: 1` med varje anrop, och servern svarar ur minnet i stället för att fråga modellerna. Första gången ett
+  steg körs i demoläget sparas svaret på volymen (`.data/halsduk/demominne/`); nästa gång spelas det upp på någon
+  sekund. Det gäller signalerna, förslagen, stickningen, granskningen, materialet och kortens fyra fotografier – för
+  den klubb och de önskemål som kördes. **En klubb förbereds alltså genom att köra den en gång med Demo på.** Svar där
+  en modell inte hann svara sparas inte. Stickfilerna packas alltid på nytt.
+- **Klubbkollektionen** (`lib/poc/demolage.ts`): Demo öppnar flödet på första steget med valen ifyllda – wordmarket
+  Hjälmen, t-shirt och hoodie, och fyra klubbar med godkänt märke. Kollektionen som skapas märks som demo
+  (`source.demo` på designen). Då återanvänds klubbarnas fotografier från förra gången samma klubb fick samma plagg med
+  samma tryck (`ateranvandFoto` i `lib/poc/content.ts`, kolumnen `nyckel` i fototabellerna), utan anrop till
+  bildmodellen och utan att räknas mot timmens gräns. Filmerna följer med av sig själva, eftersom de sparas efter sitt
+  innehåll. En demokollektion i taget: när en ny skapas tas de tidigare ur klubbarnas shoppar.
+- **Efter en ändring av hur trycket ritas** (`PREVIEW_VERSION`) gäller inte de gamla fotografierna längre: kör
+  klubbkollektionens demo en gång till, så görs de nya. Ändras valen i `lib/poc/demolage.ts` gäller samma sak.
+- Utan Demo går allt som vanligt, och inget sparas i demominnet.
+
 ### Kopplingen mot New Waves Merch API
 
 Blankplaggen hämtas ur API:et, och produkterna förbereds hos oss (tryckfil, placeringsbild, produktbilder och JSON).

@@ -30,7 +30,8 @@ export type Design = {
   id: string;
   name: string;
   /** Uppladdad fil, eller ett av wordmarken där klubbens namn sätts in. */
-  source: { type: "fil"; artUrl: string } | { type: "ordmall"; template: string };
+  /** `demo`: kollektionen är skapad i demoläget, där klubbarnas fotografier återanvänds (lib/poc/demolage.ts). */
+  source: { type: "fil"; artUrl: string } | { type: "ordmall"; template: string; demo?: boolean };
   createdAt: string;
 };
 

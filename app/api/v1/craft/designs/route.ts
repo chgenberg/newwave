@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { normalizeArt } from "@/lib/poc/build";
-import { insertDesign, listDesigns } from "@/lib/poc/store";
+import { query } from "@/lib/poc/db";
+import { insertDesign, listDesigns, setClubProducts } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
 import { findTemplate, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
 
@@ -9,7 +10,7 @@ export const maxDuration = 60;
 
 const MAX_BYTES = 10_000_000;
 const NAME = z.string().trim().min(1).max(60);
-const Wordmark = z.object({ name: NAME, template: z.string().regex(/^[a-z0-9-]{2,40}$/) });
+const Wordmark = z.object({ name: NAME, template: z.string().regex(/^[a-z0-9-]{2,40}$/), demo: z.boolean().optional() });
 const IMAGE = /^image\/(png|jpeg|webp|svg\+xml)$/;
 
 /** Designen som listan visar den: konstverket som en adress i stället för hela bilden. */
@@ -58,7 +59,17 @@ export async function POST(req: Request) {
     if (!template) return Response.json({ error: "Wordmarket finns inte." }, { status: 404 });
     // En mall som Craft själv importerat delas, så att klubbarnas shoppar och tryckeriet kan rita den.
     if (template.source !== "inbyggd") await publishTemplates([template.id]);
-    const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id } });
+    const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id, ...(parsed.data.demo ? { demo: true } : {}) } });
+    if (parsed.data.demo) {
+      // En demokollektion i taget: de tidigare tas ur klubbarnas shoppar, så att samma produkter inte står där flera
+      // gånger efter några genomgångar. Fotografierna ligger kvar och återanvänds (lib/poc/content.ts).
+      try {
+        const gamla = await query("SELECT id FROM designs WHERE source->>'demo' = 'true' AND id <> $1", [design.id]);
+        for (const g of gamla) await setClubProducts({ designId: String(g.id), from: ["publicerad"] }, { status: "borttagen" });
+      } catch (e) {
+        console.error("craft/designs: äldre demokollektioner gick inte att ta ur shopparna –", e instanceof Error ? e.message : e);
+      }
+    }
     return Response.json({ design: view(design) });
   } catch (e) {
     if (e instanceof TemplateTaken) return Response.json({ error: e.message }, { status: 409 });

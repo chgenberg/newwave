@@ -1,7 +1,7 @@
 import { hasOpenAIKey } from "@/lib/openai";
 import { designById, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
-import { type ContentDraft, ContentError, type DraftProduct, garmentPhoto, garmentPhotos, getDraft, internCtx, type KoUtkast, koUtkast, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft, scenesPerHour } from "./content";
+import { ateranvandFoto, type ContentDraft, ContentError, type DraftProduct, garmentPhoto, garmentPhotos, getDraft, internCtx, type KoUtkast, koUtkast, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft, scenesPerHour } from "./content";
 import { filmLage, hasFfmpeg, klubbFilm } from "./film";
 import { getClubProduct } from "./store";
 import type { ClubProduct } from "./types";
@@ -146,8 +146,17 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
     res.vantar = kvar.length;
     let mockup = null as { id: string; bild: Buffer | null } | null;
     let utkast = null as ContentDraft | null;
+    let igen = 0;
     for (const k of kvar) {
-      if (res.gjorda >= (opts.max ?? PER_VARV) || Date.now() > slut || (await scenesLeft()) <= 0) break;
+      if (Date.now() > slut) break;
+      // Demoläget: ett fotografi som redan finns för samma klubb, plagg och tryck används direkt. Det kostar inget
+      // anrop och räknas varken mot varvets antal eller mot timmens gräns.
+      if (await ateranvandFoto(k.slag, k.produktId).catch(() => null)) {
+        igen++;
+        res.vantar--;
+        continue;
+      }
+      if (res.gjorda >= (opts.max ?? PER_VARV) || (await scenesLeft()) <= 0) break;
       try {
         if (utkast?.id !== k.id) utkast = await getDraft(k.id);
         // Utkastet kan ha tagits bort eller skickats sedan listan lästes.
@@ -168,10 +177,10 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
       }
     }
     // Fotografier blir gjorda: filmerna fortsätter vänta på resten.
-    if (res.gjorda) g.pocFilmVantat = undefined;
-    if (res.gjorda || res.fel) {
+    if (res.gjorda || igen) g.pocFilmVantat = undefined;
+    if (res.gjorda || res.fel || igen) {
       g.pocFotoLage = undefined;
-      console.log(`poc/foton: ${res.gjorda} gjorda, ${res.fel} fel, ${res.vantar} väntar`);
+      console.log(`poc/foton: ${res.gjorda} gjorda${igen ? `, ${igen} återanvända` : ""}, ${res.fel} fel, ${res.vantar} väntar`);
     }
     return res;
   } finally {

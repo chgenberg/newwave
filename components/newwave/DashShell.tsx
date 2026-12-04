@@ -22,6 +22,8 @@ type Props = {
   badge?: number;
   badges?: Record<string, number>;
   cta: { href: string; label: string; icon?: string };
+  /** En knapp till samma flöde i demoläget, bredvid huvudknappen. */
+  demo?: { href: string; label: string };
   /** Innehållets största bredd i px. */
   width: number;
   /**
@@ -33,7 +35,7 @@ type Props = {
 };
 
 /** Dashboardens skal, samma som designstudion: kort på grå botten, toppraden och två infällda menyer till vänster. */
-export function DashShell({ portal, base, home = base, items, label, title, subtitle, logo, overview, badge, badges, cta, width, enkel = false, children }: Props) {
+export function DashShell({ portal, base, home = base, items, label, title, subtitle, logo, overview, badge, badges, cta, demo, width, enkel = false, children }: Props) {
   const nav = { base, home, items, label, overview, badge, badges };
   return (
     <>
@@ -55,6 +57,11 @@ export function DashShell({ portal, base, home = base, items, label, title, subt
               <DashCrumb base={base} home={home} items={items} overview={overview} />
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              {demo ? (
+                <Link href={demo.href} className="inline-flex h-10 items-center rounded-full px-3.5 text-[13.5px] font-semibold text-[var(--club)] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)] active:scale-[0.97] sm:px-4">
+                  {demo.label}
+                </Link>
+              ) : null}
               <Link href={cta.href} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--club)] px-3.5 text-[13.5px] font-semibold text-white transition hover:opacity-90 active:scale-[0.97] sm:px-4" aria-label={cta.label}>
                 <Icon name={cta.icon ?? "plus"} className="h-[17px] w-[17px]" />
                 <span className="hidden sm:inline">{cta.label}</span>
