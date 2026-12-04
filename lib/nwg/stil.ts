@@ -32,7 +32,7 @@ import { nwgPlagg } from "./sortiment";
  * Ökas när det som byggs för New Wave ändras – JSON:ens form, filerna eller färgerna. Stilar byggda med en äldre
  * version räknas som inte förberedda, och kön bygger om dem.
  */
-export const NWG_VERSION = 8;
+export const NWG_VERSION = 9;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nwg_styles (

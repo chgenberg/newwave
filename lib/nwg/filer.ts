@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
 import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
-import { iBild, isNwgBase, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
+import { iBild, isNwgBase, nwgData, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
 import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
 import { nwgSnoren } from "./snoren";
@@ -25,6 +25,7 @@ export type NwgFil = { namn: string; etikett: string; typ: "tryck" | "placering"
 export type NwgUnderlag = {
   nr: string;
   farg: { kod: string; namn: string; hex: string };
+  /** Trycket som det trycks: motivet utan genomskinlig kant, med sin ruta på plagget och avstånden till den. */
   tryck: NwgTryck;
   /** Tryckfilens mått i cm, som de skickas med filen. */
   breddCm: number;
@@ -55,7 +56,44 @@ export const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex"
  * Ökas när produktbilden eller placeringsbilden ritas på ett nytt sätt (t.ex. fotona i sRGB): stilar som redan
  * laddats upp räknas då som ändrade och laddas upp igen.
  */
-const BILD_VERSION = 2;
+const BILD_VERSION = 3;
+
+/** På tiondelen: millimeter för tryckets mått, centimeter för avstånden – som i lib/nwg/bas.ts. */
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** En bildpunkt räknas som tryck när den täcker mer än så här (av 255). Svagare kantutjämning syns inte i tryck. */
+const ALFA = 8;
+
+/** Rutan runt det som syns i motivet, i andelar av bilden (0–1), och i bildpunkter. Null när bilden är tom. */
+async function motivetsRuta(png: Buffer): Promise<{ x0: number; y0: number; x1: number; y1: number; px: { left: number; top: number; width: number; height: number } } | null> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H, channels: C } = info;
+  let [x0, y0, x1, y1] = [W, H, -1, -1];
+  for (let y = 0; y < H; y++) {
+    const rad = y * W * C;
+    for (let x = 0; x < W; x++)
+      if (data[rad + x * C + C - 1] > ALFA) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+  }
+  if (x1 < 0) return null;
+  // En bildpunkt till på varje sida, så att vektorns kantutjämning aldrig skärs av.
+  [x0, y0, x1, y1] = [Math.max(0, x0 - 1), Math.max(0, y0 - 1), Math.min(W - 1, x1 + 1), Math.min(H - 1, y1 + 1)];
+  return { x0: x0 / W, y0: y0 / H, x1: (x1 + 1) / W, y1: (y1 + 1) / H, px: { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } };
+}
+
+/** SVG:n beskuren till rutan (i andelar av dess viewBox): viewBox flyttas in och sidans mått följer med. */
+function beskarSvg(svg: string, r: { x0: number; y0: number; x1: number; y1: number }): string {
+  const rot = /<svg\b[^>]*>/.exec(svg)?.[0];
+  const vb = rot ? /viewBox="([^"]+)"/.exec(rot)?.[1].trim().split(/[\s,]+/).map(Number) : undefined;
+  if (!rot || !vb || vb.length !== 4 || vb.some((v) => !Number.isFinite(v))) throw new Error("Motivets SVG saknar viewBox och går inte att beskära");
+  const [vx, vy, vw, vh] = vb;
+  const ny = [vx + r.x0 * vw, vy + r.y0 * vh, (r.x1 - r.x0) * vw, (r.y1 - r.y0) * vh].map((v) => Math.round(v * 1000) / 1000);
+  return svg.replace(rot, rot.replace(/\s(?:viewBox|width|height)="[^"]*"/g, "").replace(/<svg\b/, `<svg viewBox="${ny.join(" ")}" width="${ny[2]}" height="${ny[3]}"`));
+}
 
 /** Under så här många punkter per tum blir ett märke suddigt i tryck. */
 const MIN_DPI = 100;
@@ -113,8 +151,24 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const art = await garmentArt(spec);
   if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
   const meta = await sharp(art.png).metadata();
-  const tryck = nwgTryck(nr, spec.print.zone, (meta.width || 1) / (meta.height || 1));
-  if (!tryck) throw new Error(`Plagget ${nr} har ingen tryckyta`);
+  // Ytan och storleken räknas på hela motivet, så att trycket sitter och är lika stort som på produktbilden.
+  const yta = nwgTryck(nr, spec.print.zone, (meta.width || 1) / (meta.height || 1));
+  const plaggData = nwgData(nr);
+  if (!yta || !plaggData?.breddCm || !plaggData.hojdCm) throw new Error(`Plagget ${nr} har ingen tryckyta`);
+  // Tryckfilen är bara det som trycks: motivet utan den genomskinliga kanten runt det. Sidans mått, måtten i
+  // placeringsbilden och avståndet till plaggets överkant gäller då motivet självt (Robins besked 4 december 2026).
+  const syns = await motivetsRuta(art.png);
+  if (!syns) throw new Error(`Motivet för ${spec.club.name} är tomt`);
+  const ruta = { x: yta.ruta.x + syns.x0 * yta.ruta.w, y: yta.ruta.y + syns.y0 * yta.ruta.h, w: (syns.x1 - syns.x0) * yta.ruta.w, h: (syns.y1 - syns.y0) * yta.ruta.h };
+  const tryck: NwgTryck = {
+    zon: yta.zon,
+    breddMm: r1((syns.x1 - syns.x0) * yta.breddMm),
+    hojdMm: r1((syns.y1 - syns.y0) * yta.hojdMm),
+    ruta,
+    franOverkantCm: r1(ruta.y * plaggData.hojdCm),
+    franMittenCm: r1((ruta.x + ruta.w / 2 - 0.5) * plaggData.breddCm),
+  };
+  const motivPng = await sharp(art.png).extract(syns.px).png().toBuffer();
 
   const problem: string[] = [];
   const slug = `${spec.club.id}-${nr}-${farg.kod}`;
@@ -122,15 +176,16 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   // Tryckfilen: vektor när motivet är ett wordmark. Stämmer vektorns proportioner inte med bilden används bilden.
   let pdf: Buffer;
   let vektor = Boolean(art.svg);
-  const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, tryck.breddMm) : null;
+  // Märkets upplösning räknas på hela motivet, innan det beskärs.
+  const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, yta.breddMm) : null;
   let marke = skarp?.marke ?? null;
   try {
-    pdf = await tryckPdf({ ...(skarp ? { svg: skarp.svg } : { png: art.png }), breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
+    pdf = await tryckPdf({ ...(skarp ? { svg: beskarSvg(skarp.svg, syns) } : { png: motivPng }), breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
   } catch (e) {
     if (!art.svg) throw e;
     vektor = false;
     marke = null;
-    pdf = await tryckPdf({ png: art.png, breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
+    pdf = await tryckPdf({ png: motivPng, breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });
   }
   if (marke?.typ === "bild" && marke.dpi < MIN_DPI) problem.push(`Klubbmärket i trycket är en bild i låg upplösning (${marke.dpi} dpi) – klubben saknar godkänt vektormärke`);
   const matt = kontrolleraTryckPdf(pdf, tryck.breddMm, tryck.hojdMm);
@@ -155,7 +210,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   if (vy !== tryck.zon.vy) problem.push(`Fotot ${tryck.zon.vy === "bak" ? "bakifrån" : "från sidan"} saknas i ${farg.namn}: placeringsbilden visar framsidan`);
   // New Waves egna ytor i just det här fotot: inget tryck över en yta som inte går att trycka på, eller utanför en gräns.
   else for (const nej of motYtor(bild.ytor, iBild(tryck.ruta, bild.ruta))) problem.push(`Trycket ${nej} i ${farg.namn}`);
-  const visning = await sharp(art.png).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+  const visning = await sharp(motivPng).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const placering = await placeringsPdf({
     foto,
     tryck: visning,
@@ -186,6 +241,6 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   if (bytes > MAX_BYTES) problem.push(`Filerna väger ${Math.round(bytes / 1e6)} MB tillsammans – New Waves gräns är 90 MB`);
 
   // Wordmarkets SVG är text och blir densamma vid varje bygge; en uppladdad fil jämförs som bild.
-  const motiv = sha256(Buffer.from(JSON.stringify([skarp && vektor ? sha256(Buffer.from(skarp.svg)) : sha256(art.png), vektor, tryck.zon.id, tryck.breddMm, tryck.hojdMm, tryck.ruta, bild.url, BILD_VERSION])));
+  const motiv = sha256(Buffer.from(JSON.stringify([skarp && vektor ? sha256(Buffer.from(skarp.svg)) : sha256(art.png), vektor, tryck.zon.id, tryck.breddMm, tryck.hojdMm, tryck.ruta, syns.px, bild.url, BILD_VERSION])));
   return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, motiv, filer, kontroll: { ok: problem.length === 0, problem } };
 }

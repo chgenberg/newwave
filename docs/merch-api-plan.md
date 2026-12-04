@@ -102,7 +102,7 @@ bildpunkter, högst 7 färger) och fransens färg i `color`. Ingen placeringsbil
 - Produktbilder levereras i sRGB. Att New Waves förhandsbilder ser mattare ut än originalen beror på att färgprofilen
   försvinner på vägen hos dem. De rättar det.
 - Tryckfilen är en PDF, helst vektor, i skala 1:1 med transparent bakgrund. Färgerna anges som PMS-koder i `color`,
-  eller `Fyrfärg` när motivet är i fyrfärg.
+  eller `Fyrfärg` när motivet är i fyrfärg. Sidan är beskuren till motivet (Robins besked 4 december).
 - Den nya hemligheten kommer som engångslänk i ett eget mejl. Den gamla slutar gälla när den nya är skapad.
 - `dryRun` på en provprodukt: ja, kör gärna.
 
@@ -142,6 +142,19 @@ filerna och kontrollerar att den inte syns i katalogen.
 
 **Inte bråttom:** 120-seriens mått och ytor kommer från produktdatan, och New Wave återkommer om de läggs in.
 Produktbilden som JPEG i sRGB, 1 600 × 1 600 bildpunkter, fungerar bra – det är vad vi skickar.
+
+### Robins svar 4 december: tryckfilen
+
+Tryckeriet har tittat på provproduktens filer, och tryckfilen fungerar. En justering: sidan i tryckfilen var
+220 × 129,8 mm, men motivet bara cirka 207 mm brett, med en genomskinlig kant runt. Placeringsbilden angav sidans mått,
+så det var oklart vad måtten och avståndet till överkanten gällde. **Tryckfilen ska beskäras till motivet**, så att
+sidan och trycket har samma storlek, och avståndet till överkanten räknas från motivets överkant.
+
+Gjort samma dag (`lib/nwg/filer.ts`): motivet mäts i sin bild och tryckfilen beskärs till det som syns. Trycket blir
+lika stort på plagget som förut och sitter på samma ställe – bara den genomskinliga kanten försvinner. `widthCm` och
+`heightCm`, måtten i placeringsbilden (på millimetern) och avstånden till plaggets överkant och mitt gäller motivet.
+Provprodukten blev 207,7 × 117,5 mm i stället för 220 × 129,8, och överkanten 18,4 cm från plaggets överkant i stället
+för 17,8.
 
 ### New Waves kontroll (dryRun 2 december)
 

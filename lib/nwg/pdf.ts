@@ -24,7 +24,8 @@ const MAGENTA = "#e6007e";
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const tal = (v: number, decimaler: number) => new Intl.NumberFormat("sv-SE", { maximumFractionDigits: decimaler, useGrouping: false }).format(v);
 /** "28,0 cm": alltid en decimal och decimalkomma. */
-const cm = (v: number) => `${v.toFixed(1).replace(".", ",")} cm`;
+/** Centimeter på millimetern när måttet har det (20,77 cm), annars en decimal (17,8 cm) – samma tal som i anropet. */
+const cm = (v: number) => `${(Math.round(v * 100) % 10 === 0 ? v.toFixed(1) : v.toFixed(2)).replace(".", ",")} cm`;
 const fel = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // --- Webbläsaren --------------------------------------------------------------

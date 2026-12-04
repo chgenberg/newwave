@@ -47,6 +47,9 @@ async function main() {
   const designId = String(vald.design_id);
   const d = { designIds: [designId] };
   const ids = (await query("SELECT club_product_id FROM nwg_styles WHERE design_id = $1", [designId])).map((r) => String(r.club_product_id));
+  // Stilar som redan ligger hos New Wave sedan förut (t.ex. den riktiga provprodukten) är med i avstämningen. De är
+  // avstängda och finns inte hos låtsasservern, så de stämmer: de räknas med i det som ska stämma.
+  const [{ n: andra }] = await query("SELECT count(*)::int AS n FROM nwg_styles WHERE sent_at IS NOT NULL AND design_id <> $1 AND aktiv = false", [designId]);
   const klubbar = (await query("SELECT DISTINCT club_id FROM nwg_styles WHERE design_id = $1", [designId])).map((r) => String(r.club_id));
   console.log(`Designen ${designId}: ${ids.length} plagg, ${klubbar.length} klubb${klubbar.length === 1 ? "" : "ar"}\n`);
   const lagen = async () => (await stilar({ designId, limit: 50 })).map((s) => s.lage).sort().join(",");
@@ -97,7 +100,7 @@ async function main() {
     let summor = await stilLage([designId]);
     koll("summorna: avstängda och inte påslagna", summor.avstangda === ids.length && summor.ejPaslagna === ids.length && summor.uppladdade === 0 && summor.begarda === 0, JSON.stringify(summor));
     let av = await stamAvKatalogen();
-    koll("avstämningen: allt stämmer medan de är avstängda", av.stammer === ids.length && !av.saknas.length && !av.synliga.length && !av.utanId.length, JSON.stringify(av));
+    koll("avstämningen: allt stämmer medan de är avstängda", av.stammer === ids.length + Number(andra) && !av.saknas.length && !av.synliga.length && !av.utanId.length, JSON.stringify(av));
     koll("det som redan är avstängt går inte att stänga av igen", (await begar(d, "av")).begarda === 0);
 
     // 4. Påslagning och avstängning.
@@ -107,7 +110,7 @@ async function main() {
     const katalog = await nwgGet<{ totalItems: number; items: { styleId: string; hierarchy: { club: { id: string }; collection: { id: string } | null }; images: string[] }[] }>("/catalog/products?shop=nextwave&page=1&pageSize=100");
     koll("katalogen visar produkterna under klubbens nod och kollektionen", katalog.totalItems > 0 && katalog.items.every((x) => lag.some((r) => r.team_id === x.hierarchy.club.id) && x.hierarchy.collection?.id === designId.replace(/[^a-z0-9]/g, "")));
     av = await stamAvKatalogen();
-    koll("avstämningen: allt stämmer när de är påslagna", av.stammer === ids.length && !av.saknas.length && !av.synliga.length, JSON.stringify(av));
+    koll("avstämningen: allt stämmer när de är påslagna", av.stammer === ids.length + Number(andra) && !av.saknas.length && !av.synliga.length, JSON.stringify(av));
     summor = await stilLage([designId]);
     koll("summorna säger samma sak", summor.uppladdade === ids.length && summor.avstangda === 0 && summor.begarda === 0);
     // Någon har stängt av en produkt hos New Wave utan att vi vet: avstämningen ser det.
