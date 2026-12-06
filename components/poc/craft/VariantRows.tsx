@@ -6,7 +6,8 @@ import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, resolveText, STANDA
  * Wordmarkets texter: för varje version var den stora och den lilla texten hämtar sin text. Med `sample` står vad
  * varje val blir för den klubben i listan ("Ort (Karlskrona)"), så att det syns vad som blir vad.
  */
-export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS }: { value: VariantChoice[]; onChange: (v: VariantChoice[]) => void; sample?: ClubFacts; max?: number }) {
+/** `empty` är raden bredvid en egen text som inte är ifylld; utan den står ingenting. */
+export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS, empty = "" }: { value: VariantChoice[]; onChange: (v: VariantChoice[]) => void; sample?: ClubFacts; max?: number; empty?: string }) {
   const set = (i: number, v: VariantChoice) => onChange(value.map((x, j) => (j === i ? v : x)));
   return (
     <div className="mt-2.5 flex flex-col gap-2">
@@ -15,7 +16,7 @@ export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS }: { v
           {value.length > 1 ? <span className="w-[66px] shrink-0 px-1 text-[12px] font-medium text-[var(--nw-muted)]">Version {i + 1}</span> : null}
           <TextPick label="Stor text" value={v.main} sample={sample} onChange={(main) => set(i, { ...v, main })} />
           <TextPick label="Liten text" value={v.sub} sample={sample} onChange={(sub) => set(i, { ...v, sub })} />
-          <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-[var(--nw-muted)]">{isComplete(v) ? "" : "Skrivs per klubb nedan"}</span>
+          <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-[var(--nw-muted)]">{isComplete(v) ? "" : empty}</span>
           {value.length > 1 ? (
             <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Ta bort version ${i + 1}`} className="grid h-7 w-7 shrink-0 place-items-center self-end rounded-full text-[var(--nw-muted)] hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)] sm:self-auto">
               ×
