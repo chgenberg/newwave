@@ -1,50 +1,52 @@
 "use client";
 
-import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, STANDARD_VARIANT, TEXT_SOURCE_LABEL, TEXT_SOURCES, type TextChoice, type VariantChoice, variantLabel, variantTexts } from "./variants";
+import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, resolveText, STANDARD_VARIANT, TEXT_SOURCE_LABEL, TEXT_SOURCES, type TextChoice, type TextSource, type VariantChoice } from "./variants";
 
 /**
- * Varianterna av wordmarkets texter: för varje variant var huvudraden och underraden hämtar sin text. Med `sample`
- * visas vad varianten blir för en klubb.
+ * Wordmarkets texter: för varje version var den stora och den lilla texten hämtar sin text. Med `sample` står vad
+ * varje val blir för den klubben i listan ("Ort (Karlskrona)"), så att det syns vad som blir vad.
  */
 export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS }: { value: VariantChoice[]; onChange: (v: VariantChoice[]) => void; sample?: ClubFacts; max?: number }) {
   const set = (i: number, v: VariantChoice) => onChange(value.map((x, j) => (j === i ? v : x)));
   return (
     <div className="mt-2.5 flex flex-col gap-2">
-      {value.map((v, i) => {
-        const example = !isComplete(v) ? "egen text skrivs per klubb" : sample ? variantLabel(variantTexts(v, sample)) || "mallens texter" : "";
-        return (
-          <div key={i} className="flex flex-col gap-1.5 rounded-xl bg-white p-2 sm:flex-row sm:flex-wrap sm:items-center">
-            {max > 1 ? <span className="w-[62px] shrink-0 px-1 text-[12px] font-medium text-[var(--nw-muted)]">Variant {i + 1}</span> : null}
-            <TextPick label="Huvudrad" value={v.main} onChange={(main) => set(i, { ...v, main })} />
-            <TextPick label="Underrad" value={v.sub} onChange={(sub) => set(i, { ...v, sub })} />
-            <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-[var(--nw-muted)]" title={example}>
-              {sample && isComplete(v) ? `${sample.name}: ${example}` : example}
-            </span>
-            {value.length > 1 ? (
-              <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Ta bort variant ${i + 1}`} className="grid h-7 w-7 shrink-0 place-items-center self-end rounded-full text-[var(--nw-muted)] hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)] sm:self-auto">
-                ×
-              </button>
-            ) : null}
-          </div>
-        );
-      })}
+      {value.map((v, i) => (
+        <div key={i} className="flex flex-col gap-1.5 rounded-xl bg-white p-2 sm:flex-row sm:flex-wrap sm:items-center">
+          {value.length > 1 ? <span className="w-[66px] shrink-0 px-1 text-[12px] font-medium text-[var(--nw-muted)]">Version {i + 1}</span> : null}
+          <TextPick label="Stor text" value={v.main} sample={sample} onChange={(main) => set(i, { ...v, main })} />
+          <TextPick label="Liten text" value={v.sub} sample={sample} onChange={(sub) => set(i, { ...v, sub })} />
+          <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-[var(--nw-muted)]">{isComplete(v) ? "" : "Skrivs per klubb nedan"}</span>
+          {value.length > 1 ? (
+            <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Ta bort version ${i + 1}`} className="grid h-7 w-7 shrink-0 place-items-center self-end rounded-full text-[var(--nw-muted)] hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)] sm:self-auto">
+              ×
+            </button>
+          ) : null}
+        </div>
+      ))}
       {value.length < max ? (
         <button
           type="button"
           onClick={() => onChange([...value, { main: { ...(value.at(-1)?.main ?? STANDARD_VARIANT.main) }, sub: { from: "egen", text: "" } }])}
           className="nw-hit self-start text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4"
         >
-          Lägg till variant
+          Lägg till en version med andra texter
         </button>
       ) : null}
     </div>
   );
 }
 
-function TextPick({ label, value, onChange }: { label: string; value: TextChoice; onChange: (v: TextChoice) => void }) {
+/** Valet som det står i listan, med vad det blir för exempelklubben: "Ort (Karlskrona)". */
+function optionLabel(s: TextSource, sample?: ClubFacts) {
+  if (!sample || s === "mall" || s === "egen") return TEXT_SOURCE_LABEL[s];
+  const text = resolveText({ from: s }, sample);
+  return `${TEXT_SOURCE_LABEL[s]} (${!text ? "–" : text.length > 26 ? `${text.slice(0, 25)}…` : text})`;
+}
+
+function TextPick({ label, value, sample, onChange }: { label: string; value: TextChoice; sample?: ClubFacts; onChange: (v: TextChoice) => void }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <label className="relative shrink-0">
+      <label className="relative min-w-0 shrink-0">
         <span className="sr-only">{label}</span>
         <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-[var(--nw-muted)]">
           {label}
@@ -52,11 +54,11 @@ function TextPick({ label, value, onChange }: { label: string; value: TextChoice
         <select
           value={value.from}
           onChange={(e) => onChange({ from: e.target.value as TextChoice["from"], ...(e.target.value === "egen" ? { text: value.text ?? "" } : {}) })}
-          className="h-8 appearance-none rounded-full bg-[var(--nw-soft)] pl-[74px] pr-8 text-[12.5px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
+          className="h-8 max-w-[300px] appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-[72px] pr-8 text-[12.5px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
         >
           {TEXT_SOURCES.map((s) => (
             <option key={s} value={s}>
-              {TEXT_SOURCE_LABEL[s]}
+              {optionLabel(s, sample)}
             </option>
           ))}
         </select>

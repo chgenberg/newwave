@@ -14,12 +14,12 @@ export const TEXT_SOURCES = ["mall", "namn", "kortnamn", "ort", "kommun", "sedan
 export type TextSource = (typeof TEXT_SOURCES)[number];
 
 export const TEXT_SOURCE_LABEL: Record<TextSource, string> = {
-  mall: "Mallens text",
+  mall: "Som i designen",
   namn: "Klubbens namn",
-  kortnamn: "Kortnamn",
+  kortnamn: "Förkortning",
   ort: "Ort",
   kommun: "Kommun",
-  sedan: "SEDAN + år",
+  sedan: "Grundad",
   sport: "Sport",
   egen: "Egen text",
 };

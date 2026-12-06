@@ -1252,8 +1252,9 @@ export function CollectionBuilder({
             <p className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--nw-ink)]">
               Wordmarkets texter
               <Info label="Om wordmarkets texter">
-                Huvudraden är mallens stora text och underraden den lilla. Varje variant blir en egen produkt i klubbens shop, till exempel ”AIK” + ”Solna” och ”AIK” + ”Norra”. Lämnar ni en egen text tom här skriver ni den per klubb längre ner – klubbar utan text får inte den varianten.
+                Stor text är den största texten i designen, oftast klubbens namn. Liten text är den näst största, till exempel ”IF” eller ”Sedan 1904”. Som i designen betyder att designen sätter klubbens namn själv. Inom parentes står vad valet blir för exempelklubben – varje klubb får sitt eget. Varje version blir egna produkter i klubbens shop, till exempel en med orten och en med stadsdelen. Lämnar ni en egen text tom skriver ni den per klubb längre ner – klubbar utan text får inte den versionen.
               </Info>
+              {sampleFacts ? <span className="ml-auto truncate text-[12px] font-normal text-[var(--nw-muted)]">Exempel: {sampleFacts.name}</span> : null}
             </p>
             <VariantRows value={variants} onChange={setVariants} sample={sampleFacts} />
           </div>
@@ -1311,7 +1312,7 @@ export function CollectionBuilder({
                       <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={28} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{c?.name ?? id}</span>
-                        <span className="block truncate text-[12px] text-[var(--nw-muted)]">{labels.map((l) => l.label || "Mallens texter").join(" + ")}</span>
+                        <span className="block truncate text-[12px] text-[var(--nw-muted)]">{labels.map((l) => l.label || "Som i designen").join(" + ")}</span>
                       </span>
                       {chosen.length > 1 ? (
                         <label className="relative shrink-0">
@@ -1338,7 +1339,7 @@ export function CollectionBuilder({
                     </div>
                     {isOpen ? (
                       <div className="mb-2 mt-1 rounded-2xl bg-[var(--nw-soft)] p-3">
-                        <p className="text-[12.5px] text-[var(--nw-muted)]">{own ? `Egna texter för ${c?.name ?? id}.` : `Samma texter som kollektionen. Ändra för att ge ${c?.name ?? id} egna varianter.`}</p>
+                        <p className="text-[12.5px] text-[var(--nw-muted)]">{own ? `Egna texter för ${c?.name ?? id}.` : `Samma texter som kollektionen. Ändra här för att ge ${c?.name ?? id} egna texter.`}</p>
                         <VariantRows value={variantsOf(id)} onChange={(v) => setClubVariants((m) => ({ ...m, [id]: v }))} sample={factsOf(c)} />
                         {own ? (
                           <button
@@ -1430,7 +1431,7 @@ export function CollectionBuilder({
                       const items: (Partial<PreviewItem> & Pick<PreviewItem, "sku" | "title" | "mockupUrl">)[] = mine ? mine.filter((i) => (i.variant ?? "") === k.key) : skus.map((sku) => ({ sku, title: "", mockupUrl: "" }));
                       return (
                         <div key={k.key}>
-                          {keys.length > 1 || k.label ? <p className="mb-1 truncate px-0.5 text-[11.5px] font-medium text-[var(--nw-ink)]">{k.label || "Mallens texter"}</p> : null}
+                          {keys.length > 1 || k.label ? <p className="mb-1 truncate px-0.5 text-[11.5px] font-medium text-[var(--nw-ink)]">{k.label || "Som i designen"}</p> : null}
                           {/* Plaggen fyller kortets bredd: två plagg blir två stora bilder, fler blir tre i bredd. */}
                           <div className={`grid gap-1.5 ${items.length <= 1 ? "max-w-[260px] grid-cols-1" : items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
                             {items.map((i) => (
