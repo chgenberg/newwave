@@ -1340,7 +1340,7 @@ export function CollectionBuilder({
                     {isOpen ? (
                       <div className="mb-2 mt-1 rounded-2xl bg-[var(--nw-soft)] p-3">
                         <p className="text-[12.5px] text-[var(--nw-muted)]">{own ? `Egna texter för ${c?.name ?? id}.` : `Samma texter som kollektionen. Ändra här för att ge ${c?.name ?? id} egna texter.`}</p>
-                        <VariantRows value={variantsOf(id)} onChange={(v) => setClubVariants((m) => ({ ...m, [id]: v }))} sample={factsOf(c)} empty="Utan text får klubben inte den här versionen" />
+                        <VariantRows value={variantsOf(id)} onChange={(v) => setClubVariants((m) => ({ ...m, [id]: v }))} sample={factsOf(c)} empty="Utan text blir det ingen produkt" />
                         {own ? (
                           <button
                             type="button"
