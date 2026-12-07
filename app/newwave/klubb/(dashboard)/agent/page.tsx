@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClubAgent } from "@/components/newwave/agent/ClubAgent";
 import { ASA_IF as CLUB } from "@/lib/club";
 import { ASA_IF } from "@/lib/newwave/club";
+import { readClubProfile } from "@/lib/newwave/clubProfile";
 import { agentOpener, agentShop } from "@/lib/newwave/klubbagent";
 import { genitive } from "@/lib/newwave/newsletterHtml";
 import { readBrand } from "@/lib/newwave/store";
@@ -17,8 +18,10 @@ const SAMPLES = [
 ];
 
 export default async function AgentPage() {
-  const [shop, saved] = await Promise.all([agentShop(ASA_IF.id), readBrand(ASA_IF.id)]);
-  const theme = clubTheme(saved.palette ?? CLUB.palette);
+  const [shop, saved, profile] = await Promise.all([agentShop(ASA_IF.id), readBrand(ASA_IF.id), readClubProfile(ASA_IF.id).catch(() => null)]);
+  // Klubbens egna färger ur klubbregistret (`clubProfile.ts`) går före; utan dem som förut.
+  const own = profile?.colors?.map((c) => ({ name: c.hex, hex: c.hex }));
+  const theme = clubTheme(own ?? saved.palette ?? CLUB.palette);
   return (
     <div className="nw-page">
       <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Agenten i mobilen</h1>

@@ -150,7 +150,7 @@ Så fungerar en stickad halsduk:
 
 ${brand ? "Varumärkets" : "Klubbens"} regelbok (gäller även halsdukar; regler om digitaltryck gäller inte här):
 ${club.rules.map((r) => `- ${r}`).join("\n")}
-- Tonalitet: ${club.tone}
+- Tonalitet: ${club.tone}${club.instruction ? `\n- Klubbens egen instruktion ur klubbregistret (följ den före tonaliteten ovan, men aldrig före regelboken och stickningens gränser): ${club.instruction}` : ""}
 - ${brand ? "Namn" : "Smeknamn"} som får användas: ${club.nicknames.join(", ")}.${brand || !club.arena ? "" : ` Hemmaarena: ${club.arena}.`}${brand || !club.founded ? "" : ` Grundad ${club.founded}.`}${club.tagline ? ` Devis: "${club.tagline}".` : ""}${
     brand || (club.founded && club.arena) ? "" : `\n- ${[club.founded ? "" : "Grundningsåret", club.arena ? "" : "hemmaarenan"].filter(Boolean).join(" och ")} är inte ${club.founded || club.arena ? "känt" : "kända"}: skriv inga årtal för grundandet och hitta inte på arenanamn, smeknamn eller deviser.`
   }

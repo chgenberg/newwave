@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { ASA_IF } from "@/lib/newwave/club";
+import { readClubProfile } from "@/lib/newwave/clubProfile";
 import { type AgentReply, agentShop, agentSystem, cleanReply, REPLY_SCHEMA } from "@/lib/newwave/klubbagent";
 import { TEXT_MODEL, errorMessage, hasOpenAIKey, openai } from "@/lib/openai";
 
@@ -36,11 +37,13 @@ export async function POST(req: Request) {
   const verdict = limiter.take(clientIp(req));
   if (!verdict.ok) return Response.json({ error: "Agenten har fått många meddelanden på kort tid. Försök igen om en stund." }, { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } });
 
-  const shop = await agentShop(club.id);
+  const [shop, profile] = await Promise.all([agentShop(club.id), readClubProfile(club.id).catch(() => null)]);
+  // Klubbens egen instruktion ur klubbregistret (`clubProfile.ts`); utan den är agenten som förut.
+  const withOwn = profile?.prompt ? { ...club, instruction: profile.prompt } : club;
   try {
     const res = await openai().responses.create({
       model: TEXT_MODEL,
-      input: [{ role: "system", content: agentSystem(club, handle, shop) }, ...parsed.data.messages],
+      input: [{ role: "system", content: agentSystem(withOwn, handle, shop) }, ...parsed.data.messages],
       text: { format: { type: "json_schema", name: "klubbagent", schema: REPLY_SCHEMA, strict: true } },
     });
     return Response.json(cleanReply(JSON.parse(res.output_text) as AgentReply, shop));

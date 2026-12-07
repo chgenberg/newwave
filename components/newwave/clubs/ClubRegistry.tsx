@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import type { ClubDetail, ClubItem } from "@/lib/newwave/clubRegistry";
 import { VECTOR_LABEL, vectorAsset, type VectorKind } from "@/lib/newwave/clubVector";
+import { ClubProfileEditor } from "./ClubProfileEditor";
 
 type Facet = { name: string; n: number };
 type Stats = { clubs: number; counties: number; sports: number; builtAt: string };
@@ -471,6 +472,9 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
               </div>
             </Section>
           )}
+
+          {/* Klubbens egna färger och instruktion till halsduksagenten och klubbagenten (`ClubProfileEditor`). */}
+          <ClubProfileEditor id={c.id} scraped={d?.colorInfo?.map((x) => x.hex) ?? c.colors ?? []} />
 
           {d?.fonts && (d.fonts.heading || d.fonts.body) && (
             <Section title="Typsnitt på webbplatsen">

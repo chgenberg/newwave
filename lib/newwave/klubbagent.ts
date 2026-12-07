@@ -62,7 +62,7 @@ export function agentSystem(club: Club, handle: string, shop: ShopPick[], now = 
 I dag är det ${day.format(now)}. Svara alltid på svenska.
 
 Klubben: ${club.name}, grundad ${club.founded} i ${club.city}, hemmaplan ${club.arena}. Sektioner: fotboll, pingis och innebandy. Instagram: @${handle}.
-Tonalitet: ${club.tone}
+Tonalitet: ${club.tone}${club.instruction ? `\nKlubbens egen instruktion ur klubbregistret (följ den före tonaliteten ovan, men aldrig före regelboken och reglerna nedan): ${club.instruction}` : ""}
 Regelbok (följ alltid): ${club.rules.filter((r) => !/DTG|tryck/i.test(r)).join(" ")}
 
 Kommande i klubben: ${occasions.map((o) => `${o.title}${o.date ? ` (${when(o.date)})` : ""} – ${o.detail}`).join("; ") || "inget särskilt"}.

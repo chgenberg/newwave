@@ -5,6 +5,7 @@ import { seasonFor, upcomingOccasions } from "./calendar";
 import { ASA_IF, CLUBS } from "./club";
 import { copyFor } from "./copy";
 import { registryAsset } from "./newwave/clubAssets";
+import { type ClubProfile, readClubProfile } from "./newwave/clubProfile";
 import { CLUBS_DIR, clubDetail } from "./newwave/clubRegistry";
 import { deltaE, hexToRgb, rgbToHex, type Rgb } from "./scarf";
 import { loadFile, saveFile } from "./store";
@@ -301,9 +302,11 @@ export const forKnitting = (logo: Buffer) =>
     .toBuffer()
     .catch(() => sharp(logo).resize(600, 600, { fit: "inside", withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer());
 
-async function derived(ref: string, org: Org, logo: Buffer, crestUrl: string, siteColors: string[] = []): Promise<ScarfClub> {
+async function derived(ref: string, org: Org, logo: Buffer, crestUrl: string, siteColors: string[] = [], own?: string[]): Promise<ScarfClub> {
   const crest = await forKnitting(logo);
   const colors = await crestColors(crest);
+  // Klubbens egna färger ur klubbregistret (`clubProfile.ts`) går före märkets och webbplatsens.
+  if (own?.length) return { ref, club: clubOf(org, paletteOf([], own), colors), crest, crestUrl, org };
   // Ett märke utan kulör (vit logga för mörk bakgrund) får klubbens färger från webbplatsen.
   const given = colors.some((c) => isChromatic(c.hex)) ? undefined : siteColors.filter(isChromatic).slice(0, 2);
   return { ref, club: clubOf(org, paletteOf(colors, given?.length ? given : undefined), colors), crest, crestUrl, org };
@@ -325,7 +328,8 @@ async function load(ref: string): Promise<ScarfClub | null> {
     const logo = d ? await readFile(path.join(CLUBS_DIR, "logos", `${reg}.png`)).catch(() => null) : null;
     if (!d || !logo) return null;
     const org: Org = { id: reg, name: d.name, city: d.municipality, category: d.sport || "Idrott", group: "idrott", founded: Number(d.founded) || undefined };
-    return { ...(await derived(ref, org, logo, registryAsset(reg, d.at, "logo.png"), d.colors ?? [])), link: d.url || undefined };
+    const own = (await readClubProfile(reg)).colors?.map((c) => c.hex);
+    return { ...(await derived(ref, org, logo, registryAsset(reg, d.at, "logo.png"), d.colors ?? [], own)), link: d.url || undefined };
   }
 
   const own = OWN.exec(ref)?.[1];
@@ -343,18 +347,38 @@ async function load(ref: string): Promise<ScarfClub | null> {
 /** Flödets alla steg slår upp samma klubb; profilen ur ett märke räknas därför bara ut en gång. */
 const cache = new Map<string, Promise<ScarfClub | null>>();
 
-export function scarfClub(ref: string): Promise<ScarfClub | null> {
-  if (CLUBS[ref]) return load(ref);
-  if (!REG.test(ref) && !OWN.test(ref)) return Promise.resolve(null);
-  let hit = cache.get(ref);
+/**
+ * Klubbens profil i klubbregistret (`clubProfile.ts`) på en klubb ur `CLUBS`: egna färger blir paletten och den egna
+ * instruktionen följer med till agenten. Utan profil är klubben som förut. En registerklubb får färgerna redan när den
+ * läses (`derived`), eftersom regelbokens text bygger på dem.
+ */
+function withProfile(found: ScarfClub, p: ClubProfile | null, colors: boolean): ScarfClub {
+  if (!p?.prompt && !(colors && p?.colors)) return found;
+  const club = { ...found.club, ...(p.prompt ? { instruction: p.prompt } : {}), ...(colors && p.colors ? { palette: paletteOf([], p.colors.map((c) => c.hex)) } : {}) };
+  return { ...found, club };
+}
+
+export async function scarfClub(ref: string): Promise<ScarfClub | null> {
+  const reg = REG.exec(ref)?.[1];
+  const profileId = CLUBS[ref] ? ref : reg;
+  const profile = profileId ? await readClubProfile(profileId).catch(() => null) : null;
+  if (CLUBS[ref]) {
+    const found = await load(ref);
+    return found && withProfile(found, profile, true);
+  }
+  if (!reg && !OWN.test(ref)) return null;
+  // Nya färger i registret ger en ny profil ur märket; instruktionen läggs på efteråt.
+  const key = profile?.colors ? `${ref}|${profile.updatedAt}` : ref;
+  let hit = cache.get(key);
   if (!hit) {
     if (cache.size >= 300) cache.delete(cache.keys().next().value as string);
     hit = load(ref).catch(() => null);
-    cache.set(ref, hit);
+    cache.set(key, hit);
     // Ett misslyckat uppslag ska kunna göras om.
-    void hit.then((v) => v === null && cache.delete(ref));
+    void hit.then((v) => v === null && cache.delete(key));
   }
-  return hit;
+  const found = await hit;
+  return found && withProfile(found, profile, false);
 }
 
 /** Sparar en uppladdad logga med namnet och ger referensen som flödet körs med. */

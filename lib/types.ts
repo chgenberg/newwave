@@ -16,6 +16,11 @@ export type Club = {
   founded: number;
   tagline: string;
   tone: string;
+  /**
+   * Klubbens egen instruktion ur klubbregistret (`lib/newwave/clubProfile.ts`), till exempel tonen i klubbens sociala
+   * medier. Halsduksagenten och klubbagenten följer den före `tone`. Saknas för klubbar utan egen instruktion.
+   */
+  instruction?: string;
   newsQuery: string;
   palette: ColorToken[];
   crestColors: string[];
