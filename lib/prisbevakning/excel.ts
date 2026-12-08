@@ -79,7 +79,7 @@ export async function byggExcel(): Promise<Buffer> {
 
   // ── Sammanfattning ─────────────────────────────────────────────────────────────────────────────────────────────
   const sam = bok.addWorksheet("Sammanfattning", { views: [{ showGridLines: false }] });
-  sam.columns = [{ width: 30 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 18 }, { width: 18 }, { width: 60 }];
+  sam.columns = [{ width: 30 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 60 }];
   sam.addRow(["Craft prisbevakning"]).font = { bold: true, size: 18 };
   const senast = rader.reduce((m, r) => (r.senast > m ? r.senast : m), "");
   sam.addRow([`Körd ${senast ? new Date(senast).toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" }) : "–"} · ${new Set(rader.map((r) => r.nyckel)).size} artiklar · ${LAND_KODER.map((l) => LANDER[l].namn).join(", ")}`]).font = { color: { argb: "FF6E6E73" } };
@@ -95,12 +95,13 @@ export async function byggExcel(): Promise<Buffer> {
   }
   sam.addRow([]);
   sam.addRow(["Största avvikelser under riktpris"]).font = { bold: true, size: 13 };
-  const h2 = sam.addRow(["Produkt", "Land", "Butik", "Pris", "Riktpris", "Avvikelse", "Länk"]);
+  // Lagerstatusen står med: ett slutsålt plagg med restpris i butik (XXL visar t.ex. 100,- när det bara finns kvar i varuhus) ser annars ut som ett fel.
+  const h2 = sam.addRow(["Produkt", "Land", "Butik", "Pris", "Riktpris", "Avvikelse", "I lager online", "Länk"]);
   rubrikrad(sam, h2.number);
   for (const r of rader.filter((r) => !r.egen && r.avvikelse !== null && !r.osaker).sort((a, b) => a.avvikelse! - b.avvikelse!).slice(0, 25)) {
-    const rad = sam.addRow([`${r.produkt} (${r.artikelnr}-${r.fargkod})`, r.landNamn, r.butik, `${r.pris.toLocaleString("sv-SE")} ${r.valuta}`, `${r.riktpris!.toLocaleString("sv-SE")} ${r.valuta}`, r.avvikelse, { text: r.url, hyperlink: r.url }]);
+    const rad = sam.addRow([`${r.produkt} (${r.artikelnr}-${r.fargkod})`, r.landNamn, r.butik, `${r.pris.toLocaleString("sv-SE")} ${r.valuta}`, `${r.riktpris!.toLocaleString("sv-SE")} ${r.valuta}`, r.avvikelse, r.iLager === null ? "" : r.iLager ? "Ja" : "Nej", { text: r.url, hyperlink: r.url }]);
     rad.getCell(6).numFmt = "+0.0%;-0.0%;0.0%";
-    rad.getCell(7).font = { color: { argb: "FF0B57D0" }, underline: true };
+    rad.getCell(8).font = { color: { argb: "FF0B57D0" }, underline: true };
   }
 
   // ── Prisflikarna ───────────────────────────────────────────────────────────────────────────────────────────────
