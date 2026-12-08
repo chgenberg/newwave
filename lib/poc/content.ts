@@ -20,6 +20,7 @@ import { internalOrigin, publicOrigin } from "@/lib/origin";
 import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { FAITHFUL, references, scarfReferences, SNAPSHOT, UPRIGHT, worn } from "@/lib/scarfPhoto";
+import { klubbensBildstil } from "@/lib/newwave/clubStyle";
 import { personFor, type Season, settingOf } from "@/lib/scarfScene";
 import { loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
@@ -384,7 +385,11 @@ export type PhotoKind = "miljo" | "plagg";
 const NO_BRAND = "The garment is unbranded: no brand name, no manufacturer logo and no label anywhere on it – the club's print is the only thing printed on the garment.";
 
 async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, nature: Season | null, kind: PhotoKind = "miljo"): Promise<Shot> {
-  const scene = settingOf({ sport: club.sport, date: nature ? new Date(NATURE_DATE[nature]) : new Date() });
+  // Klubbens bildstil ur dess egen webbplats (lib/newwave/clubStyle.ts), och sportens egen arena: en pingisklubb i en
+  // pingishall, en fotbollsklubb vid en fotbollsplan. Saknar registret sporten gäller den analysen gissade.
+  const stil = club.registry ? await klubbensBildstil(club.id).catch(() => null) : null;
+  const scene = settingOf({ sport: club.sport || stil?.sport, date: nature ? new Date(NATURE_DATE[nature]) : new Date(), exakt: true });
+  const stilRad = stil?.stil ? `The look of ${club.name}'s own pictures (it sets only the light, the colours and the mood; the place, the person and the rules for the garment and the print stay exactly as described): ${stil.stil}` : null;
   // Personen följer klubben och designen: två klubbar får inte samma person, och klubbens foton i en kollektion hör ihop.
   const person = personFor(`${club.id}:${product.designId}`);
   if (product.kind === "halsduk") {
@@ -397,7 +402,7 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
         { buf: hanging, name: "hanging-ends.png", type: "image/png" },
         { buf: flat, name: "scarf.png", type: "image/png" },
       ],
-      prompt: [SNAPSHOT, references(club.name), `Photo from the hips up, facing the camera: ${who}, ${near.where} The person wears the exact knitted supporter scarf from the reference images.`, worn(), FAITHFUL, UPRIGHT].join("\n"),
+      prompt: [SNAPSHOT, references(club.name), `Photo from the hips up, facing the camera: ${who}, ${near.where} The person wears the exact knitted supporter scarf from the reference images.`, stilRad, worn(), FAITHFUL, UPRIGHT].filter(Boolean).join("\n"),
       place: `${scene.place}/${scene.season}`,
     };
   }
@@ -425,6 +430,7 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
       GARMENT_SNAPSHOT,
       `Image 1 is the product photo of a custom ${word} for the sports club ${club.name}: the garment's colour and its print exactly as they are made.`,
       `Photo from the hips up, facing the camera: ${face}, ${at.where} The person ${wearing(word, cold, at.wear === "vinter")}.`,
+      ...(stilRad ? [stilRad] : []),
       "The print (strict): exactly the same print as in Image 1 – the same letters in the same order, the same crest, the same colours, the same size and the same place on the garment. Do NOT add, move, repeat or remove any text, crest or logo, and the garment carries no other text or logos. The garment has the same colour and cut as in Image 1.",
       `Realistic fabric texture. Fictional generic person, no other brand logos. ${NO_BRAND}`,
       "Vertical picture; the whole print is clearly visible, sharp and readable.",

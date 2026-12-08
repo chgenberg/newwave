@@ -307,6 +307,72 @@ shoppar och tryckfiler kan vara ritade med det.
 `*_GLOBAL_HOUR`, `*_MAX_STORED`). Standardvärdena fungerar; ingen av dem behövs för orderflödet. `CHROMIUM_PATH` sätts
 av `Dockerfile`.
 
+### Klubbarnas bildstil och sportens arena
+
+Klubbflödets miljöbilder ska kännas som klubbens egna bilder, och alltid tas i sportens miljö: en fotbollsklubb vid en
+fotbollsplan, en pingisklubb i en pingishall, en handbollsklubb vid en handbollsplan (Christopher 7 december 2026).
+
+- **Arenan** (`lib/scarfScene.ts`, `settingOf({ exakt: true })`): varje sport har sin plats; hallsporterna har var sin
+  arena i stället för "en idrottshall". Platsen väljs i koden, aldrig av en modell. Halsduksagenten använder inte
+  `exakt` och fotograferar som förut.
+- **Bildstilen** (`scripts/klubb-bildstil.ts`, `lib/newwave/clubStyle.ts`): för varje klubb läses startsidans bilder
+  och registrets bild från webbplatsen, och en kort stil skrivs – ljus, färgton, klubbfärgerna som inslag i miljön,
+  stämning – aldrig platsen, text eller loggor. Som standard räknas den ut ur bilderna med kod, gratis
+  (`lib/newwave/clubStyleCalc.ts`: ljus, kontrast, mättnad och värme mäts; färgerna sätts ord på; stämningen följer
+  sporten). Med `--ai` skriver bildmodellen den i stället – det kostar ett anrop per klubb (natten 7 december drog det
+  mycket på OpenAI-kontot) och körs bara när Christopher ber om det. Resultatet ligger i registrets mapp som `bildstil.json`
+  (bredvid `vektor.json`) och följer med när registret publiceras. Saknar registret sporten gissar analysen den.
+- **I registret** visas miljön och bildstilen under "För agenterna"; en egen bildstil sparas i klubbprofilen och gäller
+  före den analyserade.
+
+```sh
+JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/klubb-bildstil.ts [--max N] [--klubb id,id] [--om] [--ai]
+```
+
+Körningen hoppar över klubbar som redan har en stil (`--om` gör om dem). Det mesta av tiden går åt till att hämta
+klubbarnas sidor och bilder.
+
+### Prisbevakningen
+
+Var Crafts produkter säljs, i vilka länder, hos vilka butiker och till vilket pris – en körning i veckan. Resultatet
+visas under **Prisbevakning** i Crafts sidhuvud (`/newwave/craft/prisbevakning`) och laddas ner som Excel
+(`/api/v1/craft/prisbevakning/excel`). Varje pris har länken till sidan där det hittades, källan och tidpunkten.
+
+- **Produkterna** (`lib/prisbevakning/craft.ts`): Crafts kärnartiklar läses ur Crafts egna sajter per land
+  (craftsportswear.com/sv, /no, /dk, /de): artikelnummer med färgkod, EAN per storlek ur sidans data, och Crafts
+  ordinarie pris i landet – riktpriset tills Craft levererar sina rekommenderade priser. Piloten tar basserierna i svart
+  (`KARNSERIER`). Crafts egen webbshop är med i rapporten som en butik.
+- **Butikerna** (`lib/prisbevakning/butiker.ts`): huvudvägen är butikens sida med Craft-produkter; varje produktsida
+  jämförs med artiklarna på EAN (säkrast), artikelnummer med färgkod, eller bara artikelnummer (markeras osäker).
+  Priset läses ur sidans strukturerade data (JSON-LD, microdata, inbäddad JSON som XXL:s).
+- **Matchningen** (`lib/prisbevakning/matcha.ts`): produktsidor bär också rekommenderade produkter ("andra köpte",
+  "liknande") med EAN och pris i sin inbäddade data. En EAN som inte står i sidans egen produktdata räknas därför bara
+  när sidans produkt är artikeln (artikelnumret eller hela namnet), och en sida som uppger ett annat artikelnummer eller
+  bara andra EAN är aldrig en träff. Färgen räknas som bekräftad via EAN, artikelnummer med färgkod (också i
+  produktbildens filnamn) eller färgen i ord; annars markeras priset osäkert. Har en butik artikeln på flera sidor visar
+  rapporten den säkraste.
+- **Hämtningen** (`lib/prisbevakning/hamta.ts`, `webblasare.ts`): en kö per sajt med paus mellan anropen. Sidor som
+  inte går att läsa direkt läses i en riktig Chrome som går in via startsidan, godkänner cookies, skrollar och klickar
+  "visa fler" som en besökare. Craft valde 7 december 2026 att robots.txt inte följs (`--folj-robots` slår på den).
+  Inget döljer att det är en automatiserad webbläsare och inga CAPTCHA löses: en butik som stoppar oss markeras
+  Blockerad, och priset behöver en annan källa (Google Shopping, affiliateflöden eller butikens eget flöde).
+- **Tabellerna** `pb_produkter`, `pb_butiker`, `pb_traffar`, `pb_priser` (historik per körning) och `pb_korningar`.
+
+Kommandon (lokalt eller i tjänstens skal, med databasen i miljön):
+
+```sh
+JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/prisbevakning.ts vecka    # hela veckojobbet
+… scripts/prisbevakning.ts katalog | butiker | korning [--butik id] [--land se,no] | excel [fil.xlsx]
+… scripts/prisbevakning.ts kontroll [--butik id,id]   # läser om sparade träffar och tar bort dem som inte håller
+```
+
+`kontroll` behövs när matchningen har skärpts efter att en körning sparat träffar: varje träffad sida läses om och
+prövas igen; en träff som inte håller tas bort med sina priser, en som håller får ett färskt pris i senaste körningen.
+
+Körningen får ta flera timmar (hundratals produktsidor per butik i lugn takt). Den ska inte gå i webbprocessen: på
+Railway blir den en egen tjänst med samma avbild, schemat `0 1 * * 1` (natten mot måndag, UTC) och startkommandot
+ovan med `vecka`; på AWS ett schemalagt ECS-jobb. Chromium finns redan i avbilden.
+
 ## Scheman
 
 | Vad | Anrop | Hur ofta | Nyckel |

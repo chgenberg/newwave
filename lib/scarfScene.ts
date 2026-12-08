@@ -148,7 +148,139 @@ const PLACES = {
   },
 } satisfies Record<string, Place>;
 
-type PlaceId = keyof typeof PLACES;
+/**
+ * Sportens egen arena, för klubbflödets foton (`settingOf({ exakt: true })`, Christopher 7 december 2026): en
+ * pingisklubb fotograferas i en pingishall och en handbollsklubb vid en handbollsplan – inte i "en idrottshall". Halsduks-
+ * agenten använder dem inte och fotograferar som förut.
+ */
+const hallen = (event: string, var_: string, bakom: string): Place => ({
+  entrance: `standing outside the entrance of a local Swedish sports hall on ${event}, with the car park, a bicycle rack and a few other people behind`,
+  stand: `standing ${var_} on ${event}, with ${bakom} and a few other people behind, in ordinary bright indoor lighting`,
+  open: `standing ${var_}, with ${bakom} behind, in ordinary bright indoor lighting`,
+  air: "hall",
+});
+const ARENOR = {
+  bordtennis: hallen("a table tennis competition day", "in a local Swedish table tennis hall", "blue table tennis tables with nets and low dark barriers between the playing areas"),
+  handboll: hallen("a handball match day", "beside a handball court in a local Swedish sports hall", "a handball goal with its net, the six-metre line and a small pull-out stand"),
+  innebandy: hallen("a floorball match day", "beside the low white boards of a floorball rink in a local Swedish sports hall", "the rink, a small floorball goal and a pull-out stand"),
+  basket: hallen("a basketball match day", "beside a basketball court in a local Swedish sports hall", "a basketball hoop and backboard, the court lines and a small pull-out stand"),
+  volleyboll: hallen("a volleyball match day", "beside a volleyball court in a local Swedish sports hall", "the high volleyball net, the court lines and a small pull-out stand"),
+  badminton: hallen("a badminton competition day", "in a local Swedish badminton hall", "several badminton courts with nets and court lines"),
+  futsal: hallen("a futsal match day", "beside a futsal court in a local Swedish sports hall", "a small futsal goal, the court lines and a pull-out stand"),
+  gymnastik: hallen("a gymnastics competition day", "in a local Swedish gymnastics hall", "mats, a vaulting table, rings and wall bars"),
+  cheer: hallen("a cheerleading competition day", "in a local Swedish cheerleading hall", "the large blue sprung floor mats"),
+  brottning: hallen("a wrestling competition day", "in a local Swedish wrestling hall", "the large round wrestling mat"),
+  dojo: hallen("a training day", "in a local Swedish martial arts dojo", "tatami mats covering the floor"),
+  boxning: hallen("a boxing gala day", "in a local Swedish boxing gym", "a boxing ring and punching bags"),
+  faktning: hallen("a fencing competition day", "in a local Swedish fencing hall", "the long fencing pistes on the floor"),
+  dans: hallen("a dance competition day", "in a local Swedish dance studio", "a mirror wall, a ballet barre and a wooden dance floor"),
+  squash: hallen("a squash competition day", "in a local Swedish squash centre", "glass-backed squash courts"),
+  padel: hallen("a padel tournament day", "in a local Swedish indoor padel centre", "padel courts with glass walls and nets"),
+  lyft: hallen("a lifting competition day", "in a local Swedish weightlifting gym", "lifting platforms, barbells and weight plates"),
+  klattring: hallen("a climbing competition day", "in a local Swedish climbing gym", "high climbing walls with colourful holds"),
+  biljard: {
+    entrance: "standing outside the entrance of a local Swedish billiard hall, with the car park and a few other players behind",
+    stand: "standing inside a local Swedish billiard hall, with green billiard tables under low hanging lamps behind, in ordinary indoor lighting",
+    open: "standing inside a local Swedish billiard hall, with green billiard tables under low hanging lamps behind, in ordinary indoor lighting",
+    air: "hall",
+  },
+  curling: {
+    entrance: "standing outside the entrance of a local Swedish curling hall before a match, with the car park and a few other players behind",
+    stand: "standing behind the glass of a local Swedish curling hall, with the curling sheets, the red and blue house rings and curling stones on the ice behind, in ordinary cold hall lighting",
+    open: "standing at the end of a curling sheet in a local Swedish curling hall, with the house rings and curling stones on the ice behind, in ordinary cold hall lighting",
+    air: "ishall",
+  },
+  skytte: {
+    entrance: "standing outside the clubhouse of a local Swedish shooting club, with the car park and a few other members behind",
+    stand: "standing behind the shooting stands of the outdoor range of a local Swedish shooting club, with the range and the target frames far away behind",
+    open: "standing by the clubhouse of the outdoor range of a local Swedish shooting club, with the range and the target frames far away behind",
+    air: "ute",
+  },
+  bagskytte: {
+    entrance: "standing outside the clubhouse of a local Swedish archery club, with a few other archers behind",
+    stand: "standing beside the outdoor archery range of a local Swedish archery club, with the round archery targets on straw butts across the grass behind",
+    open: "standing on the grass of the outdoor archery range of a local Swedish archery club, with the round archery targets on straw butts behind",
+    air: "ute",
+  },
+  cykel: {
+    entrance: "standing outside the clubhouse of a local Swedish cycling club, with road bikes leaning against a rack behind",
+    stand: "standing at the start and finish area of a local Swedish cycling race, with a quiet country road, a few road bikes and the finish banner frame without text behind",
+    open: "standing by a quiet country road where a local Swedish cycling club meets, with a few riders and their road bikes behind",
+    air: "ute",
+  },
+  boule: {
+    entrance: "standing outside the clubhouse of a local Swedish boule club, with a few other players behind",
+    stand: "standing beside the gravel boule courts of a local Swedish boule club, with players, boule balls on the gravel and the court borders behind",
+    open: "standing beside the gravel boule courts of a local Swedish boule club, with boule balls on the gravel and the court borders behind",
+    air: "ute",
+  },
+  amerikansk: {
+    entrance: "standing outside the gate of a local Swedish american football ground on a game day, with a few other supporters behind",
+    stand: "standing in the small stand of a local Swedish american football ground before kick-off, with the yard lines and the tall goalposts behind",
+    open: "standing on the sideline of a local Swedish american football field, with the yard lines and the tall goalposts behind",
+    air: "ute",
+  },
+  rugby: {
+    entrance: "standing outside the gate of a local Swedish rugby ground on a match day, with a few other supporters behind",
+    stand: "standing in the small stand of a local Swedish rugby ground before kick-off, with the pitch and the H-shaped rugby posts behind",
+    open: "standing on the touchline of a local Swedish rugby pitch, with the pitch and the H-shaped rugby posts behind",
+    air: "ute",
+  },
+  baseboll: {
+    entrance: "standing outside the gate of a local Swedish baseball field on a game day, with a few other supporters behind",
+    stand: "standing behind the backstop fence of a local Swedish baseball field, with the diamond, the bases and the outfield behind",
+    open: "standing beside the dugout of a local Swedish baseball field, with the diamond and the bases behind",
+    air: "ute",
+  },
+  flyg: {
+    entrance: "standing outside the clubhouse of a local Swedish flying club, with a small airfield and a hangar behind",
+    stand: "standing by the edge of the airfield of a local Swedish flying club, with small single-engine planes and a hangar behind",
+    open: "standing on the grass by the hangar of a local Swedish flying club, with small planes and the runway behind",
+    air: "ute",
+  },
+} satisfies Record<string, Place>;
+
+/** Klubbflödets sporter, före de vanliga platserna. Ordningen spelar roll: "amerikansk fotboll" före fotboll, "bordtennis" före tennis. */
+const EXAKT_SPORT: [RegExp, keyof typeof ARENOR][] = [
+  [/bordtennis|pingis/, "bordtennis"],
+  [/handboll/, "handboll"],
+  [/innebandy/, "innebandy"],
+  [/basket/, "basket"],
+  [/voll?e?yboll/, "volleyboll"],
+  [/badminton/, "badminton"],
+  [/futsal/, "futsal"],
+  [/cheer/, "cheer"],
+  [/gymnastik/, "gymnastik"],
+  [/brottning/, "brottning"],
+  [/budo|judo|karate|taekwondo|jiu|aikido|kampsport/, "dojo"],
+  [/boxning/, "boxning"],
+  [/fäktning/, "faktning"],
+  [/dans/, "dans"],
+  [/squash/, "squash"],
+  [/padel/, "padel"],
+  [/styrkelyft|tyngdlyft/, "lyft"],
+  [/klättring/, "klattring"],
+  [/biljard/, "biljard"],
+  [/curling/, "curling"],
+  [/bågskytte/, "bagskytte"],
+  [/sportskytte|^skytte/, "skytte"],
+  [/^cykel|cykling/, "cykel"],
+  [/boule|petanque/, "boule"],
+  [/amerikansk fotboll/, "amerikansk"],
+  [/rugby/, "rugby"],
+  [/baseboll|softboll/, "baseboll"],
+  [/flygsport|flyg/, "flyg"],
+];
+
+/** Den exakta arenan för en sport, eller null när sporten har en vanlig plats (fotbollsplan, ishall …). */
+export function arenaOf(sport: string | null | undefined): keyof typeof ARENOR | null {
+  const name = (sport ?? "").toLocaleLowerCase("sv-SE");
+  if (/skidskytte/.test(name)) return null;
+  return EXAKT_SPORT.find(([pattern]) => pattern.test(name))?.[1] ?? null;
+}
+
+type PlaceId = keyof typeof PLACES | keyof typeof ARENOR;
+const ALLA: Record<PlaceId, Place> = { ...PLACES, ...ARENOR };
 
 /** Sporten avgör platsen. Ordningen spelar roll: "innebandy" ska inte bli bandy, och "bordtennis" inte tennis. */
 const BY_SPORT: [RegExp, PlaceId][] = [
@@ -202,9 +334,9 @@ export type Setting = {
 };
 
 /** Platsen och årstiden för en klubb. `winter` är sant för julhalsdukar. */
-export function settingOf(input: { sport?: string | null; everyday?: boolean; date?: Date; winter?: boolean }): Setting {
-  const place = placeOf(input.sport, input.everyday);
-  const spec: Place = PLACES[place];
+export function settingOf(input: { sport?: string | null; everyday?: boolean; date?: Date; winter?: boolean; exakt?: boolean }): Setting {
+  const place: PlaceId = (input.exakt && !input.everyday ? arenaOf(input.sport) : null) ?? placeOf(input.sport, input.everyday);
+  const spec: Place = ALLA[place];
   const season = spec.always ?? seasonOf(input.date, input.winter);
   return {
     season,
@@ -274,3 +406,16 @@ export function personFor(key: string): { face: string; spot: Spot; clothes: (we
   const cloth = pick(6);
   return { face: `a ${sex} of about ${age} with ${glasses ? "glasses and " : ""}${look}`, spot, clothes: (wear) => CLOTHES[wear][cloth % CLOTHES[wear].length] };
 }
+
+/** Platserna med vanliga ord, för klubbregistret. */
+const PLATS_NAMN: Record<PlaceId, string> = {
+  plan: "Fotbollsplan", hall: "Idrottshall", ishall: "Ishall", bandy: "Bandybana", bana: "Friidrottsarena", stall: "Ridklubb och stall", skog: "Orienteringsskog", spår: "Skidstadion",
+  golf: "Golfbana", tennis: "Tennisbanor", simhall: "Simhall", bowling: "Bowlinghall", motor: "Motorbana", vatten: "Båtklubb vid vattnet", klubb: "Klubbstuga och idrottsplats", vardag: "Stadsmiljö",
+  bordtennis: "Pingishall", handboll: "Handbollsplan i idrottshall", innebandy: "Innebandyrink", basket: "Basketplan", volleyboll: "Volleybollplan", badminton: "Badmintonhall", futsal: "Futsalplan",
+  gymnastik: "Gymnastiksal", cheer: "Cheerleadinghall", brottning: "Brottningshall", dojo: "Dojo med tatamimattor", boxning: "Boxningsklubb med ring", faktning: "Fäktsal", dans: "Dansstudio",
+  squash: "Squashhall", padel: "Padelhall", lyft: "Tyngdlyftningsgym", klattring: "Klätterhall", biljard: "Biljardhall", curling: "Curlinghall", skytte: "Skyttebana", bagskytte: "Bågskyttebana",
+  cykel: "Cykelklubb vid landsvägen", boule: "Boulebanor", amerikansk: "Plan för amerikansk fotboll", rugby: "Rugbyplan", baseboll: "Basebollplan", flyg: "Flygfält",
+};
+
+/** Var klubbflödet fotograferar en klubb med sporten, med vanliga ord ("Pingishall"). */
+export const platsNamn = (sport: string | null | undefined) => PLATS_NAMN[arenaOf(sport) ?? placeOf(sport)];
