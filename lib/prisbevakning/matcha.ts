@@ -37,12 +37,17 @@ const gtinerAv = (sp: SidProdukt) => [...sp.gtin, ...sp.erbjudanden.flatMap((e) 
 const SVART = /(^|[^\p{L}])(black|svart|sort|schwarz|noir|nero|negro|musta)([^\p{L}]|$)/iu;
 const FARGORD: Record<string, RegExp> = { "999000": SVART, "9990": SVART };
 
-/** Namnets ord (minst två tecken, utan märket): alla ska stå i sidans produktnamn eller rubrik. */
-const namnord = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2 && w !== "craft");
+/** Namnets ord (minst två tecken eller en versionssiffra, utan märket): alla ska stå i sidans produktnamn eller rubrik. */
+const namnord = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => (w.length >= 2 || /^\d$/.test(w)) && w !== "craft");
+/** Crafts serie- och modellord: står ett av dem i sidans namn men inte i artikelns är det en annan modell. */
+const MODELLORD = /^(wool|merino|adv|pro|core|essence|subz|hypervent|extreme|comfort|active|warm|thermal|lumen|hydro|nordic|storm|charge|rush|evolve|eaze|fuseknit|endur|gravel|offroad|trail|explore|backcountry|pursuit|race|ultra|insulate|softshell|keep|nanoweight|tech|fleece|padded|hybrid)$/;
 function namnStammer(p: Produkt, mal: string): boolean {
   const ord = namnord(p.namn);
   const finns = new Set(namnord(mal));
-  return ord.length >= 2 && ord.every((w) => finns.has(w));
+  if (ord.length < 2 || !ord.every((w) => finns.has(w))) return false;
+  // "Wool Merino Baselayer Set" är inte "Baselayer Set 2": sidans produkt har ett modellord som artikeln saknar.
+  const egna = new Set(ord);
+  return ![...finns].some((w) => MODELLORD.test(w) && !egna.has(w));
 }
 
 const avkoda = (s: string) => {
