@@ -18,6 +18,7 @@ const ITEMS: NavItem[] = [
   { href: `${BASE}/ordrar`, label: "Ordrar", icon: "truck" },
   { href: `${BASE}/integration`, label: "Integration", icon: "plug" },
   { href: `${BASE}/insikter`, label: "Insikter", icon: "chart" },
+  { href: `${BASE}/prisbevakning`, label: "Prisbevakning", icon: "chart" },
   { href: `${BASE}/regler`, label: "Regler", icon: "rules" },
 ];
 
@@ -30,7 +31,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   if (BARA_KLUBBFLODET)
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
-        <DashShell portal="craft" base={BASE} home={FLODET} items={ITEMS.filter((i) => i.href !== BASE)} label="Crafts dashboard" title="Craft" subtitle="Klubbkollektion" overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={{ href: demoKollektionUrl(FLODET), label: "Demo" }} width={980} enkel>
+        <DashShell portal="craft" base={BASE} home={FLODET} items={ITEMS.filter((i) => i.href !== BASE)} label="Crafts dashboard" title="Craft" subtitle="Klubbkollektion" overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={{ href: demoKollektionUrl(FLODET), label: "Demo" }} lankar={[{ href: `${BASE}/prisbevakning`, label: "Prisbevakning" }]} width={980} enkel>
           {children}
         </DashShell>
       </div>
