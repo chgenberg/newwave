@@ -57,9 +57,20 @@ export async function fetchHtml(start: URL) {
     if (!(res.headers.get("content-type") ?? "").includes("html")) throw new NewsError("Länken går inte till en artikel.");
     const buf = await res.arrayBuffer();
     if (buf.byteLength > MAX_BYTES) throw new NewsError("Sidan är för stor för att läsas.");
-    return { html: new TextDecoder("utf-8").decode(buf), finalUrl: url };
+    return { html: avkoda(buf, res.headers.get("content-type") ?? ""), finalUrl: url };
   }
   throw new NewsError("För många omdirigeringar.");
+}
+
+/** Sidans text i sidans egen teckenkodning (svaret eller sidans meta charset), annars UTF-8 – äldre sajter är ofta Latin-1. */
+function avkoda(buf: ArrayBuffer, contentType: string) {
+  const borjan = new TextDecoder("latin1").decode(buf.slice(0, 4096));
+  const charset = (contentType.match(/charset=["']?([\w-]+)/i)?.[1] ?? borjan.match(/<meta[^>]+charset=["']?([\w-]+)/i)?.[1] ?? "utf-8").toLowerCase();
+  try {
+    return new TextDecoder(charset).decode(buf);
+  } catch {
+    return new TextDecoder("utf-8").decode(buf);
+  }
 }
 
 export type Article = {

@@ -373,6 +373,32 @@ Körningen får ta flera timmar (hundratals produktsidor per butik i lugn takt).
 Railway blir den en egen tjänst med samma avbild, schemat `0 1 * * 1` (natten mot måndag, UTC) och startkommandot
 ovan med `vecka`; på AWS ett schemalagt ECS-jobb. Chromium finns redan i avbilden.
 
+### Omvärldsbevakningen
+
+Var Craft (och andra sökord Craft lägger till) nämns på nätet: nyheter, branschpress, pressmeddelanden, förbundens och
+klubbarnas sidor, tester och forum i Sverige, Norge, Danmark, Tyskland och internationellt. Visas under
+**Omvärldsbevakning** i Crafts sidhuvud (`/newwave/craft/omvarldsbevakning`), upplagd som en nyhetsöversikt: översikt,
+veckans analys och träffarna sorterade på publiceringsdatum med källa, antal ord, sammanfattning, ton och utdrag.
+
+- **Sökningen** (`lib/omvarld/sok.ts`): textmodellen söker själv på webben (OpenAI:s sökverktyg), en marknad i taget på
+  marknadens språk. Googles och Bings nyhetsflöden används inte – deras villkor tillåter bara privat, icke-kommersiellt
+  bruk.
+- **Kontrollen** (`lib/omvarld/korning.ts`, `sida.ts`): varje adress läses av oss; sidan måste nämna sökordet och vara
+  publicerad inom perioden. En sida som inte går att läsa behålls bara om adressen fanns bland sökningens egna källor.
+  Sökordets egna webbplatser (för Craft craftsportswear.com och newwavegroup.com) räknas inte.
+- **Analysen** (`lib/omvarld/analys.ts`): relevans (Craft sportmärket, inte hantverk), sammanfattning, ton för varumärket
+  och ämne per träff, och veckans samlade analys.
+- **När:** en gång i veckan, från måndag kl. 03 svensk tid (processens minuttimer, `omvarldTimer`), från förra
+  körningen och framåt; den allra första körningen görs direkt. Ett nytt sökord söks av direkt, två veckor bakåt. En
+  körning som misslyckas eller hänger sig görs om, högst tre gånger. En gång i veckan i stället för varje natt ger samma
+  täckning – träffarna dateras efter publicering – till en sjundedel av modellanropen.
+- **Tabellerna** `omv_sokord`, `omv_korningar` (med tokens och sökningar i `statistik`), `omv_traffar` och `omv_analyser`.
+
+```sh
+JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/omvarld.ts kor [--sokord Craft] [--fran 2026-11-24] [--nyckel prov:1]
+… scripts/omvarld.ts sokord | traffar [--antal 30]
+```
+
 ## Scheman
 
 | Vad | Anrop | Hur ofta | Nyckel |

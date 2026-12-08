@@ -28,6 +28,7 @@ export async function register() {
   let lastFoto = "";
   let lastTre = "";
   let lastFilm = "";
+  let lastOmv = "";
   const tick = async () => {
     if (running) return;
     running = true;
@@ -84,6 +85,17 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastFilm) console.error("poc/film timern:", msg);
       lastFilm = msg;
+    }
+    // Omvärldsbevakningen (lib/omvarld/korning.ts): veckans webbsökning, natten mot måndag. Startas här men går i
+    // bakgrunden, så att köerna ovan inte väntar på den.
+    try {
+      const { omvarldTimer } = await import("./lib/omvarld/korning");
+      await omvarldTimer();
+      lastOmv = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastOmv) console.error("omvärld timern:", msg);
+      lastOmv = msg;
     } finally {
       running = false;
     }
