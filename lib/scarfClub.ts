@@ -7,7 +7,7 @@ import { copyFor } from "./copy";
 import { registryAsset } from "./newwave/clubAssets";
 import { type ClubProfile, readClubProfile } from "./newwave/clubProfile";
 import { CLUBS_DIR, clubDetail } from "./newwave/clubRegistry";
-import { deltaE, hexToRgb, rgbToHex, type Rgb } from "./scarf";
+import { blendColors, deltaE, hexToRgb, rgbToHex, type Rgb } from "./scarf";
 import { loadFile, saveFile } from "./store";
 import type { Club, ColorToken, Signal, SourceStatus } from "./types";
 
@@ -24,7 +24,30 @@ import type { Club, ColorToken, Signal, SourceStatus } from "./types";
 const lum = ([r, g, b]: Rgb) => r * 0.299 + g * 0.587 + b * 0.114;
 const sat = ([r, g, b]: Rgb) => (Math.max(r, g, b) === 0 ? 0 : (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(r, g, b));
 
-/** Märkets färger efter yta: närliggande nyanser slås ihop, kantutjämning och småfläckar faller bort. */
+/**
+ * Kantutjämningen i märket i full storlek: vilka av färgerna som bara är blandningar där två andra möts. Varje pixel får
+ * den närmaste färgen, och `blendColors` avgör ur hur pixlarna ligger.
+ */
+async function blendsIn(crest: Buffer, colors: Rgb[]) {
+  const { data, info } = await sharp(crest).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const idx = new Int16Array(info.width * info.height).fill(-1);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    if (data[i + 3] < 200) continue;
+    let best = 0;
+    let bestD = Infinity;
+    colors.forEach((c, k) => {
+      const d = (c[0] - data[i]) ** 2 + (c[1] - data[i + 1]) ** 2 + (c[2] - data[i + 2]) ** 2;
+      if (d < bestD) [best, bestD] = [k, d];
+    });
+    idx[p] = best;
+  }
+  return blendColors(idx, info.width, info.height, colors);
+}
+
+/**
+ * Märkets färger efter yta: närliggande nyanser slås ihop, kantutjämning och småfläckar faller bort. En nyans som bara
+ * finns i kanten mellan två färger (AIK:s grågröna mellan marinblått och guld) är ingen färg i märket och blir aldrig garn.
+ */
 export async function crestColors(crest: Buffer) {
   const { data } = await sharp(crest).resize(140, 140, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const buckets = new Map<number, number>();
@@ -45,7 +68,21 @@ export async function crestColors(crest: Buffer) {
       c.w += n;
     } else clusters.push({ rgb: [...rgb], w: n, hex });
   }
+  // En blandfärgs yta räknas till de två färgerna den ligger mellan, så att en tunn linje med mycket kantutjämning
+  // runt sig ändå får sin andel av märket.
+  const blends = await blendsIn(crest, clusters.map((c) => c.rgb.map(Math.round) as Rgb));
+  // En blandfärg kan ligga mellan en färg och en annan blandfärg, så ytan förs vidare tills den hamnat på riktiga färger.
+  const weight = clusters.map((c) => c.w);
+  for (let pass = 0; pass < 6; pass++) {
+    for (const [i, { a, b, t }] of blends) {
+      weight[a] += weight[i] * (1 - t);
+      weight[b] += weight[i] * t;
+      weight[i] = 0;
+    }
+  }
   return clusters
+    .map((c, i) => ({ ...c, w: weight[i] }))
+    .filter((_, i) => !blends.has(i))
     .map((c) => {
       const rgb = c.rgb.map(Math.round) as Rgb;
       // Mörk marin är inte svart: bara det som är mörkt i alla kanaler räknas som svart.

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { type Font, parse } from "opentype.js";
 import sharp, { type OverlayOptions } from "sharp";
-import { MIN_TEXT_MM, ROW_H_MM, SCARF, STITCH_W_MM, deltaE, hexToRgb, type Rgb } from "./scarf";
+import { MIN_TEXT_MM, ROW_H_MM, SCARF, STITCH_W_MM, blendColors, deltaE, hexToRgb, type Rgb } from "./scarf";
 import { foldBands, fringeOf, machineIndex, plainEnds } from "./scarfMachine";
 import { ASPECT, BITMAPS, EDGE_MM, FONT_FILES, ICON_BOX, ICONS, L_MM, SIGN_FONT_FILE, SIGN_PAD, END_MM, W_MM, bandRows, type Content, type Face, type Fill, type FontKey, type NordicBand, type ScarfDesign, type Section, type Stripe, type TextStyle, type Yarn } from "./scarfDesign";
 
@@ -302,8 +302,31 @@ function nearest(palette: Rgb[], allowed: number[], r: number, g: number, b: num
   return best;
 }
 
+/** Garnerna som bilden får stickas i, per bild och garnlista – samma märke läggs ofta på flera ställen. */
+const unblended = new WeakMap<Buffer, Map<string, Yarn[]>>();
+
 /**
- * Lägger en bild (sköld eller ritat motiv) i rutan, reducerad till de tillåtna garnerna.
+ * De tillåtna garnerna utan blandfärger (`blendColors`): ett garn som i bilden bara blir kantutjämning mellan två andra
+ * tas bort, så att de maskorna får någon av de två färgerna i stället. Skyddar också sparade halsdukar vars garnlista
+ * gjordes innan märkets färger rensades från blandfärger.
+ */
+async function withoutBlends(image: Buffer, rgb: Rgb[], given: Yarn[]): Promise<Yarn[]> {
+  const key = given.map((i) => `${i}:${rgb[i].join(",")}`).join("|");
+  const seen = unblended.get(image)?.get(key);
+  if (seen) return seen;
+  const { data, info } = await sharp(image).resize(600, 600, { fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const idx = new Int16Array(info.width * info.height).fill(-1);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) if (data[i + 3] >= 128) idx[p] = given.indexOf(nearest(rgb, given, data[i], data[i + 1], data[i + 2]));
+  const blends = blendColors(idx, info.width, info.height, given.map((i) => rgb[i]));
+  const kept = given.filter((_, k) => !blends.has(k));
+  const out = kept.length ? kept : given;
+  if (!unblended.has(image)) unblended.set(image, new Map());
+  unblended.get(image)!.set(key, out);
+  return out;
+}
+
+/**
+ * Lägger en bild (sköld eller ritat motiv) i rutan, reducerad till de tillåtna garnerna, utan blandfärger.
  * Har bildens ytterkant samma färg som bottnen under den (`ground`) läggs en platta i `plate` bakom, så att formen syns.
  */
 async function placeImage(image: Buffer, box: Box, palette: string[], yarns: Yarn[] | undefined, out: Overlay, plate?: { yarn: Yarn; ground: Yarn[] }) {
@@ -311,7 +334,7 @@ async function placeImage(image: Buffer, box: Box, palette: string[], yarns: Yar
   const meta = await sharp(trimmed).metadata();
   const ar = (meta.width || 1) / (meta.height || 1);
   const rgb = palette.map(hexToRgb);
-  const allowed = yarns?.length ? yarns : rgb.map((_, i) => i);
+  const allowed = await withoutBlends(image, rgb, yarns?.length ? yarns : rgb.map((_, i) => i));
 
   const render = async (b: Box) => {
     const [w, h] = ar > b.w / b.h ? [b.w, b.w / ar] : [b.h * ar, b.h];

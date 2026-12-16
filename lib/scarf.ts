@@ -67,6 +67,81 @@ export function deltaE(a: string, b: string) {
   return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
 }
 
+/**
+ * Blandfärger i en bild: nyanser som bara finns där två andra färger möts (kantutjämning), inte som egna ytor.
+ * Stickeriet läser varje nyans i stickfilen som ett eget garn, så en sådan nyans får aldrig bli garn – dess maskor ska
+ * ha någon av de två färgerna den ligger mellan (december 2026: AIK-märkets grågröna kant mellan marinblått och guld).
+ *
+ * `idx` är bildens pixlar rad för rad som index i `colors` (−1 är genomskinligt). En färg är en blandfärg när den
+ * ligger på linjen mellan två andra färger i bilden, minst hälften av dess pixlar har båda de färgerna inom två pixlar
+ * (den sitter i gränsen mellan dem) och nästan ingen av dess pixlar har samma färg runt om sig (den har inga egna ytor).
+ * En riktig färg har egna ytor, också när den ligger mellan två andra: orange mellan rött och gult, eller grå skuggning
+ * mellan svart och vitt. De två färgerna i ändarna måste själva ha minst 2 procent av bilden, så att några spridda
+ * pixlar inte gör en riktig färg till blandfärg.
+ * Ger blandfärgerna med de två färgerna de ligger mellan och var på linjen (`t`, 0 är `a` och 1 är `b`).
+ */
+export function blendColors(idx: Int16Array, w: number, h: number, colors: Rgb[]): Map<number, { a: number; b: number; t: number }> {
+  const count = new Array<number>(colors.length).fill(0);
+  // Pixlar med samma färg i alla åtta grannar: färgens egna ytor.
+  const core = new Array<number>(colors.length).fill(0);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const v = idx[y * w + x];
+      if (v < 0) continue;
+      count[v]++;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) continue;
+      let same = true;
+      for (let dy = -1; dy <= 1 && same; dy++) for (let dx = -1; dx <= 1 && same; dx++) same = idx[(y + dy) * w + x + dx] === v;
+      if (same) core[v]++;
+    }
+  }
+  const total = count.reduce((n, c) => n + c, 0);
+  const real = (k: number) => count[k] >= total * 0.02;
+  // Andelen av färgens pixlar som har både `a` och `b` inom två pixlar.
+  const between = (i: number, a: number, b: number) => {
+    let n = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (idx[y * w + x] !== i) continue;
+        let [hasA, hasB] = [false, false];
+        for (let dy = -2; dy <= 2 && !(hasA && hasB); dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= h) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const xx = x + dx;
+            if (xx < 0 || xx >= w) continue;
+            const v = idx[yy * w + xx];
+            if (v === a) hasA = true;
+            else if (v === b) hasB = true;
+          }
+        }
+        if (hasA && hasB) n++;
+      }
+    }
+    return n / count[i];
+  };
+  const out = new Map<number, { a: number; b: number; t: number }>();
+  colors.forEach((c, i) => {
+    if (!count[i] || core[i] / count[i] >= 0.2) return;
+    for (let a = 0; a < colors.length; a++) {
+      for (let b = a + 1; b < colors.length; b++) {
+        if (a === i || b === i || !real(a) || !real(b)) continue;
+        const [A, B] = [colors[a], colors[b]];
+        const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+        const len2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+        if (len2 < 60 ** 2) continue;
+        const t = ((c[0] - A[0]) * d[0] + (c[1] - A[1]) * d[1] + (c[2] - A[2]) * d[2]) / len2;
+        if (t < 0.1 || t > 0.9) continue;
+        const off = Math.hypot(c[0] - (A[0] + t * d[0]), c[1] - (A[1] + t * d[1]), c[2] - (A[2] + t * d[2]));
+        if (off > Math.max(12, Math.sqrt(len2) * 0.1) || between(i, a, b) < 0.5) continue;
+        out.set(i, { a, b, t });
+        return;
+      }
+    }
+  });
+  return out;
+}
+
 /** Black, dark grey and light grey: with white these give photo portraits 4 greyscale tones like on an IMS/OPEK 365. */
 export const GREY_YARNS = ["#0A0A0A", "#555960", "#A6AAB0"];
 
