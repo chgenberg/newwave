@@ -3,6 +3,8 @@ import path from "node:path";
 import { type Font, parse } from "opentype.js";
 import sharp, { type OverlayOptions } from "sharp";
 import { MIN_TEXT_MM, ROW_H_MM, SCARF, STITCH_W_MM, blendColors, deltaE, hexToRgb, type Rgb } from "./scarf";
+import { type CrestStitches, type CrestText, crestPicture, crestStitches } from "./scarfCrest";
+import type { CrestCheck, CrestVerdict } from "./scarfCrestReview";
 import { foldBands, fringeOf, machineIndex, plainEnds } from "./scarfMachine";
 import { ASPECT, BITMAPS, EDGE_MM, FONT_FILES, ICON_BOX, ICONS, L_MM, SIGN_FONT_FILE, SIGN_PAD, END_MM, W_MM, bandRows, type Content, type Face, type Fill, type FontKey, type NordicBand, type ScarfDesign, type Section, type Stripe, type TextStyle, type Yarn } from "./scarfDesign";
 
@@ -25,7 +27,15 @@ const SS = 4;
 const PX_X = (ROWS * SS) / L_MM;
 const PX_Y = (SIDE * SS) / W_MM;
 
-export type KnitAssets = { crest?: Buffer | null; portrait?: Buffer | null; art?: Buffer | null };
+export type KnitAssets = {
+  crest?: Buffer | null;
+  portrait?: Buffer | null;
+  art?: Buffer | null;
+  /** Märkesläsaren och märkesgranskaren (lib/scarfCrestReview.ts). Utan dem stickas märket utan granskning. */
+  crestCheck?: CrestCheck | null;
+};
+/** Vad märkesgranskaren kom fram till om ett märke på halsduken. */
+export type CrestNote = { level: "ok" | "varning"; note: string };
 export type FaceKnit = {
   cells: Uint8Array;
   protect: Uint8Array;
@@ -33,6 +43,8 @@ export type FaceKnit = {
   margins: number[];
   /** Fransens garn vid sidans första och sista rad, som den ritas liggande. Saknas: varje fransstrå får maskans färg. */
   fringe?: [number, number];
+  /** Märkesgranskarens besked om märkena på sidan. */
+  crest?: CrestNote[];
 };
 export type Knitted = {
   /** 240 × 1210 maskor, rad för rad som maskinen stickar dem. */
@@ -47,6 +59,8 @@ export type Knitted = {
   backReads: "hold-up" | "turn-over";
   /** Fransens garn i varje ände: vid rad 1 och vid rad 1210. */
   fringe: [number, number];
+  /** Märkesgranskarens besked om märkena, när de granskats. */
+  crest?: CrestNote[];
 };
 
 // --- Typsnitt ----------------------------------------------------------------
@@ -289,7 +303,7 @@ function fitLine(font: Font, text: string, style: TextStyle, box: Box, palette: 
 
 // --- Innehåll ----------------------------------------------------------------
 
-type Overlay = { svg: string[]; rasters: OverlayOptions[]; texts: number[]; margins: number[]; direct: ((face: FaceKnit) => void)[] };
+type Overlay = { svg: string[]; rasters: OverlayOptions[]; texts: number[]; margins: number[]; direct: ((face: FaceKnit) => void)[]; notes: CrestNote[] };
 
 function nearest(palette: Rgb[], allowed: number[], r: number, g: number, b: number) {
   let best = allowed[0];
@@ -386,6 +400,130 @@ async function placeImage(image: Buffer, box: Box, palette: string[], yarns: Yar
     input: await sharp(r.data, { raw: { width: r.pw, height: r.ph, channels: 4 } }).png().toBuffer(),
     left: Math.round((box.x + (box.w - r.w) / 2) * PX_X),
     top: Math.round(y * PX_Y),
+  });
+}
+
+/**
+ * Felen i ett besked från märkesgranskaren, vägda för att välja det bästa försöket: en text som läses fel väger tyngst,
+ * spridda prickar näst tyngst (det stickeriet annars får rita om för hand), en förenklad detalj minst.
+ */
+const faults = (v: CrestVerdict | null) => (v ? v.texts.filter((t) => !t.ok).length * 3 + (v.dots ? 2 : 0) + (v.other ? 1 : 0) : Infinity);
+
+/** Beskedet i stickorderns kontroll. */
+function crestNote(v: CrestVerdict | null, grid: CrestStitches, simple = false): CrestNote {
+  const drawn = grid.texts.filter((t) => t.redrawn).map((t) => `"${t.text}"`);
+  const redrawn =
+    (drawn.length ? ` ${drawn.join(" och ")} är ritad maska för maska, sju maskor hög, så att varje siffra och bokstav håller formen.` : "") +
+    (simple ? " Detaljer som är smalare än en maska i märket är utelämnade, eftersom de annars blir spridda prickar." : "");
+  if (!v) return { level: "varning", note: `Märket kunde inte granskas – titta på det i korrekturet innan filen skickas.${redrawn}` };
+  if (v.ok) {
+    const read = v.texts.length ? ` Texten läses rätt (${v.texts.map((t) => `"${t.expected}"`).join(", ")}).` : "";
+    return { level: "ok", note: `Märkesgranskaren har jämfört märket i maskor med originalet.${read} Inga detaljer har blivit spridda prickar.${redrawn}` };
+  }
+  const issues = [...v.texts.filter((t) => !t.ok).map((t) => `"${t.expected}" läses som "${t.read}"`), ...(v.dots ? [`prickar: ${v.dots}`] : []), ...(v.other ? [v.other] : [])];
+  return { level: "varning", note: `Märkesgranskaren: ${issues.join("; ")}. ${v.summary}${redrawn} Stickeriet bör titta på märket innan det stickas.` };
+}
+
+/**
+ * Märkesgranskaren ser märket i maskor bredvid originalet. Ser den spridda prickar görs märket om förenklat, först
+ * lite och sedan mer (`remake`), och det försök som har minst fel används. Delas med verktyget som rättar redan
+ * nedladdade stickfiler, så att de blir som stickmotorn gör dem. `across`: bildens bredd går tvärs över halsduken.
+ */
+export async function reviewCrest(image: Buffer, first: CrestStitches, remake: (level: 1 | 2) => Promise<CrestStitches>, rgb: Rgb[], across: boolean, under: number, texts: CrestText[], check: CrestCheck) {
+  const [cw, ch] = across ? [10, 7] : [7, 10];
+  const look = (g: CrestStitches) => crestPicture(g, rgb, cw, ch, under >= 0 ? rgb[under] : [255, 255, 255]);
+  let [grid, verdict, simple] = [first, await check.review(image, await look(first), texts), false];
+  for (const level of [1, 2] as const) {
+    if (!verdict || verdict.ok || !verdict.dots) break;
+    const simpler = await remake(level);
+    const again = await check.review(image, await look(simpler), texts);
+    if (faults(again) < faults(verdict)) [grid, verdict, simple] = [simpler, again, true];
+  }
+  return { grid, verdict, note: crestNote(verdict, grid, simple) };
+}
+
+/**
+ * Märket i rutan, maska för maska (lib/scarfCrest.ts): tunna linjer och små detaljer behåller en maska och hänger ihop,
+ * och liten rak text ritas med stickmotorns eget typsnitt. Med `check` läser märkesläsaren texten i märket först, och
+ * märkesgranskaren jämför märket i maskor med originalet. Ser granskaren spridda prickar görs märket om förenklat –
+ * detaljer smalare än en maska utelämnas, i två steg – och det försök som har minst fel används. Granskarens besked
+ * följer med till stickorderns kontroll.
+ * Har märkets ytterkant samma färg som bottnen under den läggs en platta bakom, som i `placeImage`.
+ */
+async function placeCrest(crest: Buffer, turn: 0 | 1 | -1, box: Box, palette: string[], yarns: Yarn[] | undefined, out: Overlay, plate: { yarn: Yarn; ground: Yarn[] } | undefined, ground: Yarn[], check: CrestCheck | null) {
+  const trimmed = await sharp(crest).trim({ threshold: 8 }).png().toBuffer().catch(() => crest);
+  const meta = await sharp(trimmed).metadata();
+  const [iw, ih] = [meta.width || 1, meta.height || 1];
+  // Liggande på halsduken går bildens bredd längs halsduken, eller tvärs över när märket är vridet ett kvarts varv.
+  const ar = turn ? ih / iw : iw / ih;
+  const rgb = palette.map(hexToRgb);
+  const allowed = await withoutBlends(crest, rgb, yarns?.length ? yarns : rgb.map((_, i) => i));
+  const texts: CrestText[] = check ? await check.texts(trimmed) : [];
+
+  const fit = (b: Box) => {
+    const [w, h] = ar > b.w / b.h ? [b.w, b.w / ar] : [b.h * ar, b.h];
+    const [rows, needles] = [Math.max(4, Math.round(w / ROW_H_MM)), Math.max(4, Math.round(h / STITCH_W_MM))];
+    return { b, w, h, rows, needles, nx: turn ? needles : rows, ny: turn ? rows : needles };
+  };
+  const stitches = (f: ReturnType<typeof fit>, opts: { simplify?: 0 | 1 | 2 } = {}) => crestStitches(trimmed, f.nx, f.ny, rgb, allowed, { texts, ...opts });
+
+  let f = fit(box);
+  let grid = await stitches(f);
+  let under = ground[0] ?? -1;
+  if (plate && plate.ground.length) {
+    // Vilket garn dominerar längs märkets ytterkant?
+    const edge = new Array<number>(palette.length).fill(0);
+    let total = 0;
+    const at = (x: number, y: number) => (x < 0 || y < 0 || x >= grid.nx || y >= grid.ny ? -1 : grid.cells[x * grid.ny + y]);
+    for (let x = 0; x < grid.nx; x++)
+      for (let y = 0; y < grid.ny; y++) {
+        const v = at(x, y);
+        if (v < 0) continue;
+        if (at(x - 1, y) < 0 || at(x + 1, y) < 0 || at(x, y - 1) < 0 || at(x, y + 1) < 0) {
+          edge[v]++;
+          total++;
+        }
+      }
+    // Samma garn som bottnen, eller ett som ligger så nära att kanten ändå försvinner (två röda nyanser).
+    const lost = edge.reduce((n, count, v) => (plate.ground.some((g) => v === g || deltaE(palette[v], palette[g]) < 25) ? n + count : n), 0);
+    if (lost > total * 0.45) {
+      const m = Math.min(9, box.h * 0.06);
+      f = fit({ x: box.x + m, y: box.y + m, w: box.w - m * 2, h: box.h - m * 2 });
+      grid = await stitches(f);
+      under = plate.yarn;
+      const [px, py] = [box.x + (box.w - f.w) / 2 - m, box.y + (box.h - f.h) / 2 - m];
+      out.svg.push(`<rect x="${esc(px)}" y="${esc(py)}" width="${esc(f.w + m * 2)}" height="${esc(f.h + m * 2)}" rx="${esc(Math.min(f.w, f.h) / 2 + m)}" fill="${palette[plate.yarn]}"/>`);
+    }
+  }
+
+  if (check) {
+    const reviewed = await reviewCrest(trimmed, grid, (level) => stitches(f, { simplify: level }), rgb, turn !== 0, under, texts, check);
+    grid = reviewed.grid;
+    out.notes.push(reviewed.note);
+  }
+
+  // Märket hamnar på hela maskor, innanför rutan (marginalen mot vikkanten får aldrig krympa av avrundningen).
+  const place = (from: number, size: number, inner: number, span: number, unit: number) => {
+    const lo = Math.ceil(from / unit - 1e-6);
+    const hi = Math.floor((from + span) / unit + 1e-6) - size;
+    return Math.max(lo, Math.min(Math.max(lo, hi), Math.round((from + (span - inner) / 2) / unit)));
+  };
+  const r0 = place(box.x, f.rows, f.w, box.w, ROW_H_MM);
+  const s0 = place(box.y, f.needles, f.h, box.h, STITCH_W_MM);
+  out.margins.push(s0 * STITCH_W_MM, W_MM - (s0 + f.needles) * STITCH_W_MM);
+  const done = grid;
+  out.direct.push((face) => {
+    for (let x = 0; x < done.nx; x++)
+      for (let y = 0; y < done.ny; y++) {
+        const k = x * done.ny + y;
+        const v = done.cells[k];
+        if (v < 0) continue;
+        const [r, s] = turn === 0 ? [r0 + x, s0 + y] : turn === 1 ? [r0 + done.ny - 1 - y, s0 + x] : [r0 + y, s0 + done.nx - 1 - x];
+        if (r < 0 || r >= ROWS || s < 0 || s >= SIDE) continue;
+        face.cells[r * SIDE + s] = v;
+        // Tunna linjer och omritad text är avsiktliga: de städas inte bort och räknas inte som lösa maskor.
+        face.protect[r * SIDE + s] = done.kept[k];
+      }
   });
 }
 
@@ -486,7 +624,7 @@ async function addContent(c: Content, box: Box, palette: string[], assets: KnitA
       return;
     }
     case "crest":
-      if (assets.crest) await placeImage(c.turn ? await sharp(assets.crest).rotate(c.turn * 90).png().toBuffer() : assets.crest, box, palette, c.yarns, out, c.plate === undefined ? undefined : { yarn: c.plate, ground });
+      if (assets.crest) await placeCrest(assets.crest, c.turn ?? 0, box, palette, c.yarns, out, c.plate === undefined ? undefined : { yarn: c.plate, ground }, ground, assets.crestCheck ?? null);
       return;
     case "art":
       if (assets.art) await placeImage(assets.art, box, palette, c.yarns, out);
@@ -589,7 +727,7 @@ async function addContent(c: Content, box: Box, palette: string[], assets: KnitA
 async function knitFace(face: Face, palette: string[], assets: KnitAssets, clean = false): Promise<FaceKnit> {
   const out: FaceKnit = { cells: new Uint8Array(ROWS * SIDE), protect: new Uint8Array(ROWS * SIDE), texts: [], margins: [] };
   const placed = layout(face);
-  const overlay: Overlay = { svg: [], rasters: [], texts: out.texts, margins: out.margins, direct: [] };
+  const overlay: Overlay = { svg: [], rasters: [], texts: out.texts, margins: out.margins, direct: [], notes: [] };
 
   const skip = face.edge?.skip ?? 0;
   const edgeOf = (i: number) => (face.edge && i >= skip && i < placed.length - skip ? face.edge.stripes : null);
@@ -605,7 +743,7 @@ async function knitFace(face: Face, palette: string[], assets: KnitAssets, clean
   for (const [i, p] of placed.entries()) {
     const c = p.sec.content;
     if (c?.kind !== "text" || !c.group) continue;
-    const probe: Overlay = { svg: [], rasters: [], texts: [], margins: [], direct: [] };
+    const probe: Overlay = { svg: [], rasters: [], texts: [], margins: [], direct: [], notes: [] };
     await addContent(c, boxOf(p, i), palette, assets, probe, []);
     if (probe.texts.length) caps.set(c.group, Math.min(caps.get(c.group) ?? Infinity, probe.texts[0]));
   }
@@ -669,6 +807,7 @@ async function knitFace(face: Face, palette: string[], assets: KnitAssets, clean
   }
   for (const paint of overlay.direct) paint(out);
   tidy(out, clean);
+  if (overlay.notes.length) out.crest = overlay.notes;
   return out;
 }
 
@@ -752,7 +891,8 @@ export async function knitDesign(design: ScarfDesign, assets: KnitAssets = {}, o
   faces[1].fringe = backReads === "hold-up" ? [fringe[1], fringe[0]] : fringe;
   const texts = faces.flatMap((f) => f.texts);
   const margins = faces.flatMap((f) => f.margins);
-  return { cells, protect, palette, faces, minTextMm: texts.length ? Math.min(...texts) : null, minMarginMm: margins.length ? Math.min(...margins) : null, backReads, fringe };
+  const crest = [...new Map(faces.flatMap((f) => f.crest ?? []).map((n) => [`${n.level}|${n.note}`, n])).values()];
+  return { cells, protect, palette, faces, minTextMm: texts.length ? Math.min(...texts) : null, minMarginMm: margins.length ? Math.min(...margins) : null, backReads, fringe, ...(crest.length ? { crest } : {}) };
 }
 
 // --- Förhandsvisning ---------------------------------------------------------

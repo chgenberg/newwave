@@ -14,7 +14,7 @@ import { knitLogoScarf } from "@/lib/scarfLogo";
 import { buildPackage, type ProductionReport } from "@/lib/scarfProduction";
 import type { Knitted } from "@/lib/scarfEngine";
 
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 const SLUG = /^[a-z0-9-]{1,120}$/;
 const Body = z.object({

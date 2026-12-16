@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { seasonFor, upcomingOccasions } from "./calendar";
 import { ASA_IF, CLUBS } from "./club";
 import { copyFor } from "./copy";
 import { registryAsset } from "./newwave/clubAssets";
 import { type ClubProfile, readClubProfile } from "./newwave/clubProfile";
-import { CLUBS_DIR, clubDetail } from "./newwave/clubRegistry";
+import { CLUBS_DIR, clubDetail, clubVector } from "./newwave/clubRegistry";
 import { blendColors, deltaE, hexToRgb, rgbToHex, type Rgb } from "./scarf";
 import { loadFile, saveFile } from "./store";
 import type { Club, ColorToken, Signal, SourceStatus } from "./types";
@@ -339,6 +340,27 @@ export const forKnitting = (logo: Buffer) =>
     .toBuffer()
     .catch(() => sharp(logo).resize(600, 600, { fit: "inside", withoutEnlargement: true }).png({ compressionLevel: 9 }).toBuffer());
 
+/**
+ * Klubbens godkända vektormärke ur klubbregistret (2 811 klubbar), ritat 1 600 bildpunkter stort – eller null.
+ * Registrets egna märken är ofta små (AIK Friidrotts 168 × 196); stickas de blir tunna linjer och liten text prickar.
+ * Märkets färger läses fortfarande ur registrets märke, så att sparade halsdukar behåller sina garner.
+ */
+async function vectorCrest(id: string): Promise<Buffer | null> {
+  if ((await clubVector(id).catch(() => null))?.k !== "godkand") return null;
+  const packed = await readFile(path.join(CLUBS_DIR, "vektorer", `${id}.svg.gz`)).catch(() => null);
+  const raw = packed ? gunzipSync(packed) : await readFile(path.join(process.cwd(), ".data", "newwave", "clubs", "logos-hd", `${id}.vektor.svg`)).catch(() => null);
+  if (!raw) return null;
+  try {
+    const meta = await sharp(raw).metadata();
+    const long = Math.max(meta.width || 0, meta.height || 0);
+    if (!long) return null;
+    const density = Math.min(2400, Math.max(72, (72 * 1600) / long));
+    return await sharp(raw, { density }).resize(1600, 1600, { fit: "inside" }).trim({ threshold: 8 }).png({ compressionLevel: 9 }).toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 async function derived(ref: string, org: Org, logo: Buffer, crestUrl: string, siteColors: string[] = [], own?: string[]): Promise<ScarfClub> {
   const crest = await forKnitting(logo);
   const colors = await crestColors(crest);
@@ -366,7 +388,9 @@ async function load(ref: string): Promise<ScarfClub | null> {
     if (!d || !logo) return null;
     const org: Org = { id: reg, name: d.name, city: d.municipality, category: d.sport || "Idrott", group: "idrott", founded: Number(d.founded) || undefined };
     const own = (await readClubProfile(reg)).colors?.map((c) => c.hex);
-    return { ...(await derived(ref, org, logo, registryAsset(reg, d.at, "logo.png"), d.colors ?? [], own)), link: d.url || undefined };
+    const [found, vector] = await Promise.all([derived(ref, org, logo, registryAsset(reg, d.at, "logo.png"), d.colors ?? [], own), vectorCrest(reg)]);
+    // Stickas gör det skarpa vektormärket när klubben har ett godkänt.
+    return { ...found, ...(vector ? { crest: vector } : {}), link: d.url || undefined };
   }
 
   const own = OWN.exec(ref)?.[1];

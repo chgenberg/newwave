@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { SCARF, deltaE, hexToRgb } from "./scarf";
 import { crestColors, forKnitting } from "./scarfClub";
+import { crestCheck } from "./scarfCrestReview";
 import { W_MM, type ScarfDesign, type Section } from "./scarfDesign";
 import { knitDesign } from "./scarfEngine";
 import { inspect } from "./scarfProduction";
@@ -54,11 +55,13 @@ export async function knitLogoScarf(logo: Buffer, color: string) {
   const face = () => ({ sections: [gap(), end(1), { fill: { kind: "solid" as const, yarn: 0 } }, end(-1), gap()] });
   const design: ScarfDesign = { palette, front: face(), back: face(), backReads: "hold-up" };
 
-  let knit = await knitDesign(design, { crest });
+  // Märkesgranskaren ser loggan i maskor innan filen lämnas, när det finns en nyckel.
+  const check = crestCheck();
+  let knit = await knitDesign(design, { crest, crestCheck: check });
   let report = inspect(knit);
   // Samma städning som i flödet: en logga med tunna linjer ger annars ensamma maskor.
   if (report.checks.some((c) => c.id === "loose" && c.level === "varning")) {
-    const cleaned = await knitDesign(design, { crest }, { clean: true });
+    const cleaned = await knitDesign(design, { crest, crestCheck: check }, { clean: true });
     const again = inspect(cleaned);
     if (again.checks.every((c) => c.id !== "loose" || c.level === "ok")) [knit, report] = [cleaned, again];
   }

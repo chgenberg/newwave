@@ -163,7 +163,7 @@ export function inspect(knit: Knitted): ProductionReport {
           note: `Text och sköld ligger minst ${Math.round(margin)} mm från långsidorna, där tuben viks${margin >= MIN_MARGIN_MM ? "." : ` – minst ${MIN_MARGIN_MM} mm behövs.`}`,
         },
     ...(rasterShare > 0.002
-      ? [{ id: "raster", level: "info" as const, title: "Raster och bårder", note: `${Math.round(rasterShare * 100)} % av maskorna ligger i toning, bård eller porträtt, där enstaka maskor är avsiktliga.` }]
+      ? [{ id: "raster", level: "info" as const, title: "Raster och bårder", note: `${Math.round(rasterShare * 100)} % av maskorna ligger i toning, bård, porträtt eller märkets tunna linjer, där enstaka maskor är avsiktliga.` }]
       : []),
     {
       id: "float",
@@ -208,6 +208,17 @@ export function inspect(knit: Knitted): ProductionReport {
           ? `Filen är vikt till en tub och avläst från utsidan: båda sidor läses rätt, ingen är spegelvänd${knit.backReads === "hold-up" ? ", och baksidan läses rätt bakifrån när halsduken hålls upp" : ", och baksidan läses rätt när halsduken vänds över långsidan"}.`
           : `${tube.toLocaleString("sv-SE")} maskor hamnar fel när filen viks till en tub – skicka inte filen till stickeriet.`,
     },
+    // Märkesgranskaren (lib/scarfCrestReview.ts) har jämfört varje märke i maskor med klubbens märke.
+    ...(knit.crest?.length
+      ? [
+          {
+            id: "crest",
+            level: knit.crest.some((n) => n.level === "varning") ? ("varning" as const) : ("ok" as const),
+            title: knit.crest.some((n) => n.level === "varning") ? "Märket bör ses över" : "Märket granskat",
+            note: [...new Set(knit.crest.filter((n) => n.level === "varning").map((n) => n.note))].join(" ") || knit.crest[0].note,
+          },
+        ]
+      : []),
   ];
 
   return {

@@ -6,7 +6,7 @@ import { demoSvar } from "@/lib/scarfDemoMinne";
 import { FilesShape, IdeaSchema, knitIdea, proof } from "@/lib/scarfFlow";
 import { scarfLimit } from "@/lib/scarfLimit";
 
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 const Body = z.object({ clubId: z.string().max(120), idea: IdeaSchema, ...FilesShape });
 

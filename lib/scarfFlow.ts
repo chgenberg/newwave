@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
+import { type CrestCheck, crestCheck } from "./scarfCrestReview";
 import { FONT_KEYS, ICONS, type FontKey, type IconId, type SignStroke } from "./scarfDesign";
 import { facePreview, knitDesign, sheetPreview, type Knitted } from "./scarfEngine";
 import { LAYOUT } from "./scarfLayout";
@@ -88,7 +89,9 @@ export type KnitResult = { built: Built; knit: Knitted; report: ProductionReport
  * `crest` är sköldens bild; anges den inte läses klubbens egen från profilen.
  * Porträttet stickas från beställarens foto om det finns, annars från exempelfotot; autograferna från det beställaren ritat, annars från namnen.
  */
-export async function knitIdea(club: ScarfClub | Club, idea: ScarfIdea, opts: ScarfFiles & { art?: Buffer | null; crest?: Buffer | null } = {}): Promise<KnitResult> {
+export async function knitIdea(club: ScarfClub | Club, idea: ScarfIdea, opts: ScarfFiles & { art?: Buffer | null; crest?: Buffer | null; crestCheck?: CrestCheck | null } = {}): Promise<KnitResult> {
+  // Märkesgranskaren ser varje märke innan stickfilen lämnas (lib/scarfCrestReview.ts), när det finns en nyckel.
+  const check = opts.crestCheck !== undefined ? opts.crestCheck : crestCheck();
   const [crest, portrait, sign] = await Promise.all([
     opts.crest !== undefined ? opts.crest : "brand" in club ? clubCrest(club) : null,
     idea.recipe === "portratt" ? ownPhoto(opts.photoFile).then((own) => own ?? samplePortrait()) : null,
@@ -96,11 +99,11 @@ export async function knitIdea(club: ScarfClub | Club, idea: ScarfIdea, opts: Sc
   ]);
   const art = opts.art ?? (opts.artFile && ART_FILE.test(opts.artFile) ? ((await loadFile(opts.artFile))?.data ?? null) : null);
   const built = buildDesign(club, idea, { crest: Boolean(crest), portrait: Boolean(portrait), art: Boolean(art) }, sign);
-  let knit = await knitDesign(built.design, { crest, portrait, art });
+  let knit = await knitDesign(built.design, { crest, portrait, art, crestCheck: check });
   let report = inspect(knit);
   // För många ensamma maskor – oftast ett märke med tunna linjer. Då städas mönstret och kontrolleras igen.
   if (report.checks.some((c) => c.id === "loose" && c.level === "varning")) {
-    const cleaned = await knitDesign(built.design, { crest, portrait, art }, { clean: true });
+    const cleaned = await knitDesign(built.design, { crest, portrait, art, crestCheck: check }, { clean: true });
     const again = inspect(cleaned);
     if (again.checks.every((c) => c.id !== "loose" || c.level === "ok")) [knit, report] = [cleaned, again];
   }
