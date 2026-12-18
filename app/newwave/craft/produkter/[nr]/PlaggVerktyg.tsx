@@ -144,12 +144,14 @@ export function PlaggVerktyg({
                   return (
                     <div
                       key={`${typ}-${i}`}
-                      className={`absolute cursor-move ${typ === "zon" ? "border-2 border-[var(--m-ink)] bg-white/25" : "border-2 border-dashed border-[var(--m-rosa)] bg-[var(--m-rosa)]/15"} ${ar ? "z-10" : ""}`}
+                      className={`group absolute cursor-move ${typ === "zon" ? "border-2 border-[var(--m-ink)] bg-white/25" : "border-2 border-dashed border-[var(--m-rosa)] bg-[var(--m-rosa)]/15"} ${ar ? "z-10" : "hover:z-20"}`}
+                      title={etikett}
                       style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, touchAction: "none" }}
                       onPointerDown={(e) => ner(e, typ, i, "flytta")}
                       data-ruta={`${typ}-${i}`}
                     >
-                      <span className="pointer-events-none absolute -top-6 left-0 whitespace-nowrap rounded-full bg-[var(--m-ink)] px-2 py-0.5 text-[11px] font-bold text-[var(--m-on-ink)]">{etikett}</span>
+                      {/* Namnet på den valda ytan, och på den pekaren står över – ytor som ligger tätt skymmer annars varandras namn. */}
+                      <span className={`pointer-events-none absolute -top-6 left-0 whitespace-nowrap rounded-full bg-[var(--m-ink)] px-2 py-0.5 text-[11px] font-bold text-[var(--m-on-ink)] ${ar ? "" : "hidden group-hover:block"}`}>{etikett}</span>
                       <span className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-[var(--m-ink)] bg-[var(--m-surface)]" onPointerDown={(e) => ner(e, typ, i, "storlek")} />
                     </div>
                   );

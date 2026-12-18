@@ -30,11 +30,13 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const register: MenyDel[] = !inne || kan(inne.role, "register") ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
   const bildmallar: MenyDel[] = !inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
+  // Produkterna (ytor och hinder per plagg): administratören, och Crafts gemensamma inloggning som når allt.
+  const produkter: MenyDel[] = !inne || admin ? [v("produkter", "Produkter", "cube")] : [];
 
   // Bara klubbflödet (lib/poc/urval.ts): menyn visar flödet, Crafts egna verktyg och användarna. Sidorna som flödet
   // själv leder till (ordrarna, shopparna, utskicket) nås därifrån.
   if (BARA_KLUBBFLODET) {
-    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), v("klubbkollektion", "Klubbkollektion", "layers"), ...bildmallar, ...bestallningar, ...register, ...bevakning, ...(admin ? [v("produkter", "Produkter", "cube"), v("anvandare", "Användare", "users")] : [])];
+    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), v("klubbkollektion", "Klubbkollektion", "layers"), ...bildmallar, ...bestallningar, ...register, ...bevakning, ...produkter, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
         <DashShell portal="craft" base={BASE} home={FLODET} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={craft ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
@@ -51,7 +53,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
     { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...(!inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar")] : [])] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
-    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(admin ? [v("produkter", "Produkter"), v("anvandare", "Användare")] : [])] },
+    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(!inne || admin ? [v("produkter", "Produkter")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
   ];
   return (
     <div className="nw-club nw-club--plain" style={STIL}>
