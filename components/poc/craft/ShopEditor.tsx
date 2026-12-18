@@ -1,5 +1,6 @@
 "use client";
 
+import { JusteraTryck } from "./JusteraTryck";
 import { useEffect, useMemo, useState } from "react";
 import { BARA_API_PLAGG } from "@/lib/poc/urval";
 import type { ShopProductView } from "@/app/api/v1/craft/products/view";
@@ -103,6 +104,8 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     window.history.replaceState(null, "", id ? `/newwave/craft/shoppar?klubb=${encodeURIComponent(id)}` : "/newwave/craft/shoppar");
   };
   const replace = (p: ShopProductView) => setItems((list) => (list?.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [p, ...(list ?? [])]));
+  // Trycket på en produkt (krav 3.3): storleken och platsen inom New Waves yta.
+  const [justera, setJustera] = useState<ShopProductView | null>(null);
 
   const patch = async (p: ShopProductView, body: { status?: "publicerad" | "borttagen"; priceSek?: number | null }, done: string) => {
     setBusy(p.id);
@@ -259,6 +262,11 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-4 md:row-start-1">
+                    {p.tryck && !gone ? (
+                      <button type="button" className="m-knapp-tyst m-liten" disabled={busy === p.id} onClick={() => setJustera(p)} data-justera={p.id}>
+                        Trycket
+                      </button>
+                    ) : null}
                     {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
                     <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
                       <span className="sr-only">Pris för {p.title}</span>
@@ -309,6 +317,15 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           })}
         </ul>
       </section>
+      <JusteraTryck
+        produkt={justera}
+        onStang={() => setJustera(null)}
+        onSparad={(p) => {
+          replace(p);
+          setJustera(null);
+          setMessage(`Trycket på ${p.title} är sparat.`);
+        }}
+      />
     </>
   );
 }

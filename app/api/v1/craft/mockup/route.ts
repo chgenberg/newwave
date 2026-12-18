@@ -1,3 +1,4 @@
+import { lasJusteringParam } from "@/lib/tryck/justering";
 import { cachedImage, designById, garmentMockup, pocClub, variantFromQuery } from "@/lib/poc/build";
 import { nwgStampel } from "@/lib/nwg/bas";
 import { catalogProduct } from "@/lib/poc/catalog";
@@ -22,12 +23,14 @@ export async function GET(req: Request) {
   const variant = t ? variantFromQuery(q) : undefined;
   // Ytan trycket ligger i, när den är vald för plaggets färg (New Waves blankplagg).
   const zon = /^[a-z-]{1,12}$/.test(q.get("z") ?? "") ? q.get("z")! : undefined;
+  // Trycket mindre eller flyttat inom ytan (krav 3.3).
+  const j = lasJusteringParam(q.get("j"));
   const [club, design] = await Promise.all([pocClub(q.get("c") ?? ""), d ? designById(d).catch(() => null) : null]);
   if (!club || (d && design?.source.type !== "fil")) return new Response("Hittades inte", { status: 404 });
   try {
     const source = design ? { design } : { template: t! };
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];
-    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon));
+    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon, j));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {

@@ -1,3 +1,4 @@
+import type { Justering } from "@/lib/tryck/justering";
 import sharp from "sharp";
 import type { Bilaga2Zone } from "@/lib/newwave/bilaga2";
 import type { NwProduct } from "@/lib/newwave/catalog";
@@ -184,15 +185,21 @@ export type NwgTryck = {
 /**
  * Trycket i ytan: så stort som ytan tillåter med motivets proportioner (`aspect` = bredd genom höjd), centrerat i
  * sidled. Mitt på bröstet och som bröstmärke läggs det överst i ytan, som ett brösttryck sitter; i övriga ytor mitt i.
+ * Med en justering (lib/tryck/justering.ts, krav 3.3) är trycket mindre och ligger någon annanstans i ytan – aldrig
+ * utanför den.
  */
-export function nwgTryck(nr: string, zon: string | undefined, aspect: number): NwgTryck | undefined {
+export function nwgTryck(nr: string, zon: string | undefined, aspect: number, j?: Justering | null): NwgTryck | undefined {
   const d = nwgData(nr);
   const z = nwgZon(nr, zon);
   if (!d?.breddCm || !d.hojdCm || !z?.breddCm || !z.hojdCm || !(aspect > 0)) return undefined;
-  const breddMm = Math.floor(Math.min(z.breddCm, z.hojdCm * aspect) * 100) / 10;
+  const skala = Math.max(0.3, Math.min(1, j?.skala ?? 1));
+  const breddMm = Math.floor(Math.min(z.breddCm, z.hojdCm * aspect) * skala * 100) / 10;
   const hojdMm = Math.round((breddMm / aspect) * 10) / 10;
   const [w, h] = [(z.w * breddMm) / 10 / z.breddCm, (z.h * hojdMm) / 10 / z.hojdCm];
-  const ruta = { x: z.x + (z.w - w) / 2, y: nwgOverst(z) ? z.y : z.y + (z.h - h) / 2, w, h };
+  // Platsen i ytans fria utrymme: −1 vänster/överst, 1 höger/nederst. Utan justering: mitten i sidled, överst i bröstytorna.
+  const fx = Math.max(-1, Math.min(1, j?.x ?? 0));
+  const fy = Math.max(-1, Math.min(1, j?.y ?? (nwgOverst(z) ? -1 : 0)));
+  const ruta = { x: z.x + ((z.w - w) * (1 + fx)) / 2, y: z.y + ((z.h - h) * (1 + fy)) / 2, w, h };
   return { zon: z, breddMm, hojdMm, ruta, franOverkantCm: r1(ruta.y * d.hojdCm), franMittenCm: r1((ruta.x + ruta.w / 2 - 0.5) * d.breddCm) };
 }
 
@@ -283,11 +290,11 @@ export function nwgEjKlara(): { nr: string; namn: string; skal: string }[] {
  * där `nwgTryck` säger och är så stort som det trycks. Fotots ljus och veck syns i trycket, som i övriga mockuper.
  * Hänger huvans snören över ytan läggs de tillbaka ovanpå trycket, som de hänger på plagget (lib/nwg/snoren.ts).
  */
-export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon: string | undefined, garment: string): Promise<Buffer | null> {
+export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon: string | undefined, garment: string, j?: Justering | null): Promise<Buffer | null> {
   const nr = nwgNr(base.id);
   const farg = nwgFarg(nr, garment);
   const meta = await sharp(art).metadata();
-  const t = nwgTryck(nr, zon, (meta.width || 1) / (meta.height || 1));
+  const t = nwgTryck(nr, zon, (meta.width || 1) / (meta.height || 1), j);
   if (!farg || !t) return null;
   // Finns inte vinkeln i den färgen visas trycket framifrån i stället för inte alls.
   const vy = farg.bilder[t.zon.vy] ? t.zon.vy : "fram";

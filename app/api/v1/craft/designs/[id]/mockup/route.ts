@@ -1,3 +1,4 @@
+import { lasJusteringParam } from "@/lib/tryck/justering";
 import { nwgStampel } from "@/lib/nwg/bas";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { cachedImage, designById, fileMockup, pocClub } from "@/lib/poc/build";
@@ -13,11 +14,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const size = Number(q.get("s") ?? 800);
   const sku = q.get("p") ?? "";
   const zon = /^[a-z-]{1,12}$/.test(q.get("z") ?? "") ? q.get("z")! : undefined;
+  // Trycket mindre eller flyttat inom ytan (krav 3.3).
+  const j = lasJusteringParam(q.get("j"));
   if (!SIZES.has(size) || catalogProduct(sku)?.kind !== "plagg") return new Response("Ogiltig förfrågan", { status: 400 });
   const [design, club] = await Promise.all([designById(id).catch(() => null), pocClub(q.get("c") ?? "")]);
   if (!design || design.source.type !== "fil" || !club) return new Response("Hittades inte", { status: 404 });
   try {
-    const jpg = await cachedImage(["fil", design.id, design.createdAt, club.id, club.logo, club.colors, sku, size, ...nwgStampel(sku), ...(zon ? [zon] : [])], () => fileMockup(design, club.id, sku, size, undefined, zon));
+    const jpg = await cachedImage(["fil", design.id, design.createdAt, club.id, club.logo, club.colors, sku, size, ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : [])], () => fileMockup(design, club.id, sku, size, undefined, zon, j));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {

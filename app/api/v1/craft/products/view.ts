@@ -1,6 +1,7 @@
 import { variantLabel } from "@/components/poc/craft/variants";
 import { readSpec } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
+import { tryckLage } from "@/lib/poc/justering";
 import type { ClubProduct, Design } from "@/lib/poc/types";
 
 /** En klubbprodukt som Crafts shopvy visar den: med designens namn, variantens texter, plaggets färg och katalogpriset. */
@@ -27,6 +28,8 @@ export function shopProductView(p: ClubProduct, design: Pick<Design, "name" | "s
     color: color ? { name: color.name, hex: color.hex } : null,
     orders,
     createdAt: p.createdAt,
+    /** Trycket går att justera (New Waves plagg, krav 3.3): justeringen nu och höjdledens standard. */
+    tryck: tryckLage(p),
   };
 }
 

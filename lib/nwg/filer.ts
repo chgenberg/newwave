@@ -140,24 +140,38 @@ async function skarptMarke(svg: string, clubId: string, breddMm: number): Promis
   return { svg, marke: px && mm > 0 ? { typ: "bild", dpi: Math.round(px / (mm / 25.4)) } : { typ: "bild", dpi: 0 } };
 }
 
-/** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
-export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
-  const base = baseById(spec.product.baseId);
-  if (!base || !isNwgBase(base)) throw new Error(`${spec.product.name} är inte ett av New Waves blankplagg`);
-  const nr = nwgNr(base.id);
-  const plagg = nwgPlagg(nr);
-  const farg: NwgFarg | undefined = nwgFarg(nr, spec.product.garment);
-  if (!plagg || !farg) throw new Error(`Plagget ${nr} eller färgen ${spec.product.garment} finns inte i New Waves sortiment`);
-  const art = await garmentArt(spec);
-  if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
-  const meta = await sharp(art.png).metadata();
-  // Ytan och storleken räknas på hela motivet, så att trycket sitter och är lika stort som på produktbilden.
-  const yta = nwgTryck(nr, spec.print.zone, (meta.width || 1) / (meta.height || 1));
+/**
+ * Platsens kontroll: ytan ska vara godkänd i bildgranskningen, trycket får inte röra ett hinder (knappslå, ficka,
+ * snören där de inte är undanlagda), och inte ligga över New Waves egna ytor i fotot där det inte går att trycka.
+ * Samma kontroll för tryckfilerna och för justeringen av ett tryck (krav 3.3).
+ */
+export function kontrolleraPlats(nr: string, farg: NwgFarg, tryck: NwgTryck): string[] {
+  const problem: string[] = [];
+  if (tryck.zon.granskad?.godkand === false) problem.push(`Ytan ${tryck.zon.yta.toLowerCase()} är stoppad i bildgranskningen: ${tryck.zon.granskad.motivering}`);
+  if (tryck.zon.vy === "fram") {
+    // Över ett brösttryck på en hoodie hänger snörena: plagget trycks med dem undanlagda, så de är inget hinder där.
+    const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h) && !(tryck.zon.snorenOvanpa && h.vad === "snöre"));
+    if (hit.length) problem.push(`Trycket ligger över ${[...new Set(hit.map((h) => h.vad))].join(", ")}`);
+    // Snörena läggs tillbaka ovanpå trycket i bilden – det går bara där de är uppletade i just det här fotot.
+    if (tryck.zon.snorenOvanpa && !nwgSnoren(nr, farg.kod)) problem.push(`Snörena är inte uppletade i fotot för ${farg.namn}, så bilden kan inte visa dem ovanpå trycket`);
+  }
+  // New Waves egna ytor i just det här fotot: inget tryck över en yta som inte går att trycka på, eller utanför en gräns.
+  const bild = farg.bilder[tryck.zon.vy];
+  if (bild) for (const nej of motYtor(bild.ytor, iBild(tryck.ruta, bild.ruta))) problem.push(`Trycket ${nej} i ${farg.namn}`);
+  return problem;
+}
+
+/**
+ * Trycket som det trycks: ytan och storleken räknas på hela motivet, så att trycket sitter och är lika stort som på
+ * produktbilden, och tryckfilen är bara det som syns – motivet utan den genomskinliga kanten runt det. Sidans mått,
+ * måtten i placeringsbilden och avståndet till plaggets överkant gäller då motivet självt (Robins besked 4 december 2026).
+ */
+async function tryckAvMotiv(nr: string, spec: GarmentSpec, png: Buffer) {
+  const meta = await sharp(png).metadata();
+  const yta = nwgTryck(nr, spec.print.zone, (meta.width || 1) / (meta.height || 1), spec.print.justering);
   const plaggData = nwgData(nr);
   if (!yta || !plaggData?.breddCm || !plaggData.hojdCm) throw new Error(`Plagget ${nr} har ingen tryckyta`);
-  // Tryckfilen är bara det som trycks: motivet utan den genomskinliga kanten runt det. Sidans mått, måtten i
-  // placeringsbilden och avståndet till plaggets överkant gäller då motivet självt (Robins besked 4 december 2026).
-  const syns = await motivetsRuta(art.png);
+  const syns = await motivetsRuta(png);
   if (!syns) throw new Error(`Motivet för ${spec.club.name} är tomt`);
   const ruta = { x: yta.ruta.x + syns.x0 * yta.ruta.w, y: yta.ruta.y + syns.y0 * yta.ruta.h, w: (syns.x1 - syns.x0) * yta.ruta.w, h: (syns.y1 - syns.y0) * yta.ruta.h };
   const tryck: NwgTryck = {
@@ -168,6 +182,36 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     franOverkantCm: r1(ruta.y * plaggData.hojdCm),
     franMittenCm: r1((ruta.x + ruta.w / 2 - 0.5) * plaggData.breddCm),
   };
+  return { yta, syns, tryck };
+}
+
+/**
+ * Platsen för en klubbprodukt med (eller utan) justering, utan att filerna byggs: tryckets mått och avstånd som i
+ * tryckfilen och placeringsbilden, och platsens kontroll (krav 3.3). Kastar som `nwgUnderlag`.
+ */
+export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; problem: string[] }> {
+  const base = baseById(spec.product.baseId);
+  if (!base || !isNwgBase(base)) throw new Error(`${spec.product.name} är inte ett av New Waves blankplagg`);
+  const nr = nwgNr(base.id);
+  const farg = nwgFarg(nr, spec.product.garment);
+  if (!farg) throw new Error(`Färgen ${spec.product.garment} finns inte i New Waves sortiment`);
+  const art = await garmentArt(spec, 1200);
+  if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
+  const { tryck } = await tryckAvMotiv(nr, spec, art.png);
+  return { tryck, problem: kontrolleraPlats(nr, farg, tryck) };
+}
+
+/** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
+export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
+  const base = baseById(spec.product.baseId);
+  if (!base || !isNwgBase(base)) throw new Error(`${spec.product.name} är inte ett av New Waves blankplagg`);
+  const nr = nwgNr(base.id);
+  const plagg = nwgPlagg(nr);
+  const farg: NwgFarg | undefined = nwgFarg(nr, spec.product.garment);
+  if (!plagg || !farg) throw new Error(`Plagget ${nr} eller färgen ${spec.product.garment} finns inte i New Waves sortiment`);
+  const art = await garmentArt(spec);
+  if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
+  const { yta, syns, tryck } = await tryckAvMotiv(nr, spec, art.png);
   const motivPng = await sharp(art.png).extract(syns.px).png().toBuffer();
 
   const problem: string[] = [];
@@ -192,15 +236,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   problem.push(...matt.problem);
   if (!(await harGenomskinligBakgrund({ png: art.png }))) problem.push("Motivet har ingen genomskinlig bakgrund");
 
-  // Platsen: ytan ska vara granskad och trycket får inte röra ett hinder.
-  if (tryck.zon.granskad?.godkand === false) problem.push(`Ytan ${tryck.zon.yta.toLowerCase()} är stoppad i bildgranskningen: ${tryck.zon.granskad.motivering}`);
-  if (tryck.zon.vy === "fram") {
-    // Över ett brösttryck på en hoodie hänger snörena: plagget trycks med dem undanlagda, så de är inget hinder där.
-    const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h) && !(tryck.zon.snorenOvanpa && h.vad === "snöre"));
-    if (hit.length) problem.push(`Trycket ligger över ${[...new Set(hit.map((h) => h.vad))].join(", ")}`);
-    // Snörena läggs tillbaka ovanpå trycket i bilden – det går bara där de är uppletade i just det här fotot.
-    if (tryck.zon.snorenOvanpa && !nwgSnoren(nr, farg.kod)) problem.push(`Snörena är inte uppletade i fotot för ${farg.namn}, så bilden kan inte visa dem ovanpå trycket`);
-  }
+  // Platsen: ytan ska vara granskad och trycket får inte röra ett hinder eller New Waves egna ytor i fotot.
+  problem.push(...kontrolleraPlats(nr, farg, tryck));
 
   // Placeringsbilden på plaggets eget foto i rätt färg och vinkel.
   const vy = farg.bilder[tryck.zon.vy] ? tryck.zon.vy : "fram";
@@ -208,8 +245,6 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const foto = await nwgFoto(nr, farg.kod, vy);
   if (!foto) throw new Error(`Fotot för ${nr} i ${farg.namn} gick inte att hämta`);
   if (vy !== tryck.zon.vy) problem.push(`Fotot ${tryck.zon.vy === "bak" ? "bakifrån" : "från sidan"} saknas i ${farg.namn}: placeringsbilden visar framsidan`);
-  // New Waves egna ytor i just det här fotot: inget tryck över en yta som inte går att trycka på, eller utanför en gräns.
-  else for (const nej of motYtor(bild.ytor, iBild(tryck.ruta, bild.ruta))) problem.push(`Trycket ${nej} i ${farg.namn}`);
   const visning = await sharp(motivPng).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const placering = await placeringsPdf({
     foto,
@@ -226,7 +261,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   // Produktbilden: plagget i färgen med trycket på, i den vy där trycket sitter – och ingenting annat. New Wave och
   // Intersport får aldrig 3D-bilder eller fotografier från bildmodellen (Christophers besked 1 december 2026).
   const bilder: NwgFil[] = [];
-  const mockup = await nwgMockup(base, art.png, 1600, spec.print.zone, farg.hex);
+  const mockup = await nwgMockup(base, art.png, 1600, spec.print.zone, farg.hex, spec.print.justering);
   // New Wave vill ha produktbilderna i sRGB: bilden är det, och får profilen med sig så att det inte går att ta miste.
   const produktbild = mockup ? await sharp(mockup).withIccProfile("srgb").jpeg({ quality: 92 }).toBuffer() : null;
   if (produktbild) bilder.push({ namn: `${slug}_${VY_NAMN[vy]}.jpg`, etikett: `Produktbild med trycket, ${vy === "fram" ? "framifrån" : vy === "bak" ? "bakifrån" : vy === "vanster" ? "vänster sida" : "höger sida"}`, typ: "produktbild", mime: "image/jpeg", data: produktbild });

@@ -1,3 +1,4 @@
+import { type Justering, justeringParam } from "@/lib/tryck/justering";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -162,7 +163,8 @@ export type GarmentSpec = {
   product: { sku: string; baseId: string; name: string; garment: string };
   /** Hur färgen valdes. Saknas i produkter publicerade innan färgen gick att välja. */
   color?: GarmentColor;
-  print: { method: Method; zone: string; sizeCm: number };
+  /** `justering`: trycket mindre eller flyttat inom ytan (krav 3.3, lib/tryck/justering.ts); saknas = som förut. */
+  print: { method: Method; zone: string; sizeCm: number; justering?: Justering };
   /**
    * Bildgranskarens besked om tryckets yta på plagget i den här färgen (lib/nwg/val.ts), för New Waves blankplagg:
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
@@ -587,11 +589,11 @@ const PREVIEW_VERSION = 8;
 export const scarfPreviewUrl = (clubId: string, size: 480 | 800 = 800, source?: { template: string } | { designId: string }, variant?: VariantTexts) =>
   `/api/v1/craft/halsduk?c=${encodeURIComponent(clubId)}${source ? ("template" in source ? `&t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `&d=${encodeURIComponent(source.designId)}`) : ""}&s=${size}&v=${PREVIEW_VERSION}`;
 /** `zone`: ytan trycket ligger i, när den är vald för plaggets färg (New Waves blankplagg); annars plaggets standardyta. */
-export const fileMockupUrl = (designId: string, clubId: string, sku: string, size: 480 | 800 = 800, zone?: string) =>
-  `/api/v1/craft/designs/${encodeURIComponent(designId)}/mockup?c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}`;
+export const fileMockupUrl = (designId: string, clubId: string, sku: string, size: 480 | 800 = 800, zone?: string, j?: Justering | null) =>
+  `/api/v1/craft/designs/${encodeURIComponent(designId)}/mockup?c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}${j ? `&j=${justeringParam(j)}` : ""}`;
 /** Plagget i valfri färg, med wordmarket (i variantens texter) eller filen ritad för den färgen. */
-export const garmentMockupUrl = (source: { template: string } | { designId: string }, clubId: string, sku: string, garment: string, size: 480 | 800 = 800, variant?: VariantTexts, zone?: string) =>
-  `/api/v1/craft/mockup?${"template" in source ? `t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `d=${encodeURIComponent(source.designId)}`}&c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&g=${garment.slice(1).toUpperCase()}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}`;
+export const garmentMockupUrl = (source: { template: string } | { designId: string }, clubId: string, sku: string, garment: string, size: 480 | 800 = 800, variant?: VariantTexts, zone?: string, j?: Justering | null) =>
+  `/api/v1/craft/mockup?${"template" in source ? `t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `d=${encodeURIComponent(source.designId)}`}&c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&g=${garment.slice(1).toUpperCase()}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}${j ? `&j=${justeringParam(j)}` : ""}`;
 
 /** Artikeln med plaggets standarddesign (metod, placering och storlek), uträknad en gång per publicering. */
 type Article = { p: CatalogProduct; base?: NwProduct; d?: NonNullable<ReturnType<typeof pocDesign>> };
@@ -956,9 +958,9 @@ const photoOf = (p: NwProduct) => (POC_PHOTO.test(p.photo) ? readFile(path.join(
  * Produktfotot med trycket på, som JPEG i `size` pixlar – samma motor som butikens mockuper, med bilden i minnet.
  * Med `garment` får plagget den färgen.
  */
-export async function artMockup(p: NwProduct, art: Buffer, size: number, zone?: string, garment = p.garmentHex): Promise<Buffer | null> {
-  // New Waves blankplagg har ett eget foto per färg, och trycket ligger i plaggets egna ytor.
-  if (isNwgBase(p)) return nwgMockup(p, art, size, zone, garment);
+export async function artMockup(p: NwProduct, art: Buffer, size: number, zone?: string, garment = p.garmentHex, j?: Justering | null): Promise<Buffer | null> {
+  // New Waves blankplagg har ett eget foto per färg, och trycket ligger i plaggets egna ytor (och kan justeras där).
+  if (isNwgBase(p)) return nwgMockup(p, art, size, zone, garment, j);
   const photoFile = await photoOf(p);
   if (!photoFile) return null;
   const recolor = !sameHex(garment, p.garmentHex);
@@ -980,14 +982,14 @@ export async function artMockup(p: NwProduct, art: Buffer, size: number, zone?: 
 }
 
 /** Mockupen av ett uppladdat konstverk på plagget, för en klubb, i plaggets färg (`garment`) eller fotots. */
-export async function fileMockup(design: Design, clubId: string, sku: string, size: number, garment?: string, zon?: string): Promise<Buffer | null> {
+export async function fileMockup(design: Design, clubId: string, sku: string, size: number, garment?: string, zon?: string, j?: Justering | null): Promise<Buffer | null> {
   const p = catalogProduct(sku);
   const base = p ? baseProduct(p) : undefined;
   const [club, art] = await Promise.all([pocClub(clubId), designArt(design)]);
   if (!base || !club || !art) return null;
   const color = garment ?? base.garmentHex;
   const zone = zon ?? pocDesign(base)?.zone;
-  return artMockup(base, await clubArtwork(art, club, color, 1200), size, zone, color);
+  return artMockup(base, await clubArtwork(art, club, color, 1200), size, zone, color, j);
 }
 
 /** Wordmarket ritad för plaggets färg (se `wordmarkLook`), med mallens lilla version för små tryck och variantens texter. */
@@ -1002,8 +1004,8 @@ async function garmentWordmark(template: string, clubId: string, garment: string
 }
 
 /** Mockupen av designen på plagget i valfri färg: wordmarket (`template`, i variantens texter) eller den uppladdade filen. */
-export async function garmentMockup(source: { template: string } | { design: Design }, clubId: string, sku: string, garment: string, size: number, variant?: VariantTexts, zon?: string): Promise<Buffer | null> {
-  if ("design" in source) return fileMockup(source.design, clubId, sku, size, garment, zon);
+export async function garmentMockup(source: { template: string } | { design: Design }, clubId: string, sku: string, garment: string, size: number, variant?: VariantTexts, zon?: string, j?: Justering | null): Promise<Buffer | null> {
+  if ("design" in source) return fileMockup(source.design, clubId, sku, size, garment, zon, j);
   const p = catalogProduct(sku);
   const base = p ? baseProduct(p) : undefined;
   if (!base) return null;
@@ -1011,9 +1013,9 @@ export async function garmentMockup(source: { template: string } | { design: Des
   if (!d) return null;
   // Med en vald yta avgör ytans bredd om wordmarket ritas i sin lilla version, som i tryckfilen.
   const zone = zon ?? d.zone;
-  const widthCm = zon ? (zonesFor(base).find((x) => x.id === zon)?.maxCm?.[0] ?? d.sizeCm) : d.sizeCm;
+  const widthCm = (zon ? (zonesFor(base).find((x) => x.id === zon)?.maxCm?.[0] ?? d.sizeCm) : d.sizeCm) * (j?.skala ?? 1);
   const art = await garmentWordmark(source.template, clubId, garment, widthCm <= SMALL_PRINT_CM, 1200, variant);
-  return art ? artMockup(base, art.png, size, zone, garment) : null;
+  return art ? artMockup(base, art.png, size, zone, garment, j) : null;
 }
 
 // ── Halsduken ───────────────────────────────────────────────────────────────
@@ -1328,7 +1330,8 @@ function inkCount(svg: string, paper: string) {
 async function garmentFiles(spec: GarmentSpec): Promise<Made> {
   const base = baseById(spec.product.baseId);
   if (!base) throw new Error(`Plagget ${spec.product.baseId} finns inte i katalogen`);
-  const { method, sizeCm } = spec.print;
+  const { method } = spec.print;
+  const sizeCm = tryckCm(spec);
   const garment = spec.product.garment;
   if (spec.design.type === "ordmall") {
     const wm = spec.design.wordmark;
@@ -1370,10 +1373,13 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
  * Motivet som trycks, ritat för klubben och för plaggets färg: wordmarket som vektor och som bild, eller den uppladdade
  * filen som bild. Samma motiv som mockupen visar (`garmentMockup`), i tryckstorlek.
  */
+/** Tryckets bredd i cm med justeringen: ytans bredd gånger skalan. Utan justering exakt som förut. */
+export const tryckCm = (spec: GarmentSpec) => (spec.print.justering?.skala ? Math.round(spec.print.sizeCm * spec.print.justering.skala * 10) / 10 : spec.print.sizeCm);
+
 export async function garmentArt(spec: GarmentSpec, size = 3543): Promise<{ png: Buffer; svg?: string } | null> {
   const garment = spec.product.garment;
   if (spec.design.type === "ordmall") {
-    const art = await garmentWordmark(spec.design.wordmark.template, spec.club.id, garment, spec.print.sizeCm <= SMALL_PRINT_CM, size, spec.design.variant);
+    const art = await garmentWordmark(spec.design.wordmark.template, spec.club.id, garment, tryckCm(spec) <= SMALL_PRINT_CM, size, spec.design.variant);
     return art ? { png: art.png, svg: art.svg } : null;
   }
   const design = await designById(spec.design.id);
