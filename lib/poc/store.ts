@@ -209,6 +209,7 @@ const toLine = (r: Row): OrderLine => ({
   size: (r.size as string | null) ?? undefined,
   qty: num(r.qty),
   unitSek: num(r.unit_sek),
+  ...(r.personlig ? { personlig: r.personlig as OrderLine["personlig"] } : {}),
 });
 
 const toJob = (r: Row): ProductionJob => ({

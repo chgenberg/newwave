@@ -36,6 +36,7 @@ export function LineRow({ line, children }: { line: ShopLine; children?: React.R
         <p className="mt-0.5 text-[13px] text-[#6F6B63]">
           Storlek {line.size}
           {line.flock ? ` · ${[line.flock.name, line.flock.number].filter(Boolean).join(" ")} på ryggen` : ""}
+          {line.personlig ? ` · ${[line.personlig.namn, line.personlig.nummer].filter(Boolean).join(" ")}` : ""}
           {line.qty > 1 ? ` · ${kr(unitPrice(line))} st` : ""}
         </p>
         {children}
@@ -87,7 +88,7 @@ export function Checkout({ clubId, clubName, home }: { clubId: string; clubName:
           clubId,
           customer: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() || undefined, address },
           delivery,
-          lines: craft.map((l) => ({ clubProductId: l.clubProductId!, size: l.size, qty: l.qty })),
+          lines: craft.map((l) => ({ clubProductId: l.clubProductId!, size: l.size, qty: l.qty, ...(l.personlig ? { personlig: l.personlig } : {}) })),
         });
         if (!res.ok) return setError(res.error);
         platform = { number: res.number, statusUrl: res.statusUrl, totalSek: res.totalSek, shipping: res.shipping };

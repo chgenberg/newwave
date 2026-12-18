@@ -11,7 +11,8 @@ export type Flock = { name: string; number: string };
  * Raden bär med sig namn, bild och pris, så att korgen kan visas utan att fråga servern. `clubProductId` finns på Crafts
  * klubbprodukter: de raderna skickas som en riktig order till plattformen, och priset där tas från klubbprodukten.
  */
-export type ShopLine = { key: string; item: string; name: string; image: string; href: string; priceSek: number; size: string; qty: number; flock?: Flock; clubProductId?: string };
+/** `personlig`: namnet och numret som stickas på halsduken (stick on demand, lib/poc/personlig.ts). */
+export type ShopLine = { key: string; item: string; name: string; image: string; href: string; priceSek: number; size: string; qty: number; flock?: Flock; clubProductId?: string; personlig?: { namn: string; nummer?: string } };
 export type Contact = { name: string; email: string; phone: string; street: string; zip: string; city: string };
 /**
  * Ordern i plattformen, när korgen hade klubbprodukter från Craft: numret, länken till kundens statussida och summan
@@ -31,10 +32,10 @@ export const useClubCart = store<ClubCart>(
 );
 
 export const unitPrice = (l: Pick<ShopLine, "priceSek" | "flock">) => l.priceSek + (l.flock ? FLOCK_PRICE : 0);
-const lineKey = (item: string, size: string, flock?: Flock) => [item, size, flock?.name ?? "", flock?.number ?? ""].join("|");
+const lineKey = (item: string, size: string, flock?: Flock, personlig?: ShopLine["personlig"]) => [item, size, flock?.name ?? "", flock?.number ?? "", ...(personlig ? [personlig.namn, personlig.nummer ?? ""] : [])].join("|");
 
 export function addLine(cart: ClubCart, line: Omit<ShopLine, "key">): ClubCart {
-  const key = lineKey(line.item, line.size, line.flock);
+  const key = lineKey(line.item, line.size, line.flock, line.personlig);
   const hit = cart.lines.find((l) => l.key === key);
   const lines = hit ? cart.lines.map((l) => (l.key === key ? { ...l, qty: Math.min(MAX_QTY, l.qty + line.qty) } : l)) : [...cart.lines, { ...line, key }];
   return { ...cart, lines };

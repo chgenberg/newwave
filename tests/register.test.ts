@@ -129,3 +129,18 @@ test("flödet: en godkänd tysk klubb går att använda, en ogranskad inte; godk
   glomProfiler();
   assert.deepEqual((await pocClub(forsta.id))?.colors.slice(0, 2), ["#ABCDEF", "#000000"]);
 });
+
+test("smeknamnet som text i wordmarken, och godkända egna klubbar i klubbvalet", async () => {
+  const { resolveText } = await import("@/components/poc/craft/variants");
+  const { registryClubs } = await import("@/lib/poc/build");
+  const { glomProfiler } = await import("@/lib/register/profil");
+  assert.equal(resolveText({ from: "smeknamn" }, { name: "AIK", nickname: "Gnaget" }), "Gnaget");
+  assert.equal(resolveText({ from: "smeknamn" }, { name: "AIK" }), undefined);
+  const k = await laggTillKlubb({ namn: "FC Provstadt", land: "DE", smeknamn: "Die Probe", farger: ["#123456"] }, "u1");
+  glomProfiler();
+  assert.equal((await registryClubs()).some((r) => r[0] === k.id), false, "en ogranskad klubb syns inte");
+  await godkannKlubb(k.id, "u2");
+  const rad = (await registryClubs()).find((r) => r[0] === k.id);
+  assert.equal(rad?.[1], "FC Provstadt");
+  assert.equal(rad?.[9], "Die Probe");
+});

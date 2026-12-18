@@ -64,6 +64,10 @@ function Uppgifter({ k }: { k?: RegKlubb }) {
       </div>
       <Falt namn="webb" etikett="Webbplats" varde={k?.webb} typ="url" />
       <Falt namn="farger" etikett="Färger" varde={k?.farger.join(" ")} />
+      <div className="grid grid-cols-2 gap-4">
+        <Falt namn="typsnitt_rubrik" etikett="Typsnitt, rubriker" varde={k?.typsnitt?.heading} />
+        <Falt namn="typsnitt_brod" etikett="Typsnitt, text" varde={k?.typsnitt?.body} />
+      </div>
       <div className="m-falt">
         <label htmlFor="reg-logga">Märke</label>
         <input id="reg-logga" name="logga" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="text-[13.5px]" />

@@ -27,7 +27,15 @@ const Input = z.object({
   }),
   delivery: z.enum(["ombud", "hem", "butik"]),
   lines: z
-    .array(z.object({ clubProductId: z.string().min(1).max(80), size: z.string().trim().max(20).optional(), qty: z.number().int().min(1).max(MAX_QTY) }))
+    .array(
+      z.object({
+        clubProductId: z.string().min(1).max(80),
+        size: z.string().trim().max(20).optional(),
+        qty: z.number().int().min(1).max(MAX_QTY),
+        /** Stick on demand: namnet och numret på halsduken. Kärnan kontrollerar att de går att sticka. */
+        personlig: z.object({ namn: z.string().max(40), nummer: z.string().max(4).optional() }).optional(),
+      }),
+    )
     .min(1)
     .max(30),
 });
@@ -111,6 +119,9 @@ export async function placeClubOrder(raw: ClubOrderInput): Promise<ClubOrderResu
       return { ok: false, error: stockError(messages.length ? messages : [e.message.replace(/\.?$/, ".")]) };
     }
     if (e instanceof PocError && e.status === 400) {
+      // Namnet på halsduken: beskedet som det är, så att kunden kan rätta det.
+      const namn = e.issues?.find((i) => i.path.endsWith(".personlig"))?.message;
+      if (namn) return { ok: false, error: namn };
       const why = e.issues?.find((i) => i.path.startsWith("lines."))?.message;
       return { ok: false, error: why ? `En vara i korgen går inte att beställa just nu (${why.toLowerCase()}). Ta bort den och försök igen.` : "Kontrollera dina uppgifter och försök igen." };
     }

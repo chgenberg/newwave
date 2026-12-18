@@ -10,13 +10,14 @@ import { monogramFor, shortName, splitName } from "@/lib/newwave/wordmark/names"
  * stadsdel. En klubb kan ha flera varianter; varje blir en egen produkt i klubbens shop.
  */
 
-export const TEXT_SOURCES = ["mall", "namn", "kortnamn", "ort", "kommun", "sedan", "sport", "egen"] as const;
+export const TEXT_SOURCES = ["mall", "namn", "kortnamn", "smeknamn", "ort", "kommun", "sedan", "sport", "egen"] as const;
 export type TextSource = (typeof TEXT_SOURCES)[number];
 
 export const TEXT_SOURCE_LABEL: Record<TextSource, string> = {
   mall: "Som i designen",
   namn: "Klubbens namn",
   kortnamn: "Förkortning",
+  smeknamn: "Smeknamn",
   ort: "Ort",
   kommun: "Kommun",
   sedan: "Grundad",
@@ -32,7 +33,8 @@ export const STANDARD_VARIANT: VariantChoice = { main: { from: "mall" }, sub: { 
 export type VariantTexts = { main?: string; sub?: string };
 
 /** Det ur klubbregistret som varianterna hämtar sina texter från. */
-export type ClubFacts = { name: string; municipality?: string; sport?: string; founded?: number };
+/** `nickname`: klubbens godkända smeknamn ur klubbregistret (lib/register), när det finns. */
+export type ClubFacts = { name: string; municipality?: string; sport?: string; founded?: number; nickname?: string };
 
 /** Lika långt som wordmarkens egna namn (lib/newwave/wordmark/spec.ts). */
 export const MAX_TEXT = 30;
@@ -74,6 +76,8 @@ export function resolveText(c: TextChoice, club: ClubFacts): string | undefined 
         return club.name;
       case "kortnamn":
         return kortnamn(club.name);
+      case "smeknamn":
+        return club.nickname ?? "";
       case "ort":
         return ortOf(club);
       case "kommun":

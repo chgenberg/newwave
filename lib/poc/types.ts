@@ -73,6 +73,8 @@ export type OrderLine = {
   size?: string;
   qty: number;
   unitSek: number;
+  /** Stick on demand: namnet och numret som stickas på halsduken (lib/poc/personlig.ts). */
+  personlig?: { namn: string; nummer?: string };
 };
 
 export type Order = {
@@ -125,7 +127,7 @@ export type OrderView = Order & { jobs: ProductionJob[]; events: OrderEvent[] };
  * Kroppen i POST /api/v1/orders. `delivery` är ett av butikens leveranssätt (DeliveryId); priset räknas på servern.
  * `externalRef` är butikens eget ordernummer: samma nummer igen ger den befintliga ordern i stället för en ny.
  */
-export type NewOrder = { clubId: string; customer: Customer; delivery?: string; externalRef?: string; lines: { clubProductId: string; size?: string; qty: number }[] };
+export type NewOrder = { clubId: string; customer: Customer; delivery?: string; externalRef?: string; lines: { clubProductId: string; size?: string; qty: number; personlig?: { namn: string; nummer?: string } }[] };
 
 /** Vem som är inloggad i POC-flödet: Craft, eller en av producenterna. */
 export type Role = "craft" | Producer;

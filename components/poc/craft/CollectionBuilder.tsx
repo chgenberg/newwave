@@ -76,9 +76,9 @@ export type PresetSeason = { id: string; label?: string; date?: string; hook?: s
 export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
 
 /** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret och "1" när märket är godkänt som vektor. */
-type Row = [string, string, string, string, string, string, string, string?, string?];
+type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?];
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
-type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string };
+type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string };
 type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
@@ -134,19 +134,20 @@ const fold = (s: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
-const toClub = ([id, name, county, municipality, sport, colors, v, founded, vector]: Row): Club => ({
+const toClub = ([id, name, county, municipality, sport, colors, v, founded, vector, nickname, logo]: Row): Club => ({
   id,
   name,
   county,
   municipality,
   sport,
   colors: colors.split(","),
-  logo: `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  logo: logo || `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  nickname: nickname || undefined,
   founded: Number(founded) || undefined,
   vector: vector === "1",
-  text: fold(`${name} ${municipality} ${county} ${sport}`),
+  text: fold(`${name} ${municipality} ${county} ${sport} ${nickname ?? ""}`),
 });
-const factsOf = (c: Club | undefined): ClubFacts | undefined => (c ? { name: c.name, municipality: c.municipality, sport: c.sport, founded: c.founded } : undefined);
+const factsOf = (c: Club | undefined): ClubFacts | undefined => (c ? { name: c.name, municipality: c.municipality, sport: c.sport, founded: c.founded, nickname: c.nickname } : undefined);
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -289,9 +290,10 @@ function SeasonBanner({ season }: { season: PresetSeason }) {
  * Tre punkter vid en sparad design som finns i klubbarnas shoppar: rutan med uppgifterna och knappen som tar bort den
  * ur alla shoppar (frågan före ställs av `onTaBort`).
  */
-function FlerVal({ name, clubs, published, busy, onTaBort }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void }) {
+function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, onNyVersion }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void; design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
   return (
-    <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name}>
+    <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
+      <Versioner design={design} templates={templates} onNyVersion={onNyVersion} />
       <dl className="m-uppgifter mb-6">
         <div>
           <dt>Klubbshoppar</dt>
@@ -304,6 +306,104 @@ function FlerVal({ name, clubs, published, busy, onTaBort }: { name: string; clu
       </dl>
       <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} />
     </Ruta>
+  );
+}
+
+type Version = { id: string; name: string; version: number; createdAt: string; publicerade: number; klubbar: number };
+type Ersatt = { publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
+
+/**
+ * Designens versioner (krav 4.4): kedjan med varje versions klubbar och produkter, och en ny version – ett annat
+ * wordmark eller namn – som kan ersätta den förra i shopparna direkt. Bildgranskaren ser varje ny produkt.
+ */
+function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
+  const [kedja, setKedja] = useState<Version[] | null>(null);
+  const [mall, setMall] = useState(design.template ?? "");
+  const [namn, setNamn] = useState(design.name);
+  const [ersatt, setErsatt] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [besked, setBesked] = useState<{ ok?: string; fel?: string } | null>(null);
+  useEffect(() => {
+    let av = false;
+    void fetch(`/api/v1/craft/designs/${design.id}/version`)
+      .then((r) => (r.ok ? r.json() : { versioner: [] }))
+      .then((j: { versioner?: Version[] }) => !av && setKedja(j.versioner ?? []));
+    return () => {
+      av = true;
+    };
+  }, [design.id]);
+  const skapa = async () => {
+    setBusy(true);
+    setBesked(null);
+    try {
+      const r = await post<{ design: { id: string; name: string; source: { type: "ordmall" | "fil"; template?: string }; createdAt: string }; ersatt?: Ersatt }>(`/api/v1/craft/designs/${design.id}/version`, {
+        name: namn.trim() || undefined,
+        template: design.type === "ordmall" && mall && mall !== design.template ? mall : undefined,
+        ersatt,
+      });
+      const ny: SavedDesign = { id: r.design.id, name: r.design.name, type: r.design.source.type, template: r.design.source.template, art: design.art, createdAt: r.design.createdAt, published: r.ersatt?.publicerade ?? 0, clubs: r.ersatt?.klubbar ?? 0 };
+      onNyVersion(ny);
+      setKedja((k) => [...(k ?? []), { id: ny.id, name: ny.name, version: (k?.at(-1)?.version ?? 1) + 1, createdAt: ny.createdAt, publicerade: ny.published ?? 0, klubbar: ny.clubs ?? 0 }]);
+      setBesked({
+        ok: r.ersatt
+          ? `${fmtN(r.ersatt.publicerade)} produkter i ${fmtN(r.ersatt.klubbar)} klubbar har bytts${r.ersatt.stoppadeAntal ? `; ${fmtN(r.ersatt.stoppadeAntal)} stoppades av bildgranskaren och står kvar i den förra versionen` : ""}.`
+          : "Den nya versionen är sparad.",
+      });
+    } catch (e) {
+      setBesked({ fel: e instanceof Error ? e.message : "Det gick inte att göra en ny version." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mb-8 grid gap-4">
+      <p className="m-oga-utan">Versioner</p>
+      {kedja?.length ? (
+        <ul className="m-kort m-lista">
+          {kedja.map((v) => (
+            <li key={v.id} className="m-rad min-h-[52px] grid-cols-[44px_minmax(0,1fr)_auto]" aria-current={v.id === design.id ? "true" : undefined}>
+              <span className="m-marke">v{v.version}</span>
+              <span className="truncate font-semibold">{v.name}</span>
+              <span className="m-dam">{v.publicerade ? `${fmtN(v.klubbar)} klubbar` : "Inte i shopparna"}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="m-falt">
+          <label htmlFor={`ver-namn-${design.id}`}>Namn</label>
+          <input id={`ver-namn-${design.id}`} value={namn} onChange={(e) => setNamn(e.target.value)} maxLength={60} />
+        </div>
+        {design.type === "ordmall" ? (
+          <div className="m-falt">
+            <label htmlFor={`ver-mall-${design.id}`}>Wordmark</label>
+            <select id={`ver-mall-${design.id}`} value={mall} onChange={(e) => setMall(e.target.value)}>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+      </div>
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-[14px] font-semibold">Ersätt i shopparna</span>
+        <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
+      </label>
+      <button type="button" className="m-knapp m-bred" disabled={busy} onClick={skapa}>
+        {busy ? "Gör en ny version…" : "Ny version"}
+      </button>
+      {besked?.fel ? (
+        <p role="alert" className="m-fel">
+          {besked.fel}
+        </p>
+      ) : besked?.ok ? (
+        <p role="status" className="m-dam">
+          {besked.ok}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -419,7 +519,7 @@ export function CollectionBuilder({
 
   useEffect(() => {
     let live = true;
-    fetch("/api/v1/craft/clubs?v=2")
+    fetch("/api/v1/craft/clubs?v=3")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
       .then((json: { clubs: Row[] }) => {
         if (!live) return;
@@ -968,7 +1068,18 @@ export function CollectionBuilder({
                     )}
                     <span className="m-dam hidden sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
                     <span className="flex items-center gap-2">
-                      {saved?.published ? <FlerVal name={saved.name} clubs={saved.clubs ?? 0} published={saved.published} busy={removing === saved.id} onTaBort={() => removeEverywhere(saved)} /> : null}
+                      {saved?.published ? (
+                        <FlerVal
+                          name={saved.name}
+                          clubs={saved.clubs ?? 0}
+                          published={saved.published}
+                          busy={removing === saved.id}
+                          onTaBort={() => removeEverywhere(saved)}
+                          design={saved}
+                          templates={templates}
+                          onNyVersion={(ny) => setDesigns((list) => [ny, ...list.map((x) => (x.id === saved.id && ny.published ? { ...x, published: Math.max(0, (x.published ?? 0) - (ny.published ?? 0)) } : x))])}
+                        />
+                      ) : null}
                       <button type="button" onClick={() => toggleChosen(c)} aria-label={`Ta bort ${c.name} ur valet`} className="m-rund m-kryss">
                         <Kryss />
                       </button>

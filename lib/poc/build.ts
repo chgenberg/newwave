@@ -57,7 +57,7 @@ import type { CatalogProduct, ClubProduct, Design, OrderLine, ProductionJob } fr
 
 /** En klubb som designen görs för: ur klubbregistret, annars ur Crafts egna klubbar. */
 /** `land`: klubbens land ur klubbregistret (SE, DE …), när klubben har en godkänd profil där; annars Sverige. */
-export type PocClub = { id: string; name: string; colors: string[]; logo: string; county: string; municipality: string; sport: string; founded?: number; registry: boolean; land?: string };
+export type PocClub = { id: string; name: string; colors: string[]; logo: string; county: string; municipality: string; sport: string; founded?: number; registry: boolean; land?: string; nickname?: string };
 
 const HEX = /^#[0-9A-F]{6}$/;
 const lum = (hex: string) => {
@@ -95,11 +95,21 @@ function registry(): Promise<Map<string, ClubItem>> {
  * En klubb i Crafts klubbval: id, namn, län, kommun, sport, färgerna med komma emellan, märkets version, grundandeåret
  * och "1" när klubbens märke är omritat och godkänt som vektor (det som trycks skarpt i alla storlekar).
  */
-export type RegistryRow = [id: string, name: string, county: string, municipality: string, sport: string, colors: string, v: string, founded: string, vector: string];
+export type RegistryRow = [id: string, name: string, county: string, municipality: string, sport: string, colors: string, v: string, founded: string, vector: string, nickname: string, logo: string];
 
-/** Hela registret i kort form, för Crafts klubbval. Märket hämtas från `/api/v1/newwave/registry/<id>/logo.png?v=<v>`. */
+/**
+ * Hela registret i kort form, för Crafts klubbval. Märket hämtas från `/api/v1/newwave/registry/<id>/logo.png?v=<v>`,
+ * eller från `logo` när det är uppladdat i klubbregistret. Klubbregistrets godkända profiler (lib/register/profil.ts)
+ * gäller: granskat namn, färger och smeknamn, och klubbar som lagts till för hand eller importerats.
+ */
 export async function registryClubs(): Promise<RegistryRow[]> {
-  return [...(await registry()).values()].map((c) => [c.id, c.name, c.county, c.municipality, c.sport, clubColors(c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", c.vector?.k === "godkand" ? "1" : ""]);
+  const profiler = await godkandaProfiler();
+  const fran = [...(await registry()).values()].map((c): RegistryRow => {
+    const p = profiler.get(c.id);
+    return [c.id, p?.namn ?? c.name, c.county, c.municipality, c.sport, clubColors(p?.farger.length ? p.farger : c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", c.vector?.k === "godkand" ? "1" : "", p?.smeknamn ?? "", p?.logga ? loggaAdress(c.id) : ""];
+  });
+  const egna = [...profiler.values()].filter((p) => p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", "", p.smeknamn ?? "", p.logga ? loggaAdress(p.id) : ""]);
+  return [...fran, ...egna];
 }
 
 export async function pocClub(id: string): Promise<PocClub | null> {
@@ -110,12 +120,12 @@ export async function pocClub(id: string): Promise<PocClub | null> {
   if (r) {
     const name = profil?.namn ?? r.name;
     const colors = clubColors(profil?.farger.length ? profil.farger : r.colors);
-    return { id, name, colors, logo: profil?.logga ? loggaAdress(id) : registryAsset(id, r.at, "logo.png"), county: r.county, municipality: r.municipality, sport: r.sport, founded: Number(r.founded) || undefined, registry: true, ...(profil ? { land: profil.land } : {}) };
+    return { id, name, colors, logo: profil?.logga ? loggaAdress(id) : registryAsset(id, r.at, "logo.png"), county: r.county, municipality: r.municipality, sport: r.sport, founded: Number(r.founded) || undefined, registry: true, ...(profil ? { land: profil.land } : {}), ...(profil?.smeknamn ? { nickname: profil.smeknamn } : {}) };
   }
   const w = await wordmarkClub(id).catch(() => null);
   if (w?.logo) return { id, name: w.name, colors: clubColors(w.colors), logo: w.logo, county: "", municipality: CLUBS[id]?.city ?? "", sport: w.sports?.[0] ?? "", founded: w.founded, registry: false };
   if (profil && profil.source !== "register" && profil.namn)
-    return { id, name: profil.namn, colors: clubColors(profil.farger), logo: profil.logga ? loggaAdress(id) : "", county: "", municipality: profil.ort ?? "", sport: profil.sport ?? "", registry: false, land: profil.land };
+    return { id, name: profil.namn, colors: clubColors(profil.farger), logo: profil.logga ? loggaAdress(id) : "", county: "", municipality: profil.ort ?? "", sport: profil.sport ?? "", registry: false, land: profil.land, ...(profil.smeknamn ? { nickname: profil.smeknamn } : {}) };
   return null;
 }
 
@@ -273,7 +283,7 @@ export function slotTexts(t: Pick<Template, "layers">, v?: VariantTexts): Partia
 }
 
 /** Det ur klubben som variantens texter hämtas från. */
-const factsOf = (club: PocClub) => ({ name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded });
+const factsOf = (club: PocClub) => ({ name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded, nickname: club.nickname });
 
 /** Varianten som den sparas i specifikationen; undefined för mallens egna texter. */
 const specVariant = (t: VariantTexts): SpecVariant | undefined => {
@@ -1186,16 +1196,34 @@ async function knitScarf(spec: ScarfSpec): Promise<Knit> {
   return { ...(r.best ?? r.last), ...(note ? { note } : {}) };
 }
 
-/** Förhandsbilden av klubbens halsduk: framsidan liggande, diagonalt i en kvadrat på ljus botten. */
-export async function scarfPreview(spec: ScarfSpec, size: number): Promise<Buffer | null> {
+/** Förhandsbilden av klubbens halsduk: framsidan (eller med `sida` 1 baksidan) liggande, diagonalt i en kvadrat på ljus botten. */
+export async function scarfPreview(spec: ScarfSpec, size: number, sida: 0 | 1 = 0): Promise<Buffer | null> {
   const { knit } = await knitScarf(spec);
-  const face = await facePreview(knit.faces[0], knit.palette, Math.round(size * 1.25));
+  const face = await facePreview(knit.faces[sida] ?? knit.faces[0], knit.palette, Math.round(size * 1.25));
   const turned = await sharp(face).rotate(-32, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
   const fitted = await sharp(turned).resize(Math.round(size * 0.92), Math.round(size * 0.92), { fit: "inside" }).png().toBuffer({ resolveWithObject: true });
   return sharp({ create: { width: size, height: size, channels: 3, background: "#F2F2F0" } })
     .composite([{ input: fitted.data, left: Math.round((size - fitted.info.width) / 2), top: Math.round((size - fitted.info.height) / 2) }])
     .jpeg({ quality: 86 })
     .toBuffer();
+}
+
+/**
+ * Stick on demand (lib/poc/personlig.ts): den godkända halsduken med kundens namn och nummer på baksidan. Framsidan,
+ * märket, garnerna, typsnittet och mönstret är den godkända halsdukens; bara baksidans två rader byts.
+ */
+export function personligSpec(spec: ScarfSpec, p: { namn: string; nummer?: string }): ScarfSpec {
+  return { ...spec, idea: { ...spec.idea, back: { main: p.namn, sub: p.nummer ?? "" } } };
+}
+
+/**
+ * Stickeriets kontroll för en halsduk ur specifikationen, utan paketet: klarar den reglerna (inga varningar, högst fyra
+ * garner per varv)? Samma stickning som stickfilen görs med (lib/poc/personlig.ts använder den för stick on demand).
+ */
+export async function scarfKontroll(spec: ScarfSpec): Promise<{ ok: boolean; garnerPerVarv: number; varningar: string[]; note?: string }> {
+  const r = await knitScarf(spec);
+  const varningar = r.report.checks.filter((c) => c.level === "varning").map((c) => `${c.title}: ${c.note}`);
+  return { ok: fine(r), garnerPerVarv: r.report.maxColorsPerRow, varningar, ...(r.note ? { note: r.note } : {}) };
 }
 
 /** Det som avgör hur halsduken blir, för förhandsbildens cache: allt utom designens id och namn (utom för en fil). */
@@ -1355,7 +1383,7 @@ const PRODUCER_LABEL = { tryckeri: "Tryckeriet", stickeri: "Stickeriet" } as con
 export function jobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "producer" | "lineIds" | "createdAt">, lines: OrderLine[], products: ClubProduct[]): Promise<BuiltFile[]> {
   const mine = job.lineIds.length ? lines.filter((l) => job.lineIds.includes(l.id)) : lines;
   const key = createHash("sha256")
-    .update(JSON.stringify([job.id, job.orderNumber, job.createdAt, mine.map((l) => [l.id, l.clubProductId, l.size, l.qty]), products.filter((p) => mine.some((l) => l.clubProductId === p.id)).map((p) => [p.id, p.spec])]))
+    .update(JSON.stringify([job.id, job.orderNumber, job.createdAt, mine.map((l) => [l.id, l.clubProductId, l.size, l.qty, ...(l.personlig ? [l.personlig] : [])]), products.filter((p) => mine.some((l) => l.clubProductId === p.id)).map((p) => [p.id, p.spec])]))
     .digest("hex");
   let hit = memo.get(key);
   if (!hit) {
@@ -1370,18 +1398,23 @@ export function jobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "produc
 async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "producer" | "createdAt">, lines: OrderLine[], products: ClubProduct[]): Promise<BuiltFile[]> {
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date(job.createdAt));
   const byId = new Map(products.map((p) => [p.id, p]));
-  const groups = [...new Set(lines.map((l) => l.clubProductId))];
+  // En grupp per produkt, och för stick on demand en per namn: varje personifierad halsduk får sin egen stickfil.
+  const gruppAv = (l: OrderLine) => `${l.clubProductId}${l.personlig ? `\n${JSON.stringify(l.personlig)}` : ""}`;
+  const groups = [...new Set(lines.map(gruppAv))];
   const files: BuiltFile[] = [];
   const sheet: string[] = [];
-  for (const [i, cpId] of groups.entries()) {
+  for (const [i, grupp] of groups.entries()) {
     const nr = String(i + 1).padStart(2, "0");
+    const mineLines = lines.filter((l) => gruppAv(l) === grupp);
+    const cpId = mineLines[0].clubProductId;
+    const personlig = mineLines[0].personlig;
     const product = byId.get(cpId);
-    const mineLines = lines.filter((l) => l.clubProductId === cpId);
-    const title = product?.title ?? mineLines[0]?.title ?? cpId;
+    const title = `${product?.title ?? mineLines[0]?.title ?? cpId}${personlig ? ` · ${personlig.namn}${personlig.nummer ? ` ${personlig.nummer}` : ""}` : ""}`;
     const qty = mineLines.reduce((n, l) => n + l.qty, 0);
     sheet.push("", `${nr}  ${title} (${mineLines[0]?.sku ?? product?.sku ?? ""}), ${qty} st`);
     for (const l of mineLines) sheet.push(`    ${l.qty} × ${l.size ?? "One size"}`);
-    const spec = product ? readSpec(product.spec) : null;
+    const grund = product ? readSpec(product.spec) : null;
+    const spec = grund?.kind === "halsduk" && personlig ? personligSpec(grund, personlig) : grund;
     try {
       if (!spec) throw new Error("Produkten saknar produktionsunderlag");
       const made = spec.kind === "halsduk" ? await scarfFiles(spec, date) : await garmentFiles(spec);

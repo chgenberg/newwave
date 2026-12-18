@@ -158,6 +158,8 @@ CREATE INDEX IF NOT EXISTS designs_company ON designs (company_id, created_at DE
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS parent_id text REFERENCES designs(id) ON DELETE SET NULL;
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1;
 CREATE INDEX IF NOT EXISTS designs_parent ON designs (parent_id) WHERE parent_id IS NOT NULL;
+-- Stick on demand (lib/poc/personlig.ts): slutkundens namn och nummer på en halsduk, per orderrad.
+ALTER TABLE order_lines ADD COLUMN IF NOT EXISTS personlig jsonb;
 -- En order hör till samma bolag som produkterna i den. Ordrar från innan konton infördes är Crafts.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE orders SET company_id = 'craft' WHERE company_id IS NULL;

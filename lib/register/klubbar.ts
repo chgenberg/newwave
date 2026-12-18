@@ -124,7 +124,7 @@ export async function historik(id: string, limit = 20) {
 }
 
 /** Det som går att ändra på en klubb. Tomt fält tar bort ändringen (registrets uppgift gäller igen). */
-export type Andring = Partial<{ typ: Typ; namn: string; smeknamn: string; kortnamn: string; land: Land; sport: string; ort: string; webb: string; farger: string[]; typsnitt: { heading?: string; body?: string }; anteckning: string }>;
+export type Andring = Partial<{ typ: Typ; namn: string; smeknamn: string; kortnamn: string; land: Land; sport: string; ort: string; webb: string; farger: string[]; typsnitt: { heading?: string; body?: string } | null; anteckning: string }>;
 
 const FALT: Record<keyof Andring, string> = {
   typ: "kind",

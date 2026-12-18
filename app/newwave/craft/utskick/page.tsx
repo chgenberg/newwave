@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- storyn och affischen ritas per klubb */
 import { aktivtBolag } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,6 +6,8 @@ import { Pil } from "@/components/newwave/craft/mall";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { DraftActions, CreateDrafts } from "@/components/poc/craft/content/DraftActions";
+import { type MaterialFormat, MaterialGodkann } from "@/components/poc/craft/content/MaterialGodkann";
+import { godkantMaterial } from "@/lib/poc/material";
 import { SceneBulk, SceneCard } from "@/components/poc/craft/content/SceneButtons";
 import { SendMail } from "@/components/poc/craft/content/SendMail";
 import { LankVal } from "@/components/poc/craft/OrderControls";
@@ -17,6 +18,9 @@ import {
   type ContentDraft,
   draftDesigns,
   draftUrls,
+  MEDIA_FORMAT,
+  MEDIA_KINDS,
+  type MediaKind,
   listDrafts,
   mailText,
   modelCosts,
@@ -36,6 +40,8 @@ const SHOWN = 200;
 function StatusPill({ draft }: { draft: Pick<ContentDraft, "status" | "sentAt"> }) {
   return draft.status === "skickat" ? <span className="m-marke m-gron">Skickat{draft.sentAt ? ` ${fmtWhen(draft.sentAt)}` : ""}</span> : <span className="m-marke">Utkast</span>;
 }
+
+const KVOT: Record<MediaKind, string> = { story: "aspect-[9/16]", inlagg: "aspect-[4/5]", kvadrat: "aspect-square", banner: "aspect-[3/1]", affisch: "aspect-[210/297]", saljblad: "aspect-[210/297]" };
 
 function TextCard({ title, children, sub }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
@@ -86,6 +92,15 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const missing = [...new Set(drafts.flatMap((d) => d.products.map((x) => x.id)))].filter((id) => !scenes.get(id));
   const club = selected ? (clubs.get(selected.clubId) ?? (await pocClub(selected.clubId).catch(() => null))) : null;
   const files = selected ? draftUrls(selected.id) : null;
+  // Materialet format för format, och det som är godkänt (krav 8.4).
+  const material: MaterialFormat[] = selected
+    ? [
+        ...MEDIA_KINDS.map((k) => ({ format: k, namn: MEDIA_FORMAT[k].namn, matt: MEDIA_FORMAT[k].matt, url: `/api/v1/craft/innehall/${selected.id}/filer/${k}.jpg`, bild: true, kvot: KVOT[k] })),
+        { format: "nyhetsbrev", namn: "Nyhetsbrev", url: `/api/v1/craft/innehall/${selected.id}/filer/nyhetsbrev.html`, bild: false },
+        { format: "texter", namn: "Texter", url: "#texter", bild: false },
+      ]
+    : [];
+  const godkanda = selected ? [...((await godkantMaterial([selected.id]).catch(() => new Map())).get(selected.id)?.keys() ?? [])] : [];
   // Mejlen: läget i miljön (utan adresser), designens kö och vad som redan skickats för det valda utkastet.
   const lage = mejlLage();
   const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);
@@ -245,7 +260,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   <p className="whitespace-pre-wrap rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 text-[14px] leading-relaxed [overflow-wrap:anywhere]">{selected.mail.body}</p>
                 </div>
 
-                <div className="grid gap-3">
+                <div id="texter" className="grid scroll-mt-6 gap-3">
                   <h3 className="m-oga-utan">Innehållet</h3>
                   <div className="grid gap-2 xl:grid-cols-2">
                     <TextCard title="Instagram">{selected.texts.instagram}</TextCard>
@@ -259,21 +274,9 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                       </a>
                     </div>
                   </div>
-                  <div className="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1fr)] gap-3">
-                    <a href={files.story} target="_blank" rel="noreferrer" className="block min-w-0 no-underline">
-                      <span className="m-bild aspect-[9/16] bg-[var(--m-tint)]">
-                        <img src={files.story} alt={`Story till ${selected.clubName}`} loading="lazy" />
-                      </span>
-                      <span className="m-dam mt-1.5 block">Story 1080 × 1920</span>
-                    </a>
-                    <a href={files.poster} target="_blank" rel="noreferrer" className="block min-w-0 no-underline">
-                      <span className="m-bild aspect-[210/297] shadow-[inset_0_0_0_1px_var(--m-line)]">
-                        <img src={files.poster} alt={`Affisch till ${selected.clubName}`} loading="lazy" />
-                      </span>
-                      <span className="m-dam mt-1.5 block">Affisch A4 med QR-kod</span>
-                    </a>
-                  </div>
                 </div>
+
+                <MaterialGodkann id={selected.id} format={material} godkanda={godkanda} />
 
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">

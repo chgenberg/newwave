@@ -16,7 +16,10 @@ function andring(form: FormData): Andring {
   const typ = falt(form, "typ");
   const land = falt(form, "land");
   const farger = falt(form, "farger");
+  const rubrik = falt(form, "typsnitt_rubrik")?.trim().slice(0, 80);
+  const brod = falt(form, "typsnitt_brod")?.trim().slice(0, 80);
   return {
+    ...(rubrik !== undefined || brod !== undefined ? { typsnitt: rubrik || brod ? { ...(rubrik ? { heading: rubrik } : {}), ...(brod ? { body: brod } : {}) } : null } : {}),
     ...(typ !== undefined ? { typ: isTyp(typ) ? typ : "klubb" } : {}),
     ...(land !== undefined ? { land: isLand(land) ? land : "SE" } : {}),
     ...(farger !== undefined ? { farger: farger.split(/[\s,|]+/).filter(Boolean) } : {}),

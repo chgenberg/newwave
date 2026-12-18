@@ -7,6 +7,7 @@ import { newId, newToken, query, tx, type Db } from "./db";
 import type { BuiltFile } from "./build";
 import { alert } from "./hub/alert";
 import { enqueue, later, lockItem, markSubmitDone, processOutboxItem, requeue, sendSoon, stopItem, type OutboxOutcome } from "./hub/outbox";
+import { kanPersonifieras, kontrolleraPersonlig, rensaPersonlig } from "./personlig";
 import { checkStock, releaseStock, reserveStock, type StockLine } from "./hub/stock";
 import type { HubOrderStatusData } from "./hub/types";
 import { addEvent, type Bolag, getJob, getOrderView, listClubProducts, type JobView } from "./store";
@@ -55,7 +56,15 @@ export const NewOrderSchema = z.object({
   customer: z.object({ name: z.string().trim().min(1).max(120), email: z.email().max(200), phone: blankless(40), address: blankless(400) }),
   delivery: z.enum(DELIVERY_IDS, { error: `Okänt leveranssätt. Välj ett av: ${DELIVERY_IDS.join(", ")}` }).nullish(),
   lines: z
-    .array(z.object({ clubProductId: z.string().trim().min(1).max(80), size: blankless(20), qty: z.number().int().min(1).max(100) }))
+    .array(
+      z.object({
+        clubProductId: z.string().trim().min(1).max(80),
+        size: blankless(20),
+        qty: z.number().int().min(1).max(100),
+        /** Stick on demand: namnet (och numret) på halsduken (lib/poc/personlig.ts). */
+        personlig: z.object({ namn: z.string().max(40), nummer: z.string().max(4).optional() }).optional(),
+      }),
+    )
     .min(1)
     .max(50),
 });
@@ -158,9 +167,23 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
       size = sizes.find((s) => s.toLowerCase() === l.size?.toLowerCase()) ?? (sizes.length === 1 && !l.size ? sizes[0] : undefined);
       if (!size) return issues.push({ path: `${path}.size`, message: `Välj en av storlekarna: ${sizes.join(", ")}` });
     }
-    lines.push({ id: newId("ln"), clubProductId: p.id, sku: p.sku, kind: p.kind, title: p.title, size, qty: l.qty, unitSek: p.priceSek });
+    let personlig: OrderLine["personlig"];
+    if (l.personlig) {
+      if (!kanPersonifieras(p)) return issues.push({ path: `${path}.personlig`, message: "Produkten går inte att personifiera" });
+      const r = rensaPersonlig(l.personlig);
+      if ("fel" in r) return issues.push({ path: `${path}.personlig`, message: r.fel });
+      personlig = r;
+    }
+    lines.push({ id: newId("ln"), clubProductId: p.id, sku: p.sku, kind: p.kind, title: p.title, size, qty: l.qty, unitSek: p.priceSek, ...(personlig ? { personlig } : {}) });
   });
   if (issues.length) throw new PocError("Ordern innehåller produkter som inte kan säljas", 400, issues);
+  // Stick on demand: stickeriets kontroll för varje namn innan ordern tas emot, så att ingen stickfil behöver ritas om.
+  for (const [i, l] of lines.entries()) {
+    if (!l.personlig) continue;
+    const k = await kontrolleraPersonlig(products.get(l.clubProductId)!, l.personlig);
+    if (!k.ok) issues.push({ path: `lines.${i}.personlig`, message: k.fel });
+  }
+  if (issues.length) throw new PocError("Namnet går inte att sticka", 400, issues);
   // En order hör till ett bolag: produkterna får inte komma från olika bolags designer.
   const bolagen = await query<{ company_id: string }>("SELECT DISTINCT company_id FROM designs WHERE id = ANY($1)", [[...new Set([...products.values()].map((p) => p.designId))]]);
   if (bolagen.length !== 1) throw new PocError("Ordern blandar produkter från olika bolag. Lägg en order per bolag.", 400);
@@ -189,10 +212,10 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
         db,
       );
       await query(
-        `INSERT INTO order_lines (id, order_id, pos, club_product_id, sku, kind, title, size, qty, unit_sek)
-         SELECT id, $1, pos, cp, sku, kind, title, size, qty, unit
-         FROM unnest($2::text[], $3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[], $10::numeric[])
-           AS t(id, pos, cp, sku, kind, title, size, qty, unit)`,
+        `INSERT INTO order_lines (id, order_id, pos, club_product_id, sku, kind, title, size, qty, unit_sek, personlig)
+         SELECT id, $1, pos, cp, sku, kind, title, size, qty, unit, personlig::jsonb
+         FROM unnest($2::text[], $3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::int[], $10::numeric[], $11::text[])
+           AS t(id, pos, cp, sku, kind, title, size, qty, unit, personlig)`,
         [
           id,
           lines.map((l) => l.id),
@@ -204,6 +227,7 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
           lines.map((l) => l.size ?? null),
           lines.map((l) => l.qty),
           lines.map((l) => l.unitSek),
+          lines.map((l) => (l.personlig ? JSON.stringify(l.personlig) : null)),
         ],
         db,
       );

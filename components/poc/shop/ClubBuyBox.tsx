@@ -23,7 +23,23 @@ function sizeNote(s: SizeStock | undefined, oneSize: boolean) {
  * går inte att välja; "få kvar" när det är lite; "tillfälligt slut" när allt är slut. En produkt som inte säljs längre
  * går inte att lägga i korgen. Kassan prövar lagret igen när ordern läggs.
  */
-export function ClubBuyBox({ clubId, item, sizes, sellable, checkout }: { clubId: string; item: BuyItem; sizes: SizeStock[]; sellable: boolean; checkout: string }) {
+/** Namnet som det stickas: versaler, bara bokstäver, mellanslag och bindestreck (samma regler som lib/poc/personlig.ts). */
+const NAMN_MAX = 12;
+const rensaNamn = (s: string) => s.toLocaleUpperCase("sv-SE").replace(/[^A-ZÅÄÖÆØÜÉ -]/g, "").replace(/\s+/g, " ").slice(0, NAMN_MAX);
+
+/** `personlig`: halsduken kan få kundens namn och nummer (stick on demand). */
+export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig = false }: { clubId: string; item: BuyItem; sizes: SizeStock[]; sellable: boolean; checkout: string; personlig?: boolean }) {
+  const [namn, setNamn] = useState("");
+  const [nummer, setNummer] = useState("");
+  const [forhand, setForhand] = useState<{ url?: string; fel?: string; laddar?: boolean } | null>(null);
+  const egen = personlig && namn.trim().length >= 2 ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined;
+  const visa = async () => {
+    if (!egen) return setForhand({ fel: "Skriv ett namn på minst två bokstäver." });
+    setForhand({ laddar: true });
+    const res = await fetch(`/api/v1/halsduk/personlig?${new URLSearchParams({ cp: item.clubProductId ?? "", namn: egen.namn, nummer: egen.nummer ?? "" })}`).catch(() => null);
+    if (!res?.ok) return setForhand({ fel: ((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "Förhandsbilden gick inte att visa." });
+    setForhand({ url: URL.createObjectURL(await res.blob()) });
+  };
   const [cart, update] = useClubCart(clubId);
   const oneSize = sizes.length <= 1;
   const open = sizes.filter((s) => s.state !== "slut");
@@ -56,7 +72,7 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout }: { clubId
     if (max <= 0) return setError(inCart ? "Du har redan alla som finns kvar i varukorgen." : "Storleken är slut. Välj en annan.");
     const n = Math.min(qty, max);
     setError("");
-    update((c) => addLine(c, { item: item.id, name: item.name, image: item.image, href: item.href, priceSek: item.priceSek, size, qty: n, clubProductId: item.clubProductId }));
+    update((c) => addLine(c, { item: item.id, name: item.name, image: item.image, href: item.href, priceSek: item.priceSek, size, qty: n, clubProductId: item.clubProductId, ...(egen ? { personlig: egen } : {}) }));
     setQty(1);
     setAdded(true);
     track(clubId, { type: "cart", item: item.id });
@@ -110,6 +126,37 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout }: { clubId
       ) : (
         <p className="text-[14px] text-[#6F6B63]">One size – passar de flesta.</p>
       )}
+
+      {personlig && !soldOut ? (
+        <fieldset className="mt-5">
+          <legend className="text-[14px] font-semibold">Eget namn</legend>
+          <div className="mt-2 flex gap-2">
+            <input
+              value={namn}
+              onChange={(e) => (setNamn(rensaNamn(e.target.value)), setForhand(null))}
+              placeholder="NAMN"
+              aria-label="Namn på halsduken"
+              maxLength={NAMN_MAX}
+              className="h-11 min-w-0 flex-1 rounded-xl border border-[#DCDAD4] px-3 text-[15px] font-semibold uppercase tracking-wide outline-none focus:border-[#111]"
+            />
+            <input
+              value={nummer}
+              onChange={(e) => (setNummer(e.target.value.replace(/\D/g, "").slice(0, 2)), setForhand(null))}
+              placeholder="Nr"
+              inputMode="numeric"
+              aria-label="Nummer"
+              className="h-11 w-16 rounded-xl border border-[#DCDAD4] px-3 text-center text-[15px] font-semibold outline-none focus:border-[#111]"
+            />
+            <button type="button" onClick={visa} disabled={forhand?.laddar} className="h-11 whitespace-nowrap rounded-full border border-[#DCDAD4] px-4 text-[14px] font-semibold hover:border-[#111]">
+              {forhand?.laddar ? "Stickar…" : "Visa"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[12.5px] text-[#6F6B63]">Stickas på baksidan. Högst {NAMN_MAX} bokstäver.</p>
+          {forhand?.fel ? <p className="mt-2 text-[13.5px] text-[#B42318]">{forhand.fel}</p> : null}
+          {/* eslint-disable-next-line @next/next/no-img-element -- förhandsbilden stickas av servern */}
+          {forhand?.url ? <img src={forhand.url} alt={`Halsduken med ${egen?.namn ?? "namnet"}`} className="mt-3 w-full rounded-xl" /> : null}
+        </fieldset>
+      ) : null}
 
       {soldOut ? (
         <div role="status" className="mt-5 rounded-2xl bg-[#F3F2EF] p-4 text-[14.5px]">
