@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DerbyVerdict } from "@/app/api/v1/newwave/derby/route";
-import { FLAGS } from "@/lib/newwave/derby";
+import { FLAGS } from "@/lib/newwave/derbyFlaggor";
 
 /** semiMin: det lägsta betyget som tog sig till semifinalen; lika betyg delar plats, så platsen ensam säger inte det. */
 type Props = { maxChars: number; semiMin: number; ideas: string[] };

@@ -50,15 +50,9 @@ const THEME_HINTS = {
 export const THEMES = Object.keys(THEME_HINTS) as (keyof typeof THEME_HINTS)[];
 export type Theme = keyof typeof THEME_HINTS;
 
-export const FLAGS = {
-  ok: "Godkänd",
-  hat: "Hat, hot eller olämpligt",
-  spam: "Spam eller reklam",
-  farg: "Fel färger",
-  spelare: "Spelares namn eller nummer",
-  amne: "Handlar inte om derbyt",
-} as const;
-export type Flag = keyof typeof FLAGS;
+import { FLAGS, type Flag } from "./derbyFlaggor";
+
+export { FLAGS, type Flag };
 
 export type Verdict = { score: number; theme: Theme; flag: Flag; why: string };
 /** Vem som stoppade bidraget: klubbens ordlista, modereringen eller agenten. */
