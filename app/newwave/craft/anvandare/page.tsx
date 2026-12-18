@@ -1,3 +1,4 @@
+import { Radera } from "@/components/newwave/Radera";
 import type { Metadata } from "next";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { entraFinns } from "@/lib/konto/entra";
@@ -5,8 +6,8 @@ import { klubbarMedSortiment } from "@/lib/b2b/order";
 import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
 import { arKlubbsparr, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
-import { aiLage } from "@/lib/ai/lage";
-import { AiBrytare, EntraNy, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
+import { AI_FUNKTIONER, type AiFunktion, aiLage } from "@/lib/ai/lage";
+import { AiBrytare, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -116,6 +117,24 @@ export default async function Anvandare() {
             <span className="m-dam block truncate">{ai.iMiljon ? "Avstängd i serverns inställningar (AI=av)" : ai.andradAt ? `Ändrad ${datum(ai.andradAt)} av ${ai.andradAv ?? "okänd"}` : "Bildmallarna använder aldrig AI"}</span>
           </span>
           <AiBrytare pa={ai.pa} last={ai.iMiljon} />
+        </div>
+        <ul>
+          {(Object.keys(AI_FUNKTIONER) as AiFunktion[]).map((f) => (
+            <li key={f} className="m-rad min-h-[52px] grid-cols-[minmax(0,1fr)_auto] pl-10">
+              <span className="truncate">{AI_FUNKTIONER[f]}</span>
+              <AiBrytare pa={ai.funktioner[f]} last={ai.iMiljon || !ai.pa} funktion={f} etikett={AI_FUNKTIONER[f]} />
+            </li>
+          ))}
+        </ul>
+        <Markning text={ai.markning.text} ikon={ai.markning.ikon} placering={ai.markning.placering} />
+      </Kort>
+
+      <Kort rubrik="Radering">
+        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 sm:max-w-[420px]">
+          <Radera omfang={{ typ: "allt" }} etikett="Radera allt material i bolaget" />
+          <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
+            Ladda ner händelseloggen
+          </a>
         </div>
       </Kort>
 

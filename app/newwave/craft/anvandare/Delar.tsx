@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import { ROLL_NAMN, ROLLER, type Roll } from "@/lib/konto/roller";
-import { andraRoll, bjudIn, sattAi, sattKlubbar, sparaEntra, type Svar, taBort, taBortEntra } from "./actions";
+import { andraRoll, bjudIn, sattAi, sattAiFunk, sattKlubbar, sparaEntra, sparaMarkning, type Svar, taBort, taBortEntra } from "./actions";
+import { AiMarke } from "@/components/newwave/AiMarke";
 
 function Besked({ s }: { s: Svar }) {
   if (!s) return null;
@@ -182,7 +183,7 @@ export function KlubbVal({ anvandare, namn, valda, klubbar }: { anvandare: strin
 }
 
 /** AI-omkopplaren: av stänger alla anrop till AI-modellerna på plattformen. */
-export function AiBrytare({ pa, last }: { pa: boolean; last: boolean }) {
+export function AiBrytare({ pa, last, funktion, etikett = "AI" }: { pa: boolean; last: boolean; funktion?: string; etikett?: string }) {
   const [vantar, starta] = useTransition();
   const [lage, setLage] = useState(pa);
   return (
@@ -190,16 +191,60 @@ export function AiBrytare({ pa, last }: { pa: boolean; last: boolean }) {
       type="button"
       role="switch"
       aria-checked={lage}
-      aria-label="AI"
+      aria-label={etikett}
       className="m-brytare"
       disabled={last || vantar}
       onClick={() =>
         starta(async () => {
-          const r = await sattAi(!lage);
+          const r = funktion ? await sattAiFunk(funktion, !lage) : await sattAi(!lage);
           if (r && "ok" in r) setLage(!lage);
         })
       }
-      data-ai
+      data-ai={funktion ?? ""}
     />
+  );
+}
+
+/** Märkningen av AI-bilder: texten, ikonen och om den står i bilden eller under den. */
+export function Markning({ text, ikon, placering }: { text: string; ikon: boolean; placering: "i" | "under" }) {
+  const [s, action, pending] = useActionState<Svar, FormData>(sparaMarkning, null);
+  const [t, setT] = useState(text);
+  const [i, setI] = useState(ikon);
+  const [p, setP] = useState(placering);
+  return (
+    <form action={action} className="grid gap-4 border-t border-[var(--m-line)] px-6 py-5">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="m-falt min-w-[220px] flex-1">
+          <label htmlFor="ai-text">Märkningens text</label>
+          <input id="ai-text" name="text" value={t} maxLength={40} onChange={(e) => setT(e.target.value)} />
+        </div>
+        <div className="m-falt">
+          <span className="m-falt-namn">Placering</span>
+          <div className="m-filter" role="group" aria-label="Placering">
+            <button type="button" aria-pressed={p === "i"} onClick={() => setP("i")}>
+              I bilden
+            </button>
+            <button type="button" aria-pressed={p === "under"} onClick={() => setP("under")}>
+              Under bilden
+            </button>
+          </div>
+          <input type="hidden" name="placering" value={p} />
+        </div>
+        <label className="flex items-center gap-3 pb-2 text-[14px]">
+          <button type="button" role="switch" aria-checked={i} aria-label="Ikon" className="m-brytare" onClick={() => setI(!i)} />
+          Ikon
+          <input type="hidden" name="ikon" value={i ? "1" : "0"} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="relative inline-block h-[72px] w-[120px] rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" aria-hidden>
+          <AiMarke m={{ text: t || "AI-genererad bild", ikon: i, placering: p }} />
+        </span>
+        <button type="submit" className="m-knapp-tyst m-liten" disabled={pending}>
+          {pending ? "Sparar…" : "Spara"}
+        </button>
+        <Besked s={s} />
+      </div>
+    </form>
   );
 }

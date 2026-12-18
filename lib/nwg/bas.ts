@@ -6,6 +6,7 @@ import { inFront } from "@/lib/newwave/inFront";
 import { printOnPhoto, surface } from "@/lib/newwave/printSurface";
 import { FOTO_VERSION } from "./farg";
 import { nwgFotoKvadrat } from "./foto";
+import { plaggAdmin, plaggAdminStamp } from "./plaggAdmin";
 import raw from "./plagg.json";
 import { snorenIBild } from "./snoren";
 import { nwgPlagg, sortiment, sortimentStamp } from "./sortiment";
@@ -24,7 +25,9 @@ export const NWG_PREFIX = "nwg-";
 export const isNwgBase = (p: { id: string }) => p.id.startsWith(NWG_PREFIX);
 export const nwgNr = (id: string) => (id.startsWith(NWG_PREFIX) ? id.slice(NWG_PREFIX.length) : id);
 
-const DATA = raw as unknown as Record<string, NwgPlaggData>;
+const FIL = raw as unknown as Record<string, NwgPlaggData>;
+/** Plaggets data: det administrerade i dashboarden (lib/nwg/plaggAdmin.ts) före lib/nwg/plagg.json. */
+const DATA = new Proxy({} as Record<string, NwgPlaggData>, { get: (_t, nr: string) => plaggAdmin()[nr] ?? FIL[nr] });
 
 /** Juniorplaggen saknar mått i API:et. Tills New Wave ger dem antas tre fjärdedelar av vuxen-t-shirtens. */
 const JUNIOR = { efter: "3410010", andel: 0.75 };
@@ -54,9 +57,17 @@ function medTak(z: NwgZon, tak = BROSTMARKE_HOJD_CM): NwgZon[] {
 /** Trycket läggs överst i ytan, som ett brösttryck sitter, i stället för mitt i den: mitt på bröstet och bröstmärket. */
 export const nwgOverst = (z: Pick<NwgZon, "id" | "utokad">) => z.id === "mitt" || Boolean(z.utokad);
 
+/** Plaggets data som den står (administrerad eller ur filen), utan bröstmärkets tak och de antagna juniormåtten. */
+export const nwgRadata = (nr: string): NwgPlaggData | undefined => DATA[nr];
+
 const data = new Map<string, NwgPlaggData | null>();
+let dataStamp = "";
 /** Det vi vet om plagget utöver API:et: skala, ytor, hinder och modell. Alltid med mått i cm. */
 export function nwgData(nr: string): NwgPlaggData | undefined {
+  if (dataStamp !== plaggAdminStamp()) {
+    data.clear();
+    dataStamp = plaggAdminStamp();
+  }
   if (!data.has(nr)) {
     const d = DATA[nr];
     const ref = DATA[JUNIOR.efter];
@@ -211,7 +222,7 @@ let basStamp = "";
 
 /** Blankplagget som basplagg, eller undefined om det saknas i sortimentet eller inte har några ytor än. */
 export function nwgBas(id: string): NwProduct | undefined {
-  const stamp = sortimentStamp();
+  const stamp = `${sortimentStamp()}|${plaggAdminStamp()}`;
   if (stamp !== basStamp) {
     bas.clear();
     basStamp = stamp;

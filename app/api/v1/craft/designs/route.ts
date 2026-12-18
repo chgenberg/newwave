@@ -1,3 +1,5 @@
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -56,7 +58,10 @@ export async function POST(req: Request) {
       if (!IMAGE.test(file.type) && !/\.(png|jpe?g|webp|svg)$/i.test(file.name)) return Response.json({ error: "Välj en PNG-, JPG-, WEBP- eller SVG-fil." }, { status: 400 });
       const png = await normalizeArt(Buffer.from(await file.arrayBuffer())).catch(() => null);
       if (!png) return Response.json({ error: "Kunde inte läsa bilden." }, { status: 400 });
-      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}` }, companyId: bolag });
+      // Bekräftelsen av rätten att använda filen sparas med designen (leverantörssvaret 5.4).
+      const ratt = String(form?.get("ratt") ?? "").slice(0, 40);
+      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}`, ...(/^\d{4}-\d{2}-\d{2}T/.test(ratt) ? { rights: ratt } : {}) }, companyId: bolag });
+      await logga({ handelse: "skapad", vem: await vemFran(req), companyId: bolag, designId: design.id, detalj: { namn: design.name, typ: "fil", ...(/^\d{4}-\d{2}-\d{2}T/.test(ratt) ? { rattBekraftad: ratt } : {}) } });
       return Response.json({ design: view(design) });
     }
     const parsed = Wordmark.safeParse(await req.json().catch(() => null));
@@ -66,6 +71,7 @@ export async function POST(req: Request) {
     // En mall som Craft själv importerat delas, så att klubbarnas shoppar och tryckeriet kan rita den.
     if (template.source !== "inbyggd") await publishTemplates([template.id]);
     const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id, ...(parsed.data.demo ? { demo: true } : {}) }, companyId: bolag });
+    await logga({ handelse: "skapad", vem: await vemFran(req), companyId: bolag, designId: design.id, detalj: { namn: design.name, typ: "wordmark", wordmark: template.id, ...(parsed.data.demo ? { demo: true } : {}) } });
     if (parsed.data.demo) {
       // En demokollektion i taget: de tidigare tas ur klubbarnas shoppar, så att samma produkter inte står där flera
       // gånger efter några genomgångar. Fotografierna ligger kvar och återanvänds (lib/poc/content.ts).

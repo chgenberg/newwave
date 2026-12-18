@@ -1,5 +1,6 @@
 "use client";
 
+import { Radera } from "@/components/newwave/Radera";
 import { JusteraTryck } from "./JusteraTryck";
 import { useEffect, useMemo, useState } from "react";
 import { BARA_API_PLAGG } from "@/lib/poc/urval";
@@ -7,7 +8,7 @@ import type { ShopProductView } from "@/app/api/v1/craft/products/view";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { Pil } from "@/components/newwave/craft/mall";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
-import { Kryss, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
+import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import type { ClubProductStatus } from "@/lib/poc/types";
 import { type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
 import { VariantRows } from "./VariantRows";
@@ -211,6 +212,9 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <button type="button" onClick={() => pick("")} className="m-knapp-tyst m-liten">
             Byt klubb
           </button>
+          <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: "Fler val för klubben" }} titel={club?.name ?? clubId}>
+            <Radera omfang={{ typ: "klubb", clubId }} etikett="Radera föreningens material" onKlar={() => pick(clubId)} />
+          </Ruta>
         </div>
       </section>
 

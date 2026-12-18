@@ -41,6 +41,7 @@ export async function spara(_prev: Svar, form: FormData): Promise<Svar> {
   if (!k) return { fel: "Klubben finns inte." };
   const logga = form.get("logga");
   if (logga instanceof File && logga.size) {
+    if (form.get("ratt") !== "1") return { fel: "Bekräfta att klubben har gett er rätt att använda märket." };
     if (!(await sparaLogga(id, Buffer.from(await logga.arrayBuffer()), logga.type, vem.userId))) return { fel: "Märket ska vara PNG, JPG, WEBP eller SVG, högst 4 MB." };
   }
   revalidatePath(SIDA);

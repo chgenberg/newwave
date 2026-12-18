@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -27,4 +27,11 @@ export async function loadFile(id: string) {
   } catch {
     return null;
   }
+}
+
+/** Tar bort en sparad fil (t.ex. en AI-bild som tagits bort före utskicket, eller vid radering). */
+export async function deleteFile(id: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}\.(png|jpg|svg|json|mp4|webm)$/.test(id)) return false;
+  await rm(path.join(DIR, id), { force: true });
+  return true;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { Radera } from "@/components/newwave/Radera";
+import { Handelser } from "./Handelser";
 import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -294,6 +296,7 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
       <Versioner design={design} templates={templates} onNyVersion={onNyVersion} />
+      <Handelser designId={design.id} />
       <dl className="m-uppgifter mb-6">
         <div>
           <dt>Klubbshoppar</dt>
@@ -305,6 +308,9 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
         </div>
       </dl>
       <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} />
+      <div className="mt-3">
+        <Radera omfang={{ typ: "design", designId: design.id }} etikett="Radera designen" onKlar={(p) => p.design && window.location.reload()} />
+      </div>
     </Ruta>
   );
 }
@@ -515,6 +521,10 @@ export function CollectionBuilder({
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
   /** Höjs för att fråga bildgranskaren igen när ett besked saknades. */
   const [again, setAgain] = useState(0);
+  // Bildgranskarens stopp kan hävas av en person med en motivering (leverantörssvaret 2.2, 5.5.3); det loggas.
+  const [hav, setHav] = useState<string | null>(null);
+  const [havUtkast, setHavUtkast] = useState("");
+  const [havOppen, setHavOppen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -642,6 +652,8 @@ export function CollectionBuilder({
     return () => window.removeEventListener("keydown", close);
   }, [view]);
 
+  // Rätten att använda filen bekräftas innan den laddas upp (leverantörssvaret 5.4).
+  const [ratt, setRatt] = useState<string | null>(null);
   const chooseFile = (f: File | undefined) => {
     if (!f) return;
     setError("");
@@ -656,6 +668,7 @@ export function CollectionBuilder({
       const form = new FormData();
       form.set("name", fileName.trim() || "Egen design");
       form.set("file", file);
+      if (ratt) form.set("ratt", ratt);
       const res = await fetch("/api/v1/craft/designs", { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as { design?: SavedDesign; error?: string };
       if (!res.ok || !json.design) throw new Error(json.error ?? "Kunde inte ladda upp filen.");
@@ -733,6 +746,7 @@ export function CollectionBuilder({
             colors: job.colors,
             ...(Object.keys(job.zones).length ? { zones: job.zones } : {}),
             ...(Object.keys(vars).length ? { variants: vars } : {}),
+            ...(hav ? { havStopp: { motivering: hav } } : {}),
           });
           group = { ...group, done: group.done + part.length };
           job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)), published: job.published + res.published, stopped: job.stopped + (res.stoppadeAntal ?? 0), okClubs: [...new Set([...job.okClubs, ...res.clubIds])], okSkus: [...new Set([...job.okSkus, ...res.skus])] };
@@ -833,21 +847,52 @@ export function CollectionBuilder({
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
   // Antalet i nedersta raden: det som faktiskt skapas. Förhandsvisningen visar bara de första klubbarna, så med fler
   // klubbar än så är antalet ett tak – resten granskas när kollektionen skapas.
-  const blocked = stopped.length + unreviewed.length;
+  const blocked = (hav ? 0 : stopped.length) + unreviewed.length;
   const createCount =
     steg === "forhandsvisning" && blocked
       ? picked.length <= previewClubs.length
         ? plural(Math.max(0, productCount - blocked), "produkt", "produkter")
         : `högst ${plural(productCount, "produkt", "produkter")}`
       : plural(productCount, "produkt", "produkter");
-  const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review));
+  const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review) || (hav !== null && i.review?.besked === "stoppad"));
   // Medan bildgranskaren arbetar visar laddningsbannern vid knapparna förloppet; beskedet står här när den är klar.
   const reviewNote = !ready || reviewing ? null : stopped.length || unreviewed.length ? (
     <div className="grid gap-1.5 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-5 py-3.5 text-[13.5px] text-[var(--m-danger)]" role="alert">
-      {stopped.length ? (
+      {stopped.length && hav ? (
         <p>
-          <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.
+          <span className="font-bold">Stoppet är hävt</span> för {plural(stopped.length, "produkt", "produkter")}: ”{hav}”.{" "}
+          <button type="button" onClick={() => setHav(null)} className="font-bold underline underline-offset-4">
+            Ångra
+          </button>
         </p>
+      ) : stopped.length ? (
+        <div className="grid gap-2">
+          <p>
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
+            <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
+              Häv stoppet
+            </button>
+          </p>
+          {havOppen ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid min-w-[240px] flex-1 gap-1 text-[12.5px] font-semibold">
+                Motivering
+                <input value={havUtkast} onChange={(e) => setHavUtkast(e.target.value)} maxLength={300} className="m-in min-h-10 bg-[var(--m-surface)] text-[var(--m-ink)]" data-hav-motivering />
+              </label>
+              <button
+                type="button"
+                className="m-knapp m-liten"
+                disabled={havUtkast.trim().length < 5}
+                onClick={() => {
+                  setHav(havUtkast.trim());
+                  setHavOppen(false);
+                }}
+              >
+                Häv
+              </button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {unreviewed.length ? (
         <p>
@@ -1007,12 +1052,18 @@ export function CollectionBuilder({
                   {file ? (
                     <>
                       <input value={fileName} onChange={(e) => setFileName(e.target.value)} maxLength={60} placeholder="Designens namn" aria-label="Designens namn" className="m-in w-auto min-w-0 flex-1 sm:max-w-[260px]" />
-                      <button type="button" disabled={uploading} onClick={upload} className="m-knapp">
+                      <button type="button" disabled={uploading || !ratt} title={ratt ? undefined : "Bekräfta rätten först"} onClick={upload} className="m-knapp">
                         {uploading ? "Laddar upp…" : "Ladda upp"}
                       </button>
                     </>
                   ) : null}
                 </div>
+                {file ? (
+                  <label className="flex max-w-[60ch] cursor-pointer items-start gap-3 text-[13.5px] leading-snug">
+                    <input type="checkbox" checked={Boolean(ratt)} onChange={(e) => setRatt(e.target.checked ? new Date().toISOString() : null)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" data-ratt />
+                    <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck.</span>
+                  </label>
+                ) : null}
               </div>
             </div>
           </div>

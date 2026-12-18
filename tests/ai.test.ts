@@ -66,3 +66,24 @@ test("märkningen: AI-bilder och bilder med AI-foto bär IPTC:s källtyp i filen
   assert.equal((await sharp(p).metadata()).hasAlpha, true);
   assert.equal(await arAiMarkt(await markeraAi(jpg, "komposit")), "komposit");
 });
+
+test("omkopplare per funktion: standard på, AI_STANDARD=av stänger alla som inte valts, och valet sparas", async () => {
+  const { sattAiFunktion, sattMarkning, aiLage: lage, markning } = await import("@/lib/ai/lage");
+  assert.equal(aiPa("bilder"), true);
+  await sattAiFunktion("bilder", false, vem);
+  assert.equal(aiPa("bilder"), false);
+  assert.equal(aiPa("texter"), true);
+  assert.equal(aiPa(), true, "den gemensamma omkopplaren är fortfarande på");
+  process.env.AI_STANDARD = "av";
+  try {
+    assert.equal(aiPa("texter"), false);
+    await sattAiFunktion("texter", true, vem);
+    assert.equal(aiPa("texter"), true);
+    assert.deepEqual((await lage()).funktioner, { bilder: false, granskning: false, lasning: false, texter: true, wordmark: false });
+  } finally {
+    delete process.env.AI_STANDARD;
+  }
+  const m = await sattMarkning({ text: "  Skapad med AI ", placering: "under" }, vem);
+  assert.deepEqual(m, { text: "Skapad med AI", ikon: true, placering: "under" });
+  assert.deepEqual(markning(), m);
+});

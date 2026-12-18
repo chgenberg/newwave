@@ -1,3 +1,6 @@
+import { logga } from "@/lib/handelser/logg";
+import { aiLage } from "@/lib/ai/lage";
+import { markeraAi } from "@/lib/ai/markning";
 import { createHash } from "node:crypto";
 import type { Bolag } from "./store";
 import sharp from "sharp";
@@ -130,7 +133,7 @@ const PROV_PLATS = "<!--prov-->";
 const AVSLUT = "Vill ni inte ha fler mejl från oss? Svara på det här mejlet så tar vi bort er.";
 /** Stycket om bilagorna. `tre`: plaggen i 3D är med. `film`: filmen till Stories och TikTok är med. */
 const bilagorna = (tre: boolean, film = false) =>
-  `Fotografierna${film ? ", filmen" : ""}, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna${tre ? " – också i 3D" : ""}.${film ? " Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok." : ""}`;
+  `De AI-genererade bilderna${film ? ", filmen" : ""}, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna${tre ? " – också i 3D" : ""}.${film ? " Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok." : ""}`;
 /** Filmen följer med som bilaga upp till den här storleken; större filmer finns i paketet hos Craft. */
 const MAX_FILM_BYTES = 2_200_000;
 const TIPS = "Kopiera texterna som de är, eller ändra så att de låter som ni.";
@@ -168,7 +171,7 @@ function stycken(draft: ContentDraft, tre = false, film = false) {
     .filter(Boolean);
   const slut = alla.findIndex((s, i) => i > 0 && /^(Hör av er|Hälsningar|Vänliga hälsningar|Med vänlig)/i.test(s));
   const infor = draft.season ? ` nu inför ${draft.season.label.toLocaleLowerCase("sv-SE")}` : "";
-  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: fotografier, ${film ? "en film till Stories och TikTok, " : ""}bilder på produkterna${tre ? " (också i 3D)" : ""}, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
+  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: AI-genererade bilder (märkta som AI), ${film ? "en film till Stories och TikTok, " : ""}bilder på produkterna${tre ? " (också i 3D)" : ""}, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
   const gammalt = /^Vi har gjort (?:ett innehållspaket|färdigt material)/;
   const fore = (slut < 0 ? alla : alla.slice(0, slut)).map((s) => (s.includes(draft.shopUrl) || /^Er klubbshop:\s*\S+$/i.test(s) ? LANK : gammalt.test(s) ? material : s));
   const halsning = fore.length && fore[0] !== LANK && fore[0].length <= 80 && !fore[0].includes("\n") ? fore.shift()! : null;
@@ -191,7 +194,7 @@ function mejlText(draft: ContentDraft, tre = false, film = false) {
   ].join("\n\n");
 }
 
-function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string }[] = [], tre: { cid: string; text: string }[] = [], film = false) {
+function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string; etikett?: string }[] = [], tre: { cid: string; text: string }[] = [], film = false) {
   const s = stycken(draft, tre.length > 0, film);
   const p = (text: string, top = 14) => `<p style="margin:${top}px 0 0;${stil(16, 25, INK)}">${rik(text)}</p>`;
   // Luften i knappen ligger på länken, så att hela knappen går att trycka på; Outlook läser den från cellen.
@@ -207,7 +210,7 @@ function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProd
   // Fotografierna från bildmodellen: plagget på en person i klubbens miljö, och plagget för sig. Störst i mejlet.
   const fotorad = foton.length
     ? `<tr><td style="padding:18px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${foton
-        .map((f) => `<td width="${Math.round(100 / foton.length)}%" valign="top" style="padding:6px"><img src="cid:${f.cid}" width="${foton.length > 1 ? 264 : 552}" alt="${esc(f.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"></td>`)
+        .map((f) => `<td width="${Math.round(100 / foton.length)}%" valign="top" style="padding:6px"><img src="cid:${f.cid}" width="${foton.length > 1 ? 264 : 552}" alt="${esc(f.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"><p style="margin:6px 2px 0;font:600 11px/1.4 Arial,Helvetica,sans-serif;color:#6F6B63">${esc(f.etikett ?? "AI-genererad bild")}</p></td>`)
         .join("")}</tr></table></td></tr>`
     : "";
   // Plaggen i 3D, på en rad under fotografierna: lika breda, med plaggets namn under.
@@ -289,10 +292,12 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
 
   // Fotografierna från bildmodellen för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
   const lage = (await fotonFor([draft])).get(draft.id);
+  // AI-märkningens text (sidan Användare), i mejlet och i bildernas alt-text.
+  const AI_ETIKETT = (await aiLage().catch(() => null))?.markning.text ?? "AI-genererad bild";
   const sparade = await Promise.all([lage?.miljo, lage?.plagg].map((url) => (url ? photoFile(url) : null)));
   const foton = (
     await Promise.all(
-      sparade.map(async (bild, i) => (bild ? { cid: `foto${i + 1}`, filnamn: i === 0 ? "foto-i-miljo.jpg" : "foto-plagget.jpg", alt: i === 0 ? "Plagget på en person i klubbens miljö" : "Plagget fotograferat", data: await somJpg(bild, 1400, 86) } : null)),
+      sparade.map(async (bild, i) => (bild ? { cid: `foto${i + 1}`, filnamn: i === 0 ? "ai-bild-i-miljo.jpg" : "ai-bild-plagget.jpg", alt: i === 0 ? `${AI_ETIKETT}: plagget på en person i klubbens miljö` : `${AI_ETIKETT}: plagget`, etikett: AI_ETIKETT, data: await markeraAi(await somJpg(bild, 1400, 86)) } : null)),
     )
   ).flatMap((f) => (f ? [f] : []));
 
@@ -424,6 +429,11 @@ async function bokfor(id: string, till: string[], prov: boolean) {
         [id, JSON.stringify(till), prov],
       );
       if (!prov) await setDraftStatus(id, "skickat", null);
+      // Händelseloggen: antalet mottagare, inte adresserna.
+      if (!prov) {
+        const [d] = await query<{ design_id: string; club_id: string }>("SELECT design_id, club_id FROM poc_content_drafts WHERE id = $1", [id]).catch(() => []);
+        if (d) await logga({ handelse: "mejl_skickat", designId: d.design_id, clubId: d.club_id, detalj: { mottagare: till.length, utkast: id } });
+      }
       return;
     } catch (e) {
       if (forsok >= 3) {

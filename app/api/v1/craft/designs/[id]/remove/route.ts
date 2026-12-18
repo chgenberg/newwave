@@ -1,3 +1,5 @@
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -23,6 +25,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const rows = restore
       ? await setClubProducts({ ids: restore, designId: id, from: ["borttagen"], bolag }, { status: "publicerad" })
       : await setClubProducts({ designId: id, from: ["publicerad"], bolag }, { status: "borttagen" });
+    if (rows.length) await logga({ handelse: restore ? "tillbaka" : "borttagen", vem: await vemFran(req), companyId: bolag, designId: id, detalj: { produkter: rows.length } });
     return Response.json({ [restore ? "restored" : "removed"]: rows.length, ids: rows.map((r) => r.id), clubs: new Set(rows.map((r) => r.clubId)).size });
   } catch (e) {
     console.error("craft/designs/remove", id, e instanceof Error ? e.message : e);

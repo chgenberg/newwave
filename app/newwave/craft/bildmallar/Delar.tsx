@@ -59,6 +59,10 @@ export function NyMall({ typer }: { typer: { id: string; namn: string }[] }) {
             ))}
           </select>
         </div>
+        <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug">
+          <input type="checkbox" name="ratt" value="1" required className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
+          <span>Vi har rätt att använda fotot.</span>
+        </label>
         <button type="submit" disabled={pending} className="m-knapp m-bred">
           {pending ? "Sparar…" : "Skapa"}
         </button>

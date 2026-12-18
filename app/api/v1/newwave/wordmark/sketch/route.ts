@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: "Ladda upp en referensbild (PNG, JPG eller WebP)." }, { status: 400 });
   const club = await wordmarkClub(parsed.data.club);
   if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
-  if (!hasOpenAIKey()) return Response.json({ error: "Skisserna går inte att skapa just nu." }, { status: 503 });
+  if (!hasOpenAIKey("wordmark")) return Response.json({ error: "Skisserna går inte att skapa just nu." }, { status: 503 });
   if (!limiter.take(clientIp(req)).ok) return Response.json({ error: "Många skisser på kort tid – försök igen om en stund." }, { status: 429 });
   try {
     const d = parsed.data.image;

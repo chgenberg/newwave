@@ -1,10 +1,15 @@
-import { appendFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
  * Besöksloggen bakom statistiksidan. Den är bara på när `ADMIN_PASSWORD` finns, så att ingen loggar utan att kunna läsa.
- * En fil per dag med en händelse per rad; platsuppslagen cachas per IP-adress.
+ * En fil per dag med en händelse per rad. Loggen sparas i 30 dagar (`SPARAS_DAGAR`) och rensas sedan av sig själv.
+ * Platsen för en IP-adress slås bara upp hos tredje part (ipinfo.io) när `IP_UPPSLAG=pa`; annars lämnar ingen
+ * adress plattformen (leverantörssvaret 5.3.5). Uppslagen cachas per adress och rensas med loggen.
  */
+const SPARAS_DAGAR = 30;
+const ipUppslag = () => process.env.IP_UPPSLAG === "pa";
+let rensadDag = "";
 const DIR = path.join(process.cwd(), ".data", "visits");
 const PLACES = path.join(DIR, "places.json");
 const MAX_DAY_BYTES = 20_000_000;
@@ -35,8 +40,36 @@ export type VisitEvent = {
   tz?: string;
 };
 
+/** Tar bort dagarna äldre än `SPARAS_DAGAR`, och platsuppslagen för adresser som inte längre finns i loggen. */
+export async function rensaBesok(nu = new Date()): Promise<number> {
+  const grans = new Date(nu.getTime() - SPARAS_DAGAR * 86_400_000).toISOString().slice(0, 10);
+  const filer = (await readdir(DIR).catch(() => [] as string[])).filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f));
+  const gamla = filer.filter((f) => f.slice(0, 10) < grans);
+  for (const f of gamla) await rm(path.join(DIR, f), { force: true });
+  const cache: Record<string, Place> = JSON.parse(await readFile(PLACES, "utf8").catch(() => "{}"));
+  if (Object.keys(cache).length) {
+    const kvar = new Set<string>();
+    for (const f of filer.filter((x) => !gamla.includes(x)))
+      for (const rad of (await readFile(path.join(DIR, f), "utf8").catch(() => "")).split("\n")) {
+        const ip = /"ip":"([^"]*)"/.exec(rad)?.[1];
+        if (ip) kvar.add(ip);
+      }
+    const ny = Object.fromEntries(Object.entries(cache).filter(([ip]) => kvar.has(ip)));
+    if (Object.keys(ny).length !== Object.keys(cache).length) {
+      await writeFile(`${PLACES}.tmp`, JSON.stringify(ny));
+      await rename(`${PLACES}.tmp`, PLACES);
+    }
+  }
+  return gamla.length;
+}
+
 export async function logVisit(e: Omit<VisitEvent, "at">) {
   if (!trackingOn()) return;
+  const dag = new Date().toISOString().slice(0, 10);
+  if (rensadDag !== dag) {
+    rensadDag = dag;
+    void rensaBesok().catch((err) => console.error("besök/rensa", err instanceof Error ? err.message : err));
+  }
   const file = path.join(DIR, `${new Date().toISOString().slice(0, 10)}.jsonl`);
   await mkdir(DIR, { recursive: true });
   const size = await stat(file).then((s) => s.size, () => 0);
@@ -50,6 +83,7 @@ const PRIVATE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fc|fd|fe
 
 async function lookup(ip: string): Promise<Place | null> {
   if (PRIVATE.test(ip)) return { city: "Lokalt nätverk" };
+  if (!ipUppslag()) return null;
   const token = process.env.IPINFO_TOKEN ? `?token=${process.env.IPINFO_TOKEN}` : "";
   const res = await fetch(`https://ipinfo.io/${encodeURIComponent(ip)}/json${token}`, { signal: AbortSignal.timeout(4000) }).catch(() => null);
   if (!res?.ok) return null;

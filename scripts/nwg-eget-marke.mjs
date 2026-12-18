@@ -51,6 +51,8 @@ await page.waitForURL(/designa\/ordmarken/, { timeout: 30_000 });
 steg("Ingången från klubbkollektionen leder till uppladdningen");
 
 // 2. Märket laddas upp och läses.
+// Rätten bekräftas innan filen läses (DesignImport).
+await page.locator("[data-ratt]").first().check().catch(() => {});
 await page.locator("input[type=file]").first().setInputFiles(FIL);
 await page.getByText("Tilldela klubbar").waitFor({ timeout: 240_000 });
 steg("Märket är läst av agenten");

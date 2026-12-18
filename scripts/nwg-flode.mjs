@@ -169,7 +169,8 @@ for (const nr of ["3440010", "3410010"]) {
   await page.goto(`${BASE}/intersport/${klubb}/${s.clubProductId}`, { waitUntil: "networkidle" });
   await bild(`4-produkt-${nr}-foto`);
   const knapp = page.getByRole("button", { name: "Vrid i 3D" });
-  kolla((await knapp.count()) === 1, `Produktsidan för ${nr} har 3D-knappen`);
+  // Butiken visar bara plagget med trycket – ingen 3D (f280920). 3D finns i klubbkollektionen och sociala medier.
+  kolla((await knapp.count()) === 0, `Produktsidan för ${nr} visar bara plagget med trycket`);
   if (await knapp.count()) {
     await knapp.click();
     const klar = await page.locator('[data-klar="1"]').first().waitFor({ timeout: 60_000 }).then(() => true, () => false);

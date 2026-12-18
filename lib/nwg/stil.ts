@@ -1,3 +1,4 @@
+import { logga, NEW_WAVE } from "@/lib/handelser/logg";
 import JSZip from "jszip";
 import { pocClub, readSpec, type GarmentSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
@@ -527,6 +528,7 @@ async function laddaUpp(p: ClubProduct): Promise<Klar> {
   const u = await skicka(k.byggd, false, aktiv);
   if (!u.ok) {
     await q("UPDATE nwg_styles SET nw_fel = $2 WHERE club_product_id = $1", [p.id, u.text.slice(0, 1000)]);
+    await logga({ handelse: u.nekad ? "nwg_nekad" : "nwg_fel", vem: NEW_WAVE, clubProductId: p.id, detalj: { status: u.status ?? null, svar: u.text.slice(0, 500) } });
     return u.nekad || !u.igen ? "klar" : "igen";
   }
   // Läget sparas först: från och med nu ligger produkten hos New Wave, vad som än händer sedan.
@@ -540,6 +542,7 @@ async function laddaUpp(p: ClubProduct): Promise<Klar> {
   await q("INSERT INTO nwg_lag (club_id, team_id, team_name, league_id, league_name) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (club_id) DO UPDATE SET team_name = EXCLUDED.team_name", [p.clubId, s.teamId, s.teamName, s.leagueId, s.leagueName]);
   const idn = await idnEfterUppladdning(p.id, k.byggd.referens, k.byggd.underlag.nr, u.svar, aktiv);
   if (idn) await q("UPDATE nwg_styles SET style_id = $2, config_id = $3 WHERE club_product_id = $1", [p.id, idn.styleId, idn.configId]);
+  await logga({ handelse: "nwg_mottagen", vem: NEW_WAVE, clubProductId: p.id, detalj: { referens: k.byggd.referens, aktiv, ...(idn ? { styleId: idn.styleId } : {}) } });
   return "klar";
 }
 
@@ -556,6 +559,7 @@ async function sattAktiv(clubProductId: string, aktiv: boolean): Promise<Klar> {
          style_id = COALESCE($3, style_id), config_id = COALESCE($4, config_id) WHERE club_product_id = $1`,
       [clubProductId, aktiv, idn?.styleId ?? null, idn?.configId ?? null],
     );
+    await logga({ handelse: aktiv ? "nwg_aktiv" : "nwg_avstangd", vem: NEW_WAVE, clubProductId });
     return "klar";
   } catch (e) {
     if (!(e instanceof NwgFel)) throw e;

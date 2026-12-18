@@ -1,3 +1,5 @@
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -28,6 +30,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const { status, priceSek } = parsed.data;
     const price = priceSek === undefined ? {} : priceSek === null ? { priceSek: catalogProduct(product.sku)?.priceSek ?? product.priceSek, customPrice: false } : { priceSek, customPrice: true };
     const [changed] = await setClubProducts({ ids: [id], bolag }, { ...(status ? { status } : {}), ...price });
+    await logga({ handelse: status === "borttagen" ? "borttagen" : status === "publicerad" ? "tillbaka" : "produkt_andrad", vem: await vemFran(req), clubProductId: id, detalj: { ...(status ? { status } : {}), ...(priceSek !== undefined ? { prisSek: priceSek ?? "katalogpriset" } : {}) } });
     const [design, orders] = await Promise.all([getDesign(changed.designId, bolag), orderCounts([id])]);
     return Response.json({ product: shopProductView(changed, design ?? undefined, orders[id] ?? 0) });
   } catch (e) {

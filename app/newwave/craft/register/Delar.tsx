@@ -71,6 +71,10 @@ function Uppgifter({ k }: { k?: RegKlubb }) {
       <div className="m-falt">
         <label htmlFor="reg-logga">Märke</label>
         <input id="reg-logga" name="logga" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="text-[13.5px]" />
+        <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug">
+          <input type="checkbox" name="ratt" value="1" className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
+          <span>Klubben har gett oss rätt att använda märket.</span>
+        </label>
       </div>
     </>
   );

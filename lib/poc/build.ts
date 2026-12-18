@@ -170,7 +170,7 @@ export type GarmentSpec = {
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
   /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
-  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean };
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant }) | (SpecDesign & { type: "fil" });
 };
 
@@ -742,7 +742,7 @@ export function godkandaUtkast<T extends Pick<ClubProductDraft, "clubId" | "sku"
   for (const d of drafts) {
     const spec = readSpec(d.spec);
     const r = spec?.kind === "plagg" ? spec.review : undefined;
-    if (!r || beskedOk(r.besked)) ok.push(d);
+    if (!r || beskedOk(r.besked) || r.havd) ok.push(d);
     else stoppade.push({ clubId: d.clubId, sku: d.sku, title: d.title, besked: r.besked, yta: r.yta, farg: (spec as GarmentSpec).color?.name ?? "", ...(r.skal ? { skal: r.skal } : {}) });
   }
   return { ok, stoppade };

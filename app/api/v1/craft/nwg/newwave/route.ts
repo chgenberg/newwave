@@ -1,3 +1,5 @@
+import { vemFran } from "@/lib/handelser/vem";
+import { logga } from "@/lib/handelser/logg";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { nwgLage } from "@/lib/nwg/config";
@@ -36,6 +38,12 @@ export async function POST(req: Request) {
   const { designIds, ids, vad } = parsed.data;
   try {
     const begart = vad === "avbryt" ? { begarda: await avbrytBegarda({ designIds, ids, bolag }) } : vad ? await begar({ designIds, ids, bolag }, vad) : null;
+    // Händelseloggen: vem som begärde vad hos New Wave, per design eller produkt (leverantörssvaret 5.5.2, 5.6).
+    if (vad && begart?.begarda) {
+      const vem = await vemFran(req);
+      for (const designId of designIds ?? []) await logga({ handelse: "nwg_begard", vem, companyId: bolag, designId, detalj: { vad, antal: begart.begarda } });
+      for (const clubProductId of ids ?? []) await logga({ handelse: "nwg_begard", vem, clubProductId, detalj: { vad } });
+    }
     if (vad !== "avbryt") await korBegarda({ maxMs: 20_000 });
     return Response.json({ ...(begart ?? {}), summor: await stilLage(bolag, designIds), lage: lage() });
   } catch (e) {

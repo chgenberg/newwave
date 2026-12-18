@@ -1,3 +1,4 @@
+import { logga, type Vem } from "@/lib/handelser/logg";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -13,7 +14,7 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { costSek, usageOf } from "@/lib/newwave/derby";
 import { IMAGE_USAGE_TYPICAL, imageCostSek, type ImageUsage } from "@/lib/newwave/derbyData";
 import { genitive, newsletterHtml } from "@/lib/newwave/newsletterHtml";
-import { aiXmp, markeraAi } from "@/lib/ai/markning";
+import { aiXmp, arAiMarkt, markeraAi } from "@/lib/ai/markning";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
@@ -23,7 +24,7 @@ import { loadFontFile } from "@/lib/scarfEngine";
 import { FAITHFUL, references, scarfReferences, SNAPSHOT, UPRIGHT, worn } from "@/lib/scarfPhoto";
 import { klubbensBildstil } from "@/lib/newwave/clubStyle";
 import { personFor, type Season, settingOf } from "@/lib/scarfScene";
-import { loadFile, saveFile } from "@/lib/store";
+import { deleteFile, loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
 import { roleAddresses } from "./clubEmail";
@@ -298,6 +299,10 @@ export async function fetchImage(url: string, ctx: FetchCtx): Promise<Buffer | n
   }
 }
 
+const taBortFil = async (url: string) => {
+  const file = FILE_URL.exec(url);
+  if (file) await deleteFile(file[1]);
+};
 const fileExists = async (url: string) => {
   const file = FILE_URL.exec(url);
   return Boolean(file && (await loadFile(file[1])));
@@ -445,7 +450,8 @@ const making = new Map<string, Promise<{ url: string; cached: boolean; costSek: 
 const PHOTO_TABLE: Record<PhotoKind, string> = { miljo: "poc_scene_photos", plagg: "poc_garment_photos" };
 
 /** `mockup`: produktens bild, när anroparen redan har den (kön på servern, som inte har någon webbläsares kaka att hämta den med). */
-export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?: Buffer };
+/** `nytt`: gör om bilden, också när en finns (leverantörssvaret 5.5.1, 5.5.5). */
+export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?: Buffer; nytt?: boolean; /** Den som bad om bilden, till händelseloggen; saknas = kön. */ vem?: Vem };
 
 /**
  * Vad ett fotografi föreställer: klubben, plagget och produktens bild med trycket – adressen till bilden bär
@@ -486,13 +492,15 @@ export async function ateranvandFoto(kind: PhotoKind, clubProductId: string): Pr
 async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts): Promise<{ url: string; cached: boolean; costSek: number }> {
   const table = PHOTO_TABLE[kind];
   const key = `${kind}:${clubProductId}`;
-  const [hit] = await q(`SELECT url FROM ${table} WHERE club_product_id = $1`, [clubProductId]);
-  if (hit && (await fileExists(hit.url as string))) return { url: hit.url as string, cached: true, costSek: 0 };
-  const igen = await ateranvandFoto(kind, clubProductId);
-  if (igen) return { url: igen, cached: true, costSek: 0 };
+  if (!opts.nytt) {
+    const [hit] = await q(`SELECT url FROM ${table} WHERE club_product_id = $1`, [clubProductId]);
+    if (hit && (await fileExists(hit.url as string))) return { url: hit.url as string, cached: true, costSek: 0 };
+    const igen = await ateranvandFoto(kind, clubProductId);
+    if (igen) return { url: igen, cached: true, costSek: 0 };
+  }
   const busy = making.get(key);
   if (busy) return busy;
-  if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
+  if (!hasOpenAIKey("bilder")) throw new ContentError("AI-bilderna är inte påslagna.", 503);
   const product = await getClubProduct(clubProductId, null);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
   if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} foton i timmen är nådd. Försök igen om en stund.`, 429);
@@ -532,6 +540,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
       [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost, fotoNyckel(kind, product)],
     );
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
+    await logga({ handelse: "ai_bild", vem: opts.vem, clubProductId, ai: { funktion: kind === "miljo" ? "AI-bild i miljö" : "AI-bild av plagget", modell: `${IMAGE_MODEL}/${IMAGE_QUALITY}` }, detalj: { url, ...(opts.nytt ? { gjordOm: true } : {}) } });
     return { url, cached: false, costSek: cost };
   })();
   making.set(key, job);
@@ -540,6 +549,19 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   } finally {
     making.delete(key);
   }
+}
+
+/**
+ * Tar bort AI-bilden för en klubbprodukt före utskicket (leverantörssvaret 5.5.1). Raden tas bort; filen ligger kvar
+ * bara om en annan produkt använder samma bild. Ger false när det inte fanns någon bild.
+ */
+export async function taBortFoto(kind: PhotoKind, clubProductId: string): Promise<boolean> {
+  const table = PHOTO_TABLE[kind];
+  const [r] = await q(`DELETE FROM ${table} WHERE club_product_id = $1 RETURNING url`, [clubProductId]);
+  if (!r) return false;
+  const [annan] = await q(`SELECT 1 FROM ${table} WHERE url = $1 LIMIT 1`, [r.url]);
+  if (!annan) await taBortFil(r.url as string).catch(() => {});
+  return true;
 }
 
 /** Miljöbilden för en klubbprodukt: plagget på en person i klubbens miljö. */
@@ -929,7 +951,7 @@ const rewriteLimit = new Map<string, number[]>();
 
 /** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
 export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: ContentDraft; costSek: number }> {
-  if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
+  if (!hasOpenAIKey("texter")) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
   const draft = await getDraft(id, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   const now = Date.now();
@@ -1479,9 +1501,10 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
       "bilder/affisch-A4.jpg – skriv ut i A4 och sätt upp i klubbstugan. QR-koden går till klubbshoppen.",
       "bilder/saljblad-A4.jpg – produkterna med priser, till klubbsäljarna och klubbens försäljning.",
       "bilder/produkter – produkterna i klubbens färger.",
-      ...(photos.some(Boolean) ? ["bilder/miljobilder – produkterna på en person i klubbens miljö."] : []),
+      ...(photos.some(Boolean) ? ["bilder/miljobilder – produkterna på en person i klubbens miljö. AI-genererade bilder, märkta i filen (IPTC)."] : []),
       ...(tre.length ? ["bilder/3d – plaggen i 3D, lätt vridna."] : []),
       ...(film ? [`film/${filmNamn(draft)} – en stående film på tio sekunder till Instagram Stories, Reels och TikTok.`] : []),
+      ...(photos.some(Boolean) ? ["", `AI: miljöbilderna${film ? ", filmen" : ""} och de format som visar en miljöbild (story, inlägg, webbanner, affisch) innehåller bilder gjorda med AI (${IMAGE_MODEL}). De är märkta i filerna och ska märkas som AI där de publiceras.`] : []),
       "",
       `Klubbshoppen: ${draft.shopUrl}`,
     ].join("\n"),
@@ -1498,7 +1521,8 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
   zip.file(`bilder/${MEDIA_FORMAT.banner.fil}`, banner);
   zip.file(`bilder/${MEDIA_FORMAT.saljblad.fil}`, saljblad);
   mockups.forEach((m, i) => m && zip.file(`bilder/produkter/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
-  photos.forEach((m, i) => m && zip.file(`bilder/miljobilder/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
+  // AI-märkningen följer med i filen, också för bilder som gjordes innan märkningen fanns.
+  for (const [i, m] of photos.entries()) if (m) zip.file(`bilder/miljobilder/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, (await arAiMarkt(m)) ? m : await markeraAi(m));
   tre.forEach((x, i) => zip.file(`bilder/3d/${String(i + 1).padStart(2, "0")}-${slug(x.p.title)}.jpg`, x.data!));
   if (film) zip.file(`film/${filmNamn(draft)}`, film);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });

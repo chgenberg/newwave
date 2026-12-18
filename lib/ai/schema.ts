@@ -9,4 +9,6 @@ CREATE TABLE IF NOT EXISTS ai_lage (
   andrad_av text,
   andrad_at timestamptz
 );
+ALTER TABLE ai_lage ADD COLUMN IF NOT EXISTS funktioner jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE ai_lage ADD COLUMN IF NOT EXISTS markning jsonb NOT NULL DEFAULT '{}';
 `;

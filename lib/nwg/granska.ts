@@ -124,7 +124,7 @@ const morkHex = (hex: string) => {
 };
 
 /** Går granskaren att köra här? Den behöver modellnyckeln och är avstängd med NWG_GRANSKA=0. */
-export const granskarenPa = () => hasOpenAIKey() && process.env.NWG_GRANSKA !== "0";
+export const granskarenPa = () => hasOpenAIKey("granskning") && process.env.NWG_GRANSKA !== "0";
 
 /**
  * Bildgranskarens besked om ytan på plagget i färgen. Sparat besked återanvänds. Null när granskaren inte går att

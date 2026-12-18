@@ -1,3 +1,4 @@
+import { logga } from "@/lib/handelser/logg";
 import { z } from "zod";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { findTemplate } from "@/lib/newwave/wordmark/store";
@@ -38,6 +39,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const ny = await nyVersion(id, vem.companyId, { name: parsed.data.name, source: parsed.data.template ? { type: "ordmall", template: parsed.data.template } : undefined });
     if (!ny) return Response.json({ error: "Designen finns inte." }, { status: 404 });
     const ersatt = parsed.data.ersatt ? await ersattIShopparna(id, ny.id, vem.companyId) : null;
+    await logga({ handelse: "ny_version", vem: { id: vem.userId, namn: vem.namn }, companyId: vem.companyId, designId: ny.id, detalj: { fran: id, ...(ersatt ? { ersattIShopparna: true } : {}) } });
     return Response.json({ design: ny, ...(ersatt ? { ersatt: { ...ersatt, stoppade: ersatt.stoppade.slice(0, 200), stoppadeAntal: ersatt.stoppade.length } } : {}) });
   } catch (e) {
     console.error("craft/designs/version", id, e instanceof Error ? e.message : e);

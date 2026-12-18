@@ -1,3 +1,4 @@
+import { logga } from "@/lib/handelser/logg";
 import { z } from "zod";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { getDraft } from "@/lib/poc/content";
@@ -16,5 +17,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!parsed.success) return Response.json({ error: "Okänt format." }, { status: 400 });
   if (parsed.data.godkand) await godkannMaterial(draft.id, parsed.data.format, vem.userId);
   else await aterkallaMaterial(draft.id, parsed.data.format);
+  await logga({ handelse: "material_godkant", vem: { id: vem.userId, namn: vem.namn }, companyId: vem.companyId, designId: draft.designId, clubId: draft.clubId, detalj: { format: parsed.data.format, godkand: parsed.data.godkand, utkast: draft.id } });
   return Response.json({ godkanda: Object.fromEntries((await godkantMaterial([draft.id])).get(draft.id) ?? []) });
 }

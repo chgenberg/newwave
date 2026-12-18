@@ -399,6 +399,17 @@ JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/omvarld.ts kor
 … scripts/omvarld.ts sokord | traffar [--antal 30]
 ```
 
+### New Waves miljö, AI och spårbarhet (18 december 2026)
+
+| Variabel | Vad |
+|---|---|
+| `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`); demo- och konceptsidor, chattsupporten, kameran och halsduksagenten svarar 404, och startsidan leder till inloggningen. |
+| `AI=av` | Stänger av all AI på plattformen, oavsett omkopplaren på sidan Användare (`lib/ai/lage.ts`). |
+| `AI_STANDARD=av` | Varje AI-funktion (AI-bilder, bildgranskningen, designläsningen, texterna, wordmark-agenten) är av tills den slås på under Användare → AI. Sätts i New Waves miljö. |
+| `IP_UPPSLAG=pa` | Besöksloggen slår upp IP-adressernas plats hos ipinfo.io. Utan den lämnar ingen adress plattformen. Loggen sparas i 30 dagar. |
+
+Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att ladda ner per design (Klubbkollektion → Fler val → Händelser) och för hela bolaget (Användare → Radering). Radering med torrkörning: `lib/radering.ts`. Exportpaket per design i öppna format: `lib/export.ts`. Plaggens ytor, hinder och mått administreras under Produkter (`lib/nwg/plaggAdmin.ts`, tabellen `nwg_plagg_admin`) och går före `lib/nwg/plagg.json`.
+
 ## Scheman
 
 | Vad | Anrop | Hur ofta | Nyckel |

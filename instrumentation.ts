@@ -18,7 +18,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NEXT_PHASE === "phase-production-build") return;
   // AI-omkopplaren (lib/ai/lage.ts) läses innan servern tar emot anrop, så att en avstängd AI är avstängd från början.
   if (process.env.DATABASE_URL) {
-    const ai = import("@/lib/ai/lage").then((m) => m.laddaAiLage());
+    const ai = Promise.all([import("@/lib/ai/lage").then((m) => m.laddaAiLage()), import("@/lib/nwg/plaggAdmin").then((m) => m.laddaPlaggAdmin())]);
     await Promise.race([ai, new Promise((r) => setTimeout(r, 5000))]).catch((e) => console.warn("ai/läge:", e instanceof Error ? e.message : e));
   }
   if (g.pocHubTimer || process.env.HUB_TIMER === "0") return;

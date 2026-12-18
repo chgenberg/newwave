@@ -1,3 +1,4 @@
+import { aiLage, MARKNING_STANDARD } from "@/lib/ai/lage";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -102,6 +103,8 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
       ]
     : [];
   const godkanda = selected ? [...((await godkantMaterial([selected.id]).catch(() => new Map())).get(selected.id)?.keys() ?? [])] : [];
+  // AI-märkningens inställningar (sidan Användare).
+  const markning = (await aiLage().catch(() => null))?.markning ?? MARKNING_STANDARD;
   // Mejlen: läget i miljön (utan adresser), designens kö och vad som redan skickats för det valda utkastet.
   const lage = mejlLage();
   const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);
@@ -277,7 +280,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
 
-                <MaterialGodkann id={selected.id} format={material} godkanda={godkanda} />
+                <MaterialGodkann id={selected.id} format={material} godkanda={godkanda} markning={markning} />
 
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -286,7 +289,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   </div>
                   <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
                     {selected.products.map((x) => (
-                      <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} />
+                      <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} />
                     ))}
                   </ul>
                   <SceneBulk ids={selected.products.map((x) => x.id).filter((id) => !scenes.get(id))} left={left} label={selected.clubName} />

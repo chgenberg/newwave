@@ -580,9 +580,27 @@ export function ImportPanel({
     setStep({ kind: "saved", template, clubs: all ? [] : picked });
     setBusy(false);
   };
+  // Rätten bekräftas innan filen läses av agenten eller sparas (leverantörssvaret 5.4.1, 5.4.3): en fil som kommer
+  // före bekräftelsen väntar och läses när rutan kryssas i.
+  const [vantar, setVantar] = useState<File | null>(null);
   const pick = (file: File | undefined) => {
-    if (step.kind === "reading" || busy) return;
+    if (step.kind === "reading" || busy || !file) return;
+    if (!rights) {
+      setVantar(file);
+      setError("Bekräfta att ni har rätt att använda designen, så läses den.");
+      return;
+    }
+    setVantar(null);
     void read(file);
+  };
+  const bekrafta = (ja: boolean) => {
+    setRights(ja ? new Date().toISOString() : null);
+    if (ja && vantar && step.kind !== "reading" && !busy) {
+      const f = vantar;
+      setVantar(null);
+      setError("");
+      void read(f);
+    }
   };
 
   const loader = (
@@ -657,6 +675,10 @@ export function ImportPanel({
           </label>
           {/* Knappen får inte ligga i etiketten: den står i ytans hörn. */}
           <span className="absolute right-5 top-5 flex">{GUIDE_INFO}</span>
+          <label className="mt-3 flex max-w-[72ch] cursor-pointer items-start gap-3 px-1 text-[14px] leading-snug">
+            <input type="checkbox" checked={Boolean(rights)} onChange={(e) => bekrafta(e.target.checked)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" data-ratt />
+            <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck.{vantar ? ` (${vantar.name} väntar.)` : ""}</span>
+          </label>
         </div>
       )}
       {/* Klasserna text-[13.5px] text-[#B42318] står kvar: scripts/wordmark-bench.mjs känner igen felet på dem. */}
@@ -763,7 +785,7 @@ export function ImportPanel({
             )}
             <div className={`flex flex-col gap-3 px-6 py-5 ${enkel ? "" : "border-t border-[var(--m-line)]"}`}>
               <label className="flex max-w-[72ch] cursor-pointer items-start gap-3 text-[14px] leading-snug">
-                <input type="checkbox" checked={Boolean(rights)} onChange={(e) => setRights(e.target.checked ? new Date().toISOString() : null)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
+                <input type="checkbox" checked={Boolean(rights)} onChange={(e) => bekrafta(e.target.checked)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
                 <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck. Bekräftelsen sparas med designen.</span>
               </label>
               {error ? <p className="m-fel text-[13.5px] text-[#B42318]">{error}</p> : null}

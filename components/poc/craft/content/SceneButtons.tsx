@@ -3,7 +3,9 @@
 /* eslint-disable @next/next/no-img-element -- miljöbilderna är sparade filer */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AiMarke } from "@/components/newwave/AiMarke";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
+import type { Markning } from "@/lib/ai/lage";
 
 /**
  * Miljöbilden – ett foto där en person i klubbens miljö bär plagget – görs bara när Craft ber om den: per produkt,
@@ -20,9 +22,29 @@ async function makeScene(clubProductId: string): Promise<{ ok: boolean; status: 
 
 /** Produkten med sin mockup, och miljöbilden när den finns – annars knappen som skapar den. */
 /** `garment`: fotografiet av plagget för sig, när det är gjort – det följer med klubbens mejl tillsammans med miljöbilden. */
-export function SceneCard({ product, scene, garment }: { product: { id: string; title: string; mockupUrl: string }; scene?: string; garment?: string }) {
+export function SceneCard({ product, scene, garment, markning }: { product: { id: string; title: string; mockupUrl: string }; scene?: string; garment?: string; markning: Markning }) {
   const router = useRouter();
   const [url, setUrl] = useState(scene);
+  const [plagg, setPlagg] = useState(garment);
+  // AI-bilden kan göras om eller tas bort före utskicket (leverantörssvaret 5.5.1, 5.5.5).
+  const andra = async (slag: "miljo" | "plagg", vad: "nytt" | "bort") => {
+    if (vad === "bort" && !confirm(`Ta bort ${slag === "miljo" ? "miljöbilden" : "plaggbilden"} för ${product.title}?`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/v1/craft/innehall/miljobild", { method: vad === "bort" ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clubProductId: product.id, slag, ...(vad === "nytt" ? { nytt: true } : {}) }) });
+      const json = (await res.json().catch(() => ({}))) as SceneResponse & { ok?: boolean };
+      if (!res.ok) throw new Error(json.error ?? "Det gick inte.");
+      const ny = vad === "bort" ? undefined : json.url;
+      if (slag === "miljo") setUrl(ny);
+      else setPlagg(ny);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Det gick inte.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const make = async () => {
@@ -42,20 +64,20 @@ export function SceneCard({ product, scene, garment }: { product: { id: string; 
   // Produktbilden hel på vit botten (mallen); fotografierna fyller sin ruta.
   return (
     <li className="min-w-0">
-      <div className={`grid gap-1.5 ${garment ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div className={`grid gap-1.5 ${plagg ? "grid-cols-3" : "grid-cols-2"}`}>
         <a href={product.mockupUrl} target="_blank" rel="noreferrer" className="m-bild block aspect-[4/5] p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
           <img src={product.mockupUrl.replace("&s=800", "&s=480")} alt={product.title} loading="lazy" />
         </a>
-        {garment ? (
-          <a href={garment} target="_blank" rel="noreferrer" className="relative block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" title={AI_ETIKETT}>
-            <img src={garment} alt={`${product.title} – fotografi av plagget (${AI_ETIKETT.toLowerCase()})`} loading="lazy" className="h-full w-full object-cover" />
-            <span className="m-ai">AI</span>
+        {plagg ? (
+          <a href={plagg} target="_blank" rel="noreferrer" className="relative block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" title={AI_ETIKETT}>
+            <img src={plagg} alt={`${product.title} – fotografi av plagget (${AI_ETIKETT.toLowerCase()})`} loading="lazy" className="h-full w-full object-cover" />
+            <AiMarke m={markning} text="AI" />
           </a>
         ) : null}
         {url ? (
           <a href={url} target="_blank" rel="noreferrer" className="relative block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" title={AI_ETIKETT}>
             <img src={url} alt={`${product.title} – miljöbild (${AI_ETIKETT.toLowerCase()})`} loading="lazy" className="h-full w-full object-cover" />
-            <span className="m-ai">AI</span>
+            <AiMarke m={markning} text="AI" />
           </a>
         ) : (
           <button
@@ -69,7 +91,26 @@ export function SceneCard({ product, scene, garment }: { product: { id: string; 
           </button>
         )}
       </div>
+      {url || plagg ? <AiMarke m={markning} plats="under" text={markning.text} /> : null}
       <div className="mt-1.5 truncate text-[13px] font-semibold">{product.title}</div>
+      {url || plagg ? (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
+          {([["miljo", url, "Miljöbild"], ["plagg", plagg, "Plaggbild"]] as const)
+            .filter(([, finns]) => finns)
+            .map(([slag, , namn]) => (
+              <span key={slag} className="m-dam">
+                {namn}:{" "}
+                <button type="button" disabled={busy} className="m-lank underline underline-offset-4" onClick={() => andra(slag, "nytt")} data-gor-om={slag}>
+                  Gör om
+                </button>{" "}
+                ·{" "}
+                <button type="button" disabled={busy} className="m-lank underline underline-offset-4" onClick={() => andra(slag, "bort")} data-ta-bort={slag}>
+                  Ta bort
+                </button>
+              </span>
+            ))}
+        </div>
+      ) : null}
       {error ? <p className="m-fel text-[12.5px]">{error}</p> : null}
     </li>
   );

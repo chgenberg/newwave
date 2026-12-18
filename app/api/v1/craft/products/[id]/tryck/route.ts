@@ -1,3 +1,5 @@
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { sparaJustering, tryckMed } from "@/lib/poc/justering";
@@ -36,6 +38,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   try {
     const r = await sparaJustering(id, bolag, j === null ? null : j.data);
     if ("fel" in r) return Response.json({ error: r.fel }, { status: 422 });
+    await logga({ handelse: "tryck_justerat", vem: await vemFran(req), clubProductId: id, detalj: { justering: j === null ? "standardplatsen" : j.data } });
     const [design, orders] = await Promise.all([getDesign(r.product.designId, bolag), orderCounts([id])]);
     return Response.json({ product: shopProductView(r.product, design ?? undefined, orders[id] ?? 0) });
   } catch (e) {

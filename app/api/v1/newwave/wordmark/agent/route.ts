@@ -19,7 +19,7 @@ const Body = z
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await readJson(req, 25_000_000));
   if (!parsed.success) return Response.json({ error: "Ladda upp 1–3 bilder (PNG, JPG eller WebP)." }, { status: 400 });
-  if (!hasOpenAIKey()) return Response.json({ error: "Mallagenten är inte tillgänglig just nu." }, { status: 503 });
+  if (!hasOpenAIKey("wordmark")) return Response.json({ error: "Mallagenten är inte tillgänglig just nu." }, { status: 503 });
   if (!limiter.take(clientIp(req)).ok) return Response.json({ error: "Många förslag på kort tid – försök igen om en stund." }, { status: 429 });
   try {
     const images = parsed.data.images.map((d) => Buffer.from(d.slice(d.indexOf(",") + 1), "base64"));

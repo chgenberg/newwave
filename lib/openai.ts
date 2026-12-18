@@ -1,5 +1,5 @@
 import OpenAI, { toFile } from "openai";
-import { aiPa } from "@/lib/ai/lage";
+import { type AiFunktion, aiPa } from "@/lib/ai/lage";
 import { markeraAi } from "@/lib/ai/markning";
 
 export const TEXT_MODEL = process.env.OPENAI_TEXT_MODEL || "gpt-6-astra";
@@ -7,7 +7,7 @@ export const IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunb
 export const IMAGE_QUALITY = (process.env.OPENAI_IMAGE_QUALITY || "medium") as "low" | "medium" | "high";
 
 /** Finns nyckeln, och är AI påslagen (AI-omkopplaren, lib/ai/lage.ts)? Allt som använder AI frågar här först. */
-export const hasOpenAIKey = () => Boolean(process.env.OPENAI_API_KEY) && aiPa();
+export const hasOpenAIKey = (funktion?: AiFunktion) => Boolean(process.env.OPENAI_API_KEY) && aiPa(funktion);
 
 let client: OpenAI | null = null;
 export function openai() {

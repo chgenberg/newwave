@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { ACCESS_COOKIE, hasAccess, isOpen, LOGIN_PATH } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
 import { giltigKaka, KAKA } from "@/lib/konto/kaka";
+import { iNwgMiljo, nwgMiljo } from "@/lib/miljo";
 import { CLUB_MAX_AGE, clubAccess } from "@/lib/newwave/clubLink";
 import { ALIAS_HOSTS, SITE } from "@/lib/newwave/site";
 import { DEMO_PARAM, isWorkspaceId, WS_COOKIE, WS_MAX_AGE } from "@/lib/newwave/workspaceId";
@@ -14,6 +15,12 @@ async function authorized(request: NextRequest) {
 }
 
 export async function proxy(request: NextRequest) {
+  // New Waves egen miljö (lib/miljo.ts): bara plattformen, inga demo- eller konceptsidor.
+  if (nwgMiljo()) {
+    const lage = iNwgMiljo(request.nextUrl.pathname);
+    if (lage === "start") return NextResponse.redirect(new URL("/konto/logga-in", request.url));
+    if (lage === "nej") return new NextResponse("Hittades inte.", { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } });
+  }
   /** API-anrop stannar kvar, så att webhooks och redan utskickade fillänkar fortsätter fungera på den gamla adressen. */
   if (ALIAS_HOSTS.includes(request.headers.get("host") ?? "") && !request.nextUrl.pathname.startsWith("/api/")) {
     const target = new URL(SITE);

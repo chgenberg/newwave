@@ -1,3 +1,6 @@
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
+import { bolagFran } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey, TEXT_MODEL } from "@/lib/openai";
@@ -30,7 +33,7 @@ export async function POST(req: Request) {
   const saved = await recall(key);
   // Varumärket är agentens bedömning – Craft rättar roller och färger, inte den.
   if (saved && !parsed.data.fresh) return Response.json({ ...(saved.corrected ?? saved.agent), mark: saved.agent.mark, key, memory: saved.corrected ? "corrected" : "read", at: saved.correctedAt ?? saved.at, model: saved.model, lessons: 0 } satisfies ReadResult);
-  if (!hasOpenAIKey()) return Response.json({ error: "Läsagenten är inte tillgänglig just nu." }, { status: 503 });
+  if (!hasOpenAIKey("lasning")) return Response.json({ error: "Läsagenten är inte tillgänglig just nu." }, { status: 503 });
   if (!limiter.take(clientIp(req)).ok) return Response.json({ error: "Många designer på kort tid – försök igen om en stund." }, { status: 429 });
   try {
     const learned = await lessons();
@@ -39,6 +42,8 @@ export async function POST(req: Request) {
     const at = new Date().toISOString();
     // Crafts rättelser står kvar när agenten läser om filen.
     await remember({ ...saved, key, at, name: parsed.data.name, model: TEXT_MODEL, candidates: parsed.data.candidates, agent: reading });
+    // Händelseloggen: AI-funktionen och modellen (leverantörssvaret 5.2.1). Designen finns inte än – filens namn står med.
+    await logga({ handelse: "ai_lasning", vem: await vemFran(req), companyId: await bolagFran(req).catch(() => null), ai: { funktion: "Designläsning", modell: TEXT_MODEL }, detalj: { fil: parsed.data.name, nyckel: key } });
     return Response.json({ ...reading, key, memory: "new", at, model: TEXT_MODEL, lessons: learned.length } satisfies ReadResult);
   } catch (err) {
     console.error("newwave/wordmark/read", errorMessage(err));

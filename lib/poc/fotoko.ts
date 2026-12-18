@@ -16,7 +16,7 @@ import type { ClubProduct } from "./types";
  */
 
 /** Fotona krävs för klubbens mejl när bildmodellen går att nå; `KLUBBFOTON=0` stänger av dem. */
-export const fotonKravs = () => hasOpenAIKey() && process.env.KLUBBFOTON !== "0";
+export const fotonKravs = () => hasOpenAIKey("bilder") && process.env.KLUBBFOTON !== "0";
 
 /** Det köerna behöver veta om ett utkast: id och produkternas id och artikelnummer (hela utkastet eller köns lätta rad). */
 type Latt = { id: string; products: Pick<DraftProduct, "id" | "sku">[] };

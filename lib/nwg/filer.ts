@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
+import { query } from "@/lib/poc/db";
 import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
 import { iBild, isNwgBase, nwgData, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
 import { nwgFoto } from "./foto";
@@ -201,6 +202,12 @@ export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; pr
   return { tryck, problem: kontrolleraPlats(nr, farg, tryck) };
 }
 
+/** Designens version (krav 7.2): 1 för en design utan tidigare versioner. */
+async function designVersion(id: string): Promise<number> {
+  const [r] = await query<{ version: number }>("SELECT version FROM designs WHERE id = $1", [id]).catch(() => []);
+  return Number(r?.version ?? 1) || 1;
+}
+
 /** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
 export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const base = baseById(spec.product.baseId);
@@ -253,7 +260,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     breddCm: cm(tryck.breddMm),
     hojdCm: cm(tryck.hojdMm),
     rubrik: `${spec.club.name} · ${plagg.namn} · ${farg.namn}`,
-    rader: [`Yta: ${tryck.zon.yta.toLowerCase()}`, `Plagg: ${nr}, färg ${farg.kod} ${farg.namn}`, `Tryckfil: ${slug}-tryck.pdf, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm`],
+    rader: [`Yta: ${tryck.zon.yta.toLowerCase()}`, `Plagg: ${nr}, färg ${farg.kod} ${farg.namn}`, `Tryckfil: ${slug}-tryck.pdf, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm`, `Design: ${spec.design.name}, version ${await designVersion(spec.design.id)}`],
     // Från sidan (ärmen) finns ingen mittlinje att mäta från: där anges bara avståndet från plaggets överkant.
     avstand: { franOverkantCm: tryck.franOverkantCm, ...(vy === "fram" || vy === "bak" ? { franMittenCm: tryck.franMittenCm } : {}) },
   });

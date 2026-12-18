@@ -31,7 +31,7 @@ export type Design = {
   name: string;
   /** Uppladdad fil, eller ett av wordmarken där klubbens namn sätts in. */
   /** `demo`: kollektionen är skapad i demoläget, där klubbarnas fotografier återanvänds (lib/poc/demolage.ts). */
-  source: { type: "fil"; artUrl: string } | { type: "ordmall"; template: string; demo?: boolean };
+  source: { type: "fil"; artUrl: string; /** När rätten att använda filen bekräftades (leverantörssvaret 5.4). */ rights?: string } | { type: "ordmall"; template: string; demo?: boolean };
   createdAt: string;
 };
 

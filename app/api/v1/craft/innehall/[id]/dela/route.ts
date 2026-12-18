@@ -1,3 +1,4 @@
+import { logga } from "@/lib/handelser/logg";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { getDraft } from "@/lib/poc/content";
 import { delningslank, godkantMaterial } from "@/lib/poc/material";
@@ -15,5 +16,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const godkanda = [...((await godkantMaterial([draft.id])).get(draft.id)?.keys() ?? [])];
   if (!godkanda.length) return Response.json({ error: "Godkänn minst ett format först." }, { status: 409 });
   const { url, utgar } = delningslank(draft.id);
+  await logga({ handelse: "material_delat", vem: { id: vem.userId, namn: vem.namn }, companyId: vem.companyId, designId: draft.designId, clubId: draft.clubId, detalj: { format: godkanda, utgar, utkast: draft.id } });
   return Response.json({ url, utgar, godkanda });
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sattAiLage } from "@/lib/ai/lage";
+import { isAiFunktion, sattAiFunktion, sattAiLage, sattMarkning } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
 import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isRoll, type Roll } from "@/lib/konto/roller";
@@ -109,4 +109,21 @@ export async function sattAi(pa: boolean): Promise<Svar> {
   await sattAiLage(pa, { userId: inne.user.id, companyId: inne.company.id });
   revalidatePath(SIDA);
   return { ok: pa ? "AI är påslagen." : "AI är avstängd." };
+}
+
+/** En AI-funktion på eller av (leverantörssvaret 5.1.3). */
+export async function sattAiFunk(funktion: string, pa: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  if (!isAiFunktion(funktion)) return { fel: "Okänd funktion." };
+  await sattAiFunktion(funktion, pa, { userId: inne.user.id, companyId: inne.company.id });
+  revalidatePath(SIDA);
+  return { ok: "Sparat." };
+}
+
+/** Märkningen av AI-bilder: texten, ikonen och placeringen (leverantörssvaret 5.2.5). */
+export async function sparaMarkning(_prev: Svar, form: FormData): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  await sattMarkning({ text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" }, { userId: inne.user.id, companyId: inne.company.id });
+  revalidatePath(SIDA);
+  return { ok: "Märkningen är sparad." };
 }
