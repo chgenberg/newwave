@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- wordmarken ritas per klubb */
+import { aktivtBolag } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fmtN } from "@/components/newwave/craft/parts";
@@ -70,6 +71,7 @@ function PlanRow({ plan, names, dolda, today }: { plan: SeasonPlan; names: Map<s
 
 export default async function CraftSeasons() {
   await requireRole("craft", "/newwave/craft/sasonger");
+  const bolag = await aktivtBolag("/newwave/craft/sasonger");
   const now = new Date();
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(now);
   let failed = false;
@@ -77,7 +79,7 @@ export default async function CraftSeasons() {
   let past: PastDesign[] = [];
   const [rows, templates] = await Promise.all([seasonRows(now), allTemplates()]);
   try {
-    [plans, past] = await Promise.all([listPlans(), pastDesigns()]);
+    [plans, past] = await Promise.all([listPlans(bolag), pastDesigns(bolag)]);
   } catch (e) {
     console.error("craft/sasonger", e instanceof Error ? e.message : e);
     failed = true;

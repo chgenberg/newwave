@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiSparr } from "@/lib/aiSparr";
 import { createConcepts, demoConcepts } from "@/lib/agents";
 import { produceArtwork } from "@/lib/artwork";
 import { CLUBS } from "@/lib/club";
@@ -25,6 +26,9 @@ const Body = z.object({
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  // Koncept, upp till tre motiv och ett sms per anrop. Rutten kräver demolösenordet eller ett konto (lib/access.ts).
+  const sparrad = aiSparr(req, "match");
+  if (sparrad) return sparrad;
   const { clubId, opponent, goalsFor, goalsAgainst, home, notifyTo } = parsed.data;
   const club = CLUBS[clubId];
   if (!club) return Response.json({ error: "Okänd klubb" }, { status: 404 });

@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { inloggad, inloggningFran, kontonKravs, loginSida, personal } from "@/lib/konto/session";
 import type { Producer, Role, Session } from "./types";
 
 /**
@@ -9,6 +10,10 @@ import type { Producer, Role, Session } from "./types";
  * signerad med HMAC-SHA256 (`POC_SESSION_SECRET`) och kan bära flera roller, så att man i en demo kan vara Craft och
  * stickeriet i samma webbläsare. Varje roll gäller i 12 timmar. Producenternas system använder i stället sin
  * API-nyckel (`x-api-key`). Allt ligger ovanpå demots gemensamma lösenord i proxy.ts.
+ *
+ * Personliga konton (lib/konto) ersätter Crafts gemensamma lösenord: en inloggad användare med en personalroll i ett
+ * bolag har rollen "craft". Med `KONTON=pa` gäller bara kontona för den rollen; stickeriet och tryckeriet loggar in
+ * som förut.
  */
 
 export const ROLES = ["craft", "stickeri", "tryckeri"] as const satisfies readonly Role[];
@@ -89,8 +94,11 @@ export function decodeSession(value: string | undefined, now = Date.now()): Sess
 
 const cookieOptions = (maxAge: number) => ({ httpOnly: true, sameSite: "lax" as const, secure: PROD, maxAge, path: "/" });
 
+/** Rollerna i den gamla kakan. När konton krävs gäller inte längre Crafts roll därifrån. */
+const giltiga = (list: Session[]) => (kontonKravs() ? list.filter((s) => s.role !== "craft") : list);
+
 async function sessions(): Promise<Session[]> {
-  return decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  return giltiga(decodeSession((await cookies()).get(SESSION_COOKIE)?.value));
 }
 
 /** Skriver cookien. Den lever lika länge som den roll som går ut sist. Bara i serveråtgärder och routes. */
@@ -111,15 +119,15 @@ async function save(list: Session[]) {
  * så att visningen går från Craft till shoppen och producenterna utan fler inloggningar. Bara i serveråtgärder och routes.
  */
 export async function loginDemo(password: string | null): Promise<boolean> {
-  const craft = (await sessions()).some((s) => s.role === "craft");
-  if (!craft && !keyOk(password ?? "", passwordOf("craft"))) return false;
+  const craft = (await currentRoles()).includes("craft");
+  if (!craft && (kontonKravs() || !keyOk(password ?? "", passwordOf("craft")))) return false;
   await save(ROLES.map((role) => ({ role, exp: Date.now() + SESSION_MAX_AGE * 1000 })));
   return true;
 }
 
 /** Loggar in rollen om lösenordet stämmer, och behåller rollerna som redan är inloggade. Bara i serveråtgärder och routes. */
 export async function login(role: Role, password: string): Promise<boolean> {
-  if (!isRole(role) || !keyOk(password, passwordOf(role))) return false;
+  if (!isRole(role) || (role === "craft" && kontonKravs()) || !keyOk(password, passwordOf(role))) return false;
   const others = (await sessions()).filter((s) => s.role !== role);
   await save([...others, { role, exp: Date.now() + SESSION_MAX_AGE * 1000 }]);
   return true;
@@ -132,9 +140,11 @@ export async function logout(role?: Role): Promise<Role[]> {
   return left.map((s) => s.role);
 }
 
-/** De inloggade rollerna, för serversidor. */
+/** De inloggade rollerna, för serversidor. Personal med ett personligt konto har rollen "craft". */
 export async function currentRoles(): Promise<Role[]> {
-  return (await sessions()).map((s) => s.role);
+  const roles = (await sessions()).map((s) => s.role);
+  if (!roles.includes("craft") && personal(await inloggad())) roles.unshift("craft");
+  return roles;
 }
 
 export async function hasRole(role: Role): Promise<boolean> {
@@ -153,8 +163,9 @@ export function internalPath(raw: unknown): string | null {
   }
 }
 
-/** Inloggningssidan för rollen, med sidan att komma tillbaka till. */
+/** Inloggningssidan för rollen, med sidan att komma tillbaka till. Personalen loggar in med konto när det krävs. */
 export function loginPath(role: Role, next?: string) {
+  if (role === "craft" && kontonKravs()) return loginSida(next);
   const q = new URLSearchParams({ roll: role });
   const back = internalPath(next);
   if (back) q.set("next", back);
@@ -178,7 +189,8 @@ function cookieFrom(req: Request, name: string) {
  * eller null.
  */
 export async function roleFromRequest(req: Request, role: Role): Promise<"session" | "nyckel" | null> {
-  if (decodeSession(cookieFrom(req, SESSION_COOKIE)).some((s) => s.role === role)) return "session";
+  if (giltiga(decodeSession(cookieFrom(req, SESSION_COOKIE))).some((s) => s.role === role)) return "session";
+  if (role === "craft" && personal(await inloggningFran(req))) return "session";
   if (role !== "craft" && producerKeyOk(role, req.headers.get("x-api-key"))) return "nyckel";
   return null;
 }

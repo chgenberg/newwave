@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { catalogNote, productOptions } from "@/components/poc/craft/catalogOptions";
 import type { SavedDesign } from "@/components/poc/craft/CollectionBuilder";
 import { Info } from "@/components/poc/craft/Info";
@@ -17,8 +18,9 @@ export default async function CraftShops({ searchParams }: { searchParams: Promi
   const raw = (await searchParams).klubb;
   const klubb = typeof raw === "string" && CLUB.test(raw) ? raw : "";
   await requireRole("craft", `/newwave/craft/shoppar${klubb ? `?klubb=${klubb}` : ""}`);
+  const bolag = await aktivtBolag("/newwave/craft/shoppar");
   // Katalogen och lagret från New Waves hubb när hubben skickat dem, annars Crafts produktdata eller platshållarna.
-  const [designs, products] = await Promise.all([listDesigns().catch(() => []), productOptions()]);
+  const [designs, products] = await Promise.all([listDesigns(bolag).catch(() => []), productOptions()]);
   const saved: SavedDesign[] = designs.map((d) => ({
     id: d.id,
     name: d.name,

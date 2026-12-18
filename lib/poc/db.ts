@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { KONTO_SCHEMA } from "@/lib/konto/schema";
 
 /**
  * Postgres för POC-flödet. Poolen och schemat cachas på globalThis, så att de överlever omladdning i dev. Tabellerna
@@ -138,6 +139,19 @@ CREATE TABLE IF NOT EXISTS hub_state (
   value text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+${KONTO_SCHEMA}
+-- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.
+ALTER TABLE designs ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
+UPDATE designs SET company_id = 'craft' WHERE company_id IS NULL;
+ALTER TABLE designs ALTER COLUMN company_id SET DEFAULT 'craft';
+ALTER TABLE designs ALTER COLUMN company_id SET NOT NULL;
+CREATE INDEX IF NOT EXISTS designs_company ON designs (company_id, created_at DESC);
+-- En order hör till samma bolag som produkterna i den. Ordrar från innan konton infördes är Crafts.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
+UPDATE orders SET company_id = 'craft' WHERE company_id IS NULL;
+ALTER TABLE orders ALTER COLUMN company_id SET DEFAULT 'craft';
+ALTER TABLE orders ALTER COLUMN company_id SET NOT NULL;
+CREATE INDEX IF NOT EXISTS orders_company ON orders (company_id, created_at DESC);
 `;
 
 const g = globalThis as unknown as { pocPool?: Pool; pocSchema?: { sql: string; ready: Promise<void> } };

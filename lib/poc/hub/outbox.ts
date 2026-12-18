@@ -208,7 +208,7 @@ class ItemError extends Error {}
 
 async function send(row: Row): Promise<OutboxOutcome> {
   try {
-    const order = await getOrderView(row.order_id);
+    const order = await getOrderView(row.order_id, null);
     if (!order) {
       await finish(row, "status = 'stoppad', last_error = $3", ["Ordern finns inte längre"]);
       return { result: "stoppad", reason: "Ordern finns inte längre" };
@@ -373,7 +373,7 @@ function hubLine(l: OrderLine, p: ClubProduct | undefined, files: HubFile[]): Hu
  * filer (det simulerade affärssystemet läser dem inte), så att demot inte bygger dem två gånger.
  */
 export async function buildHubOrder(order: OrderView, opts: { files: boolean }): Promise<HubOrder> {
-  const products = new Map((await listClubProducts({ ids: [...new Set(order.lines.map((l) => l.clubProductId))] })).map((p) => [p.id, p]));
+  const products = new Map((await listClubProducts({ ids: [...new Set(order.lines.map((l) => l.clubProductId))], bolag: null })).map((p) => [p.id, p]));
   let files: Map<string, HubFile[]> | undefined;
   if (opts.files) {
     const built = await hubOrderFiles(order);

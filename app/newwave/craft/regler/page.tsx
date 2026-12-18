@@ -3,6 +3,7 @@ import { RulesEditor } from "@/components/newwave/craft/RulesEditor";
 import { Info } from "@/components/poc/craft/Info";
 import { CRAFT_CLUBS } from "@/lib/newwave/craft";
 import { DEFAULT_RULES, readState } from "@/lib/newwave/craftState";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ const fmt = (at: string) =>
   }).format(new Date(at));
 
 export default async function CraftRulesPage() {
+  await requireRole("craft", "/newwave/craft/regler");
   const state = await readState();
   const changes = state.log.filter((l) => l.kind === "regler").slice(0, 4);
 

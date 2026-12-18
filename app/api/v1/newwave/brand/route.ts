@@ -3,6 +3,7 @@ import { CLUBS } from "@/lib/club";
 import { scrapeSite } from "@/lib/demoSite";
 import { RULE_SCOPES, addFeed, readBrand, withBrand, writeBrand } from "@/lib/newwave/store";
 import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
 
@@ -80,6 +81,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const club = CLUBS[parsed.data.clubId];
   if (!club) return Response.json({ error: "Okänd klubb" }, { status: 404 });
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { DEFAULT_RULES, logItem, readCraftRules, updateState } from "@/lib/newwave/craftState";
+import { roleFromRequest } from "@/lib/poc/auth";
 
 const Body = z.object({
   rules: z.array(z.string().trim().min(4).max(240)).max(20),
@@ -13,6 +14,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const raw = await req.json().catch(() => null);
   if (raw?.reset === true) {
     await updateState((s) => {

@@ -5,7 +5,7 @@ import { clubProductDrafts, godkandaUtkast } from "./build";
 import { baseById, catalogProduct, type GarmentType, garmentType, nwgOfType, pocCatalog, sellable } from "./catalog";
 import { ContentError, type ContentSeason, createDrafts } from "./content";
 import { iso, newId, query, tx } from "./db";
-import { getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
+import { type Bolag, getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { Design } from "./types";
 import { doldIFlodet } from "./urval";
 
@@ -345,8 +345,11 @@ export type NewPlan = {
   done?: Omit<PlanResult, "done">;
 };
 
-export async function createPlan(p: NewPlan): Promise<SeasonPlan> {
-  const design = await getDesign(p.designId);
+/** Planen hör till bolaget i parametern med numret `n`, via sin design. */
+const planIBolag = (n: number) => `($${n}::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
+
+export async function createPlan(p: NewPlan, bolag: Bolag): Promise<SeasonPlan> {
+  const design = await getDesign(p.designId, bolag);
   if (!design) throw new ContentError("Designen finns inte.", 404);
   const unknown = p.skus.filter((s) => !sellable(s));
   if (unknown.length) throw new ContentError(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`, 400);
@@ -375,18 +378,18 @@ export async function createPlan(p: NewPlan): Promise<SeasonPlan> {
   return toPlan(r);
 }
 
-export async function listPlans(limit = 100): Promise<SeasonPlan[]> {
-  return (await q("SELECT * FROM poc_season_plans ORDER BY (status IN ('planerad', 'pågår', 'fel')) DESC, run_at DESC LIMIT $1", [limit])).map(toPlan);
+export async function listPlans(bolag: Bolag, limit = 100): Promise<SeasonPlan[]> {
+  return (await q(`SELECT * FROM poc_season_plans WHERE ${planIBolag(2)} ORDER BY (status IN ('planerad', 'pågår', 'fel')) DESC, run_at DESC LIMIT $1`, [limit, bolag])).map(toPlan);
 }
 
-export async function getPlan(id: string): Promise<SeasonPlan | null> {
-  const [r] = await q("SELECT * FROM poc_season_plans WHERE id = $1", [id]);
+export async function getPlan(id: string, bolag: Bolag): Promise<SeasonPlan | null> {
+  const [r] = await q(`SELECT * FROM poc_season_plans WHERE id = $1 AND ${planIBolag(2)}`, [id, bolag]);
   return r ? toPlan(r) : null;
 }
 
 /** Tar bort en plan som inte publicerats. */
-export async function deletePlan(id: string): Promise<boolean> {
-  const rows = await q("DELETE FROM poc_season_plans WHERE id = $1 AND status IN ('planerad', 'fel') RETURNING id", [id]);
+export async function deletePlan(id: string, bolag: Bolag): Promise<boolean> {
+  const rows = await q(`DELETE FROM poc_season_plans WHERE id = $1 AND status IN ('planerad', 'fel') AND ${planIBolag(2)} RETURNING id`, [id, bolag]);
   return rows.length > 0;
 }
 
@@ -409,22 +412,22 @@ const BATCH = 250;
  * innehållspaket och mejlutkast för varje omgång. En plan som är publicerad körs inte igen; en som fastnat i "pågår"
  * i mer än en kvart (servern startades om) går att köra igen.
  */
-export async function runPlan(id: string, origin: string): Promise<SeasonPlan> {
+export async function runPlan(id: string, origin: string, bolag: Bolag): Promise<SeasonPlan> {
   const [claimed] = await q(
     `UPDATE poc_season_plans SET status = 'pågår', error = NULL, updated_at = now()
-     WHERE id = $1 AND (status IN ('planerad', 'fel') OR (status = 'pågår' AND updated_at < now() - interval '15 minutes'))
+     WHERE id = $1 AND (status IN ('planerad', 'fel') OR (status = 'pågår' AND updated_at < now() - interval '15 minutes')) AND ${planIBolag(2)}
      RETURNING *`,
-    [id],
+    [id, bolag],
   );
   if (!claimed) {
-    const plan = await getPlan(id);
+    const plan = await getPlan(id, bolag);
     if (!plan) throw new ContentError("Planen finns inte.", 404);
     throw new ContentError(plan.status === "publicerad" ? "Planen är redan publicerad." : "Planen publiceras redan.", 409);
   }
   const plan = toPlan(claimed);
   const result: PlanResult = { published: 0, clubs: 0, drafts: 0, done: 0 };
   try {
-    const design = await getDesign(plan.designId);
+    const design = await getDesign(plan.designId, null);
     if (!design) throw new Error("Designen finns inte längre.");
     const unknown = plan.skus.filter((s) => !sellable(s));
     if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
@@ -462,7 +465,7 @@ export async function runDuePlans(origin: string, max = 20): Promise<SeasonPlan[
   const out: SeasonPlan[] = [];
   for (const r of due) {
     try {
-      out.push(await runPlan(r.id as string, origin));
+      out.push(await runPlan(r.id as string, origin, null));
     } catch (e) {
       // En annan körning hann före; den publicerar planen.
       if (!(e instanceof ContentError && e.status === 409)) throw e;
@@ -476,8 +479,8 @@ export async function runDuePlans(origin: string, max = 20): Promise<SeasonPlan[
 export type PastDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; clubIds: string[]; skus: string[]; published: number; createdAt: string; season?: string };
 
 /** Designerna som är publicerade i någon klubbshop, nyast först, med sina klubbar och produkter. */
-export async function pastDesigns(): Promise<PastDesign[]> {
-  const [designs, products] = await Promise.all([listDesigns(), listClubProducts({ status: "publicerad" })]);
+export async function pastDesigns(bolag: Bolag): Promise<PastDesign[]> {
+  const [designs, products] = await Promise.all([listDesigns(bolag), listClubProducts({ status: "publicerad", bolag })]);
   const by = new Map<string, { clubs: Set<string>; skus: Set<string>; n: number }>();
   for (const p of products) {
     const e = by.get(p.designId) ?? { clubs: new Set(), skus: new Set(), n: 0 };

@@ -109,7 +109,7 @@ const BATCH = 500;
 const notRemoved = "NOT (o.customer ? 'removedAt')";
 
 /** Ordrarna vars tid har gått ut: avslutade efter `months`, de som aldrig blev klara efter dubbelt så lång tid. */
-async function dueOrders(months: number, limit: number): Promise<{ list: Candidate[]; more: boolean }> {
+async function dueOrders(months: number, limit: number, bolag: string | null): Promise<{ list: Candidate[]; more: boolean }> {
   const rows = await query<Candidate>(
     `WITH last AS (
        SELECT o.id, o.number, o.status, GREATEST(
@@ -117,19 +117,22 @@ async function dueOrders(months: number, limit: number): Promise<{ list: Candida
          coalesce((SELECT max(e.at) FROM order_events e WHERE e.order_id = o.id), o.updated_at),
          coalesce((SELECT max(j.updated_at) FROM production_jobs j WHERE j.order_id = o.id), o.updated_at)
        ) AS at
-       FROM orders o WHERE ${notRemoved}
+       FROM orders o WHERE ${notRemoved} AND ($4::text IS NULL OR o.company_id = $4)
      )
      SELECT id, number, status FROM last
      WHERE (status = ANY($1::text[]) AND at < now() - make_interval(months => $2::int)) OR at < now() - make_interval(months => $2::int * 2)
      ORDER BY at LIMIT $3::int`,
-    [FINISHED, months, limit + 1],
+    [FINISHED, months, limit + 1, bolag],
   );
   return { list: rows.slice(0, limit), more: rows.length > limit };
 }
 
-/** Kundens ordrar på e-post, utan hänsyn till stora och små bokstäver. */
-async function ordersOf(email: string): Promise<Candidate[]> {
-  return query<Candidate>(`SELECT o.id, o.number, o.status FROM orders o WHERE ${notRemoved} AND lower(o.customer->>'email') = lower($1) ORDER BY o.created_at`, [email.trim()]);
+/** Kundens ordrar på e-post, utan hänsyn till stora och små bokstäver; i bolaget, eller i alla med null. */
+async function ordersOf(email: string, bolag: string | null): Promise<Candidate[]> {
+  return query<Candidate>(
+    `SELECT o.id, o.number, o.status FROM orders o WHERE ${notRemoved} AND lower(o.customer->>'email') = lower($1) AND ($2::text IS NULL OR o.company_id = $2) ORDER BY o.created_at`,
+    [email.trim(), bolag],
+  );
 }
 
 const WHY: Record<RemovalReason, (months: number) => string> = {
@@ -184,10 +187,11 @@ export type PurgeResult = {
 
 /**
  * Tar bort kunduppgifterna i ordrarna vars tid har gått ut (högst 500 åt gången). Med `dryRun` räknas de bara.
+ * `bolag` begränsar till ett bolags ordrar; schemat rensar i alla.
  */
-export async function purgeExpired(opts: { dryRun?: boolean; months?: number; limit?: number } = {}): Promise<PurgeResult> {
+export async function purgeExpired(opts: { dryRun?: boolean; months?: number; limit?: number; bolag?: string | null } = {}): Promise<PurgeResult> {
   const months = Math.max(1, Math.floor(opts.months ?? retentionMonths()));
-  const { list, more } = await dueOrders(months, Math.min(Math.max(opts.limit ?? BATCH, 1), BATCH));
+  const { list, more } = await dueOrders(months, Math.min(Math.max(opts.limit ?? BATCH, 1), BATCH), opts.bolag ?? null);
   if (opts.dryRun) return { dryRun: true, months, orders: list.length, numbers: list.map((o) => o.number), more };
   const done: string[] = [];
   for (const o of list) if (await tx((db) => removeFromOrder(db, o.id, "tid", months, false))) done.push(o.number);
@@ -197,11 +201,11 @@ export async function purgeExpired(opts: { dryRun?: boolean; months?: number; li
 
 /**
  * Kundens begäran: tar bort uppgifterna ur alla kundens avslutade ordrar, på e-post. Pågående ordrar ges i `kept`.
- * Med `dryRun` räknas de bara. E-posten skrivs aldrig i loggen.
+ * Med `dryRun` räknas de bara. E-posten skrivs aldrig i loggen. `bolag` begränsar till ett bolags ordrar.
  */
-export async function purgeCustomer(email: string, opts: { dryRun?: boolean } = {}): Promise<PurgeResult> {
+export async function purgeCustomer(email: string, opts: { dryRun?: boolean; bolag?: string | null } = {}): Promise<PurgeResult> {
   const months = retentionMonths();
-  const all = await ordersOf(email);
+  const all = await ordersOf(email, opts.bolag ?? null);
   const finished = all.filter((o) => FINISHED.includes(o.status));
   const kept = all.filter((o) => !FINISHED.includes(o.status)).map((o) => ({ number: o.number, status: o.status }));
   if (opts.dryRun) return { dryRun: true, months, orders: finished.length, numbers: finished.map((o) => o.number), more: false, kept };

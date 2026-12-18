@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crest, fmtKr } from "@/components/newwave/craft/parts";
@@ -28,7 +29,7 @@ const DOT: Record<EventActor, string> = { butik: "#0A3D91", affärssystem: "#111
 export default async function CraftOrder({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireRole("craft", `/newwave/craft/ordrar/${id}`);
-  const order = await getOrderView(decodeURIComponent(id)).catch(() => null);
+  const order = await getOrderView(decodeURIComponent(id), await aktivtBolag(`/newwave/craft/ordrar/${id}`)).catch(() => null);
   if (!order) notFound();
   const [club, hubItems] = await Promise.all([pocClub(order.clubId).catch(() => null), outboxForOrder(order.id).catch((): OutboxItem[] => [])]);
   const hub = hubConfig();

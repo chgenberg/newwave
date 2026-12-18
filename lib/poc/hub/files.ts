@@ -66,7 +66,7 @@ function producerPart(order: Pick<OrderView, "number" | "createdAt" | "lines">, 
 async function buildPart(order: Pick<OrderView, "number" | "createdAt" | "lines">, producer: Producer): Promise<BuiltFile[]> {
   const { job, lines } = producerPart(order, producer);
   if (!lines.length) return [];
-  const [{ jobFiles }, products] = await Promise.all([import("../build"), listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))] })]);
+  const [{ jobFiles }, products] = await Promise.all([import("../build"), listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))], bolag: null })]);
   return jobFiles(job, lines, products);
 }
 
@@ -100,7 +100,7 @@ export async function hubFileFor(token: string): Promise<{ file: BuiltFile } | {
   const t = readFileToken(token);
   if (!t.ok) return t.reason === "utgången" ? { status: 410, error: "Länken har gått ut. Be om en ny länk." } : { status: 403, error: "Länken är ogiltig." };
   const { o, p, n } = t.payload;
-  const order = await getOrderView(o);
+  const order = await getOrderView(o, null);
   if (!order) return { status: 404, error: "Ordern finns inte." };
   if (order.status === "avbruten") return { status: 410, error: `Order ${order.number} är avbruten och ska inte tillverkas.` };
   const file = (await buildPart(order, p)).find((f) => f.name === n);

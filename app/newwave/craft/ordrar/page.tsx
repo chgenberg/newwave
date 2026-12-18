@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import Link from "next/link";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { Info } from "@/components/poc/craft/Info";
@@ -35,11 +36,12 @@ export default async function CraftOrders({ searchParams }: { searchParams: Prom
   const p = await searchParams;
   const here = new URLSearchParams({ ...(p.status ? { status: p.status } : {}), ...(p.klubb ? { klubb: p.klubb } : {}) });
   await requireRole("craft", `/newwave/craft/ordrar${here.size ? `?${here}` : ""}`);
+  const bolag = await aktivtBolag("/newwave/craft/ordrar");
   const status = ORDER_STATUSES.find((s) => s === p.status);
   let orders: OrderView[] = [];
   let failed = false;
   try {
-    orders = await listOrders({ limit: 1000 });
+    orders = await listOrders({ bolag, limit: 1000 });
   } catch (e) {
     console.error("craft/ordrar", e instanceof Error ? e.message : e);
     failed = true;

@@ -4,6 +4,7 @@ import { OCCASION_IDS } from "@/lib/newwave/occasions";
 import { SHOP_CATALOG, answersTo, type Reseller } from "@/lib/newwave/reseller";
 import { importSite, isHost, siteHost } from "@/lib/newwave/resellerImport";
 import { CURRENT_RESELLER, getReseller, quotesFor, updateShop } from "@/lib/newwave/shopState";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
 
@@ -78,6 +79,8 @@ function update(fn: (r: Reseller, all: Reseller[]) => void) {
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const d = parsed.data;
 
   if (d.action === "save") {

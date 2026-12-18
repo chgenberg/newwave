@@ -1,5 +1,6 @@
 "use server";
 
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
 import { fmtTime } from "@/components/poc/craft/orderParts";
 import { hasRole } from "@/lib/poc/auth";
@@ -16,7 +17,7 @@ export type HubActionState = { error?: string; done?: string };
 export async function resendToHubAction(_prev: HubActionState, form: FormData): Promise<HubActionState> {
   if (!(await hasRole("craft"))) return { error: "Du är utloggad. Ladda om sidan och logga in som Craft igen." };
   try {
-    const { order, outcome } = await resendToHub(String(form.get("orderId") ?? ""));
+    const { order, outcome } = await resendToHub(String(form.get("orderId") ?? ""), await aktivtBolag());
     refresh();
     switch (outcome.result) {
       case "skickad":

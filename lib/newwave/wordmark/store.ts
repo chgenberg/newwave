@@ -1,4 +1,5 @@
 import { CLUBS } from "@/lib/club";
+import { CRAFT, kontoBolag } from "@/lib/konto/bolag";
 import { registryWordmarkClub } from "@/lib/newwave/clubRegistry";
 import { craftClub } from "@/lib/newwave/craft";
 import { readBrand } from "@/lib/newwave/store";
@@ -15,6 +16,12 @@ const FILE = "newwave/wordmarks/templates.json";
 const PUBLISHED = "newwave/wordmarks/published.json";
 /** Designer som Craft tilldelat alla klubbar: de kommer först i varje shop, efter klubbens egna favoriter. */
 const FEATURED = "newwave/wordmarks/featured.json";
+/**
+ * Vilket bolag som äger varje publicerad mall (mallens id → bolag). Listan över publicerade mallar delas av alla,
+ * eftersom klubbarnas shoppar och tryckeriet ritar med dem, men i dashboarden ser varje bolag bara sina egna. En mall
+ * utan ägare publicerades innan kontona och är Crafts.
+ */
+const AGARE = "newwave/wordmarks/agare.json";
 const MAX_SAVED = 60;
 const MAX_PUBLISHED = 500;
 const MAX_FEATURED = 24;
@@ -36,13 +43,31 @@ async function readList(rel: string, shared: boolean): Promise<Template[]> {
 const saved = () => readList(FILE, false);
 const published = () => readList(PUBLISHED, true);
 
+async function agare(): Promise<Record<string, string>> {
+  try {
+    const raw = JSON.parse((await readData(AGARE, { shared: true })) ?? "{}") as unknown;
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Bolaget som arbetar just nu: kontots, annars Craft (demots lösenord och Crafts gamla inloggning). */
+const mittBolag = async () => (await kontoBolag()) ?? CRAFT;
+
+/** De publicerade mallarna som hör till bolaget som arbetar just nu. */
+async function egnaPublicerade(): Promise<Template[]> {
+  const [lista, ag, bolag] = await Promise.all([published(), agare(), mittBolag()]);
+  return lista.filter((t) => (ag[t.id] ?? CRAFT) === bolag);
+}
+
 /**
  * Alla mallar: de inbyggda, sedan de egna i den ordning de sparades (äldst först). De delade står i sparordning; en
  * besökares egen version av en delad mall gäller före den delade, och egna som aldrig delats (sparade före 2 december
  * 2026) räknas som äldst.
  */
 export async function allTemplates(): Promise<Template[]> {
-  const [own, shared] = [await saved(), await published()];
+  const [own, shared] = [await saved(), await egnaPublicerade()];
   const egen = new Map(own.map((t) => [t.id, t]));
   const delade = new Set(shared.map((t) => t.id));
   return [...TEMPLATES, ...own.filter((t) => !delade.has(t.id)), ...shared.map((t) => egen.get(t.id) ?? t)];
@@ -73,6 +98,13 @@ export async function publishTemplates(ids: string[]) {
     },
     { shared: true },
   );
+  // Mallen får sin ägare första gången den publiceras.
+  const bolag = await mittBolag();
+  await updateJson<Record<string, string>>(AGARE, {}, (cur) => {
+    const ut = { ...(cur && typeof cur === "object" && !Array.isArray(cur) ? cur : {}) };
+    for (const t of own) ut[t.id] ??= bolag;
+    return ut;
+  }, { shared: true });
 }
 
 const idList = (raw: unknown) => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []).slice(0, MAX_FEATURED);
@@ -126,7 +158,8 @@ async function templateInUse(id: string): Promise<boolean> {
   if ([...TEMPLATES, ...(await published())].some((t) => t.small === id)) return true;
   // Går kollektionerna inte att läsa räknas mallen som använd: hellre ligga kvar än försvinna under en kollektion.
   const { listDesigns } = await import("@/lib/poc/store");
-  return listDesigns().then(
+  // Alla bolags kollektioner räknas: en mall som något bolag använder får inte tas bort.
+  return listDesigns(null).then(
     (designs) => designs.some((d) => d.source.type === "ordmall" && d.source.template === id),
     () => true,
   );
@@ -138,7 +171,7 @@ async function templateInUse(id: string): Promise<boolean> {
  */
 export async function removeTemplate(id: string): Promise<"borttagen" | "används" | "saknas"> {
   const list = await saved();
-  const [own, shared] = [list.some((t) => t.id === id), (await published()).some((t) => t.id === id)];
+  const [own, shared] = [list.some((t) => t.id === id), (await egnaPublicerade()).some((t) => t.id === id)];
   if (!own && !shared) return "saknas";
   if (shared && (await templateInUse(id))) return "används";
   if (own) await writeData(FILE, JSON.stringify(list.filter((t) => t.id !== id), null, 2));

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, fetchCtx, garmentPhoto, scenePhoto, scenesLeft } from "@/lib/poc/content";
 import { seasonOfDesign } from "@/lib/poc/seasons";
@@ -17,13 +18,15 @@ const Body = z.object({ clubProductId: z.string().regex(/^[a-z0-9-]{1,40}$/), sl
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att skapa miljöbilder." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange klubbprodukten." }, { status: 400 });
   try {
-    const product = await getClubProduct(parsed.data.clubProductId);
+    const product = await getClubProduct(parsed.data.clubProductId, bolag);
     if (!product) return Response.json({ error: "Produkten finns inte." }, { status: 404 });
     // Säsongen styr årstiden i fotot: designens säsong om den har en, annars dagens.
-    const design = await getDesign(product.designId);
+    const design = await getDesign(product.designId, bolag);
     const season = design ? await seasonOfDesign(design).catch(() => null) : null;
     const { url, cached } = await (parsed.data.slag === "plagg" ? garmentPhoto : scenePhoto)(product.id, { ctx: fetchCtx(req), season });
     return Response.json({ url, cached, left: await scenesLeft() });

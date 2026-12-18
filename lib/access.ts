@@ -17,10 +17,14 @@ export const STATS_PATH = "/newwave/besok";
  */
 const OPEN = [
   LOGIN_PATH,
+  // Inloggningen med personligt konto: e-postlänken, Microsoft och svaret därifrån (lib/konto).
+  "/konto/logga-in",
+  "/konto/lank",
+  "/konto/entra",
+  "/konto/entra/",
   "/robots.txt",
   "/api/v1/besok",
   "/api/mock-intersport",
-  "/api/v1/webhooks/",
   "/api/v1/newwave/hub/filer/",
   "/api/v1/orders",
   "/api/v1/orders/",

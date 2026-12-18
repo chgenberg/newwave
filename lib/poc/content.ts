@@ -27,7 +27,7 @@ import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
 import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
-import { getClubProduct, getDesign, listClubProducts } from "./store";
+import { type Bolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 
 /**
@@ -458,9 +458,9 @@ const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mo
  * fotografiets adress, eller null när produkten inte hör till en demokollektion eller inget sådant fotografi finns.
  */
 export async function ateranvandFoto(kind: PhotoKind, clubProductId: string): Promise<string | null> {
-  const product = await getClubProduct(clubProductId);
+  const product = await getClubProduct(clubProductId, null);
   if (!product?.mockupUrl) return null;
-  const design = await getDesign(product.designId);
+  const design = await getDesign(product.designId, null);
   if (!(design?.source.type === "ordmall" && design.source.demo)) return null;
   const table = PHOTO_TABLE[kind];
   const rows = await q(`SELECT url, season, place, model FROM ${table} WHERE nyckel = $1 AND club_product_id <> $2 ORDER BY created_at DESC LIMIT 5`, [fotoNyckel(kind, product), product.id]);
@@ -491,7 +491,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   const busy = making.get(key);
   if (busy) return busy;
   if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
-  const product = await getClubProduct(clubProductId);
+  const product = await getClubProduct(clubProductId, null);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
   if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} foton i timmen är nådd. Försök igen om en stund.`, 429);
 
@@ -726,11 +726,12 @@ export const DRAFTS_MAX_CLUBS = 250;
  */
 export async function createDrafts(designId: string, clubIds: string[], opts: { origin: string; season?: ContentSeason | null }) {
   const ids = [...new Set(clubIds)].slice(0, DRAFTS_MAX_CLUBS);
-  const design = await getDesign(designId);
+  // Anroparen har redan kontrollerat att designen hör till bolaget.
+  const design = await getDesign(designId, null);
   if (!design) throw new ContentError("Designen finns inte.", 404);
   const wanted = new Set(ids);
   const byClub = new Map<string, ClubProduct[]>();
-  for (const p of await listClubProducts({ designId, status: "publicerad" })) {
+  for (const p of await listClubProducts({ designId, status: "publicerad", bolag: null })) {
     if (wanted.has(p.clubId)) byClub.set(p.clubId, [...(byClub.get(p.clubId) ?? []), p]);
   }
   const season = opts.season ?? null;
@@ -787,13 +788,16 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
   return { drafts: rows.length, clubIds: [...done], skipped: ids.filter((id) => !done.has(id)), missingEmail: rows.filter((r) => !r.mail.to.length).length };
 }
 
-export async function listDrafts(f: { designId?: string; status?: DraftStatus; limit?: number; ids?: string[] } = {}): Promise<ContentDraft[]> {
+/** Utkastet hör till bolaget i parametern med numret `n`, via sin design. */
+const utkastIBolag = (n: number) => `($${n}::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
+
+export async function listDrafts(f: { bolag: Bolag; designId?: string; status?: DraftStatus; limit?: number; ids?: string[] }): Promise<ContentDraft[]> {
   if (f.ids && !f.ids.length) return [];
   const rows = await q(
     `SELECT * FROM poc_content_drafts WHERE ($1::text IS NULL OR design_id = $1) AND ($2::text IS NULL OR status = $2)
-       AND ($4::text[] IS NULL OR id = ANY($4))
+       AND ($4::text[] IS NULL OR id = ANY($4)) AND ${utkastIBolag(5)}
      ORDER BY updated_at DESC, club_name LIMIT $3`,
-    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000), f.ids ?? null],
+    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000), f.ids ?? null, f.bolag],
   );
   return rows.map(toDraft);
 }
@@ -829,23 +833,24 @@ export async function koUtkast(fran: number): Promise<KoUtkast[]> {
 }
 
 /** Utkasten per design: hur många, hur många skickade och hur många utan e-post. */
-export async function draftDesigns(): Promise<{ designId: string; designName: string; drafts: number; sent: number; noEmail: number; updatedAt: string }[]> {
+export async function draftDesigns(bolag: Bolag): Promise<{ designId: string; designName: string; drafts: number; sent: number; noEmail: number; updatedAt: string }[]> {
   const rows = await q(
     `SELECT design_id, max(design_name) AS design_name, count(*)::int AS n, count(*) FILTER (WHERE status = 'skickat')::int AS sent,
        count(*) FILTER (WHERE jsonb_array_length(mail->'to') = 0)::int AS no_email, max(updated_at) AS updated_at
-     FROM poc_content_drafts GROUP BY design_id ORDER BY max(updated_at) DESC`,
+     FROM poc_content_drafts WHERE ${utkastIBolag(1)} GROUP BY design_id ORDER BY max(updated_at) DESC`,
+    [bolag],
   );
   return rows.map((r) => ({ designId: r.design_id as string, designName: r.design_name as string, drafts: Number(r.n), sent: Number(r.sent), noEmail: Number(r.no_email), updatedAt: iso(r.updated_at as Date)! }));
 }
 
-export async function getDraft(id: string): Promise<ContentDraft | null> {
-  const [r] = await q("SELECT * FROM poc_content_drafts WHERE id = $1", [id]);
+export async function getDraft(id: string, bolag: Bolag): Promise<ContentDraft | null> {
+  const [r] = await q(`SELECT * FROM poc_content_drafts WHERE id = $1 AND ${utkastIBolag(2)}`, [id, bolag]);
   return r ? toDraft(r) : null;
 }
 
 /** Markerar utkastet som skickat (Craft har skickat mejlet själv), eller som utkast igen. */
-export async function setDraftStatus(id: string, status: DraftStatus): Promise<ContentDraft | null> {
-  const [r] = await q(`UPDATE poc_content_drafts SET status = $2, sent_at = CASE WHEN $2 = 'skickat' THEN now() ELSE NULL END, updated_at = now() WHERE id = $1 RETURNING *`, [id, status]);
+export async function setDraftStatus(id: string, status: DraftStatus, bolag: Bolag): Promise<ContentDraft | null> {
+  const [r] = await q(`UPDATE poc_content_drafts SET status = $2, sent_at = CASE WHEN $2 = 'skickat' THEN now() ELSE NULL END, updated_at = now() WHERE id = $1 AND ${utkastIBolag(3)} RETURNING *`, [id, status, bolag]);
   return r ? toDraft(r) : null;
 }
 
@@ -866,9 +871,9 @@ Skriv naturlig, varm och kort svenska som en förening skriver själv. Inga emoj
 const rewriteLimit = new Map<string, number[]>();
 
 /** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
-export async function rewriteDraft(id: string): Promise<{ draft: ContentDraft; costSek: number }> {
+export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: ContentDraft; costSek: number }> {
   if (!hasOpenAIKey()) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
-  const draft = await getDraft(id);
+  const draft = await getDraft(id, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   const now = Date.now();
   const recent = (rewriteLimit.get("alla") ?? []).filter((t) => now - t < 3_600_000);

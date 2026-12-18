@@ -36,7 +36,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ fil: string }> 
       if (parsed?.kind === "plagg" && club && /^#[0-9A-Fa-f]{6}$/.test(parsed.product?.garment ?? "") && (parsed.design?.type === "fil" || /^[a-z0-9-]{2,40}$/.test(parsed.design?.wordmark?.template ?? "")))
         spec = { ...parsed, club: { id: club.id, name: club.name, colors: club.colors, logo: club.logo } };
     } else {
-      const p = await getClubProduct(id);
+      const p = await getClubProduct(id, null);
       const saved = p?.kind === "plagg" ? readSpec(p.spec) : null;
       spec = saved?.kind === "plagg" ? saved : null;
     }

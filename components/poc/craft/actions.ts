@@ -1,5 +1,6 @@
 "use server";
 
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
 import { hasRole } from "@/lib/poc/auth";
 import { cancelOrder, PocError } from "@/lib/poc/orders";
@@ -27,7 +28,7 @@ export async function cancelOrderAction(_prev: OrderActionState, form: FormData)
   const reason = String(form.get("reason") ?? "").trim().slice(0, REASON_MAX);
   if (!reason) return { error: "Skriv varför ordern avbryts – kunden och producenterna ser orsaken." };
   try {
-    const order = await cancelOrder(id, reason);
+    const order = await cancelOrder(id, await aktivtBolag(), reason);
     refresh();
     return { done: `Order ${order.number} är avbruten.` };
   } catch (e) {

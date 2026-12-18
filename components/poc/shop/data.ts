@@ -11,7 +11,7 @@ import type { ClubProduct } from "@/lib/poc/types";
 
 export async function publishedClubProducts(clubId: string): Promise<ClubProduct[]> {
   try {
-    return (await listClubProducts({ clubId, status: "publicerad" })).filter((p) => sellable(p.sku));
+    return (await listClubProducts({ clubId, status: "publicerad", bolag: null })).filter((p) => sellable(p.sku));
   } catch (e) {
     console.error("[klubbshop] klubbprodukterna kunde inte läsas", e);
     return [];
@@ -21,7 +21,7 @@ export async function publishedClubProducts(clubId: string): Promise<ClubProduct
 /** Klubbprodukten om den är publicerad och hör till klubben, annars null. Den kan ha slutat säljas (`sellable`). */
 export async function publishedClubProduct(clubId: string, id: string): Promise<ClubProduct | null> {
   try {
-    const p = await getClubProduct(id);
+    const p = await getClubProduct(id, null);
     return p && p.clubId === clubId && p.status === "publicerad" ? p : null;
   } catch (e) {
     console.error("[klubbshop] klubbprodukten kunde inte läsas", e);

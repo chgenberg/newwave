@@ -11,6 +11,7 @@ import { TEMPLATES, craftCalendar } from "@/lib/newwave/craftCalendar";
 import { clubOccasions } from "@/lib/newwave/club";
 import { readBrand } from "@/lib/newwave/store";
 import { clubTheme } from "@/lib/newwave/theme";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ const MODES = [
 type Params = { klubb?: string; klubbar?: string; lage?: string; fran?: string; kampanj?: string; mall?: string; datum?: string; brief?: string };
 
 export default async function CraftCreate({ searchParams }: { searchParams: Promise<Params> }) {
+  await requireRole("craft", "/newwave/craft/skapa");
   const p = await searchParams;
   const now = new Date();
   const data = await craftData(now.getTime());

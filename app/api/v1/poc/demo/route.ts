@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { iCraft } from "@/lib/konto/bolag";
 import { loginDemo, roleFromRequest } from "@/lib/poc/auth";
 import { advanceDemo, DemoError, demoStatus, orderDemo, publishDemo } from "@/lib/poc/demo";
 import { PocError } from "@/lib/poc/orders";
@@ -26,6 +27,8 @@ export async function POST(req: Request) {
       return (await loginDemo(b.password ?? null)) ? Response.json({ ok: true }) : Response.json({ error: "Fel lösenord." }, { status: 401 });
     }
     if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Inloggningen har gått ut – ladda om sidan och logga in igen." }, { status: 401 });
+    // Demon publicerar och beställer i Crafts namn; ett konto i ett annat bolag når den inte.
+    if (!(await iCraft(req))) return Response.json({ error: "Demon finns bara i Craft." }, { status: 404 });
     if (b.action === "publicera") return Response.json(await publishDemo({ template: b.template, designId: b.designId }, b.clubIds));
     if (b.action === "order") return Response.json(await orderDemo(b.clubId, b.designId));
     if (b.action === "producent") return Response.json(await advanceDemo(b.orderId, b.producer));

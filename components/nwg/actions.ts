@@ -1,5 +1,6 @@
 "use server";
 
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
 import { synkaSortiment } from "@/lib/nwg/sortiment";
 import { forberedPublicerade, stamAvKatalogen } from "@/lib/nwg/stil";
@@ -29,7 +30,7 @@ export async function synkaAction(): Promise<MerchState> {
 export async function forberedAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
-    const r = await forberedPublicerade({ max: 9 });
+    const r = await forberedPublicerade({ max: 9, bolag: await aktivtBolag() });
     refresh();
     if (!r.gjorda) return { done: "Inget väntade på att förberedas." };
     const delar = [`${r.forberedda} klara`, r.anmarkningar ? `${r.anmarkningar} med anmärkning` : "", r.fel ? `${r.fel} gick inte att bygga` : "", r.kvar ? `${r.kvar} väntar – tryck igen` : ""].filter(Boolean).join(", ");

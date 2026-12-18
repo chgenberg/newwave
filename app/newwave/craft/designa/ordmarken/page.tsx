@@ -4,6 +4,7 @@ import { WordmarkLab } from "@/components/newwave/craft/WordmarkLab";
 import { Info } from "@/components/poc/craft/Info";
 import { craftClub } from "@/lib/newwave/craft";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
+import { requireRole } from "@/lib/poc/auth";
 
 export const metadata: Metadata = { title: "Craft · Wordmarks" };
 
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Craft · Wordmarks" };
 const SHOWN = ["asa-if", "molndals-ibk", "hovas-billdal-if"];
 
 export default async function CraftWordmarks({ searchParams }: { searchParams: Promise<{ flik?: string | string[] }> }) {
+  await requireRole("craft", "/newwave/craft/designa/ordmarken");
   const { flik } = await searchParams;
   const clubs = SHOWN.flatMap((id) => {
     const c = craftClub(id);

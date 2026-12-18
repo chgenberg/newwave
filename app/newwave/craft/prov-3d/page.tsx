@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Plagg3DLat } from "@/components/nwg/Plagg3DLat";
 import raw from "@/lib/nwg/plagg.json";
 import { type NwgPlaggData, type NwgZon, type Vinkel, VINKLAR } from "@/lib/nwg/types";
+import { requireRole } from "@/lib/poc/auth";
 
 export const metadata: Metadata = { title: "Craft · Prov 3D" };
 
@@ -71,6 +72,7 @@ function Val({ href, vald, children }: { href: string; vald: boolean; children: 
 }
 
 export default async function Prov3D({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireRole("craft", "/newwave/craft/prov-3d");
   const p = await searchParams;
   const allaNr = Object.keys(PLAGG);
   const nr = PLAGG[en(p.nr) ?? ""] ? en(p.nr)! : (allaNr.find((n) => n === "3440010") ?? allaNr[0]);

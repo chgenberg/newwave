@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- storyn och affischen ritas per klubb */
+import { aktivtBolag } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
@@ -55,6 +56,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
     return `/newwave/craft/utskick${q.size ? `?${q}` : ""}`;
   };
   await requireRole("craft", keep({ utkast: p.utkast }));
+  const bolag = await aktivtBolag(keep({ utkast: p.utkast }));
   const status = (["utkast", "skickat"] as const).find((s) => s === p.status);
 
   let failed = false;
@@ -65,10 +67,10 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   let left = 0;
   try {
     [designs, drafts, costs, published, left] = await Promise.all([
-      draftDesigns(),
-      listDrafts({ designId: p.design, status, limit: 5000 }),
+      draftDesigns(bolag),
+      listDrafts({ designId: p.design, status, limit: 5000, bolag }),
       modelCosts(),
-      pastDesigns(),
+      pastDesigns(bolag),
       scenesLeft(),
     ]);
   } catch (e) {

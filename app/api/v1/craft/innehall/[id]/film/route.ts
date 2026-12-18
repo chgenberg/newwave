@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { fetchCtx, getDraft } from "@/lib/poc/content";
 import { filmLage, filmNamn, filmOmslag, hasFfmpeg, klubbFilm } from "@/lib/poc/film";
@@ -17,8 +18,10 @@ export const maxDuration = 300;
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const { id } = await ctx.params;
-  const draft = /^[A-Za-z0-9-]{1,60}$/.test(id) ? await getDraft(id).catch(() => null) : null;
+  const draft = /^[A-Za-z0-9-]{1,60}$/.test(id) ? await getDraft(id, bolag).catch(() => null) : null;
   if (!draft) return Response.json({ error: "Utkastet finns inte." }, { status: 404 });
   const q = new URL(req.url).searchParams;
   try {

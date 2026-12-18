@@ -5,6 +5,7 @@ import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { reviewAsset, verdictFor } from "@/lib/reviewer";
 import { ConceptSchema, fileUrl } from "@/lib/schemas";
 import { loadFile } from "@/lib/store";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
 
@@ -13,6 +14,8 @@ const Body = z.object({ clubId: z.string(), concept: ConceptSchema, imageUrl: fi
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const { clubId, concept, imageUrl, kind } = parsed.data;
   const listed = CLUBS[clubId];
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });

@@ -15,6 +15,7 @@ import { GRASROT_PRODUCTS } from "@/lib/newwave/grasrot/products";
 import { shopProducts } from "@/lib/newwave/grasrot/shop";
 import { captions, colorSv, SOCIAL_FORMATS, SOCIAL_SLIDES, type SocialFormat } from "@/lib/newwave/grasrot/social";
 import type { ColorMode } from "@/lib/newwave/vector/write";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -117,6 +118,7 @@ function Tile({ id, name, artwork, variant, checks }: { id: string; name: string
 
 export default async function GrasrotClubPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await requireRole("craft", `/newwave/craft/grasrot/${encodeURIComponent(id)}`);
   const club = grasrotClub(id);
   const pending = emblemSet(id);
   if (!club || !pending) notFound();

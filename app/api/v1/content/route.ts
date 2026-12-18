@@ -11,6 +11,7 @@ import { checkConcept, passesAll } from "@/lib/rules";
 import { ConceptSchema, SignalSchema, fileUrl } from "@/lib/schemas";
 import { saveFile } from "@/lib/store";
 import type { Signal } from "@/lib/types";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 180;
 
@@ -31,6 +32,8 @@ const slug = (s: string) =>
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const { clubId, signals, items, printPixels, hub } = parsed.data;
   const listed = CLUBS[clubId];
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });

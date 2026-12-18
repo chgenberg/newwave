@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { Info } from "@/components/poc/craft/Info";
 import { Empty, Pill, Section, Stats, type Tone, when } from "@/components/poc/craft/integration/parts";
 import { nwgBaser, nwgEjKlara } from "@/lib/nwg/bas";
@@ -43,6 +44,7 @@ const radSummor = (x: NwgStil): NwgSummor => ({
  * flera designer, kommaskilda) visas en kollektions produkter. Vad som går att skicka avgör NWG_SEND.
  */
 export async function MerchPanel({ design }: { design?: string }) {
+  const bolag = await aktivtBolag();
   const lage = nwgLage();
   const tillatet = { kontrollerar: lage.kontrollerar, skickar: lage.skickar };
   const s = sortiment();
@@ -50,8 +52,8 @@ export async function MerchPanel({ design }: { design?: string }) {
   const ejKlara = nwgEjKlara();
   const designIds = (design ?? "").split(",").filter((x) => DESIGN_ID.test(x)).slice(0, 50);
   const urval = designIds.length ? designIds : undefined;
-  const [tal, valda, senaste] = await Promise.all([stilLage().catch(() => null), urval ? stilLage(urval).catch(() => null) : null, stilar({ designIds: urval, limit: urval ? 300 : 12 }).catch(() => [])]);
-  const titlar = new Map((senaste.length ? await listClubProducts({ ids: senaste.map((x) => x.clubProductId) }).catch(() => []) : []).map((p) => [p.id, p]));
+  const [tal, valda, senaste] = await Promise.all([stilLage(bolag).catch(() => null), urval ? stilLage(bolag, urval).catch(() => null) : null, stilar({ designIds: urval, limit: urval ? 300 : 12, bolag }).catch(() => [])]);
+  const titlar = new Map((senaste.length ? await listClubProducts({ ids: senaste.map((x) => x.clubProductId), bolag }).catch(() => []) : []).map((p) => [p.id, p]));
   const skuer = s?.plagg.reduce((n, p) => n + Object.keys(p.skuer).length, 0) ?? 0;
   const attSe = (tal?.anmarkningar ?? 0) + (tal?.fel ?? 0) + (tal?.nekade ?? 0) + (tal?.andrade ?? 0);
 

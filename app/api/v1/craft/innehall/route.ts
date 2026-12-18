@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, createDrafts, DRAFTS_MAX_CLUBS, type DraftStatus, listDrafts, shopOrigin } from "@/lib/poc/content";
 import { contentSeason, seasonById, seasonOfDesign } from "@/lib/poc/seasons";
@@ -21,11 +22,13 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att skapa innehåll." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: `Ange designen och högst ${DRAFTS_MAX_CLUBS} klubbar.` }, { status: 400 });
   try {
     const { designId, clubIds } = parsed.data;
-    const design = await getDesign(designId);
+    const design = await getDesign(designId, bolag);
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
     const chosen = parsed.data.season ? await seasonById(parsed.data.season) : null;
     const season = chosen ? contentSeason(chosen) : await seasonOfDesign(design);
@@ -41,10 +44,12 @@ export async function POST(req: Request) {
 /** Utkasten, nyast först: `?design=<id>&status=utkast|skickat`. Kräver Crafts inloggning. */
 export async function GET(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const q = new URL(req.url).searchParams;
   const status = (["utkast", "skickat"] as const).find((s) => s === q.get("status")) as DraftStatus | undefined;
   try {
-    return Response.json({ drafts: await listDrafts({ designId: q.get("design") ?? undefined, status }) });
+    return Response.json({ drafts: await listDrafts({ designId: q.get("design") ?? undefined, status, bolag }) });
   } catch (e) {
     console.error("craft/innehall", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte läsa utkasten." }, { status: 500 });

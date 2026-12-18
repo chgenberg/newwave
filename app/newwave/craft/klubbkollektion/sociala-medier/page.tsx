@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import Link from "next/link";
 import { SocialaMedier, SocialaStegrad } from "@/components/poc/craft/SocialaMedier";
 import { designIdsOf, OVERSIKT_SIDA, oversikt } from "@/components/poc/craft/socialaOversikt";
@@ -29,7 +30,7 @@ export default async function SocialaMedierSida({ searchParams }: { searchParams
   let failed = false;
   if (ids.length) {
     try {
-      data = await oversikt(ids, { limit: OVERSIKT_SIDA });
+      data = await oversikt(ids, { limit: OVERSIKT_SIDA, bolag: await aktivtBolag(`${HAR}${har.size ? `?${har}` : ""}`) });
     } catch (e) {
       console.error("craft/klubbkollektion/sociala-medier", ids.join(","), e instanceof Error ? e.message : e);
       failed = true;

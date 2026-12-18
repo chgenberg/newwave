@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { draftImage, draftNewsletter, draftZip, fetchCtx, getDraft, mailText, zipName } from "@/lib/poc/content";
 
@@ -9,8 +10,10 @@ export const maxDuration = 120;
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string; fil: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return new Response("Logga in som Craft.", { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const { id, fil } = await ctx.params;
-  const draft = await getDraft(id).catch(() => null);
+  const draft = await getDraft(id, bolag).catch(() => null);
   if (!draft) return new Response("Hittades inte", { status: 404 });
   try {
     const at = fetchCtx(req);

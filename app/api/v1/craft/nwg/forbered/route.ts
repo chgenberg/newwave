@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { forberedPublicerade, stilar, stilLage } from "@/lib/nwg/stil";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -20,10 +21,12 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return Response.json({ error: "Ogiltig begäran." }, { status: 400 });
   try {
-    return Response.json({ ...(await forberedPublicerade(parsed.data)), lage: await stilLage() });
+    return Response.json({ ...(await forberedPublicerade({ ...parsed.data, bolag })), lage: await stilLage(bolag) });
   } catch (e) {
     console.error("craft/nwg/forbered", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte förbereda produkterna." }, { status: 500 });
@@ -33,7 +36,9 @@ export async function POST(req: Request) {
 /** Läget, och med `?designId=` eller `?clubId=` stilarna som är förberedda (utan filerna). */
 export async function GET(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const q = new URL(req.url).searchParams;
   const [designId, clubId] = [q.get("designId") ?? undefined, q.get("clubId") ?? undefined];
-  return Response.json({ lage: await stilLage(), ...(designId || clubId ? { stilar: await stilar({ designId, clubId, limit: 200 }) } : {}) });
+  return Response.json({ lage: await stilLage(bolag), ...(designId || clubId ? { stilar: await stilar({ designId, clubId, limit: 200, bolag }) } : {}) });
 }

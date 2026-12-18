@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { readJson } from "@/lib/demoLimit";
 import { publicOrigin } from "@/lib/origin";
 import { keyOk, loginPath, roleFromRequest, shopKey } from "@/lib/poc/auth";
@@ -35,14 +36,18 @@ export async function POST(req: Request) {
 
 /** Crafts ordervy: `?clubId=&status=`. Kräver Crafts inloggning eller butikens nyckel, den visar kunduppgifter. */
 export async function GET(req: NextRequest) {
-  if (!(await roleFromRequest(req, "craft")) && !keyOk(req.headers.get("x-api-key"), shopKey())) {
+  // Personalen ser sitt bolags ordrar; butiken med sin nyckel ser alla (den är systemets egen koppling).
+  const personal = await roleFromRequest(req, "craft");
+  if (!personal && !keyOk(req.headers.get("x-api-key"), shopKey())) {
     return Response.json({ error: `Logga in som Craft (${loginPath("craft")}) eller ange butikens API-nyckel (x-api-key)` }, { status: 401 });
   }
+  const bolag = personal ? await bolagFran(req) : null;
+  if (personal && !bolag) return utanBolag();
   const q = req.nextUrl.searchParams;
   const status = q.get("status") || undefined;
   if (status && !STATUSES.includes(status as OrderStatus)) return Response.json({ error: `Okänd status. Välj en av: ${STATUSES.join(", ")}` }, { status: 400 });
   try {
-    return Response.json({ orders: await listOrders({ clubId: q.get("clubId") || undefined, status: status as OrderStatus | undefined }) });
+    return Response.json({ orders: await listOrders({ bolag, clubId: q.get("clubId") || undefined, status: status as OrderStatus | undefined }) });
   } catch (e) {
     return errorResponse(e);
   }

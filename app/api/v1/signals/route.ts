@@ -4,6 +4,7 @@ import { errorMessage } from "@/lib/openai";
 import { matchSignals, weatherSignal } from "@/lib/sources";
 import { clubTrends } from "@/lib/trends";
 import type { Signal, SourceStatus } from "@/lib/types";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 60;
 
@@ -11,6 +12,8 @@ export async function GET(req: Request) {
   const clubId = new URL(req.url).searchParams.get("clubId") ?? "";
   const club = CLUBS[clubId];
   if (!club) return Response.json({ error: "Okänd klubb" }, { status: 404 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
 
   const now = new Date();
   const [trendRes, matchRes, weatherRes] = await Promise.allSettled([clubTrends(club), matchSignals(club, now), weatherSignal(club)]);

@@ -1,4 +1,5 @@
 import { nwgTre, type Tre } from "@/lib/nwg/tre";
+import type { Bolag } from "@/lib/poc/store";
 import { pocClub } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
@@ -88,13 +89,13 @@ export const designIdsOf = (raw: string | string[] | null | undefined): string[]
  * Översikten för designerna. `klubb` ger bara den klubben (sidan läser om en klubb medan fotografierna görs), annars
  * klubbarna från `offset`, `limit` åt gången, i bokstavsordning. Null när ingen av designerna finns.
  */
-export async function oversikt(designIds: string[], opts: { offset?: number; limit?: number; klubb?: string } = {}): Promise<Oversikt | null> {
+export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset?: number; limit?: number; klubb?: string }): Promise<Oversikt | null> {
   const ids = designIds.filter((id) => ID.test(id)).slice(0, OVERSIKT_MAX_DESIGNER);
-  const designs = (await Promise.all(ids.map((id) => getDesign(id).catch(() => null)))).flatMap((d) => (d ? [{ id: d.id, name: d.name }] : []));
+  const designs = (await Promise.all(ids.map((id) => getDesign(id, opts.bolag).catch(() => null)))).flatMap((d) => (d ? [{ id: d.id, name: d.name }] : []));
   if (!designs.length) return null;
   const [productLists, draftLists] = await Promise.all([
-    Promise.all(designs.map((d) => listClubProducts({ designId: d.id, status: "publicerad" }))),
-    Promise.all(designs.map((d) => listDrafts({ designId: d.id, limit: 5000 }))),
+    Promise.all(designs.map((d) => listClubProducts({ designId: d.id, status: "publicerad", bolag: opts.bolag }))),
+    Promise.all(designs.map((d) => listDrafts({ designId: d.id, limit: 5000, bolag: opts.bolag }))),
   ]);
   const products = productLists.flat();
   const drafts = draftLists.flat();

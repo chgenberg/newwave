@@ -158,11 +158,11 @@ export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Pr
       }
       if (res.gjorda >= (opts.max ?? PER_VARV) || (await scenesLeft()) <= 0) break;
       try {
-        if (utkast?.id !== k.id) utkast = await getDraft(k.id);
+        if (utkast?.id !== k.id) utkast = await getDraft(k.id, null);
         // Utkastet kan ha tagits bort eller skickats sedan listan lästes.
         if (!utkast) continue;
         if (mockup?.id !== k.produktId) {
-          const product = await getClubProduct(k.produktId);
+          const product = await getClubProduct(k.produktId, null);
           mockup = { id: k.produktId, bild: product ? await produktMockup(product) : null };
         }
         if (!mockup.bild) throw new Error("produktens bild gick inte att rita");
@@ -241,7 +241,7 @@ export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Pr
     }
     for (let i = 0; i < kvar.length && (gjorda ? Date.now() < gorTill : Date.now() < slut); i += FILM_OMGANG) {
       const omgang = kvar.slice(i, i + FILM_OMGANG);
-      const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), status: "utkast", limit: FILM_OMGANG })).map((d) => [d.id, d]));
+      const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), status: "utkast", limit: FILM_OMGANG, bolag: null })).map((d) => [d.id, d]));
       for (const k of omgang) {
         const d = hela.get(k.id);
         if (!d) continue;

@@ -18,7 +18,7 @@ const RECENT = 20;
 async function withOrders(jobs: JobView[]): Promise<QueueJob[]> {
   const orderIds = [...new Set(jobs.map((j) => j.orderId))];
   const clubIds = [...new Set(jobs.map((j) => j.clubId))];
-  const [orders, clubs] = await Promise.all([Promise.all(orderIds.map((id) => getOrderView(id))), Promise.all(clubIds.map((id) => intersportClub(id)))]);
+  const [orders, clubs] = await Promise.all([Promise.all(orderIds.map((id) => getOrderView(id, null))), Promise.all(clubIds.map((id) => intersportClub(id)))]);
   const orderById = new Map(orders.filter((o) => !!o).map((o) => [o.id, { shipping: o.shipping, cancelReason: o.cancelReason, erpRef: o.erpRef }]));
   const clubName = new Map(clubIds.map((id, i) => [id, clubs[i]?.name ?? id]));
   return jobs.map((j) => ({ ...j, order: orderById.get(j.orderId) ?? {}, clubName: clubName.get(j.clubId) ?? j.clubId }));

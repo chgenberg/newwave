@@ -3,6 +3,7 @@ import { LOGO_PRODUCT_IDS } from "@/lib/logoMerch";
 import { logoPhotos } from "@/lib/logoPhotos";
 import { errorMessage } from "@/lib/openai";
 import { fileUrl } from "@/lib/schemas";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 300;
 
@@ -15,6 +16,8 @@ const Body = z.object({
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "bild");
+  if (sparrad) return sparrad;
   try {
     return Response.json({ photos: await logoPhotos(parsed.data.productId, parsed.data.logo, parsed.data.finish) });
   } catch (err) {

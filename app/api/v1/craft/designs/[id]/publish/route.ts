@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
@@ -30,6 +32,8 @@ const Body = z.object({
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att publicera." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Välj minst en klubb och en produkt." }, { status: 400 });
@@ -42,9 +46,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const skus = parsed.data.skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
   if (!skus.length) return Response.json({ error: "Produkterna finns inte med i flödet just nu. Välj plagg ur New Waves sortiment." }, { status: 400 });
   try {
-    const design = await getDesign(id);
+    const design = await getDesign(id, bolag);
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-    const all = await clubProductDrafts(design, parsed.data.clubIds, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
+    // Bolaget arbetar bara med sina klubbar (lib/konto: klubbar per bolag).
+    const klubbar = await tillatnaKlubbar(bolag, parsed.data.clubIds);
+    if (!klubbar.length) return Response.json({ error: "Klubbarna hör inte till bolaget." }, { status: 403 });
+    const all = await clubProductDrafts(design, klubbar, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
     if (!all.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
     const { ok: drafts, stoppade } = godkandaUtkast(all);
     const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];

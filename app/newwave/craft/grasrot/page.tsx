@@ -5,6 +5,7 @@ import { Info } from "@/components/poc/craft/Info";
 import { GRASROT_CLUBS } from "@/lib/newwave/grasrot/clubs";
 import { emblemSet } from "@/lib/newwave/grasrot/emblem";
 import { FONT_CHECK, fileHref, printChecks } from "@/lib/newwave/grasrot/files";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -19,6 +20,7 @@ const STATUS = {
 } as const;
 
 export default async function GrasrotPage() {
+  await requireRole("craft", "/newwave/craft/grasrot");
   const rows = await Promise.all(
     GRASROT_CLUBS.map(async (club) => {
       try {

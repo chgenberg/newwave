@@ -4,12 +4,14 @@ import { MaterialBoard } from "@/components/newwave/craft/MaterialBoard";
 import { Info } from "@/components/poc/craft/Info";
 import { craftData } from "@/lib/newwave/craft";
 import { materialSuggestions } from "@/lib/newwave/craftAgent";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Craft · Material" };
 
 export default async function CraftMaterial({ searchParams }: { searchParams: Promise<{ klubb?: string; kalla?: string; q?: string }> }) {
+  await requireRole("craft", "/newwave/craft/material");
   const initial = await searchParams;
   const now = new Date().getTime();
   const data = await craftData(now);

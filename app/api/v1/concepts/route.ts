@@ -7,6 +7,7 @@ import { withBrand } from "@/lib/newwave/store";
 import { errorMessage, hasOpenAIKey } from "@/lib/openai";
 import { checkConcept } from "@/lib/rules";
 import { SignalSchema } from "@/lib/schemas";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
 
@@ -15,6 +16,8 @@ const Body = z.object({ clubId: z.string(), signals: z.array(SignalSchema).min(1
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Välj minst en signal" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const listed = CLUBS[parsed.data.clubId];
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });
   const club = await withBrand(listed);

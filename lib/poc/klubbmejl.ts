@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Bolag } from "./store";
 import sharp from "sharp";
 import { type Mail, type MailResult, sendMail } from "@/lib/mail";
 import { esc } from "@/lib/newwave/newsletterHtml";
@@ -49,7 +50,7 @@ const g = globalThis as unknown as {
 function redo(): Promise<void> {
   if (g.pocKlubbmejlSchema?.sql !== SCHEMA) {
     const run = (async () => {
-      await getDraft("");
+      await getDraft("", null);
       await tx(async (db) => {
         await query("SELECT pg_advisory_xact_lock($1::bigint)", [LAS], db);
         await query(SCHEMA, [], db);
@@ -422,7 +423,7 @@ async function bokfor(id: string, till: string[], prov: boolean) {
          WHERE id = $1 AND ($3 = false OR mejl_prov IS DISTINCT FROM false)`,
         [id, JSON.stringify(till), prov],
       );
-      if (!prov) await setDraftStatus(id, "skickat");
+      if (!prov) await setDraftStatus(id, "skickat", null);
       return;
     } catch (e) {
       if (forsok >= 3) {
@@ -487,14 +488,14 @@ async function sand(draft: ContentDraft, lage: KlubbmejlLage, ctx: FetchCtx): Pr
  * nej utan att röra mejltjänsten när den inte är inställd, utskicket är avstängt, klubben saknar adress eller utkastet
  * redan är skickat (ett prov går att skicka ändå). Kastar ContentError med status 404 om utkastet inte finns.
  */
-export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx): Promise<Utfall> {
+export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bolag): Promise<Utfall> {
   const lage = klubbmejlLage();
   const prov = Boolean(lage.provTill);
   const nej = (skal: Skal): Utfall => ({ skickat: false, till: [], prov, skal });
   if (!lage.installt) return nej("inte inställt");
   if (!lage.pa && !prov) return nej("avstängt");
   await redo();
-  const draft = await getDraft(draftId);
+  const draft = await getDraft(draftId, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   if (!draft.mail.to.length) return nej("saknar adress");
   if (prov) return iTur(() => sand(draft, lage, ctx));
@@ -505,7 +506,7 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx): Promise<U
   return iTur(() =>
     tx(async (db) => {
       const [las] = await query<{ ok: boolean }>("SELECT pg_try_advisory_xact_lock($1::int, hashtext($2)) AS ok", [LAS, draftId], db);
-      const nu = las?.ok ? await getDraft(draftId) : null;
+      const nu = las?.ok ? await getDraft(draftId, bolag) : null;
       if (!nu || nu.status === "skickat") return nej("redan skickat");
       if (!nu.mail.to.length) return nej("saknar adress");
       return sand(nu, lage, ctx);
@@ -551,7 +552,7 @@ export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?
   );
   let vantarPaFoton = 0;
   for (const r of rader) {
-    const svar = await skickaKlubbmejl(r.id, ctx).catch((e): Utfall => {
+    const svar = await skickaKlubbmejl(r.id, ctx, null).catch((e): Utfall => {
       console.error(`poc/klubbmejl ${r.id}: ${e instanceof Error ? e.message : e}`);
       return { skickat: false, till: [], prov, skal: "misslyckades" };
     });

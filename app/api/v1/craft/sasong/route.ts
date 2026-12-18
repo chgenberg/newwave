@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError } from "@/lib/poc/content";
@@ -23,8 +24,10 @@ const Body = z.object({
 /** Säsongerna med förslag, och planerna. Kräver Crafts inloggning. */
 export async function GET(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   try {
-    const [seasons, plans] = await Promise.all([seasonRows(), listPlans()]);
+    const [seasons, plans] = await Promise.all([seasonRows(), listPlans(bolag)]);
     return Response.json({ seasons, plans });
   } catch (e) {
     console.error("craft/sasong", e instanceof Error ? e.message : e);
@@ -35,10 +38,12 @@ export async function GET(req: Request) {
 /** Sparar en plan: designen, klubbarna, produkterna och dagen den ska publiceras. Kräver Crafts inloggning. */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att planera." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Planen behöver en design, klubbar, produkter och ett datum." }, { status: 400 });
   try {
-    return Response.json({ plan: await createPlan(parsed.data) });
+    return Response.json({ plan: await createPlan(parsed.data, bolag) });
   } catch (e) {
     if (e instanceof ContentError) return Response.json({ error: e.message }, { status: e.status });
     console.error("craft/sasong", e instanceof Error ? e.message : e);

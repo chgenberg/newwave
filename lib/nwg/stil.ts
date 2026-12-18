@@ -2,7 +2,7 @@ import JSZip from "jszip";
 import { pocClub, readSpec, type GarmentSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import { query, tx } from "@/lib/poc/db";
-import { getClubProduct, getDesign, listClubProducts } from "@/lib/poc/store";
+import { type Bolag, getClubProduct, getDesign, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
 import { isNwgBase } from "./bas";
 import { NwgFel, nwgGet, nwgPutStyle, nwgSetActive } from "./client";
@@ -192,6 +192,9 @@ const toStil = (r: Record<string, unknown>): NwgStil => ({
 });
 
 /** Klubbprodukten ligger på ett av New Waves blankplagg. */
+/** Raden (med kolumnen `design_id`, eventuellt med prefix) hör till bolaget i parametern med numret `n`. */
+const iBolag = (n: number, kol = "design_id") => `($${n}::text IS NULL OR ${kol} IN (SELECT id FROM designs WHERE company_id = $${n}))`;
+
 export function arNwgProdukt(p: Pick<ClubProduct, "kind" | "spec">): GarmentSpec | null {
   const spec = p.kind === "plagg" ? readSpec(p.spec) : null;
   if (!spec || spec.kind !== "plagg") return null;
@@ -227,7 +230,7 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const namn = (typ: string) => underlag.filer.filter((f) => f.typ === typ).map((f) => f.namn);
   const lag = await sparatLag(p.clubId);
   // Kollektionen är designen: trädet hos New Wave blir idrott → klubb → kollektion. Utan namn används id:t som namn där.
-  const design = await getDesign(p.designId);
+  const design = await getDesign(p.designId, null);
   const data = stilData({
     butik: nwgLage().butik,
     klubb: { id: p.clubId, namn: club?.name ?? spec.club.name, idrott: club?.sport ?? "" },
@@ -310,13 +313,13 @@ export async function forberedStil(p: ClubProduct): Promise<NwgStil | null> {
  * (varje stil ritar en PDF och flera bilder). Med `bara: "nya"` hoppas de över som redan är förberedda med den
  * nuvarande versionen av översättningen.
  */
-export async function forberedPublicerade(f: { designId?: string; clubId?: string; max?: number; bara?: "nya" | "alla" } = {}): Promise<{ gjorda: number; kvar: number; forberedda: number; anmarkningar: number; fel: number }> {
+export async function forberedPublicerade(f: { bolag: Bolag; designId?: string; clubId?: string; max?: number; bara?: "nya" | "alla" }): Promise<{ gjorda: number; kvar: number; forberedda: number; anmarkningar: number; fel: number }> {
   const max = Math.max(1, Math.min(f.max ?? 12, 60));
   const ny = f.bara === "alla" ? "" : `AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`;
-  const urval = `FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text IS NULL OR c.design_id = $1) AND ($2::text IS NULL OR c.club_id = $2) ${ny}`;
-  const [{ n }] = await q(`SELECT count(*)::int AS n ${urval}`, [f.designId ?? null, f.clubId ?? null]);
-  const ids = (await q(`SELECT c.id ${urval} ORDER BY c.updated_at, c.id LIMIT $3`, [f.designId ?? null, f.clubId ?? null, max])).map((r) => String(r.id));
-  const nu = ids.length ? await listClubProducts({ ids }) : [];
+  const urval = `FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text IS NULL OR c.design_id = $1) AND ($2::text IS NULL OR c.club_id = $2) AND ${iBolag(3, "c.design_id")} ${ny}`;
+  const [{ n }] = await q(`SELECT count(*)::int AS n ${urval}`, [f.designId ?? null, f.clubId ?? null, f.bolag]);
+  const ids = (await q(`SELECT c.id ${urval} ORDER BY c.updated_at, c.id LIMIT $4`, [f.designId ?? null, f.clubId ?? null, f.bolag, max])).map((r) => String(r.id));
+  const nu = ids.length ? await listClubProducts({ ids, bolag: f.bolag }) : [];
   const out: NwgStil[] = [];
   for (let i = 0; i < nu.length; i += 3) out.push(...(await Promise.all(nu.slice(i, i + 3).map((p) => forberedStil(p)))).flatMap((s) => (s ? [s] : [])));
   const antal = (s: StilStatus) => out.filter((x) => x.status === s).length;
@@ -328,9 +331,9 @@ export async function stil(clubProductId: string): Promise<NwgStil | null> {
   return r ? toStil(r) : null;
 }
 
-export async function stilar(f: { designId?: string; designIds?: string[]; clubId?: string; limit?: number } = {}): Promise<NwgStil[]> {
+export async function stilar(f: { bolag: Bolag; designId?: string; designIds?: string[]; clubId?: string; limit?: number }): Promise<NwgStil[]> {
   const designer = f.designIds?.length ? f.designIds : f.designId ? [f.designId] : null;
-  const rows = await q(`SELECT ${RAD} FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text IS NULL OR club_id = $2) ORDER BY prepared_at DESC, club_product_id LIMIT $3`, [designer, f.clubId ?? null, Math.min(f.limit ?? 50, 500)]);
+  const rows = await q(`SELECT ${RAD} FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text IS NULL OR club_id = $2) AND ${iBolag(4)} ORDER BY prepared_at DESC, club_product_id LIMIT $3`, [designer, f.clubId ?? null, Math.min(f.limit ?? 50, 500), f.bolag]);
   return rows.map(toStil);
 }
 
@@ -356,18 +359,18 @@ export type StilSummor = {
   begarda: number;
 };
 
-/** Hur många stilar som står i varje läge, för alla eller för några designer. */
-export async function stilLage(designIds?: string[]): Promise<StilSummor> {
+/** Hur många stilar som står i varje läge, för bolagets alla designer eller för några av dem. */
+export async function stilLage(bolag: Bolag, designIds?: string[]): Promise<StilSummor> {
   const d = designIds?.length ? designIds : null;
   const rows = await q(
     `SELECT ${LAGE_SQL} AS lage, count(*)::int AS n, (count(*) FILTER (WHERE begard IS NOT NULL))::int AS b,
        (count(*) FILTER (WHERE av_skal = 'ny'))::int AS ny, (count(*) FILTER (WHERE sent_finger IS DISTINCT FROM fingeravtryck))::int AS andrad
-     FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) GROUP BY 1`,
-    [d],
+     FROM nwg_styles WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ${iBolag(2)} GROUP BY 1`,
+    [d, bolag],
   );
   const av = rows.find((r) => r.lage === "avstängd");
   const n = (l: StilLage) => Number(rows.find((r) => r.lage === l)?.n ?? 0);
-  const [{ vantar }] = await q(`SELECT count(*)::int AS vantar FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text[] IS NULL OR c.design_id = ANY($1)) AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`, [d]);
+  const [{ vantar }] = await q(`SELECT count(*)::int AS vantar FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text[] IS NULL OR c.design_id = ANY($1)) AND ${iBolag(2, "c.design_id")} AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`, [d, bolag]);
   return {
     forberedda: n("förberedd") + n("kontrollerad") + n("nekad"),
     kontrollerade: n("kontrollerad"),
@@ -385,15 +388,15 @@ export async function stilLage(designIds?: string[]): Promise<StilSummor> {
 }
 
 /** Allt som skulle skickas för klubbprodukten, byggt på nytt: JSON:en och filerna. */
-export async function stilUnderlag(clubProductId: string): Promise<(Byggd & { produkt: ClubProduct }) | null> {
-  const p = await getClubProduct(clubProductId);
+export async function stilUnderlag(clubProductId: string, bolag: Bolag): Promise<(Byggd & { produkt: ClubProduct }) | null> {
+  const p = await getClubProduct(clubProductId, bolag);
   const spec = p ? arNwgProdukt(p) : null;
   return p && spec ? { ...(await bygg(p, spec)), produkt: p } : null;
 }
 
 /** Paketet att titta på: precis det som skulle gå i anropet, som en zip med en förklaring. */
-export async function stilPaket(clubProductId: string): Promise<{ namn: string; data: Buffer } | null> {
-  const b = await stilUnderlag(clubProductId);
+export async function stilPaket(clubProductId: string, bolag: Bolag): Promise<{ namn: string; data: Buffer } | null> {
+  const b = await stilUnderlag(clubProductId, bolag);
   if (!b) return null;
   const zip = new JSZip();
   zip.file("data.json", JSON.stringify(b.data, null, 2));
@@ -481,7 +484,7 @@ async function kontrollera(p: ClubProduct): Promise<{ klar: Klar; stil: NwgStil 
  * är påslagen (`NWG_SEND=dryrun` eller `1`); annars står skälet i stilens `nwFel`.
  */
 export async function kontrolleraStil(clubProductId: string): Promise<NwgStil | null> {
-  const p = await getClubProduct(clubProductId);
+  const p = await getClubProduct(clubProductId, null);
   return p ? (await kontrollera(p)).stil : null;
 }
 
@@ -576,7 +579,7 @@ const LAS_MIN = 10;
  * kontrolleras inte igen, och en som redan ligger där med samma innehåll laddas inte upp igen. Avstängning och
  * påslagning gäller bara stilar som ligger hos New Wave. Utan urval begärs ingenting.
  */
-export async function begar(f: { designIds?: string[]; ids?: string[] }, vad: Begaran): Promise<{ begarda: number; skal?: string }> {
+export async function begar(f: { bolag: Bolag; designIds?: string[]; ids?: string[] }, vad: Begaran): Promise<{ begarda: number; skal?: string }> {
   const lage = nwgLage();
   if (vad === "kontroll" ? !lage.kontrollerar : !lage.skickar) return { begarda: 0, skal: vad === "kontroll" ? "Kontrollen hos New Wave är avstängd." : "Uppladdningen till New Wave är avstängd." };
   const [designer, ids] = [f.designIds?.length ? f.designIds : null, f.ids?.length ? f.ids : null];
@@ -591,17 +594,17 @@ export async function begar(f: { designIds?: string[]; ids?: string[] }, vad: Be
           }`;
   const rows = await q(
     `UPDATE nwg_styles SET begard = $3, begard_at = now(), forsok = 0, nasta_at = NULL, last_till = NULL, av_skal = CASE WHEN $3 = 'av' THEN 'craft' ELSE av_skal END
-     WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) AND ${villkor} RETURNING club_product_id`,
-    [designer, ids, vad],
+     WHERE ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) AND ${villkor} AND ${iBolag(4)} RETURNING club_product_id`,
+    [designer, ids, vad, f.bolag],
   );
   return { begarda: rows.length };
 }
 
 /** Avbryter det som är begärt och inte utfört för designerna eller stilarna. */
-export async function avbrytBegarda(f: { designIds?: string[]; ids?: string[] }): Promise<number> {
+export async function avbrytBegarda(f: { bolag: Bolag; designIds?: string[]; ids?: string[] }): Promise<number> {
   const [designer, ids] = [f.designIds?.length ? f.designIds : null, f.ids?.length ? f.ids : null];
   if (!designer && !ids) return 0;
-  return (await q("UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) RETURNING club_product_id", [designer, ids])).length;
+  return (await q(`UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND ($1::text[] IS NULL OR design_id = ANY($1)) AND ($2::text[] IS NULL OR club_product_id = ANY($2)) AND ${iBolag(3)} RETURNING club_product_id`, [designer, ids, f.bolag])).length;
 }
 
 /**
@@ -621,7 +624,7 @@ async function utfor(clubProductId: string, vad: Begaran): Promise<void> {
   try {
     if (vad === "av" || vad === "pa") klar = await sattAktiv(clubProductId, vad === "pa");
     else {
-      const p = await getClubProduct(clubProductId);
+      const p = await getClubProduct(clubProductId, null);
       // Produkten finns inte kvar eller är inte publicerad längre: det finns inget att kontrollera eller ladda upp.
       if (!p || p.status !== "publicerad") klar = "klar";
       else klar = vad === "kontroll" ? (await kontrollera(p)).klar : await laddaUpp(p);

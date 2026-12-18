@@ -26,6 +26,10 @@ type Props = {
   demo?: { href: string; label: string };
   /** Fler länkar i toppraden, före demoknappen – t.ex. Prisbevakning. */
   lankar?: { href: string; label: string }[];
+  /** Namnet före brödsmulorna, om det inte är portalens (t.ex. bolaget man arbetar i). */
+  etikett?: string;
+  /** Den inloggade användaren (lib/konto): en rund knapp längst till höger som leder till kontot och bytet av bolag. */
+  konto?: { href: string; namn: string };
   /** Innehållets största bredd i px. */
   width: number;
   /**
@@ -37,7 +41,7 @@ type Props = {
 };
 
 /** Dashboardens skal, samma som designstudion: kort på grå botten, toppraden och två infällda menyer till vänster. */
-export function DashShell({ portal, base, home = base, items, label, title, subtitle, logo, overview, badge, badges, cta, demo, lankar = [], width, enkel = false, children }: Props) {
+export function DashShell({ portal, base, home = base, items, label, title, subtitle, logo, overview, badge, badges, cta, demo, lankar = [], etikett, konto, width, enkel = false, children }: Props) {
   const nav = { base, home, items, label, overview, badge, badges };
   return (
     <>
@@ -54,7 +58,7 @@ export function DashShell({ portal, base, home = base, items, label, title, subt
                   <HubSwitch active={portal} bar />
                 </span>
               )}
-              <span className={enkel ? "shrink-0" : "hidden shrink-0 min-[900px]:inline"}>{targetShort(portal)}</span>
+              <span className={enkel ? "shrink-0" : "hidden shrink-0 min-[900px]:inline"}>{etikett ?? targetShort(portal)}</span>
               <span aria-hidden className="text-[#C9C7C0]">/</span>
               <DashCrumb base={base} home={home} items={items} overview={overview} />
             </div>
@@ -86,6 +90,16 @@ export function DashShell({ portal, base, home = base, items, label, title, subt
                   <span className="block max-w-[180px] truncate text-[12px] text-[#6F6B63]">{subtitle}</span>
                 </span>
               </Link>
+              {konto ? (
+                <Link
+                  href={konto.href}
+                  title={konto.namn}
+                  aria-label={`${konto.namn} – ditt konto`}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#F2F2EF] text-[13.5px] font-semibold text-[#111] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.3)]"
+                >
+                  {konto.namn.trim().slice(0, 1).toUpperCase()}
+                </Link>
+              ) : null}
             </div>
           </header>
 

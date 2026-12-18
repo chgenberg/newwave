@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, fetchCtx, getDraft } from "@/lib/poc/content";
 import { byggKlubbmejl, forhandsvisning, type Skal, skickaKlubbmejl } from "@/lib/poc/klubbmejl";
@@ -13,8 +14,10 @@ const CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const { id } = await ctx.params;
-  const draft = await getDraft(id).catch(() => null);
+  const draft = await getDraft(id, bolag).catch(() => null);
   if (!draft) return Response.json({ error: "Utkastet finns inte." }, { status: 404 });
   try {
     const mejl = await byggKlubbmejl(draft, fetchCtx(req));
@@ -42,9 +45,11 @@ const NEJ: Record<Skal, string> = {
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   try {
-    const svar = await skickaKlubbmejl(id, fetchCtx(req));
+    const svar = await skickaKlubbmejl(id, fetchCtx(req), bolag);
     if (svar.skickat) return Response.json({ skickat: true, prov: svar.prov, antal: svar.till.length });
     const skal = svar.skal ?? "misslyckades";
     return Response.json({ skickat: false, prov: svar.prov, skal, error: NEJ[skal] }, { status: skal === "misslyckades" ? 502 : 409 });

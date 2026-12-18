@@ -129,23 +129,23 @@ async function main() {
       [draftId, JSON.stringify(till), publik, PUBLIK],
     );
   const laget = async (draftId: string) => {
-    const d = await C.getDraft(draftId);
+    const d = await C.getDraft(draftId, null);
     return { status: d?.status, utskick: (await K.mejlUtskick([draftId])).get(draftId) };
   };
 
   try {
     for (const r of fore) await stall(r.id as string, r.id === id ? KLUBBEN : []);
-    const utkast = (await C.getDraft(id))!;
+    const utkast = (await C.getDraft(id, null))!;
     console.log(`Utkastet ${id}: ${utkast.clubName}, ”${utkast.designName}”, ${utkast.products.length} produkter. Mottagare under provet: ${KLUBBEN.join(", ")}.`);
 
     rubrik("a) Ingenting inställt");
     miljo();
     let lage = K.klubbmejlLage();
     rad(!lage.installt && !lage.pa && lage.provTill === null, "läget säger att mejltjänsten inte är inställd", `saknas: ${lage.saknas.join("; ")}`);
-    let ut = await K.skickaKlubbmejl(id, ctx);
+    let ut = await K.skickaKlubbmejl(id, ctx, null);
     rad(!ut.skickat && ut.skal === "inte inställt" && fangade.length === 0, "nej utan att röra transporten", `skäl: ${ut.skal}`);
     miljo({ RESEND_API_KEY: "prov-nyckel", KLUBBMEJL_SEND: "1" });
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     rad(!ut.skickat && ut.skal === "inte inställt" && fangade.length === 0, "nyckel och KLUBBMEJL_SEND=1 men ingen avsändare: nej", `skäl: ${ut.skal}`);
 
     rubrik("b) Nyckel och avsändare, men utskicket inte påslaget och ingen provadress");
@@ -153,22 +153,22 @@ async function main() {
     miljo(grund);
     lage = K.klubbmejlLage();
     rad(lage.installt && !lage.pa && lage.provTill === null, "inställt men inte påslaget");
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     rad(!ut.skickat && ut.skal === "avstängt" && fangade.length === 0, "nej utan att röra transporten", `skäl: ${ut.skal}`);
     for (const v of ["0", "true", "ja", " 1"]) {
       miljo({ ...grund, KLUBBMEJL_SEND: v });
-      ut = await K.skickaKlubbmejl(id, ctx);
+      ut = await K.skickaKlubbmejl(id, ctx, null);
       rad(!ut.skickat && ut.skal === "avstängt" && fangade.length === 0, `KLUBBMEJL_SEND="${v}" slår inte på utskicket`);
     }
     miljo({ ...grund, KLUBBMEJL_SEND: "1", KLUBBMEJL_PROV_TILL: "prov(at)example.com" });
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     rad(!ut.skickat && ut.skal === "inte inställt" && fangade.length === 0, "felskriven provadress stänger utskicket, även med KLUBBMEJL_SEND=1", `saknas: ${K.klubbmejlLage().saknas.join("; ")}`);
     const batchAv = await K.skickaDesign(designId, ctx);
     rad(batchAv.skickade === 0 && fangade.length === 0, "inte heller hela designen skickas");
 
     rubrik("c) Provadress");
     miljo({ ...grund, KLUBBMEJL_PROV_TILL: PROV_TILL, KLUBBMEJL_BCC: "kopia@example.com" });
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     let [f] = fangade;
     rad(ut.skickat && ut.prov && fangade.length === 1, "ett enda mejl lämnades till transporten", `${fangade.length} mejl`);
     rad(samma(f?.mejl.to, [PROV_TILL]) && !f?.mejl.bcc, "det gick bara till provadressen, utan kopia", `till: ${JSON.stringify(f?.mejl.to)}`);
@@ -179,7 +179,7 @@ async function main() {
     const provHtml = f?.mejl.html ?? "";
     tom();
     miljo({ ...grund, KLUBBMEJL_PROV_TILL: PROV_TILL, KLUBBMEJL_SEND: "1" });
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     nu = await laget(id);
     rad(ut.skickat && ut.prov && fangade.length === 1 && samma(fangade[0].mejl.to, [PROV_TILL]) && nu.status === "utkast", "med KLUBBMEJL_SEND=1 också: provadressen går före, utkastet är kvar som utkast");
     tom();
@@ -188,11 +188,11 @@ async function main() {
     const skarpt = { ...grund, KLUBBMEJL_SEND: "1", KLUBBMEJL_REPLY_TO: "svar@example.com", KLUBBMEJL_BCC: "kopia@example.com" };
     miljo(skarpt);
     if (/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(utkast.shopUrl)) {
-      ut = await K.skickaKlubbmejl(id, ctx);
+      ut = await K.skickaKlubbmejl(id, ctx, null);
       rad(!ut.skickat && ut.skal === "misslyckades" && fangade.length === 0, "utkast vars länkar går till den här datorn skickas inte skarpt", utkast.shopUrl);
       await stall(id, KLUBBEN, true);
     }
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     [f] = fangade;
     rad(ut.skickat && !ut.prov && fangade.length === 1, "ett enda mejl lämnades till transporten", `${fangade.length} mejl`);
     rad(samma(f?.mejl.to, KLUBBEN) && samma(ut.till, KLUBBEN), "det gick till klubbens adresser, alla i samma mejl", `till: ${JSON.stringify(f?.mejl.to)}`);
@@ -204,16 +204,16 @@ async function main() {
     tom();
 
     rubrik("e) En gång till");
-    ut = await K.skickaKlubbmejl(id, ctx);
+    ut = await K.skickaKlubbmejl(id, ctx, null);
     rad(!ut.skickat && ut.skal === "redan skickat" && fangade.length === 0, "nej utan att röra transporten", `skäl: ${ut.skal}`);
-    await C.setDraftStatus(id, "utkast");
-    const tva = await Promise.all([K.skickaKlubbmejl(id, ctx), K.skickaKlubbmejl(id, ctx)]);
+    await C.setDraftStatus(id, "utkast", null);
+    const tva = await Promise.all([K.skickaKlubbmejl(id, ctx, null), K.skickaKlubbmejl(id, ctx, null)]);
     rad(fangade.length === 1 && tva.filter((x) => x.skickat).length === 1 && tva.some((x) => x.skal === "redan skickat"), "två anrop samtidigt ger ett mejl", `${fangade.length} mejl, svar: ${tva.map((x) => (x.skickat ? "skickat" : x.skal)).join(" och ")}`);
     rad(fangade[0]?.mejl.idempotencyKey === skarptMejl?.idempotencyKey, "samma mejl får samma nyckel, så att mejltjänsten känner igen en dubblett");
     tom();
 
     rubrik("f) Mejlet");
-    const aktuellt = (await C.getDraft(id))!;
+    const aktuellt = (await C.getDraft(id, null))!;
     const mejl = await K.byggKlubbmejl(aktuellt, ctx);
     const storlek = K.mejlStorlek(mejl);
     rad(storlek < 8 * 1024 * 1024, "hela mejlet väger under 8 MB som det skickas", `${(storlek / 1024 / 1024).toFixed(2)} MB, varav HTML ${(Buffer.byteLength(mejl.html) / 1024).toFixed(0)} kB`);

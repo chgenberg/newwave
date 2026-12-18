@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { roleFromRequest } from "@/lib/poc/auth";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { variantLabel } from "@/components/poc/craft/variants";
 import { nwgTreSpec, tryckUrlSpec } from "@/lib/nwg/tre";
 import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, VariantChoices, ZoneChoices } from "@/lib/poc/build";
@@ -28,11 +30,14 @@ const Body = z.object({
  * "stoppad" eller "ogranskad" skapas inte) och `tre` (det 3D-vyn behöver).
  */
 export async function POST(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || (!parsed.data.designId && !parsed.data.template)) return Response.json({ error: "Välj en design, produkter och klubbar." }, { status: 400 });
   const { designId, template, clubIds, skus, colors, variants, zones } = parsed.data;
   const design: Design | null = designId
-    ? await getDesign(designId).catch(() => null)
+    ? await getDesign(designId, bolag).catch(() => null)
     : { id: "forhandsvisning", name: "Förhandsvisning", source: { type: "ordmall", template: template! }, createdAt: new Date(0).toISOString() };
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts) och visas inte heller i förhandsvisningen.

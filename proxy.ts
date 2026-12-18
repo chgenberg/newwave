@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ACCESS_COOKIE, hasAccess, isOpen, LOGIN_PATH } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
+import { giltigKaka, KAKA } from "@/lib/konto/kaka";
 import { CLUB_MAX_AGE, clubAccess } from "@/lib/newwave/clubLink";
 import { ALIAS_HOSTS, SITE } from "@/lib/newwave/site";
 import { DEMO_PARAM, isWorkspaceId, WS_COOKIE, WS_MAX_AGE } from "@/lib/newwave/workspaceId";
 import { isVisitorId, newVisitorId, VISITOR_COOKIE, VISITOR_MAX_AGE } from "@/lib/visits";
 
+/** In släpps öppna sidor, den som har demots lösenord och den som är inloggad med ett personligt konto (lib/konto). */
 async function authorized(request: NextRequest) {
-  return isOpen(request.nextUrl.pathname) || hasAccess(request.cookies.get(ACCESS_COOKIE)?.value);
+  return isOpen(request.nextUrl.pathname) || (await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value)) || giltigKaka(request.cookies.get(KAKA)?.value);
 }
 
 export async function proxy(request: NextRequest) {

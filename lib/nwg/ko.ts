@@ -26,7 +26,7 @@ export async function korNwgKo(opts: { maxMs?: number } = {}): Promise<KoResulta
   const res: KoResultat = { forberedda: 0, anmarkningar: 0, fel: 0, vantar: 0, skickade: 0 };
   try {
     for (let kvar = 1; kvar > 0 && Date.now() < slut; ) {
-      const r = await forberedPublicerade({ max: 6 });
+      const r = await forberedPublicerade({ max: 6, bolag: null });
       res.forberedda += r.forberedda;
       res.anmarkningar += r.anmarkningar;
       res.fel += r.fel;
@@ -34,7 +34,7 @@ export async function korNwgKo(opts: { maxMs?: number } = {}): Promise<KoResulta
     }
     // Det som är begärt hos New Wave, i tiden som är kvar (minst några sekunder).
     res.skickade = (await korBegarda({ maxMs: Math.max(8_000, slut - Date.now()) })).gjorda;
-    res.vantar = (await stilLage()).vantar;
+    res.vantar = (await stilLage(null)).vantar;
     if (res.forberedda || res.anmarkningar || res.fel || res.skickade) console.log(`nwg/kö: ${res.forberedda} förberedda, ${res.anmarkningar} med anmärkning, ${res.fel} fel, ${res.vantar} väntar${res.skickade ? `, ${res.skickade} utförda hos New Wave` : ""}`);
     return res;
   } finally {

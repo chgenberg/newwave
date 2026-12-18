@@ -1,3 +1,4 @@
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { nwgLage } from "@/lib/nwg/config";
 import { avbrytBegarda, BEGARAN, begar, korBegarda, stilar, stilLage } from "@/lib/nwg/stil";
@@ -28,13 +29,15 @@ const lage = () => {
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return Response.json({ error: "Ogiltig begäran." }, { status: 400 });
   const { designIds, ids, vad } = parsed.data;
   try {
-    const begart = vad === "avbryt" ? { begarda: await avbrytBegarda({ designIds, ids }) } : vad ? await begar({ designIds, ids }, vad) : null;
+    const begart = vad === "avbryt" ? { begarda: await avbrytBegarda({ designIds, ids, bolag }) } : vad ? await begar({ designIds, ids, bolag }, vad) : null;
     if (vad !== "avbryt") await korBegarda({ maxMs: 20_000 });
-    return Response.json({ ...(begart ?? {}), summor: await stilLage(designIds), lage: lage() });
+    return Response.json({ ...(begart ?? {}), summor: await stilLage(bolag, designIds), lage: lage() });
   } catch (e) {
     console.error("craft/nwg/newwave", e instanceof Error ? e.message : e);
     return Response.json({ error: "Det gick inte att nå New Wave just nu." }, { status: 500 });
@@ -44,10 +47,12 @@ export async function POST(req: Request) {
 /** Läget för kollektionens designer (`?design=a,b`), och produkterna som New Wave nekat eller som har fel. */
 export async function GET(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   const designIds = (new URL(req.url).searchParams.get("design") ?? "").split(",").filter((x) => Id.safeParse(x).success).slice(0, 50);
-  const rader = designIds.length ? await stilar({ designIds, limit: 500 }) : [];
+  const rader = designIds.length ? await stilar({ designIds, limit: 500, bolag }) : [];
   return Response.json({
-    summor: await stilLage(designIds.length ? designIds : undefined),
+    summor: await stilLage(bolag, designIds.length ? designIds : undefined),
     lage: lage(),
     stilar: rader.map((s) => ({ clubProductId: s.clubProductId, clubId: s.clubId, produktnummer: s.produktnummer, lage: s.lage, ...(s.nwFel ? { nwFel: s.nwFel } : {}), ...(s.begard ? { begard: s.begard } : {}) })),
   });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { normalizeArt } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
@@ -23,9 +24,12 @@ const view = (d: Design) => ({
   createdAt: d.createdAt,
 });
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   try {
-    return Response.json({ designs: (await listDesigns()).map(view) });
+    return Response.json({ designs: (await listDesigns(bolag)).map(view) });
   } catch (e) {
     console.error("craft/designs", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte läsa designerna." }, { status: 500 });
@@ -39,6 +43,8 @@ export async function GET() {
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att spara designer." }, { status: 401 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
   try {
     if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
       if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 100_000) return Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
@@ -50,7 +56,7 @@ export async function POST(req: Request) {
       if (!IMAGE.test(file.type) && !/\.(png|jpe?g|webp|svg)$/i.test(file.name)) return Response.json({ error: "Välj en PNG-, JPG-, WEBP- eller SVG-fil." }, { status: 400 });
       const png = await normalizeArt(Buffer.from(await file.arrayBuffer())).catch(() => null);
       if (!png) return Response.json({ error: "Kunde inte läsa bilden." }, { status: 400 });
-      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}` } });
+      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}` }, companyId: bolag });
       return Response.json({ design: view(design) });
     }
     const parsed = Wordmark.safeParse(await req.json().catch(() => null));
@@ -59,13 +65,13 @@ export async function POST(req: Request) {
     if (!template) return Response.json({ error: "Wordmarket finns inte." }, { status: 404 });
     // En mall som Craft själv importerat delas, så att klubbarnas shoppar och tryckeriet kan rita den.
     if (template.source !== "inbyggd") await publishTemplates([template.id]);
-    const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id, ...(parsed.data.demo ? { demo: true } : {}) } });
+    const design = await insertDesign({ name: parsed.data.name, source: { type: "ordmall", template: template.id, ...(parsed.data.demo ? { demo: true } : {}) }, companyId: bolag });
     if (parsed.data.demo) {
       // En demokollektion i taget: de tidigare tas ur klubbarnas shoppar, så att samma produkter inte står där flera
       // gånger efter några genomgångar. Fotografierna ligger kvar och återanvänds (lib/poc/content.ts).
       try {
-        const gamla = await query("SELECT id FROM designs WHERE source->>'demo' = 'true' AND id <> $1", [design.id]);
-        for (const g of gamla) await setClubProducts({ designId: String(g.id), from: ["publicerad"] }, { status: "borttagen" });
+        const gamla = await query("SELECT id FROM designs WHERE source->>'demo' = 'true' AND id <> $1 AND company_id = $2", [design.id, bolag]);
+        for (const g of gamla) await setClubProducts({ designId: String(g.id), from: ["publicerad"], bolag }, { status: "borttagen" });
       } catch (e) {
         console.error("craft/designs: äldre demokollektioner gick inte att ta ur shopparna –", e instanceof Error ? e.message : e);
       }

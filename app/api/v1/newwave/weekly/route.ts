@@ -8,6 +8,7 @@ import { withBrand } from "@/lib/newwave/store";
 import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
 import { checkConcept, passesAll } from "@/lib/rules";
 import type { Club, Concept } from "@/lib/types";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
 
@@ -59,6 +60,8 @@ const demoScores = (concepts: Concept[]): Score[] =>
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const listed = CLUBS[parsed.data.clubId];
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });
   const club = await withBrand(listed);

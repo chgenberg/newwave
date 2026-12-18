@@ -9,7 +9,7 @@ import { alert } from "./hub/alert";
 import { enqueue, later, lockItem, markSubmitDone, processOutboxItem, requeue, sendSoon, stopItem, type OutboxOutcome } from "./hub/outbox";
 import { checkStock, releaseStock, reserveStock, type StockLine } from "./hub/stock";
 import type { HubOrderStatusData } from "./hub/types";
-import { addEvent, getJob, getOrderView, listClubProducts, type JobView } from "./store";
+import { addEvent, type Bolag, getJob, getOrderView, listClubProducts, type JobView } from "./store";
 import { PRODUCER_OF, type ClubProduct, type JobStatus, type NewOrder, type Order, type OrderLine, type OrderStatus, type OrderView, type Producer, type ProductionJob } from "./types";
 
 export { producerKeyOk };
@@ -107,7 +107,7 @@ async function orderWithRef(ref: string, hash: string): Promise<{ order: OrderVi
   const [r] = await query<{ id: string; token: string; request_hash: string | null }>("SELECT id, token, request_hash FROM orders WHERE channel = 'intersport' AND external_ref = $1", [ref]);
   if (!r) return null;
   if (r.request_hash !== hash) throw new PocError(`Butikens ordernummer ${ref} finns redan, med ett annat innehåll. Använd ett nytt nummer för en ny order.`, 409);
-  return { order: (await getOrderView(r.id))!, token: r.token, existing: true };
+  return { order: (await getOrderView(r.id, null))!, token: r.token, existing: true };
 }
 
 const isUniqueViolation = (e: unknown, constraint: string) => (e as { code?: string; constraint?: string })?.code === "23505" && (e as { constraint?: string }).constraint === constraint;
@@ -140,7 +140,7 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
     if (old) return old;
   }
 
-  const products = new Map((await listClubProducts({ ids: [...new Set(n.lines.map((l) => l.clubProductId))] })).map((p) => [p.id, p]));
+  const products = new Map((await listClubProducts({ ids: [...new Set(n.lines.map((l) => l.clubProductId))], bolag: null })).map((p) => [p.id, p]));
   const issues: { path: string; message: string }[] = [];
   const lines: OrderLine[] = [];
   n.lines.forEach((l, i) => {
@@ -161,6 +161,10 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
     lines.push({ id: newId("ln"), clubProductId: p.id, sku: p.sku, kind: p.kind, title: p.title, size, qty: l.qty, unitSek: p.priceSek });
   });
   if (issues.length) throw new PocError("Ordern innehåller produkter som inte kan säljas", 400, issues);
+  // En order hör till ett bolag: produkterna får inte komma från olika bolags designer.
+  const bolagen = await query<{ company_id: string }>("SELECT DISTINCT company_id FROM designs WHERE id = ANY($1)", [[...new Set([...products.values()].map((p) => p.designId))]]);
+  if (bolagen.length !== 1) throw new PocError("Ordern blandar produkter från olika bolag. Lägg en order per bolag.", 400);
+  const companyId = bolagen[0].company_id;
 
   // Lagret från hubben: en artikel utan saldo säljs som förut (obegränsat).
   const stock = await checkStock(stockLines(lines, products));
@@ -179,9 +183,9 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
       const [{ seq }] = await query<{ seq: string }>("SELECT nextval('order_number_seq') AS seq", [], db);
       const number = `IS-${seq}`;
       await query(
-        `INSERT INTO orders (id, number, channel, club_id, customer, total_sek, status, token, shipping, external_ref, request_hash)
-         VALUES ($1, $2, 'intersport', $3, $4, $5, 'mottagen', $6, $7, $8, $9)`,
-        [id, number, n.clubId, JSON.stringify(n.customer), totalSek, token, JSON.stringify(ship), ref ?? null, hash],
+        `INSERT INTO orders (id, number, channel, club_id, customer, total_sek, status, token, shipping, external_ref, request_hash, company_id)
+         VALUES ($1, $2, 'intersport', $3, $4, $5, 'mottagen', $6, $7, $8, $9, $10)`,
+        [id, number, n.clubId, JSON.stringify(n.customer), totalSek, token, JSON.stringify(ship), ref ?? null, hash, companyId],
         db,
       );
       await query(
@@ -216,7 +220,7 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
   }
 
   sendSoon(outboxId);
-  const order = (await getOrderView(id))!;
+  const order = (await getOrderView(id, null))!;
   console.log("poc/orders", order.number, order.clubId, ref ?? "-", `${order.totalSek} kr`, `${order.lines.length} rader`);
   return { order, token, existing: false };
 }
@@ -256,7 +260,7 @@ type LockedOrder = { id: string; number: string; status: OrderStatus; erp_ref: s
 async function confirmLocked(db: Db, o: LockedOrder, erpRef: string | undefined): Promise<{ jobIds: string[]; lines: OrderLine[] }> {
   await query("UPDATE orders SET erp_ref = COALESCE($2, erp_ref), status = 'bekräftad', updated_at = now() WHERE id = $1", [o.id, erpRef ?? null], db);
   await addEvent({ orderId: o.id, actor: "affärssystem", text: erpRef ? `Bekräftad i Crafts affärssystem (${erpRef})` : "Bekräftad i Crafts affärssystem" }, db);
-  const view = (await getOrderView(o.id, db))!;
+  const view = (await getOrderView(o.id, null, db))!;
   return { jobIds: await createJobs(db, o.id, view.lines), lines: view.lines };
 }
 
@@ -264,7 +268,7 @@ async function confirmLocked(db: Db, o: LockedOrder, erpRef: string | undefined)
 async function afterConfirmed(number: string, jobIds: string[], lines: OrderLine[]) {
   filesLater(jobIds);
   try {
-    const products = new Map((await listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))] })).map((p) => [p.id, p]));
+    const products = new Map((await listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))], bolag: null })).map((p) => [p.id, p]));
     await reserveStock(stockLines(lines, products), number);
   } catch (e) {
     await alert(`lager-avrakning:${number}`, `Lagret kunde inte räknas av för ${number}: ${e instanceof Error ? e.message : e}`);
@@ -305,9 +309,9 @@ export async function confirmOrder(orderId: string, erpRef?: string): Promise<{ 
  * försök i ett dygn, och första försöket görs direkt. Ger ordern och utfallet. 409 om ordern inte väntar på
  * bekräftelse eller skickas just nu.
  */
-export async function resendToHub(id: string): Promise<{ order: OrderView; outcome: OutboxOutcome }> {
+export async function resendToHub(id: string, bolag: Bolag): Promise<{ order: OrderView; outcome: OutboxOutcome }> {
   const itemId = await tx(async (db) => {
-    const [o] = await query<LockedOrder>("SELECT id, number, status, erp_ref FROM orders WHERE id = $1 OR number = $1 FOR UPDATE", [id], db);
+    const [o] = await query<LockedOrder>("SELECT id, number, status, erp_ref FROM orders WHERE (id = $1 OR number = $1) AND ($2::text IS NULL OR company_id = $2) FOR UPDATE", [id, bolag], db);
     if (!o) throw new PocError("Ordern finns inte", 404);
     if (o.status === "avbruten") throw new PocError("Ordern är avbruten och skickas inte till affärssystemet", 409);
     if (o.status !== "mottagen") throw new PocError(`Ordern är redan bekräftad i Crafts affärssystem (${o.erp_ref ?? "utan ordernummer"})`, 409);
@@ -317,15 +321,15 @@ export async function resendToHub(id: string): Promise<{ order: OrderView; outco
     return { item, orderId: o.id };
   });
   const outcome = await processOutboxItem(itemId.item);
-  return { order: (await getOrderView(itemId.orderId))!, outcome };
+  return { order: (await getOrderView(itemId.orderId, null))!, outcome };
 }
 
 /**
  * Som `resendToHub`, men ger ordern bara när hubben tagit emot den (bekräftad, eller mottagen och väntar på
  * bekräftelse). Svarar hubben fortfarande inte blir det 502; ordern ligger då kvar i utkorgen och skickas igen av sig själv.
  */
-export async function retryErp(id: string): Promise<OrderView> {
-  const { order, outcome } = await resendToHub(id);
+export async function retryErp(id: string, bolag: Bolag): Promise<OrderView> {
+  const { order, outcome } = await resendToHub(id, bolag);
   if (outcome.result === "väntar") throw new PocError(`Crafts affärssystem svarar fortfarande inte (${outcome.error}). Ordern ligger kvar i utkorgen och skickas igen automatiskt.`, 502);
   if (outcome.result === "misslyckad") throw new PocError(`New Waves hubb tog inte emot ordern: ${outcome.error}`, 502);
   if (outcome.result === "stoppad") throw new PocError("Ordern avbröts medan den skickades", 409);
@@ -367,10 +371,10 @@ async function cancelAtHub(db: Db, o: { id: string; number: string; status: Orde
  * hos producenterna och inte kan tas upp igen. Hubben får en avbokning om den redan har ordern; väntar ordern fortfarande
  * i utkorgen skickas den aldrig. Lagret lämnas tillbaka. Ger den avbrutna ordern; en redan avbruten order ges som den är.
  */
-export async function cancelOrder(id: string, reason?: string): Promise<OrderView> {
+export async function cancelOrder(id: string, bolag: Bolag, reason?: string): Promise<OrderView> {
   const why = reason?.trim().slice(0, 300) || undefined;
   const r = await tx(async (db) => {
-    const [o] = await query<{ id: string; number: string; status: OrderStatus }>("SELECT id, number, status FROM orders WHERE id = $1 OR number = $1 FOR UPDATE", [id], db);
+    const [o] = await query<{ id: string; number: string; status: OrderStatus }>("SELECT id, number, status FROM orders WHERE (id = $1 OR number = $1) AND ($2::text IS NULL OR company_id = $2) FOR UPDATE", [id, bolag], db);
     if (!o) throw new PocError("Ordern finns inte", 404);
     if (o.status === "avbruten") return { orderId: o.id };
     const jobs = await query<{ id: string; producer: Producer; status: JobStatus; tracking: string | null }>(
@@ -393,7 +397,7 @@ export async function cancelOrder(id: string, reason?: string): Promise<OrderVie
   });
   if (r.cancelId) sendSoon(r.cancelId);
   if (r.number) await releaseStock(r.number).catch((e) => console.error("poc/orders lagret tillbaka", r.number, e instanceof Error ? e.message : e));
-  return (await getOrderView(r.orderId))!;
+  return (await getOrderView(r.orderId, null))!;
 }
 
 // ── Produktionsfilerna (del B bygger dem) ───────────────────────────────────
@@ -402,7 +406,7 @@ export async function cancelOrder(id: string, reason?: string): Promise<OrderVie
  * filerna behövs, så att kassan och köerna slipper bildmotorerna. */
 export async function buildJobFiles(job: JobView): Promise<BuiltFile[]> {
   const { jobFiles } = await import("./build");
-  const products = await listClubProducts({ ids: [...new Set(job.lines.map((l) => l.clubProductId))] });
+  const products = await listClubProducts({ ids: [...new Set(job.lines.map((l) => l.clubProductId))], bolag: null });
   return jobFiles(job, job.lines, products);
 }
 
@@ -482,7 +486,7 @@ export async function setJobStatus(producer: Producer, jobId: string, input: { s
     if (order.status !== "mottagen") await updateOrderStatus(ref.order_id, order.status, db);
     return ref.order_id;
   });
-  return { job: (await getJob(jobId))!, order: (await getOrderView(orderId))! };
+  return { job: (await getJob(jobId))!, order: (await getOrderView(orderId, null))! };
 }
 
 async function updateOrderStatus(orderId: string, current: OrderStatus, db: Db) {
@@ -667,7 +671,7 @@ export async function orderForCustomer(id: string, token: string | null | undefi
   if (!token) return null;
   const [r] = await query<{ id: string; token: string }>("SELECT id, token FROM orders WHERE id = $1 OR number = $1", [id]);
   if (!r || !keyOk(token, r.token)) return null;
-  return getOrderView(r.id);
+  return getOrderView(r.id, null);
 }
 
 /**

@@ -3,6 +3,7 @@ import { lacksText, textsFor } from "@/lib/newwave/wordmark/render";
 import { fitScore } from "@/lib/newwave/wordmark/schema";
 import { templateStats } from "@/lib/newwave/wordmark/stats";
 import { allTemplates, findTemplate, removeTemplate, saveTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
+import { roleFromRequest } from "@/lib/poc/auth";
 
 /**
  * Wordmarken som går att välja. Med en klubb kommer de som passar namnlängden bäst först och mallar som kräver text
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
 const Body = z.object({ template: z.unknown(), source: z.enum(["import", "agent"]) });
 
 export async function POST(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Mallen saknas." }, { status: 400 });
   try {
@@ -43,6 +45,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const id = new URL(req.url).searchParams.get("id") ?? "";
   const utfall = await removeTemplate(id);
   if (utfall === "borttagen") return new Response(null, { status: 204 });

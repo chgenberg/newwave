@@ -6,6 +6,7 @@ import { Info } from "@/components/poc/craft/Info";
 import { craftData } from "@/lib/newwave/craft";
 import { weeklySummary } from "@/lib/newwave/craftAgent";
 import { nwProduct } from "@/lib/newwave/catalog";
+import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ function Panel({ title, sub, info, children, className = "" }: { title: string; 
 }
 
 export default async function CraftInsights() {
+  await requireRole("craft", "/newwave/craft/insikter");
   const now = new Date().getTime();
   const data = await craftData(now);
   const { rows } = data;

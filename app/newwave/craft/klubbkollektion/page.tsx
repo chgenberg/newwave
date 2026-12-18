@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { aktivtBolag } from "@/lib/konto/bolag";
 import { catalogNote, productOptions } from "@/components/poc/craft/catalogOptions";
 import { CollectionBuilder, type Preset, type SavedDesign } from "@/components/poc/craft/CollectionBuilder";
 import { Info } from "@/components/poc/craft/Info";
@@ -35,9 +36,10 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     }),
   );
   await requireRole("craft", `/newwave/craft/klubbkollektion${here.size ? `?${here}` : ""}`);
+  const bolag = await aktivtBolag(`/newwave/craft/klubbkollektion${here.size ? `?${here}` : ""}`);
   // New Waves blankplagg ur deras Merch API, och halsduken. Platshållarplaggen går inte att välja här: de har inga
   // tryckytor att följa och ingen bildgranskning.
-  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns().catch(() => []), designUsage().catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg" })]);
+  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns(bolag).catch(() => []), designUsage(bolag).catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg" })]);
   const saved: SavedDesign[] = designs.map((d) => ({
     id: d.id,
     name: d.name,

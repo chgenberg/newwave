@@ -19,7 +19,7 @@ const VRID = -17;
  */
 export default async function TreBildSida({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const p = /^[A-Za-z0-9-]{1,60}$/.test(id) ? await getClubProduct(id).catch(() => null) : null;
+  const p = /^[A-Za-z0-9-]{1,60}$/.test(id) ? await getClubProduct(id, null).catch(() => null) : null;
   const tre = p ? nwgTre(p) : null;
   if (!tre) notFound();
   return (

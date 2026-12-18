@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { purgeCustomer, purgeExpired, purgeKey, purgeKeyOk } from "@/lib/poc/privacy";
 
@@ -21,10 +22,14 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   const key = req.headers.get("x-api-key");
-  if (!(await roleFromRequest(req, "craft")) && !purgeKeyOk(key)) {
+  const personal = await roleFromRequest(req, "craft");
+  if (!personal && !purgeKeyOk(key)) {
     if (key && !purgeKey()) console.warn("poc/rensa: POC_RENSA_KEY saknas i miljön – schemat kan inte rensa förrän den är satt.");
     return Response.json({ error: "Logga in som Craft, eller ange schemats nyckel (x-api-key)." }, { status: 401 });
   }
+  // Den inloggade rensar bara i sitt bolag; schemat (nyckeln) i alla.
+  const bolag = personal ? await bolagFran(req) : null;
+  if (personal && !bolag) return utanBolag();
   // Utan kropp körs rensningen med tiden, som schemat gör.
   const text = (await req.text().catch(() => "")).replace(/^﻿/, "").trim();
   let body: unknown = {};
@@ -38,7 +43,7 @@ export async function POST(req: Request) {
   const q = new URL(req.url).searchParams.get("torr");
   const dryRun = parsed.data.torr ?? (q === "1" || q === "true");
   try {
-    const out = parsed.data.email ? await purgeCustomer(parsed.data.email, { dryRun }) : await purgeExpired({ dryRun });
+    const out = parsed.data.email ? await purgeCustomer(parsed.data.email, { dryRun, bolag }) : await purgeExpired({ dryRun, bolag });
     return Response.json(out);
   } catch (e) {
     console.error("poc/rensa", e instanceof Error ? e.message : e);

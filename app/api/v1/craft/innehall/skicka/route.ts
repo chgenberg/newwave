@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { fetchCtx } from "@/lib/poc/content";
 import { klubbmejlLage, skickaDesign } from "@/lib/poc/klubbmejl";
+import { designensBolag } from "@/lib/poc/store";
 
 export const maxDuration = 300;
 
@@ -20,6 +22,9 @@ export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange designen." }, { status: 400 });
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
+  if ((await designensBolag(parsed.data.designId)) !== bolag) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   const lage = klubbmejlLage();
   if (!lage.installt) return Response.json({ error: "Mejltjänsten är inte inställd." }, { status: 409 });
   if (!lage.pa && !lage.provTill) return Response.json({ error: "Utskicket är inte påslaget." }, { status: 409 });

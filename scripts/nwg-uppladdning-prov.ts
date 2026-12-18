@@ -45,14 +45,14 @@ async function main() {
   );
   if (!vald) throw new Error("Hittade ingen design med två till sex förberedda plagg utan något hos New Wave.");
   const designId = String(vald.design_id);
-  const d = { designIds: [designId] };
+  const d = { designIds: [designId], bolag: null };
   const ids = (await query("SELECT club_product_id FROM nwg_styles WHERE design_id = $1", [designId])).map((r) => String(r.club_product_id));
   // Stilar som redan ligger hos New Wave sedan förut (t.ex. den riktiga provprodukten) är med i avstämningen. De är
   // avstängda och finns inte hos låtsasservern, så de stämmer: de räknas med i det som ska stämma.
   const [{ n: andra }] = await query("SELECT count(*)::int AS n FROM nwg_styles WHERE sent_at IS NOT NULL AND design_id <> $1 AND aktiv = false", [designId]);
   const klubbar = (await query("SELECT DISTINCT club_id FROM nwg_styles WHERE design_id = $1", [designId])).map((r) => String(r.club_id));
   console.log(`Designen ${designId}: ${ids.length} plagg, ${klubbar.length} klubb${klubbar.length === 1 ? "" : "ar"}\n`);
-  const lagen = async () => (await stilar({ designId, limit: 50 })).map((s) => s.lage).sort().join(",");
+  const lagen = async () => (await stilar({ designId, limit: 50, bolag: null })).map((s) => s.lage).sort().join(",");
   const alla = (l: string) => Array(ids.length).fill(l).join(",");
   const kor = async () => {
     for (let n = 0; n < 20; n++) if (!(await korBegarda({ maxMs: 60_000 })).gjorda) break;
@@ -61,7 +61,7 @@ async function main() {
   try {
     await lat("/_mock/rensa", {});
     // Stilarna byggs om med den nuvarande versionen, så att de går att begära.
-    for (let kvar = 1; kvar > 0; ) kvar = (await forberedPublicerade({ designId, bara: "alla", max: 6 })).kvar && 0;
+    for (let kvar = 1; kvar > 0; ) kvar = (await forberedPublicerade({ designId, bara: "alla", max: 6, bolag: null })).kvar && 0;
     koll("byggda utan anmärkning", (await lagen()) === alla("förberedd"), await lagen());
 
     // 1. Avstängt: ingenting går att begära.
@@ -72,7 +72,7 @@ async function main() {
     process.env.NWG_SEND = "dryrun";
     koll("bara kontroll: uppladdning går inte att begära", (await begar(d, "uppladdning")).begarda === 0);
     koll("bara kontroll: kontroll begärs för alla", (await begar(d, "kontroll")).begarda === ids.length);
-    koll("utan urval begärs ingenting", (await begar({}, "kontroll")).begarda === 0);
+    koll("utan urval begärs ingenting", (await begar({ bolag: null }, "kontroll")).begarda === 0);
     await kor();
     koll("kontrollen: alla kontrollerade", (await lagen()) === alla("kontrollerad"), await lagen());
     let l = await lat("/_mock/lage");
@@ -97,7 +97,7 @@ async function main() {
     koll("uppladdade avstängda syns inte i katalogen", (await nwgGet<{ totalItems: number }>("/catalog/products?shop=nextwave")).totalItems === 0);
     const lag = await query("SELECT club_id, team_id, league_id FROM nwg_lag WHERE club_id = ANY($1)", [klubbar]);
     koll("klubbarnas id:n hos New Wave är sparade", lag.length === klubbar.length && lag.every((r) => /^[a-z0-9]+$/.test(String(r.team_id)) && /^[a-z0-9]+$/.test(String(r.league_id))));
-    let summor = await stilLage([designId]);
+    let summor = await stilLage(null, [designId]);
     koll("summorna: avstängda och inte påslagna", summor.avstangda === ids.length && summor.ejPaslagna === ids.length && summor.uppladdade === 0 && summor.begarda === 0, JSON.stringify(summor));
     let av = await stamAvKatalogen();
     koll("avstämningen: allt stämmer medan de är avstängda", av.stammer === ids.length + Number(andra) && !av.saknas.length && !av.synliga.length && !av.utanId.length, JSON.stringify(av));
@@ -111,7 +111,7 @@ async function main() {
     koll("katalogen visar produkterna under klubbens nod och kollektionen", katalog.totalItems > 0 && katalog.items.every((x) => lag.some((r) => r.team_id === x.hierarchy.club.id) && x.hierarchy.collection?.id === designId.replace(/[^a-z0-9]/g, "")));
     av = await stamAvKatalogen();
     koll("avstämningen: allt stämmer när de är påslagna", av.stammer === ids.length + Number(andra) && !av.saknas.length && !av.synliga.length, JSON.stringify(av));
-    summor = await stilLage([designId]);
+    summor = await stilLage(null, [designId]);
     koll("summorna säger samma sak", summor.uppladdade === ids.length && summor.avstangda === 0 && summor.begarda === 0);
     // Någon har stängt av en produkt hos New Wave utan att vi vet: avstämningen ser det.
     await fetch(`${BAS}/styles/${encodeURIComponent(String(rader[0].referens))}/${rader[0].produktnummer}/active`, { method: "PUT", headers: { authorization: "Bearer lat-sas-token", "content-type": "application/json" }, body: JSON.stringify({ active: false }) });
@@ -125,7 +125,7 @@ async function main() {
     koll("avstängda produkter syns inte i katalogen", (await nwgGet<{ totalItems: number }>("/catalog/products?shop=nextwave")).totalItems === 0);
     koll("oförändrade stilar laddas inte upp igen", (await begar(d, "uppladdning")).begarda === 0);
     await query("UPDATE nwg_styles SET sent_finger = 'annat-innehall' WHERE club_product_id = ANY($1)", [ids]);
-    summor = await stilLage([designId]);
+    summor = await stilLage(null, [designId]);
     koll("summorna: avstängda som ändrats hos oss", summor.avstangdaAndrade === ids.length && summor.ejPaslagna === 0, JSON.stringify(summor));
     koll("ändrade stilar begärs", (await begar(d, "uppladdning")).begarda === ids.length);
     await kor();
@@ -135,7 +135,7 @@ async function main() {
     await kor();
     koll("påslagningen: alla uppladdade igen", (await lagen()) === alla("uppladdad"), await lagen());
     await query("UPDATE nwg_styles SET sent_finger = 'annat-innehall' WHERE club_product_id = $1", [ids[0]]);
-    await begar({ ids: [ids[0]] }, "uppladdning");
+    await begar({ ids: [ids[0]], bolag: null }, "uppladdning");
     await kor();
     l = await lat("/_mock/lage");
     koll("en påslagen produkt som laddas upp igen förblir påslagen", (await lagen()) === alla("uppladdad") && l.stilar.every((x) => x.active), await lagen());
@@ -157,17 +157,17 @@ async function main() {
 
     // 5. En stil som ändrats sedan uppladdningen.
     await query("UPDATE nwg_styles SET sent_finger = 'annat-innehall' WHERE club_product_id = $1", [ids[0]]);
-    koll("ändrat innehåll ger läget ändrad", (await stilar({ designId })).find((s) => s.clubProductId === ids[0])?.lage === "ändrad");
-    await begar({ ids: [ids[0]] }, "uppladdning");
+    koll("ändrat innehåll ger läget ändrad", (await stilar({ designId, bolag: null })).find((s) => s.clubProductId === ids[0])?.lage === "ändrad");
+    await begar({ ids: [ids[0]], bolag: null }, "uppladdning");
     await kor();
     koll("och laddas upp igen", (await lagen()) === alla("uppladdad"), await lagen());
 
     // 6. Ett tillfälligt fel: nytt försök senare, och begäran ligger kvar.
-    koll("en redan godkänd stil kontrolleras inte igen", (await begar({ ids: [ids[0]] }, "kontroll")).begarda === 0);
+    koll("en redan godkänd stil kontrolleras inte igen", (await begar({ ids: [ids[0]], bolag: null }, "kontroll")).begarda === 0);
     await query("UPDATE nwg_styles SET kontroll_ok = NULL, kontroll_finger = NULL, kontroll_at = NULL WHERE club_product_id = $1", [ids[0]]);
     // 500 är inte ett av de fel New Wave ber oss göra om direkt: kön kommer tillbaka senare.
     await lat("/_mock/nasta", { svar: [500] });
-    await begar({ ids: [ids[0]] }, "kontroll");
+    await begar({ ids: [ids[0]], bolag: null }, "kontroll");
     await kor();
     let [rad] = await query("SELECT begard, forsok, nasta_at > now() AS senare, nw_fel FROM nwg_styles WHERE club_product_id = $1", [ids[0]]);
     koll("tillfälligt fel: begäran ligger kvar med ett nytt försök senare", rad.begard === "kontroll" && rad.forsok === 1 && rad.senare === true && /500/.test(String(rad.nw_fel)), JSON.stringify(rad));
@@ -179,15 +179,15 @@ async function main() {
     // 7. New Wave säger nej: stilen stannar med deras text, utan nya försök.
     await query("UPDATE nwg_styles SET sent_at = NULL, sent_finger = NULL, aktiv = NULL, av_skal = NULL, kontroll_ok = NULL, kontroll_finger = NULL, kontroll_at = NULL WHERE club_product_id = $1", [ids[1]]);
     await lat("/_mock/nasta", { svar: [400] });
-    await begar({ ids: [ids[1]] }, "kontroll");
+    await begar({ ids: [ids[1]], bolag: null }, "kontroll");
     await kor();
-    const nekad = (await stilar({ designId })).find((s) => s.clubProductId === ids[1]);
+    const nekad = (await stilar({ designId, bolag: null })).find((s) => s.clubProductId === ids[1]);
     koll("nej från New Wave: läget nekad med deras text, ingen begäran kvar", nekad?.lage === "nekad" && /Forced validation error/.test(nekad.nwFel ?? "") && !nekad.begard, JSON.stringify({ lage: nekad?.lage, fel: nekad?.nwFel }));
-    await begar({ ids: [ids[1]] }, "uppladdning");
+    await begar({ ids: [ids[1]], bolag: null }, "uppladdning");
     await kor();
-    const uppe = (await stilar({ designId })).find((s) => s.clubProductId === ids[1]);
+    const uppe = (await stilar({ designId, bolag: null })).find((s) => s.clubProductId === ids[1]);
     koll("efter rättning går den upp, avstängd som allt nytt", uppe?.lage === "avstängd" && uppe.avSkal === "ny" && Boolean(uppe.styleId), JSON.stringify({ lage: uppe?.lage, skal: uppe?.avSkal, id: uppe?.styleId }));
-    await begar({ ids: [ids[1]] }, "pa");
+    await begar({ ids: [ids[1]], bolag: null }, "pa");
     await kor();
 
     // 8. En produkt som tas ur shoppen stängs av hos New Wave, och slås på igen när den publiceras på nytt.
@@ -199,16 +199,16 @@ async function main() {
     await kor();
     [rad] = await query("SELECT aktiv, av_skal FROM nwg_styles WHERE club_product_id = $1", [ids[0]]);
     koll("publicerad igen: påslagen hos New Wave", rad.aktiv === true && rad.av_skal === null, JSON.stringify(rad));
-    await begar({ ids: [ids[1]] }, "av");
+    await begar({ ids: [ids[1]], bolag: null }, "av");
     await kor();
     await kor();
-    koll("en produkt som Craft stängt av för hand slås inte på av sig själv", (await stilar({ designId })).find((s) => s.clubProductId === ids[1])?.lage === "avstängd");
+    koll("en produkt som Craft stängt av för hand slås inte på av sig själv", (await stilar({ designId, bolag: null })).find((s) => s.clubProductId === ids[1])?.lage === "avstängd");
 
     // 9. Lås och gamla begäranden.
-    await begar({ ids: [ids[0]] }, "av");
+    await begar({ ids: [ids[0]], bolag: null }, "av");
     await query("UPDATE nwg_styles SET last_till = now() + interval '5 minutes' WHERE club_product_id = $1", [ids[0]]);
     await kor();
-    koll("en låst stil lämnas åt den som arbetar med den", (await stilar({ designId })).find((s) => s.clubProductId === ids[0])?.aktiv === true);
+    koll("en låst stil lämnas åt den som arbetar med den", (await stilar({ designId, bolag: null })).find((s) => s.clubProductId === ids[0])?.aktiv === true);
     await query("UPDATE nwg_styles SET last_till = NULL, begard_at = now() - interval '25 hours' WHERE club_product_id = $1", [ids[0]]);
     await kor();
     [rad] = await query("SELECT begard, aktiv FROM nwg_styles WHERE club_product_id = $1", [ids[0]]);

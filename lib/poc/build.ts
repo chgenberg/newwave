@@ -741,7 +741,7 @@ const designs = new Map<string, Design>();
 export async function designById(id: string): Promise<Design | null> {
   const hit = designs.get(id);
   if (hit) return hit;
-  const d = await getDesign(id);
+  const d = await getDesign(id, null);
   if (d) {
     designs.set(id, d);
     if (designs.size > 20) designs.delete(designs.keys().next().value!);

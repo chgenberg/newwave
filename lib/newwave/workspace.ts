@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { cookies } from "next/headers";
+import { CRAFT, kontoBolag } from "@/lib/konto/bolag";
 import { isWorkspaceId, WS_COOKIE, WS_MAX_AGE } from "./workspaceId";
 
 /**
@@ -8,10 +9,15 @@ import { isWorkspaceId, WS_COOKIE, WS_MAX_AGE } from "./workspaceId";
  * skrivning hamnar bara i besökarens kopia. Anrop utan cookie (webhooks, externa API-anrop) använder grunddatan.
  * `rel` är alltid en sökväg som anroparen byggt av rensade id:n. Med `shared` gäller grunddatan för alla, t.ex. det
  * klubbar svarat via sin personliga länk.
+ *
+ * Den som är inloggad med ett personligt konto (lib/konto) arbetar i sitt bolags filer, `.data/bolag/<bolag>/`, som
+ * alla i bolaget delar. För Craft är grunddatan reserv, eftersom allt som fanns innan kontona är Crafts; andra bolag
+ * börjar tomma. Delade filer som hör till bolaget (`perBolag`, t.ex. de publicerade wordmarken) blir också bolagets.
  */
 
 const ROOT = path.join(process.cwd(), ".data");
 const WS_ROOT = path.join(ROOT, "ws");
+const BOLAG_ROOT = path.join(ROOT, "bolag");
 const STALE_MS = WS_MAX_AGE * 1000;
 
 export async function workspaceId() {
@@ -23,28 +29,54 @@ export async function workspaceId() {
   }
 }
 
-type Opts = { shared?: boolean };
+type Opts = { shared?: boolean; perBolag?: boolean };
+type Omfang = { bolag: string } | { ws: string } | null;
+
+async function omfang(opts: Opts): Promise<Omfang> {
+  if (!opts.shared || opts.perBolag) {
+    const bolag = await kontoBolag();
+    if (bolag) return { bolag };
+  }
+  if (opts.shared) return null;
+  const ws = await workspaceId();
+  return ws ? { ws } : null;
+}
+
+/** Var filen läses, i tur och ordning. */
+function lasplatser(rel: string, om: Omfang): string[] {
+  if (om && "bolag" in om) return [path.join(BOLAG_ROOT, om.bolag, rel), ...(om.bolag === CRAFT ? [path.join(ROOT, rel)] : [])];
+  if (om && "ws" in om) return [path.join(WS_ROOT, om.ws, rel), path.join(ROOT, rel)];
+  return [path.join(ROOT, rel)];
+}
+
+/** Var filen skrivs. */
+function skrivplats(rel: string, om: Omfang): string {
+  if (om && "bolag" in om) return path.join(BOLAG_ROOT, om.bolag, rel);
+  if (om && "ws" in om) return path.join(WS_ROOT, om.ws, rel);
+  return path.join(ROOT, rel);
+}
+
+const nyckel = (om: Omfang) => (om && "bolag" in om ? `b:${om.bolag}` : om && "ws" in om ? `w:${om.ws}` : "");
 
 export async function readData(rel: string, opts: Opts = {}): Promise<string | null> {
-  const id = opts.shared ? null : await workspaceId();
-  for (const base of id ? [path.join(WS_ROOT, id), ROOT] : [ROOT]) {
+  for (const file of lasplatser(rel, await omfang(opts))) {
     try {
-      return await readFile(path.join(base, rel), "utf8");
+      return await readFile(file, "utf8");
     } catch {}
   }
   return null;
 }
 
 export async function writeData(rel: string, data: string, opts: Opts = {}) {
-  const id = opts.shared ? null : await workspaceId();
-  const base = id ? path.join(WS_ROOT, id) : ROOT;
-  if (id && !(await stat(base).catch(() => null))) void prune();
-  const file = path.join(base, rel);
+  const om = await omfang(opts);
+  const ws = om && "ws" in om ? path.join(WS_ROOT, om.ws) : null;
+  if (ws && !(await stat(ws).catch(() => null))) void prune();
+  const file = skrivplats(rel, om);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, data);
-  if (id) {
+  if (ws) {
     const now = new Date();
-    await utimes(base, now, now);
+    await utimes(ws, now, now);
   }
 }
 
@@ -52,7 +84,7 @@ const queues = new Map<string, Promise<unknown>>();
 
 /** Läser, ändrar och skriver en JSON-fil i tur och ordning, så att två anrop samtidigt inte skriver över varandra. */
 export async function updateJson<T>(rel: string, fallback: T, change: (cur: T) => T, opts: Opts = {}): Promise<T> {
-  const key = `${opts.shared ? "" : ((await workspaceId()) ?? "")}:${rel}`;
+  const key = `${nyckel(await omfang(opts))}:${rel}`;
   const run = (queues.get(key) ?? Promise.resolve()).then(async () => {
     let cur = fallback;
     try {
@@ -69,8 +101,9 @@ export async function updateJson<T>(rel: string, fallback: T, change: (cur: T) =
   return run;
 }
 
-/** Tar bort besökarens kopia, så att demon börjar om från grunddatan. */
+/** Tar bort besökarens kopia, så att demon börjar om från grunddatan. Ett bolags filer rörs aldrig. */
 export async function resetWorkspace() {
+  if (await kontoBolag()) return;
   const id = await workspaceId();
   if (id) await rm(path.join(WS_ROOT, id), { recursive: true, force: true });
 }

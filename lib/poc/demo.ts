@@ -4,6 +4,7 @@
  * handlar, och ordern går till tryckeriet och stickeriet. Allt går genom samma funktioner som de riktiga sidorna och
  * API:erna. Demons ordrar märks "Guidad demo".
  */
+import { CRAFT } from "@/lib/konto/bolag";
 import { clubProductDrafts, godkandaUtkast, pocClub } from "./build";
 import { catalogProduct, GARMENT_TYPE_LABEL, garmentType, SCARF_SKU, sellable } from "./catalog";
 import { runHub } from "./hub/outbox";
@@ -54,6 +55,8 @@ const CUSTOMER = { name: "Guidad demo", email: "demo@example.com", phone: "07000
 
 export class DemoError extends Error {}
 
+// Den guidade demon visar Crafts flöde med demoklubbarna; dess designer och ordrar är Crafts (lib/konto/bolag.ts).
+
 export async function demoClubs() {
   const clubs = await Promise.all(DEMO_CLUB_IDS.map((id) => pocClub(id)));
   return clubs.filter((c): c is NonNullable<typeof c> => Boolean(c)).map((c) => ({ id: c.id, name: c.name, municipality: c.municipality, sport: c.sport, colors: c.colors, logo: c.logo }));
@@ -64,15 +67,15 @@ const isDemoClub = (id: string) => (DEMO_CLUB_IDS as readonly string[]).includes
 /** Designen som publiceras: ett av demons wordmarks (samma design varje gång), eller en uppladdad fil. */
 async function designFor(choice: { template?: string; designId?: string }) {
   if (choice.designId) {
-    const d = await getDesign(choice.designId);
+    const d = await getDesign(choice.designId, CRAFT);
     if (!d || d.source.type !== "fil") throw new DemoError("Designen finns inte.");
     return d;
   }
   const t = DEMO_TEMPLATES.find((x) => x.id === choice.template);
   if (!t) throw new DemoError("Välj en av designerna.");
   const name = `${DESIGN_PREFIX}${t.name}`;
-  const found = (await listDesigns()).find((d) => d.name === name && d.source.type === "ordmall" && d.source.template === t.id);
-  return found ?? (await insertDesign({ name, source: { type: "ordmall", template: t.id } }));
+  const found = (await listDesigns(CRAFT)).find((d) => d.name === name && d.source.type === "ordmall" && d.source.template === t.id);
+  return found ?? (await insertDesign({ name, source: { type: "ordmall", template: t.id }, companyId: CRAFT }));
 }
 
 /**
@@ -108,7 +111,7 @@ export async function orderDemo(clubId: string, designId: string) {
   if (!isDemoClub(clubId)) throw new DemoError("Välj en av demons klubbar.");
   // Bara det som är med i demon just nu: en halsduk från en tidigare körning följer inte med när stickat är dolt.
   const skus = demoSkus();
-  const products = (await listClubProducts({ clubId, designId, status: "publicerad" })).filter((p) => skus.includes(p.sku));
+  const products = (await listClubProducts({ clubId, designId, status: "publicerad", bolag: CRAFT })).filter((p) => skus.includes(p.sku));
   const lines = skus.flatMap((sku) => {
     const p = products.find((x) => x.sku === sku);
     if (!p) return [];
@@ -126,7 +129,7 @@ const NEXT: Partial<Record<JobStatus, JobStatus>> = { ny: "accepterad", accepter
 
 /** För producentens jobb i ordern ett steg framåt: accepterad, i produktion, skickad (med ett spårningsnummer). */
 export async function advanceDemo(orderId: string, producer: Producer) {
-  const order = await getOrderView(orderId);
+  const order = await getOrderView(orderId, CRAFT);
   if (!order) throw new DemoError("Ordern finns inte.");
   const job = order.jobs.find((j) => j.producer === producer);
   if (!job) throw new DemoError("Affärssystemet har inte bekräftat ordern än – vänta någon sekund.");
@@ -141,7 +144,7 @@ export async function advanceDemo(orderId: string, producer: Producer) {
  * T-Shirt (OCS) Regular Fit") blir produktens korta namn ("T-shirt").
  */
 export async function demoStatus(orderId: string) {
-  const order = await getOrderView(orderId);
+  const order = await getOrderView(orderId, CRAFT);
   if (!order) throw new DemoError("Ordern finns inte.");
   const jobs = await Promise.all(order.jobs.map(async (j) => (j.files.length ? j : { ...j, files: (await ensureJobFiles(j.id))?.files ?? [] })));
   // Längsta titeln först, så att en titel som börjar som en annan inte tar dess filer.

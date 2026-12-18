@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { NewsError, articleToSignal, readArticle } from "@/lib/news";
 import { errorMessage } from "@/lib/openai";
+import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 60;
 
@@ -10,6 +11,8 @@ const Body = z.object({ clubId: z.string(), url: z.string().min(8).max(2000) });
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Klistra in en länk till en nyhet." }, { status: 400 });
+  const sparrad = aiSparr(req, "text");
+  if (sparrad) return sparrad;
   const club = CLUBS[parsed.data.clubId];
   if (!club) return Response.json({ error: "Okänd klubb" }, { status: 404 });
 

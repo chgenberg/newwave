@@ -5,6 +5,7 @@ import { SEASON_OF, TEMPLATES, craftCalendar, seasonProducts } from "@/lib/newwa
 import { parseClubQuery } from "@/lib/newwave/craftQuery";
 import { readCraftRules } from "@/lib/newwave/craftState";
 import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
+import { roleFromRequest } from "@/lib/poc/auth";
 
 export const maxDuration = 60;
 
@@ -13,6 +14,7 @@ const Body = z.object({ text: z.string().trim().min(4).max(400) });
 type Draft = { title: string; occasion: string; date: string; brief: string; products: string[]; clubIds: string[]; reasoning: string };
 
 export async function POST(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Beskriv kampanjen med några ord" }, { status: 400 });
   const { text } = parsed.data;

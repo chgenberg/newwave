@@ -20,7 +20,14 @@ import type {
  * Läsning och skrivning av POC-flödets data i Postgres: designer, klubbprodukter, ordrar, produktionsjobb och
  * händelser. Allt ges tillbaka som typerna i lib/poc/types.ts, med ISO-strängar för datum. Orderflödet (skapa order,
  * status från producenterna) ligger i lib/poc/orders.ts.
+ *
+ * Designer, klubbprodukter och ordrar hör till ett bolag (lib/konto/bolag.ts). Funktionerna tar bolaget (`bolag`) och
+ * ger bara dess data; `null` betyder uttryckligen systemet (producenternas kö, hubben, schemalagda jobb), som ser alla.
+ * Klubbprodukter hör till bolaget via sin design.
  */
+
+/** Bolaget som läsningen gäller, eller null för systemet. */
+export type Bolag = string | null;
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => Number(v);
@@ -29,19 +36,28 @@ const num = (v: unknown) => Number(v);
 
 const toDesign = (r: Row): Design => ({ id: r.id as string, name: r.name as string, source: r.source as Design["source"], createdAt: iso(r.created_at as Date)! });
 
-export async function insertDesign(d: { name: string; source: Design["source"]; id?: string }): Promise<Design> {
-  const [r] = await query("INSERT INTO designs (id, name, source) VALUES ($1, $2, $3) RETURNING *", [d.id ?? newId("ds"), d.name, JSON.stringify(d.source)]);
+export async function insertDesign(d: { name: string; source: Design["source"]; id?: string; companyId: string }): Promise<Design> {
+  const [r] = await query("INSERT INTO designs (id, name, source, company_id) VALUES ($1, $2, $3, $4) RETURNING *", [d.id ?? newId("ds"), d.name, JSON.stringify(d.source), d.companyId]);
   return toDesign(r);
 }
 
-export async function getDesign(id: string): Promise<Design | null> {
-  const [r] = await query("SELECT * FROM designs WHERE id = $1", [id]);
+export async function getDesign(id: string, bolag: Bolag): Promise<Design | null> {
+  const [r] = await query("SELECT * FROM designs WHERE id = $1 AND ($2::text IS NULL OR company_id = $2)", [id, bolag]);
   return r ? toDesign(r) : null;
 }
 
-export async function listDesigns(): Promise<Design[]> {
-  return (await query("SELECT * FROM designs ORDER BY created_at DESC")).map(toDesign);
+export async function listDesigns(bolag: Bolag): Promise<Design[]> {
+  return (await query("SELECT * FROM designs WHERE ($1::text IS NULL OR company_id = $1) ORDER BY created_at DESC", [bolag])).map(toDesign);
 }
+
+/** Designens bolag, eller null om designen inte finns. */
+export async function designensBolag(id: string, db?: Db): Promise<string | null> {
+  const [r] = await query<{ company_id: string }>("SELECT company_id FROM designs WHERE id = $1", [id], db);
+  return r?.company_id ?? null;
+}
+
+/** Villkoret att en klubbprodukt (alias `alias`) hör till bolaget i parametern `$n`. */
+const iBolag = (n: number, alias = "") => `($${n}::text IS NULL OR ${alias}design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
 
 // ── Klubbprodukter ──────────────────────────────────────────────────────────
 
@@ -105,18 +121,18 @@ export async function upsertClubProducts(rows: ClubProductDraft[]): Promise<Club
   return out;
 }
 
-export async function getClubProduct(id: string): Promise<ClubProduct | null> {
-  const [r] = await query("SELECT * FROM club_products WHERE id = $1", [id]);
+export async function getClubProduct(id: string, bolag: Bolag): Promise<ClubProduct | null> {
+  const [r] = await query(`SELECT * FROM club_products WHERE id = $1 AND ${iBolag(2)}`, [id, bolag]);
   return r ? toClubProduct(r) : null;
 }
 
-export async function listClubProducts(f: { clubId?: string; designId?: string; status?: ClubProductStatus; ids?: string[] } = {}, db?: Db): Promise<ClubProduct[]> {
+export async function listClubProducts(f: { bolag: Bolag; clubId?: string; designId?: string; status?: ClubProductStatus; ids?: string[] }, db?: Db): Promise<ClubProduct[]> {
   const rows = await query(
     `SELECT * FROM club_products
      WHERE ($1::text IS NULL OR club_id = $1) AND ($2::text IS NULL OR design_id = $2) AND ($3::text IS NULL OR status = $3)
-       AND ($4::text[] IS NULL OR id = ANY($4))
+       AND ($4::text[] IS NULL OR id = ANY($4)) AND ${iBolag(5)}
      ORDER BY created_at DESC, club_id, sku`,
-    [f.clubId ?? null, f.designId ?? null, f.status ?? null, f.ids ?? null],
+    [f.clubId ?? null, f.designId ?? null, f.status ?? null, f.ids ?? null, f.bolag],
     db,
   );
   return rows.map(toClubProduct);
@@ -127,7 +143,7 @@ export async function listClubProducts(f: { clubId?: string; designId?: string; 
  * status `from` om den anges. Ger de ändrade. Utan `ids` och `designId` ändras inget.
  */
 export async function setClubProducts(
-  where: { ids?: string[]; designId?: string; clubId?: string; from?: ClubProductStatus[] },
+  where: { bolag: Bolag; ids?: string[]; designId?: string; clubId?: string; from?: ClubProductStatus[] },
   set: { status?: ClubProductStatus; priceSek?: number; customPrice?: boolean },
 ): Promise<ClubProduct[]> {
   if (!where.ids?.length && !where.designId) return [];
@@ -136,19 +152,20 @@ export async function setClubProducts(
        status = COALESCE($5::text, status), price_sek = COALESCE($6::numeric, price_sek), custom_price = COALESCE($7::boolean, custom_price),
        updated_at = now()
      WHERE ($1::text[] IS NULL OR id = ANY($1)) AND ($2::text IS NULL OR design_id = $2) AND ($3::text IS NULL OR club_id = $3)
-       AND ($4::text[] IS NULL OR status = ANY($4))
+       AND ($4::text[] IS NULL OR status = ANY($4)) AND ${iBolag(8)}
      RETURNING *`,
-    [where.ids ?? null, where.designId ?? null, where.clubId ?? null, where.from ?? null, set.status ?? null, set.priceSek ?? null, set.customPrice ?? null],
+    [where.ids ?? null, where.designId ?? null, where.clubId ?? null, where.from ?? null, set.status ?? null, set.priceSek ?? null, set.customPrice ?? null, where.bolag],
   );
   return rows.map(toClubProduct);
 }
 
 /** Hur mycket av varje design som ligger i shopparna: publicerade produkter och klubbar, och borttagna produkter. */
-export async function designUsage(): Promise<Record<string, { published: number; clubs: number; removed: number }>> {
+export async function designUsage(bolag: Bolag): Promise<Record<string, { published: number; clubs: number; removed: number }>> {
   const rows = await query(
     `SELECT design_id, count(*) FILTER (WHERE status = 'publicerad') AS published,
        count(DISTINCT club_id) FILTER (WHERE status = 'publicerad') AS clubs, count(*) FILTER (WHERE status = 'borttagen') AS removed
-     FROM club_products GROUP BY design_id`,
+     FROM club_products WHERE ${iBolag(1)} GROUP BY design_id`,
+    [bolag],
   );
   return Object.fromEntries(rows.map((r) => [r.design_id as string, { published: num(r.published), clubs: num(r.clubs), removed: num(r.removed) }]));
 }
@@ -248,19 +265,19 @@ async function views(rows: Row[], db?: Db): Promise<OrderView[]> {
   return rows.map((r) => ({ ...toOrder(r, l.get(r.id as string) ?? []), jobs: j.get(r.id as string) ?? [], events: e.get(r.id as string) ?? [] }));
 }
 
-/** Crafts ordervy: de senaste ordrarna med jobb och tidslinje. */
-export async function listOrders(f: { clubId?: string; status?: OrderStatus; limit?: number } = {}): Promise<OrderView[]> {
+/** Bolagets ordervy: de senaste ordrarna med jobb och tidslinje. */
+export async function listOrders(f: { bolag: Bolag; clubId?: string; status?: OrderStatus; limit?: number }): Promise<OrderView[]> {
   const rows = await query(
-    `SELECT * FROM orders WHERE ($1::text IS NULL OR club_id = $1) AND ($2::text IS NULL OR status = $2)
+    `SELECT * FROM orders WHERE ($1::text IS NULL OR club_id = $1) AND ($2::text IS NULL OR status = $2) AND ($4::text IS NULL OR company_id = $4)
      ORDER BY created_at DESC LIMIT $3`,
-    [f.clubId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 200, 1), 1000)],
+    [f.clubId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 200, 1), 1000), f.bolag],
   );
   return views(rows);
 }
 
 /** En order med jobb och tidslinje, på id eller ordernummer (t.ex. "IS-100001"). */
-export async function getOrderView(id: string, db?: Db): Promise<OrderView | null> {
-  const rows = await query("SELECT * FROM orders WHERE id = $1 OR number = $1", [id], db);
+export async function getOrderView(id: string, bolag: Bolag, db?: Db): Promise<OrderView | null> {
+  const rows = await query("SELECT * FROM orders WHERE (id = $1 OR number = $1) AND ($2::text IS NULL OR company_id = $2)", [id, bolag], db);
   return (await views(rows, db))[0] ?? null;
 }
 

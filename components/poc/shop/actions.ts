@@ -48,7 +48,7 @@ export type CartStockProblem = { keys: string[]; reason: StockProblemReason; mes
 
 /** Korgens rader från Craft mot lagret i New Waves hubb (lib/poc/hub/stock.ts), med klubbproduktens plagg och färg. */
 async function stockProblems(clubId: string, lines: CraftLine[]): Promise<CartStockProblem[]> {
-  const products = new Map((await listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))] })).map((p) => [p.id, p]));
+  const products = new Map((await listClubProducts({ ids: [...new Set(lines.map((l) => l.clubProductId))], bolag: null })).map((p) => [p.id, p]));
   // Bara klubbens publicerade produkter; de andra får kärnans besked när ordern läggs.
   const known = lines.filter((l) => {
     const p = products.get(l.clubProductId);

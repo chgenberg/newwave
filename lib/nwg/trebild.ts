@@ -244,7 +244,7 @@ async function fardig(png: Buffer): Promise<Buffer | null> {
  */
 export async function treBild(clubProductId: string): Promise<{ url: string; cached: boolean } | null> {
   try {
-    const p = await getClubProduct(clubProductId);
+    const p = await getClubProduct(clubProductId, null);
     if (!p || !nwgTre(p)) return null;
     await ready();
     const stampel = stampelAv(p);
@@ -330,7 +330,7 @@ export async function korTreKo(opts: { maxMs?: number; max?: number } = {}): Pro
     const vilar = (id: string) => (l.fel.get(id) ?? 0) > Date.now();
     const saknas = ids.filter((id) => !finns.has(id) && !utanModell.has(id) && !vilar(id));
     const kolla = [...new Set([...saknas.slice(0, TRE_SLA_UPP), ...idsAv(utkast.slice(0, TRE_NYA)).filter((id) => finns.has(id) && !vilar(id))])];
-    const produkter = new Map((await listClubProducts({ ids: kolla })).map((p) => [p.id, p]));
+    const produkter = new Map((await listClubProducts({ ids: kolla, bolag: null })).map((p) => [p.id, p]));
     // Det som ska ritas: produkter med 3D-modell vars bild saknas eller inte längre stämmer med specifikationen.
     const kvar = kolla.filter((id) => {
       const p = produkter.get(id);
