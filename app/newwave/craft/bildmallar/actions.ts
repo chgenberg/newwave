@@ -1,0 +1,73 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
+import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
+import { behorig } from "@/lib/konto/atkomst";
+import { registryClubs } from "@/lib/poc/build";
+
+const SIDA = "/newwave/craft/bildmallar";
+
+export type Svar = { ok: string } | { fel: string } | null;
+
+/** Sparar ytorna, namnet och typen. En godkänd mall som ändras blir ett utkast igen. */
+export async function sparaYtor(id: string, a: { namn: string; typ: string; ytor: unknown }): Promise<Svar & { status?: Mall["status"] }> {
+  const vem = await behorig("design", `${SIDA}/${id}`);
+  const ytor = YtorSchema.safeParse(a.ytor);
+  if (!ytor.success) return { fel: "En yta saknar hörn eller har fel värden." };
+  const m = await sparaMall(id, vem.companyId, { namn: a.namn, typ: isMallTyp(a.typ) ? a.typ : undefined, ytor: ytor.data });
+  if (!m) return { fel: "Mallen finns inte." };
+  revalidatePath(SIDA);
+  return { ok: "Sparat.", status: m.status };
+}
+
+export async function godkannMall(id: string): Promise<Svar> {
+  const vem = await behorig("godkanna", `${SIDA}/${id}`);
+  if (!(await sparaMall(id, vem.companyId, { status: "godkand" }))) return { fel: "Mallen finns inte." };
+  revalidatePath(SIDA);
+  return { ok: "Godkänd." };
+}
+
+export async function taBort(id: string): Promise<void> {
+  const vem = await behorig("design", `${SIDA}/${id}`);
+  await taBortMall(id, vem.companyId);
+  revalidatePath(SIDA);
+  redirect(SIDA);
+}
+
+/** Mallar ur New Waves egna produktfoton, med deras inritade ytor. */
+export async function importera(): Promise<Svar> {
+  const vem = await behorig("design", SIDA);
+  const r = await importeraNwg(vem.companyId, vem.userId);
+  revalidatePath(SIDA);
+  if (!r.nya && !r.hoppade) return { fel: "New Waves sortiment finns inte här." };
+  return { ok: r.nya ? `${r.nya} nya mallar.` : "Alla foton med en inritad yta är redan mallar." };
+}
+
+/** Startar en körning: mallen med designen för alla eller utvalda klubbar (krav 16.8). */
+export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
+  const mall = String(form.get("mall") ?? "");
+  const vem = await behorig("design", /^bm-[a-f0-9]{12}$/.test(mall) ? `${SIDA}/${mall}` : SIDA);
+  const urval = String(form.get("urval") ?? "");
+  const wordmark = String(form.get("wordmark") ?? "");
+  let klubbar: string[];
+  if (urval === "produkter") klubbar = await klubbarMedProdukter(vem.companyId);
+  else if (urval === "alla") klubbar = (await registryClubs()).map((r) => r[0]);
+  else klubbar = form.getAll("klubb").map(String);
+  let id: string;
+  try {
+    id = await skapaKorning(vem.companyId, mall, /^[a-z0-9-]{1,60}$/.test(wordmark) ? { wordmark } : {}, klubbar, vem.userId);
+  } catch (e) {
+    return { fel: e instanceof Error ? e.message : "Körningen gick inte att starta." };
+  }
+  redirect(`${SIDA}/korning/${id}`);
+}
+
+/** Godkänner bilderna: de valda klubbarna, eller alla som är klara utan undantag. */
+export async function godkannBilder(runId: string, f: { clubIds?: string[]; alla?: boolean }): Promise<Svar> {
+  const vem = await behorig("godkanna", `${SIDA}/korning/${runId}`);
+  const n = await godkann(runId, vem.companyId, vem.userId, f);
+  revalidatePath(`${SIDA}/korning/${runId}`);
+  return { ok: n === 1 ? "1 bild godkänd." : `${n} bilder godkända.` };
+}

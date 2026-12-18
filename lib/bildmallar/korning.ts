@@ -1,0 +1,131 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import JSZip from "jszip";
+import { newId, query } from "@/lib/poc/db";
+import { type Design, hamtaMall, helTyp, mallFoto, renderaForKlubb } from "./mallar";
+import { FORMAT, type FormatId, iFormat } from "./motor";
+
+/**
+ * En mall för många klubbar i ett svep (krav 16.8–16.9): körningen ritar mallen med designen för varje klubb, i
+ * omgångar (anroparen frågar efter nästa omgång tills allt är ritat), flaggar undantagen, och bilderna godkänns och
+ * tas ut i formaten för webbshop, sociala medier, affisch, nyhetsbrev och säljpresentation.
+ */
+
+const DIR = path.join(process.cwd(), ".data", "bildmallar");
+export const OMGANG = 12;
+
+export type Resultat = { clubId: string; clubName: string; status: "vantar" | "klar" | "undantag" | "godkand"; skal: string[]; harBild: boolean; godkandAt?: string };
+export type Korning = { id: string; templateId: string; design: Design; clubIds: string[]; createdAt: string; resultat: Resultat[]; kvar: number };
+
+const fil = (runId: string, clubId: string) => path.join(DIR, runId, `${clubId}.png`);
+
+/** Klubbarna med godkända eller publicerade produkter i bolaget (urvalet "Klubbar med produkter"). */
+export async function klubbarMedProdukter(companyId: string): Promise<string[]> {
+  return (
+    await query<{ club_id: string }>(
+      "SELECT DISTINCT cp.club_id FROM club_products cp JOIN designs d ON d.id = cp.design_id WHERE d.company_id = $1 AND cp.status IN ('godkand', 'publicerad') ORDER BY 1",
+      [companyId],
+    )
+  ).map((r) => r.club_id);
+}
+
+export async function skapaKorning(companyId: string, templateId: string, design: Design, clubIds: string[], anvandare: string): Promise<string> {
+  const mall = await hamtaMall(templateId, companyId);
+  if (!mall) throw new Error("Mallen finns inte.");
+  const klubbar = [...new Set(clubIds.filter((c) => /^[a-z0-9-]{1,80}$/.test(c)))].slice(0, 6000);
+  if (!klubbar.length) throw new Error("Välj minst en klubb.");
+  const id = newId("bk");
+  await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ($1, $2, $3, $4, $5, $6)", [id, companyId, templateId, JSON.stringify(design), klubbar, anvandare]);
+  return id;
+}
+
+/** Ritar nästa omgång klubbar i körningen. Svarar med hur många som är kvar. */
+export async function korOmgang(runId: string, companyId: string): Promise<{ ritade: number; kvar: number }> {
+  const [run] = await query<{ template_id: string; design: Design; club_ids: string[] }>("SELECT template_id, design, club_ids FROM image_runs WHERE id = $1 AND company_id = $2", [runId, companyId]);
+  if (!run) throw new Error("Körningen finns inte.");
+  const klara = new Set((await query<{ club_id: string }>("SELECT club_id FROM image_results WHERE run_id = $1", [runId])).map((r) => r.club_id));
+  const nasta = run.club_ids.filter((c) => !klara.has(c)).slice(0, OMGANG);
+  if (!nasta.length) return { ritade: 0, kvar: 0 };
+  const [mall, foto] = await Promise.all([hamtaMall(run.template_id, companyId), mallFoto(run.template_id, companyId)]);
+  if (!mall || !foto) throw new Error("Mallen finns inte längre.");
+  await mkdir(path.join(DIR, runId), { recursive: true });
+  for (const clubId of nasta) {
+    const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [`Bilden gick inte att rita: ${e instanceof Error ? e.message : e}`], clubName: clubId }));
+    if (r.png) await writeFile(fil(runId, clubId), r.png);
+    await query(
+      `INSERT INTO image_results (run_id, club_id, club_name, status, skal, fil) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (run_id, club_id) DO UPDATE SET status = EXCLUDED.status, skal = EXCLUDED.skal, fil = EXCLUDED.fil, updated_at = now()`,
+      [runId, clubId, r.clubName, r.png && !r.undantag.length ? "klar" : "undantag", r.undantag, r.png ? `${clubId}.png` : null],
+    );
+  }
+  return { ritade: nasta.length, kvar: run.club_ids.length - klara.size - nasta.length };
+}
+
+export async function hamtaKorning(runId: string, companyId: string): Promise<Korning | null> {
+  const [run] = await query<{ id: string; template_id: string; design: Design; club_ids: string[]; created_at: Date }>("SELECT * FROM image_runs WHERE id = $1 AND company_id = $2", [runId, companyId]);
+  if (!run) return null;
+  const rader = await query<{ club_id: string; club_name: string; status: Resultat["status"]; skal: string[]; fil: string | null; godkand_at: Date | null }>("SELECT * FROM image_results WHERE run_id = $1", [runId]);
+  const per = new Map(rader.map((r) => [r.club_id, r]));
+  const resultat: Resultat[] = run.club_ids.map((c) => {
+    const r = per.get(c);
+    return r
+      ? { clubId: c, clubName: r.club_name, status: r.status, skal: r.skal ?? [], harBild: Boolean(r.fil), ...(r.godkand_at ? { godkandAt: new Date(r.godkand_at).toISOString() } : {}) }
+      : { clubId: c, clubName: c, status: "vantar", skal: [], harBild: false };
+  });
+  return { id: run.id, templateId: run.template_id, design: run.design, clubIds: run.club_ids, createdAt: new Date(run.created_at).toISOString(), resultat, kvar: resultat.filter((r) => r.status === "vantar").length };
+}
+
+export async function listaKorningar(companyId: string, templateId?: string) {
+  return query<{ id: string; template_id: string; design: Design; antal: number; klara: string; undantag: string; godkanda: string; created_at: Date }>(
+    `SELECT r.id, r.template_id, r.design, cardinality(r.club_ids) AS antal,
+       count(x.*) FILTER (WHERE x.status = 'klar') AS klara, count(x.*) FILTER (WHERE x.status = 'undantag') AS undantag, count(x.*) FILTER (WHERE x.status = 'godkand') AS godkanda, r.created_at
+     FROM image_runs r LEFT JOIN image_results x ON x.run_id = r.id
+     WHERE r.company_id = $1 AND ($2::text IS NULL OR r.template_id = $2) GROUP BY r.id ORDER BY r.created_at DESC LIMIT 50`,
+    [companyId, templateId ?? null],
+  );
+}
+
+/** Godkänner klubbarnas bilder (eller alla klara med `alla`). En bild med undantag godkänns bara uttryckligen. */
+export async function godkann(runId: string, companyId: string, anvandare: string, f: { clubIds?: string[]; alla?: boolean }): Promise<number> {
+  const r = await query(
+    `UPDATE image_results x SET status = 'godkand', godkand_av = $3, godkand_at = now(), updated_at = now()
+     FROM image_runs r WHERE r.id = x.run_id AND x.run_id = $1 AND r.company_id = $2 AND x.fil IS NOT NULL
+       AND (($4::text[] IS NOT NULL AND x.club_id = ANY($4)) OR ($5 AND x.status = 'klar')) RETURNING x.club_id`,
+    [runId, companyId, anvandare, f.clubIds ?? null, Boolean(f.alla)],
+  );
+  return r.length;
+}
+
+/** En klubbs bild i ett format (eller som PNG i fotots format utan `format`). */
+export async function bild(runId: string, companyId: string, clubId: string, format?: FormatId): Promise<Buffer | null> {
+  const k = await hamtaKorning(runId, companyId);
+  if (!k || !k.clubIds.includes(clubId)) return null;
+  const png = await readFile(fil(runId, clubId)).catch(() => null);
+  if (!png || !format) return png;
+  const mall = await hamtaMall(k.templateId, companyId);
+  return iFormat(png, format, { hel: mall ? helTyp(mall.typ) : true });
+}
+
+const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[åä]/g, "a")
+    .replace(/ö/g, "o")
+    .normalize("NFD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60) || "klubb";
+
+/** De godkända bilderna i formaten, som zip: en mapp per klubb. */
+export async function zip(runId: string, companyId: string, format: FormatId[]): Promise<Buffer | null> {
+  const k = await hamtaKorning(runId, companyId);
+  if (!k) return null;
+  const mall = await hamtaMall(k.templateId, companyId);
+  const z = new JSZip();
+  for (const r of k.resultat.filter((x) => x.status === "godkand")) {
+    const png = await readFile(fil(runId, r.clubId)).catch(() => null);
+    if (!png) continue;
+    for (const f of format) z.file(`${slug(r.clubName)}/${slug(mall?.namn ?? "bild")}-${f}-${FORMAT[f].bredd}x${FORMAT[f].hojd}.jpg`, await iFormat(png, f, { hel: mall ? helTyp(mall.typ) : true }));
+  }
+  return z.generateAsync({ type: "nodebuffer", compression: "STORE" });
+}

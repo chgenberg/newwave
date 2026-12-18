@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { getDraft } from "@/lib/poc/content";
+import { AI_ETIKETT_KOMPOSIT } from "@/lib/ai/etikett";
+import { getDraft, MED_AI_FOTO, type MediaKind, scenePhotos } from "@/lib/poc/content";
 import { godkantMaterial, lasDelning } from "@/lib/poc/material";
 import { deladeFiler } from "@/lib/poc/materialPaket";
 import { Kopiera } from "./Kopiera";
@@ -14,6 +15,8 @@ export default async function Material({ params }: { params: Promise<{ token: st
   const draft = id ? await getDraft(id, null).catch(() => null) : null;
   const godkanda = draft ? ((await godkantMaterial([draft.id])).get(draft.id) ?? new Map()) : new Map();
   const filer = deladeFiler(godkanda.keys());
+  // AI-märkningen: formaten med klubbens miljöbild (ett AI-foto).
+  const medAi = draft ? (await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map())).size > 0 : false;
   const bas = `/api/v1/material/${token}`;
 
   return (
@@ -51,6 +54,7 @@ export default async function Material({ params }: { params: Promise<{ token: st
                     <a href={`${bas}/${f.fil}`} target="_blank" rel="noopener" className="m-bild aspect-[4/5] bg-[var(--m-tint)]">
                       {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
                       <img src={`${bas}/${f.fil}`} alt={f.namn} loading="lazy" />
+                      {medAi && MED_AI_FOTO.includes(f.format as MediaKind) ? <span className="m-ai">{AI_ETIKETT_KOMPOSIT}</span> : null}
                     </a>
                     <figcaption className="flex items-center justify-between gap-3 px-1">
                       <span>

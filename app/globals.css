@@ -262,6 +262,8 @@ html[data-protect] img {
   .m-rod { background: var(--m-rod-bg); color: var(--m-rod); }
   .m-antal { display: inline-block; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--m-accent); color: var(--m-on-accent); font: 700 11.5px/20px var(--m-sans); text-align: center; font-variant-numeric: tabular-nums; }
   .m-prick { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--m-accent); animation: m-puls 2.6s ease-out infinite; }
+  /* AI-märkningen (lib/ai/markning.ts) nere till vänster på en bild som AI har gjort; föräldern är position: relative (m-bild är det). */
+  .m-ai { position: absolute; left: 8px; bottom: 8px; z-index: 1; padding: 4px 9px; border-radius: var(--m-r-pill); background: rgba(17, 17, 17, 0.72); color: #FFFFFF; font: 700 10.5px/1.2 var(--m-sans); letter-spacing: 0.02em; pointer-events: none; }
 
   /* ---------- Listor: rader i ett kort, och riktiga tabeller ---------- */
   .m-lista { overflow: hidden; }

@@ -13,6 +13,7 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { costSek, usageOf } from "@/lib/newwave/derby";
 import { IMAGE_USAGE_TYPICAL, imageCostSek, type ImageUsage } from "@/lib/newwave/derbyData";
 import { genitive, newsletterHtml } from "@/lib/newwave/newsletterHtml";
+import { aiXmp, markeraAi } from "@/lib/ai/markning";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
@@ -523,7 +524,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     }
     // Kostnaden ur svarets tokens; saknas de används uppskattningen.
     const cost = imageCostSek(usage as ImageUsage) ?? sceneSek(product.kind);
-    const jpg = await sharp(Buffer.from(b64, "base64")).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+    const jpg = await sharp(Buffer.from(b64, "base64")).withXmp(aiXmp("ai")).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
     const { url } = await saveFile(jpg, "jpg");
     await q(
       `INSERT INTO ${table} (club_product_id, club_id, design_id, url, season, place, model, cost_sek, nyckel) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -1350,7 +1351,7 @@ async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
 }
 
 /** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". */
-const MEDIA_VERSION = 3;
+const MEDIA_VERSION = 4;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 
 /** Ritar en bild en gång per innehåll och sparar den på disk. */
@@ -1385,16 +1386,23 @@ export const MEDIA_KINDS = Object.keys(MEDIA_FORMAT) as MediaKind[];
 export const isMediaKind = (v: unknown): v is MediaKind => typeof v === "string" && v in MEDIA_FORMAT;
 
 /** Storyn eller affischen för utkastet, som JPG. */
+/** Formaten som visar miljöbilden (ett AI-foto) när klubben har en; säljbladet visar bara produkterna. */
+export const MED_AI_FOTO: MediaKind[] = ["story", "affisch", "inlagg", "kvadrat", "banner"];
+
 export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: FetchCtx): Promise<Buffer> {
   const scenes = [...(await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>())).values()];
   return cached(kind, draft, scenes, async () => {
     const a = await mediaAssets(draft, ctx);
-    if (kind === "story") return storyImage(draft, a);
-    if (kind === "affisch") return posterImage(draft, a);
-    if (kind === "inlagg") return feedImage(draft, a, 1080, 1350);
-    if (kind === "kvadrat") return feedImage(draft, a, 1080, 1080);
-    if (kind === "banner") return bannerImage(draft, a);
-    return saljbladImage(draft, a);
+    const bild = await (async () => {
+      if (kind === "story") return storyImage(draft, a);
+      if (kind === "affisch") return posterImage(draft, a);
+      if (kind === "inlagg") return feedImage(draft, a, 1080, 1350);
+      if (kind === "kvadrat") return feedImage(draft, a, 1080, 1080);
+      if (kind === "banner") return bannerImage(draft, a);
+      return saljbladImage(draft, a);
+    })();
+    // AI-märkningen (lib/ai/markning.ts): formaten med klubbens miljöbild innehåller ett AI-foto.
+    return a.scenes.length && MED_AI_FOTO.includes(kind) ? markeraAi(bild, "komposit") : bild;
   });
 }
 

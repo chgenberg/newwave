@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import { ROLL_NAMN, ROLLER, type Roll } from "@/lib/konto/roller";
-import { andraRoll, bjudIn, sattKlubbar, sparaEntra, type Svar, taBort, taBortEntra } from "./actions";
+import { andraRoll, bjudIn, sattAi, sattKlubbar, sparaEntra, type Svar, taBort, taBortEntra } from "./actions";
 
 function Besked({ s }: { s: Svar }) {
   if (!s) return null;
@@ -178,5 +178,28 @@ export function KlubbVal({ anvandare, namn, valda, klubbar }: { anvandare: strin
         <Besked s={s} />
       </form>
     </Ruta>
+  );
+}
+
+/** AI-omkopplaren: av stänger alla anrop till AI-modellerna på plattformen. */
+export function AiBrytare({ pa, last }: { pa: boolean; last: boolean }) {
+  const [vantar, starta] = useTransition();
+  const [lage, setLage] = useState(pa);
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={lage}
+      aria-label="AI"
+      className="m-brytare"
+      disabled={last || vantar}
+      onClick={() =>
+        starta(async () => {
+          const r = await sattAi(!lage);
+          if (r && "ok" in r) setLage(!lage);
+        })
+      }
+      data-ai
+    />
   );
 }

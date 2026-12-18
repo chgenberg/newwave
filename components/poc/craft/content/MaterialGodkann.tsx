@@ -2,8 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element -- bildformaten ritas per klubb av sajten själv */
 import { useState, useTransition } from "react";
+import { AI_ETIKETT_KOMPOSIT } from "@/lib/ai/etikett";
 
-export type MaterialFormat = { format: string; namn: string; matt?: string; url: string; bild: boolean; kvot?: string };
+export type MaterialFormat = { format: string; namn: string; matt?: string; url: string; bild: boolean; kvot?: string; ai?: boolean };
 
 /**
  * Klubbens material, format för format (krav 8.4): förhandsbilden, brytaren som godkänner formatet och nedladdningen.
@@ -67,6 +68,7 @@ export function MaterialGodkann({ id, format, godkanda: start }: { id: string; f
             <li key={f.format} className="grid min-w-0 content-start gap-2">
               <a href={f.url} target="_blank" rel="noreferrer" className={`m-bild ${f.bild ? "" : "grid place-items-center"} ${f.kvot ?? "aspect-square"} bg-[var(--m-tint)] shadow-[inset_0_0_0_1px_var(--m-line)]`}>
                 {f.bild ? <img src={f.url} alt={f.namn} loading="lazy" /> : <span className="m-oga-utan">{f.namn}</span>}
+                {f.ai ? <span className="m-ai">{AI_ETIKETT_KOMPOSIT}</span> : null}
               </a>
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0">

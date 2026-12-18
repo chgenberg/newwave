@@ -1,13 +1,18 @@
 import OpenAI, { toFile } from "openai";
+import { aiPa } from "@/lib/ai/lage";
+import { markeraAi } from "@/lib/ai/markning";
 
 export const TEXT_MODEL = process.env.OPENAI_TEXT_MODEL || "gpt-6-astra";
 export const IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunburst";
 export const IMAGE_QUALITY = (process.env.OPENAI_IMAGE_QUALITY || "medium") as "low" | "medium" | "high";
 
-export const hasOpenAIKey = () => Boolean(process.env.OPENAI_API_KEY);
+/** Finns nyckeln, och är AI påslagen (AI-omkopplaren, lib/ai/lage.ts)? Allt som använder AI frågar här först. */
+export const hasOpenAIKey = () => Boolean(process.env.OPENAI_API_KEY) && aiPa();
 
 let client: OpenAI | null = null;
 export function openai() {
+  // Spärren även för anrop som inte frågade hasOpenAIKey() först.
+  if (!aiPa()) throw new Error("AI är avstängd på plattformen.");
   if (!client) client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   return client;
 }
@@ -45,14 +50,14 @@ export async function generateTransparentPng(prompt: string): Promise<Buffer> {
   });
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-  return Buffer.from(b64, "base64");
+  return markeraAi(Buffer.from(b64, "base64"));
 }
 
 export async function generatePhoto(prompt: string, size: "1024x1536" | "1024x1024" = "1024x1536") {
   const res = await openai().images.generate({ model: IMAGE_MODEL, prompt, size, quality: IMAGE_QUALITY, output_format: "jpeg" });
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-  return Buffer.from(b64, "base64");
+  return markeraAi(Buffer.from(b64, "base64"));
 }
 
 export async function editWithMask(image: Buffer, mask: Buffer, prompt: string, size: "1024x1536" | "1024x1024" = "1024x1536") {
@@ -67,7 +72,7 @@ export async function editWithMask(image: Buffer, mask: Buffer, prompt: string, 
   });
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-  return Buffer.from(b64, "base64");
+  return markeraAi(Buffer.from(b64, "base64"));
 }
 
 export async function editWithReference(prompt: string, reference: Buffer, size: "1024x1536" | "1024x1024" = "1024x1536") {
@@ -81,7 +86,7 @@ export async function editWithReference(prompt: string, reference: Buffer, size:
   });
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-  return Buffer.from(b64, "base64");
+  return markeraAi(Buffer.from(b64, "base64"));
 }
 
 export function errorMessage(err: unknown) {

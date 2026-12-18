@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- miljöbilderna är sparade filer */
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AI_ETIKETT } from "@/lib/ai/etikett";
 
 /**
  * Miljöbilden – ett foto där en person i klubbens miljö bär plagget – görs bara när Craft ber om den: per produkt,
@@ -46,13 +47,15 @@ export function SceneCard({ product, scene, garment }: { product: { id: string; 
           <img src={product.mockupUrl.replace("&s=800", "&s=480")} alt={product.title} loading="lazy" />
         </a>
         {garment ? (
-          <a href={garment} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
-            <img src={garment} alt={`${product.title} – fotografi av plagget`} loading="lazy" className="h-full w-full object-cover" />
+          <a href={garment} target="_blank" rel="noreferrer" className="relative block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" title={AI_ETIKETT}>
+            <img src={garment} alt={`${product.title} – fotografi av plagget (${AI_ETIKETT.toLowerCase()})`} loading="lazy" className="h-full w-full object-cover" />
+            <span className="m-ai">AI</span>
           </a>
         ) : null}
         {url ? (
-          <a href={url} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
-            <img src={url} alt={`${product.title} – miljöbild`} loading="lazy" className="h-full w-full object-cover" />
+          <a href={url} target="_blank" rel="noreferrer" className="relative block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" title={AI_ETIKETT}>
+            <img src={url} alt={`${product.title} – miljöbild (${AI_ETIKETT.toLowerCase()})`} loading="lazy" className="h-full w-full object-cover" />
+            <span className="m-ai">AI</span>
           </a>
         ) : (
           <button

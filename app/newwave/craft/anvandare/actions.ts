@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { sattAiLage } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
 import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isRoll, type Roll } from "@/lib/konto/roller";
@@ -100,4 +101,12 @@ export async function sattKlubbar(_prev: Svar, form: FormData): Promise<Svar> {
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "klubbar", target: userId, detail: { antal: klubbar.length } });
   revalidatePath(SIDA);
   return { ok: `${klubbar.length} ${klubbar.length === 1 ? "klubb" : "klubbar"} kopplade.` };
+}
+
+/** AI-omkopplaren (lib/ai/lage.ts): AI på eller av för hela plattformen. */
+export async function sattAi(pa: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  await sattAiLage(pa, { userId: inne.user.id, companyId: inne.company.id });
+  revalidatePath(SIDA);
+  return { ok: pa ? "AI är påslagen." : "AI är avstängd." };
 }

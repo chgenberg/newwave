@@ -5,7 +5,8 @@ import { klubbarMedSortiment } from "@/lib/b2b/order";
 import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
 import { arKlubbsparr, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
-import { EntraNy, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
+import { aiLage } from "@/lib/ai/lage";
+import { AiBrytare, EntraNy, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -26,13 +27,15 @@ const HANDELSE: Record<string, string> = {
   entra: "kopplade en roll från Microsoft",
   "entra-borttagen": "tog bort en koppling från Microsoft",
   klubbar: "kopplade klubbar till en användare",
+  ai_pa: "slog på AI",
+  ai_av: "stängde av AI",
 };
 
 const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
-  const [alla, kopplingar, handelser] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20)]);
+  const [alla, kopplingar, handelser, ai] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage()]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
   const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
   // Säljare, partner och klubbanvändare når bara sina klubbar: deras klubbar, och bolagets klubbar att välja bland.
@@ -105,6 +108,16 @@ export default async function Anvandare() {
           </div>
         </Kort>
       </div>
+
+      <Kort rubrik="AI" slut={ai.pa ? <span className="m-marke m-gron">Påslagen</span> : <span className="m-marke m-rod">Avstängd</span>}>
+        <div className="m-rad grid-cols-[minmax(0,1fr)_auto]">
+          <span className="min-w-0">
+            <span className="block font-semibold">AI-modeller på plattformen</span>
+            <span className="m-dam block truncate">{ai.iMiljon ? "Avstängd i serverns inställningar (AI=av)" : ai.andradAt ? `Ändrad ${datum(ai.andradAt)} av ${ai.andradAv ?? "okänd"}` : "Bildmallarna använder aldrig AI"}</span>
+          </span>
+          <AiBrytare pa={ai.pa} last={ai.iMiljon} />
+        </div>
+      </Kort>
 
       <Kort rubrik="Händelser">
         {handelser.length ? (

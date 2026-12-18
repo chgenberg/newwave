@@ -1196,6 +1196,15 @@ async function knitScarf(spec: ScarfSpec): Promise<Knit> {
   return { ...(r.best ?? r.last), ...(note ? { note } : {}) };
 }
 
+/**
+ * Halsdukens sida som den ser ut stickad, liggande på genomskinlig botten med fransarna, `bredd` px bred: motivet för
+ * en stickad yta i bildmallarna (lib/bildmallar). Samma stickning som förhandsbilden och stickfilen.
+ */
+export async function scarfYta(spec: ScarfSpec, bredd: number, sida: 0 | 1 = 0): Promise<Buffer> {
+  const { knit } = await knitScarf(spec);
+  return facePreview(knit.faces[sida] ?? knit.faces[0], knit.palette, bredd);
+}
+
 /** Förhandsbilden av klubbens halsduk: framsidan (eller med `sida` 1 baksidan) liggande, diagonalt i en kvadrat på ljus botten. */
 export async function scarfPreview(spec: ScarfSpec, size: number, sida: 0 | 1 = 0): Promise<Buffer | null> {
   const { knit } = await knitScarf(spec);

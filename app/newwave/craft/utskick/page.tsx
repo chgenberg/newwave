@@ -20,6 +20,7 @@ import {
   draftUrls,
   MEDIA_FORMAT,
   MEDIA_KINDS,
+  MED_AI_FOTO,
   type MediaKind,
   listDrafts,
   mailText,
@@ -95,7 +96,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   // Materialet format för format, och det som är godkänt (krav 8.4).
   const material: MaterialFormat[] = selected
     ? [
-        ...MEDIA_KINDS.map((k) => ({ format: k, namn: MEDIA_FORMAT[k].namn, matt: MEDIA_FORMAT[k].matt, url: `/api/v1/craft/innehall/${selected.id}/filer/${k}.jpg`, bild: true, kvot: KVOT[k] })),
+        ...MEDIA_KINDS.map((k) => ({ format: k, namn: MEDIA_FORMAT[k].namn, matt: MEDIA_FORMAT[k].matt, url: `/api/v1/craft/innehall/${selected.id}/filer/${k}.jpg`, bild: true, kvot: KVOT[k], ai: MED_AI_FOTO.includes(k) && selected.products.some((x) => scenes.has(x.id)) })),
         { format: "nyhetsbrev", namn: "Nyhetsbrev", url: `/api/v1/craft/innehall/${selected.id}/filer/nyhetsbrev.html`, bild: false },
         { format: "texter", namn: "Texter", url: "#texter", bild: false },
       ]
