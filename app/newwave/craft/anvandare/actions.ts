@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { inbjudan, skicka } from "@/lib/konto/epost";
-import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
+import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isRoll, type Roll } from "@/lib/konto/roller";
 import { HEM, kravBehorighet } from "@/lib/konto/session";
 import { SITE } from "@/lib/newwave/site";
@@ -84,4 +84,20 @@ export async function taBortEntra(_prev: Svar, form: FormData): Promise<Svar> {
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "entra-borttagen", target: varde });
   revalidatePath(SIDA);
   return { ok: "Kopplingen är borttagen." };
+}
+
+/** Klubbarna en säljare, partner eller klubbanvändare når (lib/konto/roller.ts KLUBBSPARR). */
+export async function sattKlubbar(_prev: Svar, form: FormData): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const userId = String(form.get("anvandare") ?? "");
+  if (!(await bolagetsAnvandare(inne.company.id)).some((u) => u.id === userId)) return { fel: "Användaren finns inte i bolaget." };
+  const klubbar = form
+    .getAll("klubb")
+    .map(String)
+    .filter((c) => /^[a-z0-9-]{1,80}$/.test(c))
+    .slice(0, 2000);
+  await sattAnvandarensKlubbar(userId, inne.company.id, klubbar);
+  await logga({ userId: inne.user.id, companyId: inne.company.id, action: "klubbar", target: userId, detail: { antal: klubbar.length } });
+  revalidatePath(SIDA);
+  return { ok: `${klubbar.length} ${klubbar.length === 1 ? "klubb" : "klubbar"} kopplade.` };
 }

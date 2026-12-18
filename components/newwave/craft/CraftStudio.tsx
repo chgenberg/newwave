@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
 import type { Signal } from "@/lib/types";
 import { MaterialStudio } from "../MaterialStudio";
 import { Crest } from "./parts";
@@ -27,27 +26,17 @@ export function CraftStudio({ clubs, preselect }: { clubs: StudioClub[]; presele
   const club = clubs.find((c) => c.id === id)!;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Klubb">
+    <div className="grid gap-[14px]">
+      <div className="m-val" role="group" aria-label="Klubb">
         {clubs.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            onClick={() => setId(c.id)}
-            aria-pressed={c.id === id}
-            className={`inline-flex items-center gap-2.5 rounded-full border py-1.5 pl-1.5 pr-4 text-[14px] font-medium transition-colors ${c.id === id ? "border-[var(--nw-ink)] bg-[var(--nw-soft)] text-[var(--nw-ink)]" : "border-[var(--nw-line)] text-[var(--nw-muted)] hover:border-[var(--nw-ink)]"}`}
-          >
-            <Crest name={c.name} logo={c.logo} colors={c.colors} size={28} />
+          <button key={c.id} type="button" onClick={() => setId(c.id)} aria-pressed={c.id === id} className="gap-2.5 pl-1.5">
+            <Crest name={c.name} logo={c.logo} colors={c.colors} size={26} />
             {c.name}
           </button>
         ))}
-        <Info label="Om design åt en klubb">
-          Materialet görs i {club.name}s färger och ton. Det skickas till klubben för godkännande, märkt ”från Craft”.
-        </Info>
       </div>
       <div
         key={club.id}
-        className="mt-5"
         style={
           {
             "--club": club.theme.primary,

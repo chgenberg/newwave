@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Reseller } from "@/lib/newwave/reseller";
 import { call } from "./api";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { Pil } from "./MallDelar";
 import { ResellerShare } from "./ShareShop";
 import { ShopPreview } from "./ShopPreview";
 
@@ -90,86 +92,126 @@ export function QuickBuild({ initial, ws }: { initial: Reseller; ws: string | nu
   const live = shop.status === "publicerad";
 
   return (
-    <div className="nw-page">
-      <p className="text-[13px] text-[var(--nw-muted)]">
-        <Link href="/newwave/shop/butiken" className="hover:text-[var(--nw-ink)]">
-          ← Butiken
-        </Link>
-      </p>
-      <div className="mt-6 grid gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-        <div className="min-w-0">
+    <div className="m-sida">
+      {done ? (
+        <Sidhuvud oga={`Klart på ${seconds} sekunder`} titel={live ? "Butiken är uppdaterad" : "Butiken är byggd"}>
+          {!live ? (
+            <button type="button" onClick={publish} disabled={publishing} className="m-knapp">
+              {publishing ? "Publicerar…" : "Publicera butiken"}
+            </button>
+          ) : null}
+        </Sidhuvud>
+      ) : (
+        <Sidhuvud oga="Försäljning" titel="Bygg butiken" />
+      )}
+      <div className="grid gap-[14px] xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <div className="grid min-w-0 content-start gap-[14px]">
           {done ? (
-            <div className="nw-fade">
-              <p className="text-[12.5px] font-semibold uppercase tracking-[0.12em] text-[var(--club)]">Klart på {seconds} sekunder</p>
-              <h1 className="nw-club-heading mt-1 text-[28px] leading-tight text-[var(--club)] sm:text-[34px]">{live ? "Butiken är uppdaterad" : "Butiken är byggd"}</h1>
-              <p className="mt-2 text-[14.5px] text-[var(--nw-muted)]">
-                Logga, färger, texter och {shop.products.length} produkter med {shop.markup} % påslag. {live ? "Ändringarna syns redan för kunderna." : "Publicera så kan kunderna börja beställa."}
-              </p>
-              {note ? <p className="mt-4 rounded-xl bg-[#FFF4D6] px-4 py-3 text-[13.5px] text-[#7A4F00]">{note}</p> : null}
-              {!live ? (
-                <button type="button" onClick={publish} disabled={publishing} className="nw-btn nw-club-btn mt-5 disabled:opacity-50">
-                  {publishing ? "Publicerar…" : "Publicera butiken"}
-                </button>
-              ) : null}
-              {live ? (
-                <div className="mt-6">
-                  <ResellerShare shop={shop} ws={ws} />
+            <>
+              <div className="grid grid-cols-2 gap-[14px]">
+                <div className="m-kort flex flex-col justify-between gap-6 p-[22px]">
+                  <p className="m-oga">Produkter</p>
+                  <p className="m-tal">{shop.products.length}</p>
                 </div>
-              ) : null}
-              <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px]">
-                <Link href="/newwave/shop/butiken/redigera?flik=hemsidan" className="nw-hit font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  Redigera hemsidan
-                </Link>
-                <Link href="/newwave/shop/butiken/redigera?flik=sortiment" className="nw-hit font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  Sortiment och priser
-                </Link>
-                <button type="button" onClick={() => setTarget(null)} className="nw-hit text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                  Bygg från en annan webbplats
-                </button>
+                <div className="m-kort flex flex-col justify-between gap-6 p-[22px]">
+                  <p className="m-oga">Påslag</p>
+                  <p className="m-tal">{shop.markup} %</p>
+                </div>
               </div>
-            </div>
+              {note ? (
+                <p role="status" className="m-kort px-6 py-4 text-[14px]">
+                  <span className="m-marke m-gul mr-2">Obs</span>
+                  {note}
+                </p>
+              ) : null}
+              {error ? (
+                <p role="alert" className="m-fel">
+                  {error}
+                </p>
+              ) : null}
+              {live ? <ResellerShare shop={shop} ws={ws} /> : null}
+              <Kort rubrik="Ändra">
+                <ul>
+                  <li>
+                    <Link href="/newwave/shop/butiken/redigera?flik=hemsidan" className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px]">
+                      <span className="font-semibold">Redigera hemsidan</span>
+                      <span className="m-rund" aria-hidden>
+                        <Pil />
+                      </span>
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/newwave/shop/butiken/redigera?flik=sortiment" className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px]">
+                      <span className="font-semibold">Sortiment och priser</span>
+                      <span className="m-rund" aria-hidden>
+                        <Pil />
+                      </span>
+                    </Link>
+                  </li>
+                  <li>
+                    <button type="button" onClick={() => setTarget(null)} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px]">
+                      <span className="font-semibold">Bygg från en annan webbplats</span>
+                      <span className="m-rund" aria-hidden>
+                        <Pil />
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </Kort>
+            </>
           ) : (
             <>
-              <h1 className="nw-club-heading text-[28px] leading-tight text-[var(--club)] sm:text-[34px]">Bygg butiken på en minut</h1>
-              <p className="mt-2 text-[14.5px] text-[var(--nw-muted)]">Skriv er webbadress. Vi hämtar loggan, färgerna och tonen, skriver texterna och väljer ett sortiment som passar era kunder. Allt går att ändra efteråt.</p>
               <form
-                className="mt-6 flex flex-col gap-2 sm:flex-row"
+                className="m-kort grid gap-4 p-6"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (site.trim().length > 3) build(site.trim());
                 }}
               >
-                <input value={site} onChange={(e) => setSite(e.target.value)} placeholder="foretaget.se" aria-label="Er webbplats" className="nw-input min-w-0 sm:flex-1" disabled={building} />
-                <button type="submit" disabled={building || site.trim().length < 4} className="nw-btn nw-club-btn shrink-0 disabled:opacity-50">
-                  {building ? "Bygger…" : "Bygg butiken"}
-                </button>
+                <div className="m-falt">
+                  <label htmlFor="snabb-webbplats">Er webbplats</label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input id="snabb-webbplats" value={site} onChange={(e) => setSite(e.target.value)} placeholder="foretaget.se" className="min-w-0 sm:flex-1" disabled={building} />
+                    <button type="submit" disabled={building || site.trim().length < 4} className="m-knapp shrink-0">
+                      {building ? "Bygger…" : "Bygg butiken"}
+                    </button>
+                  </div>
+                </div>
+                {error ? (
+                  <p role="alert" className="m-fel">
+                    {error}
+                  </p>
+                ) : null}
               </form>
-              {error ? <p className="mt-4 rounded-xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#B42318]">{error}</p> : null}
 
-              <ol className="mt-8 flex flex-col gap-2.5" aria-live="polite">
-                {STEPS.map((label, i) => {
-                  const state = !building ? "idle" : i < step ? "done" : i === step ? "now" : "idle";
-                  return (
-                    <li key={label} className={`flex items-center gap-3 text-[14px] transition-colors ${state === "idle" ? "text-[var(--nw-faint)]" : "text-[var(--nw-ink)]"}`}>
-                      <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold transition-colors ${state === "done" ? "bg-[var(--club)] text-white" : state === "now" ? "border-2 border-[var(--club)]" : "border border-[var(--nw-line)]"}`}>
-                        {state === "done" ? "✓" : state === "now" ? <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--club)]" /> : i + 1}
-                      </span>
-                      {i === 0 && building ? `Öppnar ${site.trim()}` : label}
-                      {i === 0 && running ? <span className="text-[12.5px] text-[var(--nw-faint)]">· en ny adress kan ta en halv minut</span> : null}
-                    </li>
-                  );
-                })}
-              </ol>
-              <p className="mt-8 text-[13px] text-[var(--nw-muted)]">
+              <Kort>
+                <ol aria-live="polite">
+                  {STEPS.map((label, i) => {
+                    const state = !building ? "idle" : i < step ? "done" : i === step ? "now" : "idle";
+                    return (
+                      <li key={label} className={`m-rad min-h-[56px] grid-cols-[28px_minmax(0,1fr)] text-[14.5px] ${i === 0 ? "border-t-0" : ""} ${state === "idle" ? "text-[var(--m-muted)]" : ""}`}>
+                        <span className={`grid h-7 w-7 place-items-center rounded-full text-[11.5px] font-bold ${state === "done" ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}>
+                          {state === "done" ? "✓" : state === "now" ? <span className="m-prick" /> : i + 1}
+                        </span>
+                        <span className="min-w-0">
+                          {i === 0 && building ? `Öppnar ${site.trim()}` : label}
+                          {i === 0 && running ? <span className="m-dam"> · kan ta en halv minut</span> : null}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </Kort>
+              <p className="m-dam">
                 Ingen webbplats?{" "}
-                <Link href="/newwave/shop/butiken/redigera?flik=varumarke" className="font-medium text-[var(--nw-ink)] underline underline-offset-4">
+                <Link href="/newwave/shop/butiken/redigera?flik=varumarke" className="m-lank underline underline-offset-4">
                   Ladda upp loggan i stället
                 </Link>
               </p>
             </>
           )}
         </div>
-        <div className="min-w-0 xl:sticky xl:top-24 xl:self-start">
+        <div className="min-w-0 xl:sticky xl:top-6 xl:self-start">
           <ShopPreview shop={shown} />
         </div>
       </div>

@@ -1,29 +1,26 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import { ROLL_NAMN, ROLLER, type Roll } from "@/lib/konto/roller";
-import { andraRoll, bjudIn, sparaEntra, type Svar, taBort, taBortEntra } from "./actions";
-
-const falt = "h-11 w-full rounded-xl bg-[#F4F4F2] px-3.5 text-[15px] outline-none transition focus:bg-white focus:shadow-[inset_0_0_0_2px_#111]";
-const svart = "inline-flex h-11 items-center justify-center rounded-full bg-[var(--club)] px-5 text-[14px] font-semibold text-white transition hover:opacity-90 disabled:opacity-60";
-const ljus = "inline-flex h-9 items-center justify-center rounded-full px-3.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)] disabled:opacity-60";
+import { andraRoll, bjudIn, sattKlubbar, sparaEntra, type Svar, taBort, taBortEntra } from "./actions";
 
 function Besked({ s }: { s: Svar }) {
   if (!s) return null;
   if ("fel" in s)
     return (
-      <p role="alert" className="mt-2 text-[13.5px] text-[#B42318]">
+      <p role="alert" className="m-fel">
         {s.fel}
       </p>
     );
   return (
-    <p role="status" className="mt-2 text-[13.5px] text-[#1F6B3A]">
+    <p role="status" className="m-dam">
       {s.ok}
       {s.utveckling ? (
         <>
           {" "}
-          Utvecklingsläge, inget mejl skickas:{" "}
-          <a href={s.utveckling} className="font-medium text-[#111] underline">
+          Utvecklingsläge:{" "}
+          <a href={s.utveckling} className="m-lank underline">
             inbjudningslänken
           </a>
         </>
@@ -32,9 +29,9 @@ function Besked({ s }: { s: Svar }) {
   );
 }
 
-function RollSelect({ name = "roll", defaultValue, onChange }: { name?: string; defaultValue?: Roll; onChange?: () => void }) {
+function RollSelect({ name = "roll", defaultValue, onChange, liten }: { name?: string; defaultValue?: Roll; onChange?: () => void; liten?: boolean }) {
   return (
-    <select name={name} defaultValue={defaultValue ?? ""} required onChange={onChange} className={`${falt} appearance-none pr-8`}>
+    <select name={name} defaultValue={defaultValue ?? ""} required onChange={onChange} aria-label="Roll" className={`m-in ${liten ? "min-h-9 px-3 text-[13.5px]" : ""}`}>
       {defaultValue ? null : (
         <option value="" disabled>
           Välj roll
@@ -49,6 +46,7 @@ function RollSelect({ name = "roll", defaultValue, onChange }: { name?: string; 
   );
 }
 
+/** Bjud in: en ruta från höger med e-post, namn och roll. */
 export function Inbjudan() {
   const [s, action, pending] = useActionState<Svar, FormData>(bjudIn, null);
   const form = useRef<HTMLFormElement>(null);
@@ -56,17 +54,26 @@ export function Inbjudan() {
     if (s && "ok" in s) form.current?.reset();
   }, [s]);
   return (
-    <form ref={form} action={action}>
-      <div className="grid gap-2.5 sm:grid-cols-[1.3fr_1fr_0.9fr_auto]">
-        <input name="epost" type="email" required placeholder="E-post" aria-label="E-post" autoComplete="off" className={falt} />
-        <input name="namn" placeholder="Namn" aria-label="Namn" autoComplete="off" className={falt} />
-        <RollSelect />
-        <button type="submit" disabled={pending} className={svart}>
-          {pending ? "Bjuder in…" : "Bjud in"}
+    <Ruta knapp={{ label: "Bjud in" }} titel="Bjud in">
+      <form ref={form} action={action} className="grid gap-5">
+        <div className="m-falt">
+          <label htmlFor="inbjudan-epost">E-post</label>
+          <input id="inbjudan-epost" name="epost" type="email" required autoComplete="off" />
+        </div>
+        <div className="m-falt">
+          <label htmlFor="inbjudan-namn">Namn</label>
+          <input id="inbjudan-namn" name="namn" autoComplete="off" />
+        </div>
+        <div className="m-falt">
+          <span className="m-falt-namn">Roll</span>
+          <RollSelect />
+        </div>
+        <button type="submit" disabled={pending} className="m-knapp m-bred">
+          {pending ? "Bjuder in…" : "Skicka inbjudan"}
         </button>
-      </div>
-      <Besked s={s} />
-    </form>
+        <Besked s={s} />
+      </form>
+    </Ruta>
   );
 }
 
@@ -79,13 +86,14 @@ export function RollVal({ anvandare, roll, lasning }: { anvandare: string; roll:
     <form ref={form} action={action} className="w-full">
       <input type="hidden" name="anvandare" value={anvandare} />
       <fieldset disabled={pending}>
-        <RollSelect defaultValue={roll} onChange={() => form.current?.requestSubmit()} />
+        <RollSelect liten defaultValue={roll} onChange={() => form.current?.requestSubmit()} />
       </fieldset>
       {s && "fel" in s ? <Besked s={s} /> : null}
     </form>
   );
 }
 
+/** Krysset på raden; frågan före, eftersom det inte går att ångra. */
 export function TaBort({ anvandare, epost }: { anvandare: string; epost: string }) {
   const [s, action, pending] = useActionState<Svar, FormData>(taBort, null);
   return (
@@ -96,8 +104,8 @@ export function TaBort({ anvandare, epost }: { anvandare: string; epost: string 
       }}
     >
       <input type="hidden" name="anvandare" value={anvandare} />
-      <button type="submit" disabled={pending} className={ljus}>
-        Ta bort
+      <button type="submit" disabled={pending} className="m-rund m-kryss" aria-label={`Ta bort ${epost}`}>
+        <Kryss />
       </button>
       {s && "fel" in s ? <Besked s={s} /> : null}
     </form>
@@ -111,11 +119,11 @@ export function EntraNy() {
     if (s && "ok" in s) form.current?.reset();
   }, [s]);
   return (
-    <form ref={form} action={action}>
+    <form ref={form} action={action} className="grid gap-2">
       <div className="grid gap-2.5 sm:grid-cols-[1.6fr_0.9fr_auto]">
-        <input name="varde" required placeholder="Gruppens id eller approllens värde" aria-label="Gruppens id eller approllens värde" autoComplete="off" spellCheck={false} className={`${falt} font-mono text-[13.5px]`} />
+        <input name="varde" required placeholder="Gruppens id eller approllens värde" aria-label="Gruppens id eller approllens värde" autoComplete="off" spellCheck={false} className="m-in font-mono text-[13.5px]" />
         <RollSelect />
-        <button type="submit" disabled={pending} className={svart}>
+        <button type="submit" disabled={pending} className="m-knapp-tyst">
           Koppla
         </button>
       </div>
@@ -129,9 +137,46 @@ export function EntraTaBort({ varde }: { varde: string }) {
   return (
     <form action={action}>
       <input type="hidden" name="varde" value={varde} />
-      <button type="submit" disabled={pending} className={ljus}>
-        Ta bort
+      <button type="submit" disabled={pending} className="m-rund m-kryss" aria-label={`Ta bort kopplingen ${varde}`}>
+        <Kryss />
       </button>
     </form>
+  );
+}
+
+/** Klubbarna en användare med klubbspärr når: en ruta med bolagets klubbar att kryssa i, och en sökning. */
+export function KlubbVal({ anvandare, namn, valda, klubbar }: { anvandare: string; namn: string; valda: string[]; klubbar: { id: string; namn: string }[] }) {
+  const [s, action, pending] = useActionState<Svar, FormData>(sattKlubbar, null);
+  const [q, setQ] = useState("");
+  const [val, setVal] = useState(() => new Set(valda));
+  const t = q.trim().toLowerCase();
+  const visade = klubbar.filter((k) => !t || k.namn.toLowerCase().includes(t) || val.has(k.id));
+  return (
+    <Ruta knapp={{ label: valda.length ? `${valda.length} ${valda.length === 1 ? "klubb" : "klubbar"}` : "Välj klubbar", className: "m-knapp-tyst m-liten" }} titel={namn} bred>
+      <form action={action} className="grid gap-4">
+        <input type="hidden" name="anvandare" value={anvandare} />
+        {[...val].map((id) => (
+          <input key={id} type="hidden" name="klubb" value={id} />
+        ))}
+        <div className="m-sok w-full max-w-none">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sök klubb" aria-label="Sök klubb" />
+        </div>
+        <ul className="m-kort m-lista max-h-[50vh] overflow-y-auto">
+          {visade.map((k) => (
+            <li key={k.id}>
+              <label className="m-rad m-rad-klick min-h-[48px] grid-cols-[20px_minmax(0,1fr)]">
+                <input type="checkbox" checked={val.has(k.id)} onChange={(e) => setVal((v) => (e.target.checked ? new Set([...v, k.id]) : new Set([...v].filter((x) => x !== k.id))))} />
+                <span className="truncate">{k.namn}</span>
+              </label>
+            </li>
+          ))}
+          {!visade.length ? <li className="m-tomt">Ingen klubb hittades.</li> : null}
+        </ul>
+        <button type="submit" disabled={pending} className="m-knapp m-bred">
+          {pending ? "Sparar…" : `Spara ${val.size} ${val.size === 1 ? "klubb" : "klubbar"}`}
+        </button>
+        <Besked s={s} />
+      </form>
+    </Ruta>
   );
 }

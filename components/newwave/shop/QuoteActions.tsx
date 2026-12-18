@@ -33,28 +33,31 @@ export function SendQuote({ id, contact, email, reply: sent, resend }: { id: str
   const [reply, setReply] = useState(sent ?? `Hej ${contact.split(" ")[0]}! Tack för förfrågan. Här är offerten – vi skickar ett provtryck innan vi kör. Hör av er om ni vill ändra något.`);
   const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
   return (
-    <div className="rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4 sm:p-5">
-      <label htmlFor="to" className="text-[13px] font-semibold text-[var(--nw-ink)]">
-        Till
-      </label>
-      <input id="to" type="email" value={to} onChange={(e) => setTo(e.target.value)} maxLength={120} autoComplete="email" placeholder={demo ? "er@epost.se" : undefined} className="nw-input mt-2 w-full bg-white" />
-      {demo ? <p className="mt-1.5 text-[12.5px] text-[var(--nw-muted)]">{email} är en påhittad demokund. Skriv in er egen adress, så ser ni mejlet kunden får.</p> : null}
-      <label htmlFor="reply" className="mt-4 block text-[13px] font-semibold text-[var(--nw-ink)]">
-        Hälsning till kunden
-      </label>
-      <textarea id="reply" value={reply} onChange={(e) => setReply(e.target.value)} rows={3} maxLength={1000} className="nw-input mt-2 w-full resize-y bg-white" />
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" disabled={busy || !reply.trim() || !valid} onClick={() => run({ action: "send", id, reply, to: to.trim() })} className="nw-btn nw-club-btn disabled:opacity-50">
+    <div className="grid gap-5">
+      <div className="m-falt">
+        <label htmlFor="to">Till</label>
+        <input id="to" type="email" value={to} onChange={(e) => setTo(e.target.value)} maxLength={120} autoComplete="email" placeholder={demo ? "er@epost.se" : undefined} />
+        {demo ? <p className="m-dam">{email} är en påhittad demokund – skriv in er egen adress.</p> : null}
+      </div>
+      <div className="m-falt">
+        <label htmlFor="reply">Hälsning till kunden</label>
+        <textarea id="reply" value={reply} onChange={(e) => setReply(e.target.value)} rows={3} maxLength={1000} className="resize-y py-3" />
+      </div>
+      <div>
+        <button type="button" disabled={busy || !reply.trim() || !valid} onClick={() => run({ action: "send", id, reply, to: to.trim() })} className="m-knapp">
           {busy ? "Skickar…" : resend ? "Skicka igen" : "Skicka offerten"}
         </button>
-        <p className="text-[12.5px] text-[var(--nw-muted)]">Kunden får offerten med bilder och PDF, och godkänner eller tackar nej direkt från mejlet.</p>
       </div>
-      {error ? <p className="mt-2 text-[13px] text-[#B42318]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="m-fel">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }
 
-export function CopyLink({ url, label }: { url: string; label: string }) {
+export function CopyLink({ url, label, className = "nw-btn nw-btn-ghost" }: { url: string; label: string; className?: string }) {
   const [done, setDone] = useState(false);
   const copy = () =>
     navigator.clipboard?.writeText(url).then(() => {
@@ -62,7 +65,7 @@ export function CopyLink({ url, label }: { url: string; label: string }) {
       setTimeout(() => setDone(false), 1600);
     });
   return (
-    <button type="button" onClick={copy} className="nw-btn nw-btn-ghost">
+    <button type="button" onClick={copy} className={className}>
       {done ? "Kopierad" : label}
     </button>
   );
@@ -134,15 +137,14 @@ export function OrderStep({ id, action, label, dark }: { id: string; action: "pr
   const { busy, error, run } = useAction();
   return (
     <span className="inline-flex flex-col items-end">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => run({ action, id })}
-        className={`h-9 whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-transform hover:scale-[1.03] disabled:opacity-50 ${dark ? "bg-[var(--club)] text-white" : "border border-[var(--nw-line)] bg-white text-[var(--nw-ink)]"}`}
-      >
+      <button type="button" disabled={busy} onClick={() => run({ action, id })} className={`${dark ? "m-knapp" : "m-knapp-tyst"} m-liten`}>
         {busy ? "Sparar…" : label}
       </button>
-      {error ? <span className="mt-1 text-[12px] text-[#B42318]">{error}</span> : null}
+      {error ? (
+        <span role="alert" className="m-fel mt-1 text-[12px]">
+          {error}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -169,7 +171,7 @@ export function LineStudio({ quoteId, index, line, markup }: { quoteId: string; 
       onSaved={save}
       saveLabel="Spara på offerten"
       label="Justera design"
-      className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--nw-line)] bg-white px-3.5 text-[12.5px] font-semibold text-[var(--nw-ink)] transition-colors hover:border-[var(--nw-ink)]"
+      className="m-knapp-tyst m-liten mt-3"
     />
   );
 }

@@ -1,5 +1,5 @@
 import { type Db, newId, query, tx } from "@/lib/poc/db";
-import { isRoll, type Roll } from "./roller";
+import { arKlubbsparr, isRoll, type Roll } from "./roller";
 import { hash, slump } from "./token";
 
 /**
@@ -235,7 +235,7 @@ export async function taBortEntraRoll(value: string, companyId: string, db?: Db)
   await query("DELETE FROM entra_roles WHERE value = $1 AND company_id = $2", [value, companyId], db);
 }
 
-const RANG: Record<Roll, number> = { admin: 5, granskare: 4, designer: 3, saljare: 2, lasare: 1 };
+const RANG: Record<Roll, number> = { admin: 7, granskare: 6, designer: 5, saljare: 4, partner: 3, klubb: 2, lasare: 1 };
 
 /**
  * Rollerna ur Entras approller och grupper. En approll som heter `<bolag>.<roll>` (t.ex. `craft.designer`) gäller
@@ -287,6 +287,30 @@ export async function tillatnaKlubbar(companyId: string, clubIds: string[], db?:
   if (!egna.length) return clubIds;
   const set = new Set(egna);
   return clubIds.filter((c) => set.has(c));
+}
+
+/** Klubbarna användaren når i bolaget (för säljare, partner och klubbanvändare, lib/konto/roller.ts KLUBBSPARR). */
+export async function anvandarensKlubbar(userId: string, companyId: string, db?: Db): Promise<string[]> {
+  const rader = await query<{ club_id: string }>("SELECT club_id FROM user_clubs WHERE user_id = $1 AND company_id = $2 ORDER BY club_id", [userId, companyId], db);
+  return rader.map((r) => r.club_id);
+}
+
+export async function sattAnvandarensKlubbar(userId: string, companyId: string, clubIds: string[]) {
+  await tx(async (d) => {
+    await query("DELETE FROM user_clubs WHERE user_id = $1 AND company_id = $2", [userId, companyId], d);
+    if (clubIds.length) await query("INSERT INTO user_clubs (user_id, company_id, club_id) SELECT $1, $2, unnest($3::text[]) ON CONFLICT DO NOTHING", [userId, companyId, [...new Set(clubIds)]], d);
+  });
+}
+
+/**
+ * Klubbarna en användare med en viss roll får arbeta med ur `clubIds`: för säljare, partner och klubbanvändare bara
+ * deras egna (en spärr, inte ett filter), för personalen bolagets.
+ */
+export async function anvandarensTillatna(inne: { userId: string; companyId: string; roll: Roll | null }, clubIds: string[], db?: Db): Promise<string[]> {
+  const bolagets = await tillatnaKlubbar(inne.companyId, clubIds, db);
+  if (!inne.roll || !arKlubbsparr(inne.roll)) return bolagets;
+  const egna = new Set(await anvandarensKlubbar(inne.userId, inne.companyId, db));
+  return bolagets.filter((c) => egna.has(c));
 }
 
 export async function sattKlubbar(companyId: string, clubIds: string[], db?: Db) {

@@ -23,46 +23,47 @@ export type StegId = (typeof KOLLEKTION_STEG)[number]["id"];
  */
 export type Steg = { id: string; title: string; note?: string; done?: boolean; locked?: boolean; href?: string };
 
+/** Bocken i ett klart steg. */
+const Bock = () => (
+  <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden>
+    <path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 /**
- * Raden fyller hela bredden med lika breda flikar: första steget längst till vänster, sista längst till höger och
- * samma avstånd mellan dem. På smala skärmar visas bara siffrorna – stegets namn står i rubriken under raden.
+ * Stegen som mallens filter (`m-filter`): en grupp piller där steget man står på är ifyllt. På smala skärmar visas
+ * bara siffrorna, utom för steget man står på.
  */
 export function Stegrad({ steg, aktivt, onValj, className = "" }: { steg: Steg[]; aktivt: string; onValj?: (id: string) => void; className?: string }) {
   return (
-    <nav aria-label="Stegen" className={className}>
-      <ol className="grid gap-1 rounded-[20px] bg-[var(--nw-soft)] p-1" style={{ gridTemplateColumns: `repeat(${steg.length}, minmax(0, 1fr))` }}>
+    <nav aria-label="Stegen" className={`min-w-0 ${className}`}>
+      <ol className="m-filter max-w-full flex-nowrap overflow-x-auto [scrollbar-width:none]">
         {steg.map((s, i) => {
           const on = s.id === aktivt;
           const inner = (
             <>
               <span
                 aria-hidden
-                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-semibold tabular-nums ${
-                  on ? "bg-[var(--nw-ink)] text-white" : s.done ? "bg-white text-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "bg-white text-[var(--nw-muted)] ring-1 ring-[var(--nw-line)]"
+                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums ${
+                  on ? "bg-[var(--m-on-ink)] text-[var(--m-ink)]" : s.done ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "shadow-[inset_0_0_0_1px_var(--m-line-2)]"
                 }`}
               >
-                {s.done && !on ? (
-                  <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                    <path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                ) : (
-                  i + 1
-                )}
+                {s.done && !on ? <Bock /> : i + 1}
               </span>
-              <span className={`hidden min-w-0 max-w-full truncate text-[12px] font-medium leading-tight sm:block xl:text-[13.5px] ${s.locked && !on ? "text-[#a3a39d]" : "text-[var(--nw-ink)]"}`}>{s.title}</span>
-              <span className="sr-only sm:hidden">{s.title}</span>
+              <span className={on ? "whitespace-nowrap" : "hidden whitespace-nowrap md:inline"}>{s.title}</span>
+              {on ? null : <span className="sr-only md:hidden">{s.title}</span>}
             </>
           );
-          const cls = `flex h-11 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-colors sm:h-[58px] xl:h-12 xl:flex-row xl:gap-2.5 ${on ? "bg-white shadow-sm" : s.locked ? "" : "hover:bg-white/60"}`;
+          const cls = `shrink-0 max-md:px-2 ${on ? "!bg-[var(--m-ink)] !text-[var(--m-on-ink)] max-md:!px-3.5" : ""} ${s.locked && !on ? "opacity-45" : ""} disabled:cursor-default`;
           const tip = s.note ? `${s.title} – ${s.note}` : s.title;
           return (
-            <li key={s.id} className="min-w-0">
+            <li key={s.id} className="shrink-0">
               {s.href && !s.locked ? (
                 <Link href={s.href} aria-current={on ? "step" : undefined} title={tip} className={cls}>
                   {inner}
                 </Link>
               ) : (
-                <button type="button" disabled={s.locked || !onValj} onClick={() => onValj?.(s.id)} aria-current={on ? "step" : undefined} title={tip} className={`${cls} disabled:cursor-default`}>
+                <button type="button" disabled={s.locked || !onValj} onClick={() => onValj?.(s.id)} aria-current={on ? "step" : undefined} title={tip} className={cls}>
                   {inner}
                 </button>
               )}

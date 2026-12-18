@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
+import { Ruta } from "@/components/newwave/mall/Ruta";
 
 /**
  * "Replikera förra säsongen": en tidigare publicerad design förs över till den nya säsongen som en ny design – samma
@@ -27,22 +27,22 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return json;
 }
 
-const chip = (on: boolean) => `nw-chip h-8 px-3 ${on ? "border-[var(--nw-ink)] bg-[var(--nw-ink)] text-white" : "hover:border-[var(--nw-ink)]"}`;
-const select = "h-10 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-4 pr-9 text-[14px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]";
+type Props = { season: ReplicateSeason; sources: ReplicateSource[]; templates: { id: string; name: string }[]; products: { sku: string; name: string }[]; today: string };
 
-function Chevron() {
+/** Knappen, och formuläret i rutan från höger (mallen). */
+export function Replicate(props: Props) {
+  if (!props.sources.length) return null;
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--nw-muted)]" aria-hidden>
-      <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <Ruta knapp={{ label: "Replikera förra säsongen", className: "m-knapp-tyst m-liten" }} titel={`Replikera till ${props.season.label.toLocaleLowerCase("sv-SE")}`} bred>
+      <ReplicateForm {...props} />
+    </Ruta>
   );
 }
 
-export function Replicate({ season, sources, templates, products, today }: { season: ReplicateSeason; sources: ReplicateSource[]; templates: { id: string; name: string }[]; products: { sku: string; name: string }[]; today: string }) {
+function ReplicateForm({ season, sources, templates, products, today }: Props) {
   const router = useRouter();
   // Förra säsongens design med samma säsong om det finns en, annars den senast publicerade.
   const first = sources.find((s) => s.season?.startsWith(`${season.key}-`) && s.season !== season.id) ?? sources[0];
-  const [open, setOpen] = useState(false);
   const [sourceId, setSourceId] = useState(first?.id ?? "");
   const source = sources.find((s) => s.id === sourceId);
   const [template, setTemplate] = useState(SAME);
@@ -61,7 +61,6 @@ export function Replicate({ season, sources, templates, products, today }: { sea
   const [done, setDone] = useState<{ text: string; shop?: string } | null>(null);
 
   const templateName = useMemo(() => new Map(templates.map((t) => [t.id, t.name])), [templates]);
-  if (!sources.length) return null;
 
   const pick = (id: string) => {
     setSourceId(id);
@@ -120,101 +119,85 @@ export function Replicate({ season, sources, templates, products, today }: { sea
     }
   };
 
-  if (!open)
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="nw-btn nw-btn-ghost">
-        Replikera förra säsongen
-      </button>
-    );
-
   return (
-    <div className="w-full rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-      <div className="flex items-center gap-2">
-        <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Replikera förra säsongen till {season.label.toLocaleLowerCase("sv-SE")}</p>
-        <Info label="Om att replikera förra säsongen">Varje klubb från förra säsongens design får den nya designen med sitt namn, sina färger och sitt märke.</Info>
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="block min-w-0">
-          <span className="text-[12.5px] text-[var(--nw-muted)]">Förra säsongens design</span>
-          <span className="relative mt-1 block">
-            <select value={sourceId} onChange={(e) => pick(e.target.value)} className={select}>
-              {sources.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {s.clubIds.length} {s.clubIds.length === 1 ? "klubb" : "klubbar"}
+    <div className="grid gap-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="m-falt min-w-0">
+          <label htmlFor="replikera-kalla">Förra säsongens design</label>
+          <select id="replikera-kalla" value={sourceId} onChange={(e) => pick(e.target.value)}>
+            {sources.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} · {s.clubIds.length} {s.clubIds.length === 1 ? "klubb" : "klubbar"}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="m-falt min-w-0">
+          <label htmlFor="replikera-mall">Ny design</label>
+          <select id="replikera-mall" value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value={SAME}>Samma som förra{source?.template ? ` (${templateName.get(source.template) ?? source.template})` : source?.type === "fil" ? " (uppladdad fil)" : ""}</option>
+            <option value={season.template}>Säsongens förslag: {templateName.get(season.template) ?? season.template}</option>
+            {templates
+              .filter((t) => t.id !== season.template)
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
                 </option>
               ))}
-            </select>
-            <Chevron />
-          </span>
-        </label>
-        <label className="block min-w-0">
-          <span className="text-[12.5px] text-[var(--nw-muted)]">Ny design</span>
-          <span className="relative mt-1 block">
-            <select value={template} onChange={(e) => setTemplate(e.target.value)} className={select}>
-              <option value={SAME}>Samma som förra{source?.template ? ` (${templateName.get(source.template) ?? source.template})` : source?.type === "fil" ? " (uppladdad fil)" : ""}</option>
-              <option value={season.template}>Säsongens förslag: {templateName.get(season.template) ?? season.template}</option>
-              {templates
-                .filter((t) => t.id !== season.template)
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-            </select>
-            <Chevron />
-          </span>
-        </label>
-        <label className="block min-w-0">
-          <span className="text-[12.5px] text-[var(--nw-muted)]">Namn</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="nw-input mt-1 h-10 w-full" />
-        </label>
-        <label className="block min-w-0">
-          <span className="text-[12.5px] text-[var(--nw-muted)]">Publiceras</span>
-          <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} className="nw-input mt-1 h-10 w-full" />
-        </label>
+          </select>
+        </div>
+        <div className="m-falt min-w-0">
+          <label htmlFor="replikera-namn">Namn</label>
+          <input id="replikera-namn" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
+        </div>
+        <div className="m-falt min-w-0">
+          <label htmlFor="replikera-dag">Publiceras</label>
+          <input id="replikera-dag" type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} />
+        </div>
       </div>
-      <p className="mt-3 text-[12.5px] text-[var(--nw-muted)]">Produkter</p>
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        {products.map((p) => {
-          const on = skus.includes(p.sku);
-          return (
-            <button key={p.sku} type="button" aria-pressed={on} onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))} className={chip(on)}>
-              {p.name}
-            </button>
-          );
-        })}
+      <div className="m-falt">
+        <span className="m-falt-namn">Produkter</span>
+        <div className="m-val" role="group" aria-label="Produkter">
+          {products.map((p) => {
+            const on = skus.includes(p.sku);
+            return (
+              <button key={p.sku} type="button" aria-pressed={on} onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))}>
+                {p.name}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <label className="mt-3 flex items-center gap-2 text-[13.5px] text-[var(--nw-ink)]">
-        <input type="checkbox" checked={content} onChange={(e) => setContent(e.target.checked)} className="h-4 w-4 accent-[var(--nw-ink)]" />
-        Skapa innehåll och mejlutkast till klubbarna
-      </label>
+      <div className="flex items-center justify-between gap-4">
+        <span id="replikera-innehall" className="text-[14px]">
+          Skapa innehåll och mejlutkast till klubbarna
+        </span>
+        <button type="button" role="switch" aria-checked={content} aria-labelledby="replikera-innehall" onClick={() => setContent(!content)} className="m-brytare" />
+      </div>
       {source ? (
-        <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
+        <p className="m-dam">
           {source.clubIds.length} {source.clubIds.length === 1 ? "klubb" : "klubbar"} från ”{source.name}”.
         </p>
       ) : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={!!busy || !skus.length || !source} onClick={() => run(true)} className="nw-btn disabled:opacity-40">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <button type="button" disabled={!!busy || !skus.length || !source} onClick={() => run(true)} className="m-knapp">
           Publicera nu
         </button>
-        <button type="button" disabled={!!busy || !skus.length || !source || !date} onClick={() => run(false)} className="nw-btn nw-btn-ghost disabled:opacity-40">
+        <button type="button" disabled={!!busy || !skus.length || !source || !date} onClick={() => run(false)} className="m-knapp-tyst">
           Planera till {date}
-        </button>
-        <button type="button" disabled={!!busy} onClick={() => setOpen(false)} className="nw-btn nw-btn-ghost disabled:opacity-40">
-          Stäng
         </button>
       </div>
       {busy ? (
-        <p role="status" className="mt-2 text-[13px] text-[var(--nw-muted)]">
+        <p role="status" className="m-dam m-vanta w-fit pb-2">
           {busy}
         </p>
       ) : null}
-      {error ? <p className="mt-2 text-[13px] text-[#9B1C1C]">{error}</p> : null}
+      {error ? <p className="m-fel">{error}</p> : null}
       {done ? (
-        <p role="status" className="mt-2 text-[13px] text-[#1E6B34]">
+        <p role="status" className="text-[13.5px] font-semibold text-[var(--m-gron)]">
           {done.text}{" "}
           {done.shop ? (
-            <a href={done.shop} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
+            <a href={done.shop} target="_blank" rel="noreferrer" className="underline underline-offset-4">
               Öppna en shop
             </a>
           ) : null}

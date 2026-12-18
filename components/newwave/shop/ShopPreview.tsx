@@ -46,7 +46,7 @@ export function ShopPreview({ shop, height, focus }: { shop: Reseller; height?: 
 
   const tools = (
     <>
-      <div className="nw-segment">
+      <div className="m-filter">
         <button type="button" aria-pressed={page === "hem"} onClick={() => setPage("hem")}>
           Startsidan
         </button>
@@ -54,28 +54,25 @@ export function ShopPreview({ shop, height, focus }: { shop: Reseller; height?: 
           Produkterna
         </button>
       </div>
-      <label className="flex items-center gap-1.5 text-[12.5px] text-[var(--nw-muted)]">
-        <span className="hidden sm:inline">Logga</span>
-        <select
-          value={pick}
-          disabled={busy}
-          onChange={(e) => {
-            if (e.target.value === OWN && !own) return file.current?.click();
-            setChosen(e.target.value);
-            setPage("produkter");
-          }}
-          className="h-9 max-w-[170px] rounded-full border border-[var(--nw-line)] bg-white px-3 text-[12.5px] font-medium text-[var(--nw-ink)]"
-          aria-label="Visa produkterna med en logga"
-        >
-          {shop.logo ? <option value={SHOP}>{shop.name}</option> : null}
-          {DEMO_CUSTOMERS.map((c) => (
-            <option key={c.name} value={c.name}>
-              {c.name}
-            </option>
-          ))}
-          <option value={OWN}>{busy ? "Laddar upp…" : own ? "Er uppladdade logga" : "Ladda upp en logga…"}</option>
-        </select>
-      </label>
+      <select
+        value={pick}
+        disabled={busy}
+        onChange={(e) => {
+          if (e.target.value === OWN && !own) return file.current?.click();
+          setChosen(e.target.value);
+          setPage("produkter");
+        }}
+        className="m-in min-h-[42px] w-[170px] rounded-[var(--m-r-pill)] text-[13.5px] font-semibold"
+        aria-label="Visa produkterna med en logga"
+      >
+        {shop.logo ? <option value={SHOP}>{shop.name}</option> : null}
+        {DEMO_CUSTOMERS.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.name}
+          </option>
+        ))}
+        <option value={OWN}>{busy ? "Laddar upp…" : own ? "Er uppladdade logga" : "Ladda upp en logga…"}</option>
+      </select>
       <input ref={file} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" aria-label="Välj en kundlogga" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
     </>
   );

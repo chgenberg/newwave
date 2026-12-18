@@ -1,3 +1,6 @@
+import { HubRam } from "@/components/newwave/HubFooter";
+import { Ruta } from "@/components/newwave/mall/Ruta";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { customerRemoved } from "@/lib/poc/privacy";
 import type { JobStatus, Producer } from "@/lib/poc/types";
 import { leaveQueue } from "./actions";
@@ -6,15 +9,19 @@ import { addressLines, isCancelled, type QueueJob, type QueueView } from "./data
 import { JobActions } from "./JobActions";
 import { JOB_LABEL } from "./steps";
 
-/** Stickeriets eller tryckeriets kö: ett enkelt arbetsverktyg, jobben att göra överst, sedan avbrutna och skickade. */
+/**
+ * Stickeriets eller tryckeriets kö (mallen, som "Inköp och tryckfiler" i Merchins dashboard): jobben som rader i ett
+ * kort, att göra överst, sedan avbrutna och skickade. Raden öppnar jobbet i rutan från höger, med filerna att ladda ner,
+ * leveransen och knapparna för nästa steg.
+ */
 
 const TONE: Record<JobStatus | "avbruten", string> = {
-  ny: "bg-[#FFF4E5] text-[#8A4B00]",
-  accepterad: "bg-[#EEF2FF] text-[#2B3A8C]",
-  "i produktion": "bg-[#E8F3FF] text-[#0B5CAD]",
-  skickad: "bg-[#EAF7EE] text-[#1E6B37]",
-  fel: "bg-[#FDECEA] text-[#B42318]",
-  avbruten: "bg-[#EFEFEF] text-[#555]",
+  ny: "m-orange",
+  accepterad: "m-lila",
+  "i produktion": "m-bla",
+  skickad: "m-gron",
+  fel: "m-rod",
+  avbruten: "m-gra",
 };
 
 /** Hur länge sedan jobbet kom in: "nyss", "12 min", "3 h", "2 dagar". */
@@ -30,7 +37,19 @@ function age(iso: string, now: number) {
 
 const stamp = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
 
-const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[12px] uppercase tracking-wide text-[#777]">{children}</p>;
+const Label = ({ children }: { children: React.ReactNode }) => <p className="m-oga-utan mb-2">{children}</p>;
+
+const Pil = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+
+const Ned = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M12 4v12M6 11l6 6 6-6M5 20h14" />
+  </svg>
+);
 
 /** Vart paketet ska: leveranssättet och mottagaren, med knappar för att kopiera adressen och skriva ut fraktsedeln. */
 function Delivery({ job, producer }: { job: QueueJob; producer: Producer }) {
@@ -38,41 +57,41 @@ function Delivery({ job, producer }: { job: QueueJob; producer: Producer }) {
   // Kunduppgifterna tas bort när ordern varit klar en tid (lib/poc/privacy.ts); då finns ingen mottagare att visa.
   if (customerRemoved(c))
     return (
-      <div className="min-w-0 text-[13.5px]">
+      <div className="min-w-0">
         <Label>Leverans{job.order.shipping ? ` · ${job.order.shipping.label}` : ""}</Label>
-        <p className="mt-1 text-[#777]">Kunduppgifterna är borttagna.</p>
+        <p className="m-dam m-0">Kunduppgifterna är borttagna.</p>
       </div>
     );
   const lines = addressLines(job);
   const hasAddress = lines.length > 1;
   const copy = [...lines, c.phone, c.email].filter(Boolean).join("\n");
   return (
-    <div className="min-w-0 text-[13.5px]">
+    <div className="min-w-0">
       <Label>Leverans{job.order.shipping ? ` · ${job.order.shipping.label}` : ""}</Label>
-      <address className="mt-1 not-italic leading-snug">
+      <address className="not-italic leading-snug">
         {lines.map((l, i) => (
           <span key={i} className={`block ${i === 0 ? "font-semibold" : ""}`}>
             {l}
           </span>
         ))}
-        {!hasAddress ? <span className="block text-[#777]">{job.order.shipping?.method === "butik" ? "Hämtas i butik – ingen hemadress." : "Ingen adress i ordern."}</span> : null}
-        <span className="mt-1 block text-[#555]">
+        {!hasAddress ? <span className="m-dam block">{job.order.shipping?.method === "butik" ? "Hämtas i butik – ingen hemadress." : "Ingen adress i ordern."}</span> : null}
+        <span className="m-dam mt-1 block">
           {c.phone ? (
             <>
-              <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="hover:text-[#111] hover:underline">
+              <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="hover:text-[var(--m-ink)] hover:underline">
                 {c.phone}
               </a>
               {" · "}
             </>
           ) : null}
-          <a href={`mailto:${c.email}`} className="break-all hover:text-[#111] hover:underline">
+          <a href={`mailto:${c.email}`} className="break-all hover:text-[var(--m-ink)] hover:underline">
             {c.email}
           </a>
         </span>
       </address>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {hasAddress ? <CopyText text={copy} /> : null}
-        <a href={`/producent/${producer}/fraktsedel/${encodeURIComponent(job.id)}`} target="_blank" rel="noopener" className="inline-flex h-8 items-center rounded-md border border-[#CFCFCF] px-2.5 text-[13px] hover:border-[#111]">
+        <a href={`/producent/${producer}/fraktsedel/${encodeURIComponent(job.id)}`} target="_blank" rel="noopener" className="m-knapp-tyst m-liten">
           Fraktsedel ↗
         </a>
       </div>
@@ -80,127 +99,180 @@ function Delivery({ job, producer }: { job: QueueJob; producer: Producer }) {
   );
 }
 
+/** Filerna att ladda ner, en rad per fil. */
 function Files({ job, producer }: { job: QueueJob; producer: Producer }) {
   return (
-    <div className="min-w-0 text-[13.5px]">
+    <div className="min-w-0">
       <Label>Filer</Label>
       {job.files.length ? (
-        <ul className="mt-1 grid gap-y-0.5">
-          {job.files.map((f) => (
-            <li key={f.name} className="min-w-0 truncate">
-              <a href={`/producent/${producer}/filer/${encodeURIComponent(job.id)}/${encodeURIComponent(f.name)}`} download={f.name} title={f.name} className="font-medium text-[#0B5CAD] underline-offset-2 hover:text-[#111] hover:underline">
-                ↓ {f.label}
+        <ul className="m-kort m-lista">
+          {job.files.map((f, i) => (
+            <li key={f.name}>
+              <a
+                href={`/producent/${producer}/filer/${encodeURIComponent(job.id)}/${encodeURIComponent(f.name)}`}
+                download={f.name}
+                title={f.name}
+                className={`m-rad m-rad-klick min-h-[52px] grid-cols-[minmax(0,1fr)_36px] py-2 pl-4 pr-2.5 ${i ? "" : "border-t-0"}`}
+              >
+                <span className="min-w-0 text-[14px] font-semibold [overflow-wrap:anywhere]">{f.label}</span>
+                <span className="m-rund">
+                  <Ned />
+                </span>
               </a>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-1 text-[#777]">Tas fram – uppdatera om en stund.</p>
+        <p className="m-dam m-0">Tas fram – uppdatera om en stund.</p>
       )}
     </div>
   );
 }
 
-function JobCard({ job, producer, now }: { job: QueueJob; producer: Producer; now: number }) {
+/** Jobbet i rutan: raderna, filerna, leveransen och nästa steg. */
+function JobDetail({ job, producer, now }: { job: QueueJob; producer: Producer; now: number }) {
   const units = job.lines.reduce((n, l) => n + l.qty, 0);
   const cancelled = isCancelled(job);
-  const tone = cancelled ? "avbruten" : job.status;
   return (
-    <li id={job.orderNumber} className={`scroll-mt-24 rounded-lg border bg-white target:ring-2 target:ring-[#111] ${job.status === "fel" && !cancelled ? "border-[#F3C5C0]" : "border-[#E2E2E2]"}`}>
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-b border-[#EFEFEF] px-4 py-3">
-        <div className="min-w-0">
-          <p className="font-mono text-[15px] font-semibold">{job.orderNumber}</p>
-          <p className="text-[13px] text-[#555]">
-            {job.clubName} · {units} st{job.order.erpRef ? ` · Craft ${job.order.erpRef}` : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-3 text-[13px]">
-          <span className={`rounded px-2 py-0.5 font-semibold ${TONE[tone]}`}>{cancelled ? "Avbruten" : JOB_LABEL[job.status]}</span>
-          <span className="text-[#555]" title={`Inkommet ${stamp.format(new Date(job.createdAt))}`}>
-            {age(job.createdAt, now)}
-          </span>
-        </div>
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`m-marke ${TONE[cancelled ? "avbruten" : job.status]}`}>{cancelled ? "Avbruten" : JOB_LABEL[job.status]}</span>
+        <span className="m-dam" title={`Inkommet ${stamp.format(new Date(job.createdAt))}`}>
+          {job.clubName} · {units} st{job.order.erpRef ? ` · Craft ${job.order.erpRef}` : ""} · {age(job.createdAt, now)}
+        </span>
       </div>
 
-      <table className="w-full text-[14px]">
-        <thead>
-          <tr className="text-left text-[12px] uppercase tracking-wide text-[#777]">
-            <th className="w-16 px-4 pb-1 pt-3 font-medium">Antal</th>
-            <th className="px-2 pb-1 pt-3 font-medium">Artikel</th>
-            <th className="w-28 px-4 pb-1 pt-3 font-medium">Storlek</th>
-          </tr>
-        </thead>
-        <tbody>
-          {job.lines.map((l) => (
-            <tr key={l.id} className={`align-top ${cancelled ? "text-[#777] line-through decoration-[#BBB]" : ""}`}>
-              <td className="px-4 py-1.5 font-semibold tabular-nums">{l.qty}</td>
-              <td className="px-2 py-1.5">
-                {l.title}
-                <span className="ml-2 font-mono text-[12px] text-[#888]">{l.sku}</span>
-              </td>
-              <td className="px-4 py-1.5">{l.size ?? "–"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
       {cancelled ? (
-        <div className="px-4 pb-4 pt-3 text-[13.5px]">
-          <p className="rounded-md bg-[#F5F5F5] px-3 py-2 text-[#333]">
-            <span className="font-semibold">Ordern är avbruten – tillverka inte.</span>
-            {job.order.cancelReason ? ` Orsak: ${job.order.cancelReason}` : ""}
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 px-4 pb-4 pt-3">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Files job={job} producer={producer} />
-            <Delivery job={job} producer={producer} />
-          </div>
+        <p role="alert" className="m-0 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-4 py-3 text-[14px] text-[var(--m-danger)]">
+          <span className="font-bold">Ordern är avbruten – tillverka inte.</span>
+          {job.order.cancelReason ? ` Orsak: ${job.order.cancelReason}` : ""}
+        </p>
+      ) : null}
+
+      <div className="m-kort m-lista">
+        <table className="m-tabell">
+          <thead>
+            <tr>
+              <th className="w-16">Antal</th>
+              <th>Artikel</th>
+              <th className="w-24">Storlek</th>
+            </tr>
+          </thead>
+          <tbody>
+            {job.lines.map((l) => (
+              <tr key={l.id} className={cancelled ? "text-[var(--m-muted)] line-through" : ""}>
+                <td className="m-num h-auto! py-3! font-bold">{l.qty}</td>
+                <td className="h-auto! py-3!">
+                  {l.title}
+                  <span className="block font-[family-name:var(--m-mono)] text-[12px] text-[var(--m-muted)]">{l.sku}</span>
+                </td>
+                <td className="h-auto! py-3!">{l.size ?? "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {cancelled ? null : (
+        <>
+          <Files job={job} producer={producer} />
+          <Delivery job={job} producer={producer} />
           {job.note ? (
             job.status === "fel" ? (
-              <p className="rounded-md bg-[#FDECEA] px-3 py-2 text-[13.5px] text-[#7A1A12]">
-                <span className="font-semibold">Problem:</span> {job.note}
-                <span className="ml-2 text-[12.5px] text-[#B42318]">{stamp.format(new Date(job.updatedAt))}</span>
+              <p role="alert" className="m-0 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-4 py-3 text-[14px] text-[var(--m-danger)]">
+                <span className="font-bold">Problem:</span> {job.note}
+                <span className="ml-2 text-[12.5px]">{stamp.format(new Date(job.updatedAt))}</span>
               </p>
             ) : (
-              <p className="text-[13px] text-[#555]">
-                <span className="font-semibold">Senaste anteckning:</span> {job.note}
+              <p className="m-dam m-0">
+                <span className="font-semibold text-[var(--m-ink)]">Senaste anteckning:</span> {job.note}
               </p>
             )
           ) : null}
           {job.status === "skickad" ? (
-            <p className="text-[13.5px] text-[#555]">
+            <p className="m-dam m-0">
               Skickad {stamp.format(new Date(job.updatedAt))}
               {job.tracking ? (
                 <>
                   {" "}
-                  · spårningsnummer <span className="font-mono text-[#111]">{job.tracking}</span>
+                  · spårningsnummer <span className="font-[family-name:var(--m-mono)] text-[var(--m-ink)]">{job.tracking}</span>
                 </>
               ) : null}
             </p>
           ) : (
-            <JobActions key={job.status} producer={producer} jobId={job.id} status={job.status} />
+            <div className="border-t border-[var(--m-line)] pt-5">
+              <JobActions key={job.status} producer={producer} jobId={job.id} status={job.status} />
+            </div>
           )}
-        </div>
+        </>
       )}
+    </div>
+  );
+}
+
+const KOLUMNER = "sm:grid-cols-[120px_minmax(0,1fr)_64px_130px_80px_36px]";
+
+/** En rad i kön; raden öppnar jobbet. */
+function JobRow({ job, producer, now }: { job: QueueJob; producer: Producer; now: number }) {
+  const units = job.lines.reduce((n, l) => n + l.qty, 0);
+  const cancelled = isCancelled(job);
+  const tone = cancelled ? "avbruten" : job.status;
+  return (
+    <li id={job.orderNumber} className="scroll-mt-24 target:[&>button]:bg-[var(--m-hov)]">
+      <Ruta
+        bred
+        titel={job.orderNumber}
+        knapp={{
+          className: `m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px] gap-y-1.5 py-3 ${KOLUMNER} ${job.status === "fel" && !cancelled ? "shadow-[inset_3px_0_0_var(--m-danger)]" : ""}`,
+          aria: `Öppna ${job.orderNumber}`,
+          label: (
+            <>
+              <span className="col-start-1 row-start-1 font-[family-name:var(--m-mono)] text-[14px] font-semibold">{job.orderNumber}</span>
+              <span className="col-start-1 row-start-2 flex min-w-0 items-center gap-2 sm:contents">
+                <span className="min-w-0 truncate font-semibold sm:col-start-2 sm:row-start-1">{job.clubName}</span>
+                <span className={`m-marke shrink-0 sm:col-start-4 sm:row-start-1 ${TONE[tone]}`}>{cancelled ? "Avbruten" : JOB_LABEL[job.status]}</span>
+              </span>
+              <span className="m-num m-dam hidden sm:col-start-3 sm:row-start-1 sm:block">{units} st</span>
+              <span className="m-dam hidden sm:col-start-5 sm:row-start-1 sm:block" title={`Inkommet ${stamp.format(new Date(job.createdAt))}`}>
+                {age(job.createdAt, now)}
+              </span>
+              <span className="m-rund col-start-2 row-start-1 justify-self-end sm:col-start-6">
+                <Pil />
+              </span>
+            </>
+          ),
+        }}
+      >
+        <JobDetail job={job} producer={producer} now={now} />
+      </Ruta>
     </li>
   );
 }
 
-function Section({ id, title, jobs, producer, now }: { id: string; title: string; jobs: QueueJob[]; producer: Producer; now: number }) {
+function Rubrikrad() {
+  return (
+    <div className={`m-rad m-th hidden sm:grid ${KOLUMNER}`}>
+      <span>Order</span>
+      <span>Klubb</span>
+      <span>Antal</span>
+      <span>Status</span>
+      <span>Inkommet</span>
+      <span />
+    </div>
+  );
+}
+
+function Section({ title, jobs, producer, now }: { title: string; jobs: QueueJob[]; producer: Producer; now: number }) {
   if (!jobs.length) return null;
   return (
-    <section aria-labelledby={id} className="mt-10">
-      <h2 id={id} className="text-[13px] font-semibold uppercase tracking-wide text-[#777]">
-        {title}
-      </h2>
-      <ul className="mt-3 grid gap-3">
+    <Kort rubrik={title} slut={<span className="m-dam m-num">{jobs.length}</span>}>
+      <Rubrikrad />
+      <ul>
         {jobs.map((j) => (
-          <JobCard key={j.id} job={j} producer={producer} now={now} />
+          <JobRow key={j.id} job={j} producer={producer} now={now} />
         ))}
       </ul>
-    </section>
+    </Kort>
   );
 }
 
@@ -208,45 +280,52 @@ export function Queue({ producer, name, queue, now }: { producer: Producer; name
   const { todo, cancelled, done } = queue;
   const problems = todo.filter((j) => j.status === "fel").length;
   return (
-    <div className="mx-auto max-w-[960px] px-4 pb-16 pt-8 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E2E2E2] pb-4">
-        <div>
-          <h1 className="text-[28px] font-bold tracking-[-0.01em]">{name}</h1>
-          <p className="text-[14px] text-[#555]">
-            Produktionskö · {todo.length} jobb att göra
-            {problems ? <span className="text-[#B42318]"> · {problems} med problem</span> : null}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-[13.5px]">
-          <a href={`/producent/${producer}`} className="inline-flex h-9 items-center rounded-md border border-[#CFCFCF] px-3 hover:border-[#111]">
+    <HubRam
+      hem={null}
+      fot={false}
+      bredd={1080}
+      knappar={
+        <form action={leaveQueue}>
+          <input type="hidden" name="producer" value={producer} />
+          <button type="submit" className="m-knapp-tyst m-liten">
+            Logga ut
+          </button>
+        </form>
+      }
+    >
+      <div className="m-sida">
+        <Sidhuvud oga="Produktionskö" titel={name}>
+          <a href={`/producent/${producer}`} className="m-knapp-tyst">
             Uppdatera
           </a>
-          <form action={leaveQueue}>
-            <input type="hidden" name="producer" value={producer} />
-            <button type="submit" className="h-9 rounded-md px-3 text-[#555] hover:text-[#111]">
-              Logga ut
-            </button>
-          </form>
-        </div>
-      </header>
+        </Sidhuvud>
 
-      <section aria-labelledby="att-gora" className="mt-6">
-        <h2 id="att-gora" className="text-[13px] font-semibold uppercase tracking-wide text-[#777]">
-          Att göra
-        </h2>
-        {todo.length ? (
-          <ul className="mt-3 grid gap-3">
-            {todo.map((j) => (
-              <JobCard key={j.id} job={j} producer={producer} now={now} />
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 rounded-lg border border-dashed border-[#D5D5D5] p-6 text-center text-[14px] text-[#777]">Inga jobb i kön just nu.</p>
-        )}
-      </section>
+        <Kort
+          rubrik="Att göra"
+          slut={
+            <span className="flex items-center gap-2">
+              {problems ? <span className="m-marke m-rod">{problems} med problem</span> : null}
+              <span className="m-antal">{todo.length}</span>
+            </span>
+          }
+        >
+          {todo.length ? (
+            <>
+              <Rubrikrad />
+              <ul>
+                {todo.map((j) => (
+                  <JobRow key={j.id} job={j} producer={producer} now={now} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="m-tomt">Inga jobb i kön just nu.</p>
+          )}
+        </Kort>
 
-      <Section id="avbrutna" title="Avbrutna" jobs={cancelled} producer={producer} now={now} />
-      <Section id="skickade" title="Skickade" jobs={done} producer={producer} now={now} />
-    </div>
+        <Section title="Avbrutna" jobs={cancelled} producer={producer} now={now} />
+        <Section title="Skickade" jobs={done} producer={producer} now={now} />
+      </div>
+    </HubRam>
   );
 }

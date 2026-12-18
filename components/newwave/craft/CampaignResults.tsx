@@ -3,22 +3,26 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { CampaignResult } from "@/lib/newwave/craft";
-import { Crest, STATUS_PILL, fmtDate, fmtN } from "./parts";
+import { Chevron } from "./Fold";
+import { STATUS_MARKE } from "./mall";
+import { Crest, fmtDate, fmtN } from "./parts";
 
 type MiniClub = { id: string; name: string; colors: [string, string]; logo?: string };
 
-const PILL = {
-  ...STATUS_PILL,
-  schemalagd: { label: "Schemalagd", cls: "bg-[#EAF1FE] text-[#1D4ED8]" },
-  granskas: { label: "Hos Craft", cls: "bg-[var(--nw-ink)] text-white" },
+const MARKE = {
+  ...STATUS_MARKE,
+  schemalagd: { label: "Schemalagd", cls: "m-marke m-bla" },
+  granskas: { label: "Hos Craft", cls: "m-marke bg-[var(--m-ink)] text-[var(--m-on-ink)]" },
 };
 
+/** Kampanjerna som rader i ett kort (mallen); en rad fälls ut med klubbarnas svar. */
 export function CampaignResults({ campaigns, clubs }: { campaigns: CampaignResult[]; clubs: MiniClub[] }) {
   const [open, setOpen] = useState<string | null>(campaigns.find((c) => !c.scheduled)?.id ?? null);
   const byId = Object.fromEntries(clubs.map((c) => [c.id, c]));
 
+  if (!campaigns.length) return <p className="m-tomt">Inga kampanjer än.</p>;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul>
       {campaigns.map((c) => {
         const n = c.clubs.length;
         const isOpen = open === c.id;
@@ -28,53 +32,56 @@ export function CampaignResults({ campaigns, clubs }: { campaigns: CampaignResul
           { label: "Säljer", v: c.clubs.filter((x) => x.sold > 0).length },
         ];
         return (
-          <li key={c.id} className={`overflow-hidden rounded-2xl border ${isOpen ? "border-[var(--nw-ink)]" : "border-[var(--nw-line)]"}`}>
-            <button type="button" onClick={() => setOpen(isOpen ? null : c.id)} aria-expanded={isOpen} className="grid w-full gap-3 p-4 text-left sm:grid-cols-[minmax(0,1fr)_minmax(0,260px)_90px] sm:items-center">
-              <span className="min-w-0">
+          <li key={c.id}>
+            <button type="button" onClick={() => setOpen(isOpen ? null : c.id)} aria-expanded={isOpen} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px] gap-y-3 py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(0,240px)_90px_36px]">
+              <span className="col-start-1 row-start-1 min-w-0">
                 <span className="flex items-center gap-2">
-                  <span className="truncate text-[14.5px] font-semibold text-[var(--nw-ink)]">{c.title}</span>
-                  {c.scheduled ? <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${PILL.schemalagd.cls}`}>Schemalagd</span> : null}
+                  <span className="truncate font-semibold">{c.title}</span>
+                  {c.scheduled ? <span className={`${MARKE.schemalagd.cls} shrink-0`}>Schemalagd</span> : null}
                 </span>
-                <span className="block truncate text-[12.5px] text-[var(--nw-muted)]">
+                <span className="m-dam block truncate">
                   {c.occasion} · {c.scheduled ? `skickas ${fmtDate(c.sendAt!)}` : fmtDate(c.sendAt ?? c.createdAt)} · {n} klubbar
                   {c.deadline ? ` · godkänn senast ${fmtDate(c.deadline)}` : ""}
                 </span>
               </span>
-              <span className="grid grid-cols-3 gap-1.5" aria-label="Tratt">
+              <span className="col-span-2 row-start-2 grid grid-cols-3 gap-2 md:col-span-1 md:col-start-2 md:row-start-1" aria-label="Tratt">
                 {steps.map((s) => (
                   <span key={s.label} className="min-w-0">
-                    <span className="block h-1.5 rounded-full bg-[var(--nw-soft)]">
-                      <span className="block h-full rounded-full bg-[var(--nw-ink)]" style={{ width: `${n ? (s.v / n) * 100 : 0}%` }} />
+                    <span className="block h-1.5 rounded-full bg-[var(--m-tint)]">
+                      <span className="block h-full rounded-full bg-[var(--m-ink)]" style={{ width: `${n ? (s.v / n) * 100 : 0}%` }} />
                     </span>
-                    <span className="mt-1 block truncate text-[11.5px] text-[var(--nw-muted)]">
-                      {s.label} <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{s.v}</span>
+                    <span className="m-dam mt-1 block truncate text-[12px]">
+                      {s.label} <span className="font-semibold tabular-nums text-[var(--m-ink)]">{s.v}</span>
                     </span>
                   </span>
                 ))}
               </span>
-              <span className="text-[13px] sm:text-right">
-                <span className="text-[17px] font-semibold tabular-nums text-[var(--nw-ink)]">{fmtN(c.sold)}</span>
-                <span className="text-[var(--nw-muted)]"> sålda</span>
+              <span className="col-span-2 row-start-3 text-[13px] md:col-span-1 md:col-start-3 md:row-start-1 md:text-right">
+                <span className="text-[17px] font-bold tabular-nums">{fmtN(c.sold)}</span>
+                <span className="text-[var(--m-muted)]"> sålda</span>
+              </span>
+              <span className="m-rund col-start-2 row-start-1 md:col-start-4" aria-hidden>
+                <Chevron open={isOpen} />
               </span>
             </button>
             {isOpen ? (
-              <div className="nw-fade border-t border-[var(--nw-line)] bg-[var(--nw-soft)]/60 p-4">
-                <p className="text-[13px] text-[var(--nw-muted)]">{c.brief}</p>
-                <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+              <div className="m-upp border-t border-[var(--m-line)] px-4 py-5 sm:px-6">
+                <p className="m-dam max-w-[760px]">{c.brief}</p>
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                   {c.clubs.map((x) => {
                     const club = byId[x.clubId];
                     return (
-                      <li key={x.clubId} className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2 text-[13px]">
+                      <li key={x.clubId} className="flex min-h-[48px] items-center gap-2.5 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] px-3 py-2 text-[13.5px] shadow-[inset_0_0_0_1px_var(--m-line)]">
                         {club ? <Crest name={club.name} logo={club.logo} colors={club.colors} size={22} /> : null}
-                        <span className="min-w-0 flex-1 truncate text-[var(--nw-ink)]">{club?.name ?? x.clubId}</span>
-                        {x.sold ? <span className="tabular-nums text-[var(--nw-muted)]">{x.sold} st</span> : null}
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${PILL[x.status].cls}`}>{PILL[x.status].label}</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold">{club?.name ?? x.clubId}</span>
+                        {x.sold ? <span className="m-dam tabular-nums">{x.sold} st</span> : null}
+                        <span className={`${MARKE[x.status].cls} shrink-0`}>{MARKE[x.status].label}</span>
                       </li>
                     );
                   })}
                 </ul>
                 {!c.scheduled && clubs.length > n ? (
-                  <Link href={`/newwave/craft/skapa?kampanj=${c.id}`} className="nw-btn mt-4 h-9 px-4 text-[13px]">
+                  <Link href={`/newwave/craft/skapa?kampanj=${c.id}`} className="m-knapp m-liten mt-4">
                     Skicka till de {clubs.length - n} andra klubbarna
                   </Link>
                 ) : null}

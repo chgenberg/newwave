@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApprovalActions } from "@/components/newwave/ApprovalActions";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { MerchGrid } from "@/components/newwave/MerchGrid";
 import { PackView } from "@/components/newwave/PackView";
 import { OfficeMail, ZipButton } from "@/components/newwave/PackZip";
@@ -40,37 +40,27 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
       : null;
 
   return (
-    <div className="nw-page">
-      <Link href={a.weekly ? "/newwave/klubb/material/veckan" : "/newwave/klubb/oversikt"} className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
-        {a.weekly ? "← Varje vecka" : "← Översikt"}
-      </Link>
-      <p className="mt-4 text-[12.5px] text-[var(--nw-muted)]">
-        {a.weekly ? `Vecka ${a.weekly.week}` : a.kind} · {a.occasion}
-        {a.from ? ` · från ${a.from}` : ""}
-      </p>
-      <h1 className="nw-club-heading mt-1 text-[28px] leading-tight text-[var(--club)] [overflow-wrap:anywhere] sm:text-[34px]">{a.title}</h1>
-      {a.story ? <p className="mt-2 text-[14.5px] text-[var(--nw-muted)]">{a.story}</p> : null}
+    <div className="m-sida">
+      <Sidhuvud oga={`${a.weekly ? `Vecka ${a.weekly.week}` : a.kind} · ${a.occasion}${a.from ? ` · från ${a.from}` : ""}`} titel={<span className="[overflow-wrap:anywhere]">{a.title}</span>}>
+        {zip && !a.weekly ? <ZipButton pack={zip} ghost /> : null}
+      </Sidhuvud>
+      {a.story ? <p className="m-dam -mt-2 max-w-[680px] text-[14.5px]">{a.story}</p> : null}
 
-      {zip && a.weekly ? <OfficeMail pack={zip} agent={CLUB.agent.name} sentAt={`Måndag vecka ${a.weekly.week} kl. 07.00`} /> : null}
+      {zip && a.weekly ? <OfficeMail className="" pack={zip} agent={CLUB.agent.name} sentAt={`Måndag vecka ${a.weekly.week} kl. 07.00`} /> : null}
 
       {a.weekly ? <WeeklyPick run={a.weekly} /> : null}
 
       {a.previewUrl || a.products?.length ? (
-        <div className="mt-6">
-          <MerchGrid title={a.title} printUrl={a.previewUrl} art={a.printFiles} products={a.products ?? []} target={{ kind: "approval", clubId: ASA_IF.id, approvalId: a.id }} wordmarkClub={ASA_IF} />
-        </div>
+        <MerchGrid title={a.title} printUrl={a.previewUrl} art={a.printFiles} products={a.products ?? []} target={{ kind: "approval", clubId: ASA_IF.id, approvalId: a.id }} wordmarkClub={ASA_IF} />
       ) : null}
 
       {a.knit ? (
-        <p className="mt-3 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4 text-[14px] text-[var(--nw-muted)]">
-          <span className="font-medium text-[var(--nw-ink)]">Plus en stickad halsduk · {a.knit.priceSek} kr</span> – ”{a.knit.front}” på framsidan och ”{a.knit.back}” på baksidan, i klubbens garner.
-        </p>
-      ) : null}
-
-      {a.status === "väntar" && (a.products?.length || a.knit) && !a.content ? (
-        <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">
-          När ni godkänner gör hubben produktionsfilerna för varje produkt – tryckfiler, separationer, brodyrfil och stickfil – och skickar dem till New Wave via API.
-        </p>
+        <div className="m-kort flex flex-col gap-1 p-5 sm:flex-row sm:items-baseline sm:gap-4">
+          <p className="shrink-0 font-semibold">Stickad halsduk · {a.knit.priceSek} kr</p>
+          <p className="m-dam min-w-0">
+            ”{a.knit.front}” på framsidan och ”{a.knit.back}” på baksidan, i klubbens garner.
+          </p>
+        </div>
       ) : null}
 
       {a.content && a.assets ? (
@@ -87,33 +77,26 @@ export default async function ApprovalPage({ params }: { params: Promise<{ id: s
       ) : null}
 
       {a.assets ? null : a.content ? (
-        <div className="mt-6 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)]">
-          <section className="py-5">
-            <p className="nw-kicker">Instagram</p>
-            <p className="mt-2 whitespace-pre-line text-[14.5px] text-[var(--nw-ink)]">{a.content.instagram.caption}</p>
-            <p className="mt-2 text-[13px] text-[var(--nw-muted)] [overflow-wrap:anywhere]">{a.content.instagram.hashtags.map((h) => `#${h}`).join(" ")}</p>
+        <Kort>
+          <section className="px-6 py-5">
+            <p className="m-oga-utan">Instagram</p>
+            <p className="mt-2 whitespace-pre-line text-[14.5px]">{a.content.instagram.caption}</p>
+            <p className="m-dam mt-2 [overflow-wrap:anywhere]">{a.content.instagram.hashtags.map((h) => `#${h}`).join(" ")}</p>
           </section>
-          <section className="py-5">
-            <p className="nw-kicker">Facebook</p>
-            <p className="mt-2 whitespace-pre-line text-[14.5px] text-[var(--nw-ink)] [overflow-wrap:anywhere]">{a.content.facebook.post}</p>
+          <section className="border-t border-[var(--m-line)] px-6 py-5">
+            <p className="m-oga-utan">Facebook</p>
+            <p className="mt-2 whitespace-pre-line text-[14.5px] [overflow-wrap:anywhere]">{a.content.facebook.post}</p>
           </section>
-          <section className="py-5">
-            <p className="nw-kicker">Nyhetsbrev</p>
-            <p className="mt-2 text-[14.5px] font-medium text-[var(--nw-ink)]">{a.content.newsletter.subject}</p>
-            <p className="mt-1 whitespace-pre-line text-[14px] text-[var(--nw-muted)] [overflow-wrap:anywhere]">{a.content.newsletter.body}</p>
+          <section className="border-t border-[var(--m-line)] px-6 py-5">
+            <p className="m-oga-utan">Nyhetsbrev</p>
+            <p className="mt-2 text-[14.5px] font-semibold">{a.content.newsletter.subject}</p>
+            <p className="m-dam mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{a.content.newsletter.body}</p>
           </section>
-        </div>
+        </Kort>
       ) : !a.previewUrl && !a.products?.length ? (
-        <p className="mt-6 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-5 text-[14px] text-[var(--nw-muted)]">
-          Tryckfilen ligger hos Designagenten. Godkänn så skickas den till New Wave via API.
-        </p>
-      ) : null}
-
-      {zip && !a.weekly ? (
-        <div className="mt-6 flex flex-col gap-3 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4 sm:flex-row sm:items-center">
-          <p className="min-w-0 flex-1 text-[14px] text-[var(--nw-muted)]">Alla bilder och texter i mappar per kanal, med en guide för vad som ska upp var. Inget publiceras automatiskt.</p>
-          <ZipButton pack={zip} />
-        </div>
+        <Kort>
+          <p className="m-tomt border-t-0">Tryckfilen ligger hos Designagenten.</p>
+        </Kort>
       ) : null}
 
       <ApprovalActions

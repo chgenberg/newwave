@@ -1,0 +1,20 @@
+import { z } from "zod";
+import { behorigFran } from "@/lib/konto/atkomst";
+import { getDraft } from "@/lib/poc/content";
+import { aterkallaMaterial, GODKANN_FORMAT, godkannMaterial, godkantMaterial } from "@/lib/poc/material";
+
+const Body = z.object({ format: z.enum(GODKANN_FORMAT), godkand: z.boolean() });
+
+/** Godkänner eller återkallar ett format i klubbens material (krav 8.4). Kräver behörigheten att godkänna. */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const vem = await behorigFran(req, "godkanna");
+  if (!vem) return Response.json({ error: "Logga in med behörighet att godkänna." }, { status: 401 });
+  const { id } = await ctx.params;
+  const draft = await getDraft(id, vem.companyId).catch(() => null);
+  if (!draft) return Response.json({ error: "Materialet finns inte." }, { status: 404 });
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: "Okänt format." }, { status: 400 });
+  if (parsed.data.godkand) await godkannMaterial(draft.id, parsed.data.format, vem.userId);
+  else await aterkallaMaterial(draft.id, parsed.data.format);
+  return Response.json({ godkanda: Object.fromEntries((await godkantMaterial([draft.id])).get(draft.id) ?? []) });
+}

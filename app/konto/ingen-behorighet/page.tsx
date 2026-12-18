@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { KontoKort, knappLjus, ledtext, rubrik } from "@/components/konto/KontoKort";
+import { KontoKort, knapp, knappLjus, ledtext, oga, rubrik } from "@/components/konto/KontoKort";
 import { isBehorighet } from "@/lib/konto/roller";
 import { inloggad } from "@/lib/konto/session";
 import { loggaUt } from "../actions";
@@ -29,11 +29,12 @@ export default async function IngenBehorighet({ searchParams }: { searchParams: 
       : "Din roll ger inte åtkomst till sidan.";
   return (
     <KontoKort>
+      <p className={oga}>Konto</p>
       <h1 className={rubrik}>Ingen behörighet</h1>
       <p className={ledtext}>{text}</p>
-      <div className="mt-7 space-y-2.5">
+      <div className="mt-2 grid gap-2.5">
         {inne?.memberships.length ? (
-          <Link href="/konto" className={knappLjus}>
+          <Link href="/konto" className={knapp}>
             Ditt konto
           </Link>
         ) : null}

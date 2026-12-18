@@ -38,40 +38,40 @@ export function ResellerShare({ shop, ws }: { shop: Pick<Reseller, "slug" | "nam
   const body = mail.body(shared);
 
   return (
-    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-      <div className="min-w-0 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4">
-        <p className="text-[12.5px] text-[var(--nw-muted)]">Länk till butiken</p>
-        <p className="mt-1 break-all text-[14px] font-semibold text-[var(--nw-ink)]">{shared}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => copy(shared, "link")} className="nw-btn nw-club-btn">
+    <div className="grid gap-[14px] sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="m-kort min-w-0 p-6">
+        <p className="m-oga">Länk till butiken</p>
+        <p className="mt-3 break-all text-[15px] font-semibold">{shared}</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={() => copy(shared, "link")} className="m-knapp m-liten">
             {copied === "link" ? "Kopierad" : "Kopiera länken"}
           </button>
-          <TestAsCustomer slug={shop.slug} />
+          <TestAsCustomer slug={shop.slug} className="m-knapp-tyst m-liten" />
         </div>
-        <div className="mt-4 border-t border-[var(--nw-line)] pt-4">
-          <p className="text-[12.5px] text-[var(--nw-muted)]">Färdigt mejl till kunderna</p>
-          <p className="mt-1 line-clamp-3 whitespace-pre-line text-[13px] leading-relaxed text-[var(--nw-ink)]">{body}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a href={`mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(body)}`} className="nw-btn nw-btn-ghost">
+        <div className="mt-6 border-t border-[var(--m-line)] pt-5">
+          <p className="m-oga-utan">Färdigt mejl till kunderna</p>
+          <p className="mt-2 line-clamp-3 whitespace-pre-line text-[13.5px] leading-relaxed text-[var(--m-muted)]">{body}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <a href={`mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(body)}`} className="m-knapp-tyst m-liten">
               Öppna i mejlen
             </a>
-            <button type="button" onClick={() => copy(body, "mail")} className="nw-btn nw-btn-ghost">
+            <button type="button" onClick={() => copy(body, "mail")} className="m-knapp-tyst m-liten">
               {copied === "mail" ? "Kopierat" : "Kopiera texten"}
             </button>
           </div>
         </div>
       </div>
-      <div className="flex flex-row items-center gap-4 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 sm:w-[184px] sm:flex-col sm:items-stretch">
+      <div className="m-kort flex flex-row items-center gap-4 p-5 sm:w-[184px] sm:flex-col sm:items-stretch">
         {qr ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={qr} alt={`QR-kod till ${name}`} className="aspect-square w-28 shrink-0 sm:w-full" />
         ) : (
-          <span className="aspect-square w-28 shrink-0 animate-pulse rounded-xl bg-[var(--nw-soft)] sm:w-full" />
+          <span className="m-vanta aspect-square w-28 shrink-0 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] sm:w-full" />
         )}
         <div className="min-w-0">
-          <p className="text-[12.5px] leading-snug text-[var(--nw-muted)]">Till mässdisken, fakturan eller en affisch.</p>
+          <p className="m-oga-utan">QR-kod</p>
           {qr ? (
-            <a href={qr} download={`${name.toLowerCase().replace(/[^a-z0-9åäö]+/g, "-")}-qr.png`} className="nw-hit mt-1.5 inline-block text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+            <a href={qr} download={`${name.toLowerCase().replace(/[^a-z0-9åäö]+/g, "-")}-qr.png`} className="m-knapp-tyst m-liten mt-2">
               Ladda ner
             </a>
           ) : null}

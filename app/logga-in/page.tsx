@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { KontoKort } from "@/components/konto/KontoKort";
 import { currentRoles, internalPath, isRole, ROLE_NAME, ROLES } from "@/lib/poc/auth";
 import { logoutAction } from "./actions";
 import { LoginForm } from "./LoginForm";
@@ -17,29 +18,27 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (next && isRole(sp.roll) && roles.includes(role)) redirect(next);
 
   return (
-    <main className="grid min-h-[100svh] place-items-center bg-[#F4F4F2] px-4 py-10 text-[#111]">
-      <section className="w-full max-w-[420px] rounded-[30px] bg-white p-7 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.35)] sm:p-9">
-        <LoginForm roles={ROLES.map((id) => ({ id, name: ROLE_NAME[id], label: LABEL[id] }))} initial={role} next={next} />
-        {roles.length ? (
-          <div className="mt-7 border-t border-[#EDECE8] pt-5">
-            <p className="text-[13px] font-semibold text-[#6F6B63]">Inloggad som</p>
-            <ul className="mt-2 space-y-1.5">
-              {roles.map((r) => (
-                <li key={r} className="flex items-center justify-between text-[15px]">
-                  {LABEL[r]}
-                  <form action={logoutAction}>
-                    <input type="hidden" name="roll" value={r} />
-                    <input type="hidden" name="next" value={`/logga-in?roll=${r}`} />
-                    <button type="submit" className="text-[13px] font-medium text-[#6F6B63] underline-offset-2 hover:text-[#111] hover:underline">
-                      Logga ut
-                    </button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </section>
-    </main>
+    <KontoKort hem={null}>
+      <LoginForm roles={ROLES.map((id) => ({ id, name: ROLE_NAME[id], label: LABEL[id] }))} initial={role} next={next} />
+      {roles.length ? (
+        <div className="-mx-5 -mb-6 mt-3 sm:-mx-[30px] sm:-mb-[30px]">
+          <p className="m-oga-utan px-5 pb-2.5 sm:px-[30px]">Inloggad som</p>
+          <ul>
+            {roles.map((r) => (
+              <li key={r} className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto] px-5 sm:px-[30px]">
+                <span className="font-semibold">{LABEL[r]}</span>
+                <form action={logoutAction}>
+                  <input type="hidden" name="roll" value={r} />
+                  <input type="hidden" name="next" value={`/logga-in?roll=${r}`} />
+                  <button type="submit" className="m-knapp-tyst m-liten">
+                    Logga ut
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </KontoKort>
   );
 }

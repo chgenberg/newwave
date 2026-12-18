@@ -82,6 +82,15 @@ CREATE TABLE IF NOT EXISTS company_clubs (
 );
 CREATE INDEX IF NOT EXISTS company_clubs_club ON company_clubs (club_id);
 
+-- Klubbarna som en säljare, partner eller klubbanvändare når (lib/konto/roller.ts KLUBBSPARR), per bolag.
+CREATE TABLE IF NOT EXISTS user_clubs (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  company_id text NOT NULL REFERENCES companies(id),
+  club_id text NOT NULL,
+  PRIMARY KEY (user_id, company_id, club_id)
+);
+CREATE INDEX IF NOT EXISTS user_clubs_club ON user_clubs (company_id, club_id);
+
 CREATE TABLE IF NOT EXISTS audit_events (
   id bigserial PRIMARY KEY,
   at timestamptz NOT NULL DEFAULT clock_timestamp(),

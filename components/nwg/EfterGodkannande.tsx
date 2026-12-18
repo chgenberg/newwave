@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
 import { NwgAtgarder } from "./NwgAtgarder";
 import { nwgStatus, type NwgSummor, type NwgTillatet } from "./summor";
 
@@ -65,34 +64,28 @@ export function EfterGodkannande({ designIds }: { designIds: string[] }) {
   if (!lage || (!antal && !lage.kvar && !lage.error)) return null;
   const avvikande = lage.anmarkningar + lage.fel;
   const status = nw ? nwgStatus(nw.summor) : "";
+  const lageHosNw = nw ? (nw.tillatet.skickar ? { klass: "m-bla", text: "Uppladdning på" } : nw.tillatet.kontrollerar ? { klass: "m-gra", text: "Bara kontroll hos New Wave" } : { klass: "m-gra", text: "Uppladdningen är inte påslagen" }) : null;
   return (
-    <div className="mt-4 rounded-2xl bg-white p-4 text-[14px]" role="status">
-      <p className="flex items-center gap-2 font-semibold text-[var(--nw-ink)]">
-        {lage.klar ? `${lage.forberedda} ${lage.forberedda === 1 ? "produkt är förberedd" : "produkter är förberedda"} för New Wave` : `Förbereder för New Wave… ${antal} klara${lage.kvar ? `, ${lage.kvar} kvar` : ""}`}
-        <Info label="Om förberedelsen">
-          Varje produkt får en tryckfil i exakt storlek, en placeringsbild och en produktbild, kontrollerade mot plaggets tryckytor.{" "}
-          {nw?.tillatet.skickar
-            ? "New Wave kontrollerar varje produkt innan den laddas upp. En ny produkt laddas upp avstängd och syns inte hos Intersport förrän den slås på."
-            : nw?.tillatet.kontrollerar
-              ? "New Waves kontroll sparar ingenting hos dem. Uppladdningen är inte påslagen."
-              : "Inget skickas till New Wave förrän uppladdningen slås på."}
-        </Info>
-      </p>
-      {avvikande ? (
-        <p className="mt-1.5 text-[13px] text-[#9B1C1C]">
-          {avvikande} {avvikande === 1 ? "produkt har en anmärkning och laddas inte upp." : "produkter har anmärkningar och laddas inte upp."}
+    <section className={`m-kort m-upp grid gap-3 px-6 py-5 ${lage.klar ? "" : "m-vanta"}`} role="status">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="m-rubrik2">
+          {lage.klar ? `${lage.forberedda} ${lage.forberedda === 1 ? "produkt är förberedd" : "produkter är förberedda"} för New Wave` : `Förbereder för New Wave… ${antal} klara${lage.kvar ? `, ${lage.kvar} kvar` : ""}`}
         </p>
-      ) : null}
-      {lage.error ? <p className="mt-1.5 text-[13px] text-[#9B1C1C]">{lage.error}</p> : null}
-      {status ? <p className="mt-1.5 text-[13px] text-[var(--nw-muted)]">{status}</p> : null}
-      {nw && lage.klar ? (
-        <div className="mt-2.5 empty:hidden">
-          <NwgAtgarder designIds={designIds} summor={nw.summor} tillatet={nw.tillatet} onSummor={(summor) => setNw((v) => (v ? { ...v, summor } : v))} />
-        </div>
-      ) : null}
-      <Link href={`/newwave/craft/integration?design=${encodeURIComponent(key)}`} className="mt-2 inline-block text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-        Se produkterna och filerna
-      </Link>
-    </div>
+        {lageHosNw ? <span className={`m-marke ${lageHosNw.klass}`}>{lageHosNw.text}</span> : null}
+      </div>
+      {avvikande ? <p className="m-fel">{avvikande} {avvikande === 1 ? "produkt har en anmärkning och laddas inte upp." : "produkter har anmärkningar och laddas inte upp."}</p> : null}
+      {lage.error ? <p className="m-fel">{lage.error}</p> : null}
+      {status ? <p className="m-dam">{status}</p> : null}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {nw && lage.klar ? (
+          <div className="empty:hidden">
+            <NwgAtgarder designIds={designIds} summor={nw.summor} tillatet={nw.tillatet} onSummor={(summor) => setNw((v) => (v ? { ...v, summor } : v))} />
+          </div>
+        ) : null}
+        <Link href={`/newwave/craft/integration?design=${encodeURIComponent(key)}`} className="m-lank underline underline-offset-4">
+          Se produkterna och filerna
+        </Link>
+      </div>
+    </section>
   );
 }

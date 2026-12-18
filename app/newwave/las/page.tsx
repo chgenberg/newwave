@@ -10,5 +10,5 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const next = safeNext((await searchParams).till);
   if (await hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) redirect(next);
 
-  return <LoginScreen title="Välkommen" text="Demot är privat. Ange lösenordet du fått för att se filmen och prova själv." next={next} />;
+  return <LoginScreen title="Välkommen" next={next} />;
 }

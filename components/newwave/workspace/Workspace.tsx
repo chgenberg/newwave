@@ -6,8 +6,8 @@ import { CATEGORIES, FEATURED_CATEGORY, NW_CATALOG, type NwProduct, nwProduct } 
 import { defaultDesign, sanitizeDesign } from "@/lib/newwave/marking";
 import { type OccasionId, isOccasion, occasion as occasionOf } from "@/lib/newwave/occasions";
 import { collectionDesign, findCollection } from "@/lib/newwave/wordmark/collections";
+import { HubMarke } from "../HubFooter";
 import { HubSwitch } from "../HubSwitch";
-import { LogoMark } from "../Logo";
 import { PLACEHOLDER } from "../shop/cart";
 import { ProductMock } from "../shop/ProductMock";
 import { DesignStudio, type StudioResult } from "../studio/DesignStudio";
@@ -15,6 +15,7 @@ import { BrandTools } from "./BrandTools";
 import { ClubPreview, ClubsTab, PublishTab, QuoteTab, readRegistryClub } from "./Destinations";
 import { type Role, type WorkspaceClub, clubKit, storageKey } from "./roles";
 import { CollectionTab, type Item, ProductionTab, ShopTab } from "./Tabs";
+import "./workspace.css";
 
 /** Fliken efter kollektionen: dit designen tar vägen för den som designar. */
 const DESTINATION: Record<Role["kind"], { id: string; label: string; next: string }> = {
@@ -54,9 +55,9 @@ function Picker({ products, current, onPick }: { products: NwProduct[]; current:
         {products
           .filter((p) => p.category === cat)
           .map((p) => (
-            <button key={p.id} type="button" onClick={() => onPick(p.id)} aria-pressed={p.id === current} className="group overflow-hidden rounded-2xl bg-[#F4F4F2] text-left shadow-[inset_0_0_0_1px_rgba(17,17,17,0.04)] transition aria-pressed:shadow-[inset_0_0_0_2px_var(--ink)]">
+            <button key={p.id} type="button" onClick={() => onPick(p.id)} aria-pressed={p.id === current} className="group overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-bild)] text-left shadow-[inset_0_0_0_1px_var(--m-line)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--m-line-2)] aria-pressed:shadow-[inset_0_0_0_2px_var(--m-ink)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.photo} alt="" className="aspect-square w-full object-contain mix-blend-multiply transition duration-300 group-hover:scale-105" loading="lazy" />
+              <img src={p.photo} alt="" className="aspect-square w-full object-contain p-1.5 transition duration-300 group-hover:scale-105" loading="lazy" />
               <span className="block truncate px-2 pb-2 text-[12px] font-semibold">{p.name}</span>
             </button>
           ))}
@@ -66,19 +67,20 @@ function Picker({ products, current, onPick }: { products: NwProduct[]; current:
 }
 
 function Also({ kit, also, items, collectLabel, onPick, onCollect }: { kit: BrandKit; also: NwProduct[]; items: Item[]; collectLabel: string; onPick: (id: string) => void; onCollect: () => void }) {
+  // Formen (kolumn, remsa under scenen eller rad på telefon) står i workspace.css.
   return (
-    <div className="flex h-full flex-col gap-4 min-[901px]:max-[1400px]:gap-2">
-      <p className="nw-kicker text-[var(--mute)]">Skapa även</p>
-      <div className="flex flex-1 flex-col gap-4 min-[901px]:max-[1400px]:flex-row min-[901px]:max-[1400px]:items-end">
-        <ul className="flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] min-[1401px]:grid min-[1401px]:grid-cols-2 min-[1401px]:overflow-visible">
+    <div className="nw-also">
+      <p className="m-oga-utan">Skapa även</p>
+      <div className="nw-also-rad">
+        <ul className="nw-also-lista">
           {also.map((p) => {
             const saved = items.some((i) => i.id === p.id);
             return (
-              <li key={p.id} className="w-[120px] shrink-0 min-[901px]:w-[76px] min-[1401px]:w-auto">
-                <button type="button" onClick={() => onPick(p.id)} className="group block w-full overflow-hidden rounded-2xl bg-[#F4F4F2] text-left transition hover:shadow-[0_10px_24px_-14px_rgba(17,17,17,0.45)]" aria-label={`Designa ${p.name}`}>
-                  <ProductMock product={p} logo={kit.logo ?? PLACEHOLDER.light} logoDark={kit.logoDark ?? (kit.logo ? undefined : PLACEHOLDER.dark)} className="transition duration-500 group-hover:scale-105" />
-                  <span className="flex items-center gap-1 bg-white px-2.5 py-2 text-[12.5px] font-semibold min-[901px]:max-[1400px]:px-1.5 min-[901px]:max-[1400px]:py-1 min-[901px]:max-[1400px]:text-[11.5px]">
-                    <span aria-hidden className="text-[var(--mute)]">
+              <li key={p.id}>
+                <button type="button" onClick={() => onPick(p.id)} className="group block w-full overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-bild)] text-left shadow-[inset_0_0_0_1px_var(--m-line)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]" aria-label={`Designa ${p.name}`}>
+                  <ProductMock product={p} logo={kit.logo ?? PLACEHOLDER.light} logoDark={kit.logoDark ?? (kit.logo ? undefined : PLACEHOLDER.dark)} className="bg-[var(--m-bild)]! transition duration-500 group-hover:scale-105" />
+                  <span className="nw-also-namn">
+                    <span aria-hidden className="text-[var(--m-muted)]">
                       {saved ? "✓" : "+"}
                     </span>
                     <span className="truncate">{p.name}</span>
@@ -88,10 +90,17 @@ function Also({ kit, also, items, collectLabel, onPick, onCollect }: { kit: Bran
             );
           })}
         </ul>
-        <div className="mt-auto grid gap-2 min-[901px]:max-[1400px]:ml-auto min-[901px]:max-[1400px]:w-[220px] min-[901px]:max-[1400px]:shrink-0">
-          <p className="text-[12.5px] leading-snug text-[var(--mute)]">{items.length ? `${items.length} ${items.length === 1 ? "produkt" : "produkter"} i kollektionen.` : "Samma logga, färger och placering på hela sortimentet."}</p>
-          <button type="button" onClick={onCollect} className="flex h-12 items-center justify-between rounded-2xl bg-[var(--shop)] px-4 text-[14px] font-semibold text-[var(--shop-on)] transition hover:opacity-90 active:scale-[0.98]">
-            {collectLabel} <span aria-hidden>→</span>
+        <div className="nw-also-slut">
+          {items.length ? (
+            <p className="m-dam">
+              {items.length} {items.length === 1 ? "produkt" : "produkter"} i kollektionen
+            </p>
+          ) : null}
+          <button type="button" onClick={onCollect} className="m-knapp justify-between">
+            {collectLabel}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
           </button>
         </div>
       </div>
@@ -234,7 +243,7 @@ export function Workspace({ role, embedded = false }: { role: Role; embedded?: b
         fill
       />
     ) : (
-      <div className="min-[900px]:h-full min-[900px]:overflow-y-auto">
+      <div>
         {tab === "kollektion" ? (
           <CollectionTab
             kit={design}
@@ -261,7 +270,7 @@ export function Workspace({ role, embedded = false }: { role: Role; embedded?: b
     );
 
   const tablist = (
-    <nav role="tablist" aria-label="Studio" className={`-mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none] ${embedded ? "" : "order-last basis-full min-[900px]:order-none min-[900px]:mx-auto min-[900px]:basis-auto"}`}>
+    <nav role="tablist" aria-label="Studio" className={`m-filter max-w-full flex-nowrap overflow-x-auto [scrollbar-width:none] ${embedded ? "" : "order-last min-[901px]:order-none min-[901px]:mx-auto"}`}>
       {tabs.map((t, i) => (
         <button
           key={t.id}
@@ -280,62 +289,57 @@ export function Workspace({ role, embedded = false }: { role: Role; embedded?: b
             setTab(next.id);
             document.getElementById(`nw-tab-${next.id}`)?.focus();
           }}
-          className="h-9 shrink-0 rounded-full px-4 text-[14px] font-medium text-[#6F6B63] transition hover:text-[#111] aria-selected:bg-[#111] aria-selected:text-white"
+          className="shrink-0 max-[480px]:px-2.5! max-[480px]:text-[13px]!"
         >
           {t.label}
-          {t.id === "kollektion" && items.length ? <span className="ml-1.5 tabular-nums opacity-60">{items.length}</span> : null}
+          {t.id === "kollektion" && items.length ? <small className="tabular-nums">{items.length}</small> : null}
         </button>
       ))}
     </nav>
   );
 
   const badge = (
-    <button type="button" onClick={() => setTab("design")} className="ml-auto flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.3)] min-[900px]:ml-0" aria-label={`Varumärke: ${design.name}`}>
-      <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[#F2F2EF] p-1">
+    <button type="button" onClick={() => setTab("design")} className="m-knapp-tyst m-liten min-w-0 max-w-full gap-2 pl-1.5" aria-label={`Varumärke: ${design.name}`}>
+      <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--m-bild)] p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={design.logo ?? PLACEHOLDER.light} alt="" className="max-h-full max-w-full object-contain" />
       </span>
-      <span className="max-w-[160px] truncate text-[13.5px] font-semibold">{club ? `Förhandsvisas med ${club.name}` : design.name}</span>
+      <span className="max-w-[180px] truncate">{club ? `Förhandsvisas med ${club.name}` : design.name}</span>
     </button>
   );
 
-  const vars = { "--shop": accent, "--shop-on": "#FFFFFF" } as React.CSSProperties;
+  // Designen fyller fönstret; de andra flikarna är vanliga sidor som rullar med sidan.
+  const fyll = tab === "design";
+  // I en dashboard har ramen redan huvudknappen (m-pill) överst; där är studions knappar svarta.
+  const vars = (embedded ? { "--shop": "var(--m-ink)", "--shop-on": "var(--m-on-ink)" } : { "--shop": accent, "--shop-on": "#FFFFFF" }) as React.CSSProperties;
 
+  // I dashboarden: på telefon ger ramen sidans kanter, på datorn samma kanter som raden överst.
   if (embedded)
     return (
-      <div style={vars} className="flex flex-col min-[900px]:h-[calc(100svh-113px)]">
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[rgba(17,17,17,0.07)] px-3 py-2 min-[900px]:flex-nowrap min-[900px]:px-4">
+      <div style={vars} className={`nw-ws nw-ws-inbaddad flex flex-col gap-[14px] min-[901px]:px-[clamp(24px,4vw,56px)] ${fyll ? "min-[901px]:h-[calc(100svh-110px)]" : ""}`}>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 min-[901px]:flex-nowrap">
           {tablist}
-          <div className="ml-auto min-w-0">{badge}</div>
+          {/* Varumärket står i panelen; på telefon räcker fliken Design. */}
+          <div className="ml-auto min-w-0 max-[900px]:hidden">{badge}</div>
         </div>
-        <div id="nw-tabpanel" role="tabpanel" aria-labelledby={`nw-tab-${tab}`} className="min-h-0 min-w-0 flex-1 p-2 min-[900px]:p-0">
+        <div id="nw-tabpanel" role="tabpanel" aria-labelledby={`nw-tab-${tab}`} className="min-h-0 min-w-0 flex-1">
           {panel}
         </div>
       </div>
     );
 
   return (
-    <div style={vars} className="flex flex-col overflow-clip rounded-[26px] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.06),0_40px_90px_-50px_rgba(17,17,17,0.45)] min-[900px]:h-[min(940px,calc(100svh-48px))] min-[900px]:rounded-[30px]">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[rgba(17,17,17,0.07)] px-4 py-3 min-[900px]:flex-nowrap min-[900px]:gap-6 min-[900px]:px-6">
-        <div className="flex shrink-0 items-center gap-2.5">
-          <LogoMark size={28} />
-          <span className="text-[13px] font-semibold tracking-[0.18em]">NEXT WAVE</span>
-          <span className="hidden text-[14px] font-medium text-[#6F6B63] min-[900px]:inline">Studio</span>
-          <span className="min-[900px]:hidden">
-            <HubSwitch active="studio" bar />
-          </span>
+    <div style={vars} className={`nw-ws flex flex-col gap-[14px] ${fyll ? "min-[901px]:h-[calc(100svh-44px)]" : ""}`}>
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-3 min-[901px]:flex-nowrap min-[901px]:gap-6">
+        <div className="flex min-w-0 shrink-0 items-center gap-1">
+          <HubMarke />
+          <HubSwitch active="studio" bar />
         </div>
         {tablist}
-        {badge}
+        <div className="ml-auto min-w-0 max-[900px]:hidden min-[901px]:ml-0">{badge}</div>
       </header>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 min-[900px]:flex-row min-[900px]:gap-0 min-[900px]:p-0 min-[900px]:pl-1.5">
-        <div className="hidden shrink-0 py-3 min-[900px]:flex">
-          <HubSwitch active="studio" />
-        </div>
-        <div id="nw-tabpanel" role="tabpanel" aria-labelledby={`nw-tab-${tab}`} className="min-h-0 min-w-0 flex-1">
-          {panel}
-        </div>
+      <div id="nw-tabpanel" role="tabpanel" aria-labelledby={`nw-tab-${tab}`} className="min-h-0 min-w-0 flex-1">
+        {panel}
       </div>
     </div>
   );

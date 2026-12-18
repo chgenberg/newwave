@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS nwg_lag (
 );
 `;
 const g = globalThis as unknown as { nwgStilSchema?: { sql: string; ready: Promise<void> } };
+/** Tabellerna finns (för den som läser `nwg_styles` utan att gå via modulen, t.ex. översikten). */
+export const nwgSchemaKlar = (): Promise<void> => ready();
+
 function ready(): Promise<void> {
   if (g.nwgStilSchema?.sql !== SCHEMA) {
     const run = tx(async (db) => {
@@ -130,8 +133,8 @@ export type StilLage = "fel" | "anmärkning" | "förberedd" | "nekad" | "kontrol
 export type Begaran = "kontroll" | "uppladdning" | "av" | "pa";
 export const BEGARAN = ["kontroll", "uppladdning", "av", "pa"] as const;
 
-/** Läget räknat i databasen, så att listor och summor säger samma sak. */
-const LAGE_SQL = `CASE
+/** Läget räknat i databasen, så att listor och summor säger samma sak. Översikten (lib/oversikt) läser samma uttryck. */
+export const LAGE_SQL = `CASE
   WHEN sent_at IS NOT NULL AND aktiv = false THEN 'avstängd'
   WHEN sent_at IS NOT NULL AND sent_finger IS NOT DISTINCT FROM fingeravtryck THEN 'uppladdad'
   WHEN sent_at IS NOT NULL THEN 'ändrad'

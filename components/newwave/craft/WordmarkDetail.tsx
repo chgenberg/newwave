@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { BARA_API_PLAGG } from "@/lib/poc/urval";
-import { Info } from "@/components/poc/craft/Info";
+import { createPortal } from "react-dom";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { artZone, maxCmIn, METHOD_INFO, methodsFor } from "@/lib/newwave/marking";
 import { type SocialKind, SMALL_PRINT_CM, type WordmarkSpec, wordmarkExportUrl, wordmarkSocialUrl, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
@@ -27,7 +28,7 @@ const SOCIAL: { kind: SocialKind; label: string }[] = [
   { kind: "anim", label: "Animerad SVG" },
 ];
 const kr = (n: number) => `${new Intl.NumberFormat("sv-SE").format(n)} kr`;
-const BOX = "relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[12px]";
+const BOX = "relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[var(--m-r-sm)] shadow-[inset_0_0_0_1px_var(--m-line)]";
 const IMG = "absolute inset-0 h-full w-full object-contain p-[9%]";
 
 /** Allt om ett wordmark för en klubb: stor och liten version, tryckfiler med Pantone, stygn och pris, och de digitala formaten. */
@@ -67,60 +68,59 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
   }, [infoUrl]);
   const ready = info?.url === infoUrl ? info.data : undefined;
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`${name} för ${club.name}`} onClick={(e) => e.stopPropagation()} className="nw-fade h-full w-full max-w-[880px] overflow-y-auto bg-white p-5 shadow-2xl min-[900px]:p-7">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[13px] text-[var(--nw-muted)]">{club.name}</p>
-            <h2 className="text-[22px] font-semibold text-[var(--nw-ink)]">{name}</h2>
+  const rubrik = "m-oga-utan mb-3";
+  return createPortal(
+    <>
+      <div className="m-skugga" aria-hidden onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={`${name} för ${club.name}`} className="m-ruta flex flex-col gap-8 [width:min(880px,calc(100vw-24px))]">
+        <div className="m-rut-huvud mb-0 items-start">
+          <div className="min-w-0">
+            <p className="m-oga">{club.name}</p>
+            <h2 className="m-rut-titel mt-3">{name}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Stäng" className="grid h-9 w-9 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px]">
-            ×
+          <button type="button" onClick={onClose} aria-label="Stäng" className="m-rund m-kryss">
+            <Kryss />
           </button>
         </div>
 
-        <section className="mt-5">
-          <div className="flex items-center gap-2.5">
-            <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Versioner</h3>
-            <Info label="Om versionerna">Tryck upp till {SMALL_PRINT_CM} cm (bröst, ärm, keps) får den lilla versionen automatiskt.</Info>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 min-[700px]:grid-cols-4">
+        <section>
+          <h3 className={rubrik}>Versioner</h3>
+          <div className="grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-4">
             {[
-              { label: "Ljust plagg", bg: "bg-[var(--nw-soft)]", src: wordmarkUrl(spec, club.id, "light", 800) },
+              { label: "Ljust plagg", bg: "bg-[var(--m-bild)]", src: wordmarkUrl(spec, club.id, "light", 800) },
               { label: "Mörkt plagg", bg: "bg-[#1C1C1E]", src: wordmarkUrl(spec, club.id, "dark", 800) },
-              { label: "Litet tryck", bg: "bg-[var(--nw-soft)]", src: wordmarkUrl(spec, club.id, "light", 800, "png", SMALL_PRINT_CM) },
-              { label: "Klubbfärg", bg: "bg-[var(--nw-soft)]", src: wordmarkSocialUrl(spec, club.id, "profil") },
+              { label: `Litet tryck · ${SMALL_PRINT_CM} cm`, bg: "bg-[var(--m-bild)]", src: wordmarkUrl(spec, club.id, "light", 800, "png", SMALL_PRINT_CM) },
+              { label: "Klubbfärg", bg: "bg-[var(--m-bild)]", src: wordmarkSocialUrl(spec, club.id, "profil") },
             ].map((v) => (
               <figure key={v.label} className="min-w-0">
                 <div className={`${BOX} ${v.bg}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                  <img src={v.src} alt={`${name}, ${v.label.toLowerCase()}`} className={v.label === "Klubbfärg" ? "absolute inset-0 h-full w-full object-cover" : IMG} />
+                  <img src={v.src} alt={`${name}, ${v.label.toLowerCase()}`} className={v.label === "Klubbfärg" ? "absolute inset-0 h-full w-full object-contain" : IMG} />
                 </div>
-                <figcaption className="mt-1 text-[12px] text-[var(--nw-muted)]">{v.label}</figcaption>
+                <figcaption className="m-dam mt-1.5 truncate">{v.label}</figcaption>
               </figure>
             ))}
           </div>
         </section>
 
-        <section className="mt-6">
-          <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Tryckfiler och pris</h3>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <select value={garment} onChange={(e) => setGarment(e.target.value)} aria-label="Produkt" className="nw-input h-10 w-auto pr-8">
+        <section>
+          <h3 className={rubrik}>Tryckfiler och pris</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={garment} onChange={(e) => setGarment(e.target.value)} aria-label="Produkt" className="m-in w-auto pr-9">
               {GARMENTS.map((g) => (
                 <option key={g.product} value={g.product}>
                   {g.label}
                 </option>
               ))}
             </select>
-            <div className="flex gap-1.5" role="group" aria-label="Metod">
+            <div className="m-filter" role="group" aria-label="Metod">
               {methods.map((x) => (
-                <button key={x} type="button" aria-pressed={m === x} onClick={() => setMethod(x)} className="nw-chip h-9 px-3 aria-pressed:border-[var(--nw-ink)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:text-white">
+                <button key={x} type="button" aria-pressed={m === x} onClick={() => setMethod(x)}>
                   {METHOD_INFO[x].label}
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-[13px] text-[var(--nw-muted)]">
+            <label className="m-dam flex items-center gap-2">
               Bredd
               <input
                 type="number"
@@ -130,77 +130,75 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={commit}
                 onKeyDown={(e) => e.key === "Enter" && commit()}
-                className="nw-input h-10 w-[76px]"
+                className="m-in w-[84px] text-right"
               />
               cm
             </label>
           </div>
 
           {ready === undefined ? (
-            <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">Gör tryckfilerna…</p>
+            <p className="m-dam m-vanta mt-4 pb-2">Gör tryckfilerna…</p>
           ) : ready === null ? (
-            <p className="mt-3 text-[13.5px] text-[#B42318]">Kunde inte göra tryckfilerna.</p>
+            <p className="m-fel mt-4">Kunde inte göra tryckfilerna.</p>
           ) : (
-            <div className="mt-3 grid gap-4 min-[760px]:grid-cols-2">
+            <div className="mt-4 grid gap-6 min-[760px]:grid-cols-2">
               <div className="min-w-0">
                 {ready.inks.length ? (
-                  <ul className="flex flex-col gap-1.5">
+                  <ul>
                     {ready.inks.map((i) => (
-                      <li key={`${i.hex}-${i.pantone}`} className="flex items-center gap-2.5 text-[13px]">
-                        <span className="h-6 w-6 shrink-0 rounded-[6px] border border-[var(--nw-line)]" style={{ background: i.hex }} />
-                        <span className="min-w-0 flex-1 truncate">
-                          <span className="font-semibold text-[var(--nw-ink)]">{i.pantone}</span> <span className="text-[var(--nw-muted)]">· {i.name} · {i.hex}</span>
+                      <li key={`${i.hex}-${i.pantone}`} className="flex min-h-[48px] items-center gap-3 border-t border-[var(--m-line)] py-2 first:border-t-0">
+                        <span className="h-7 w-7 shrink-0 rounded-[8px] shadow-[inset_0_0_0_1px_var(--m-line)]" style={{ background: i.hex }} />
+                        <span className="min-w-0 flex-1 truncate text-[14px]">
+                          <span className="font-semibold">{i.pantone}</span> <span className="text-[var(--m-muted)]">· {i.name} · {i.hex}</span>
                         </span>
-                        {i.detail ? <span className="shrink-0 text-[12px] text-[var(--nw-muted)]">{i.detail}</span> : null}
+                        {i.detail ? <span className="m-dam shrink-0">{i.detail}</span> : null}
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[13px] text-[var(--nw-muted)]">Fyrfärg – inga separata färger.</p>
+                  <p className="m-dam">Fyrfärg – inga separata färger.</p>
                 )}
-                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
+                <dl className="m-uppgifter mt-3">
                   {[{ label: "Placering", value: ready.placement }, ...ready.facts].map((f) => (
-                    <div key={f.label} className="contents">
-                      <dt className="text-[var(--nw-muted)]">{f.label}</dt>
-                      <dd className="text-[var(--nw-ink)]">{f.value}</dd>
+                    <div key={f.label}>
+                      <dt>{f.label}</dt>
+                      <dd className="text-[14px]">{f.value}</dd>
                     </div>
                   ))}
                 </dl>
               </div>
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--nw-ink)]">Trycket per plagg</p>
-                <table className="mt-1 w-full text-[13px]">
+                <p className="m-oga-utan">Trycket per plagg</p>
+                <table className="mt-2 w-full text-[14px]">
                   <tbody>
                     {ready.prices.map((p) => (
-                      <tr key={p.qty} className="border-b border-[var(--nw-line)] last:border-0">
-                        <td className="py-1 text-[var(--nw-muted)]">{p.qty} st</td>
-                        <td className="py-1 text-right font-semibold text-[var(--nw-ink)]">{kr(p.each)}</td>
+                      <tr key={p.qty} className="border-t border-[var(--m-line)] first:border-t-0">
+                        <td className="py-2 text-[var(--m-muted)]">{p.qty} st</td>
+                        <td className="m-num py-2 text-right font-semibold">{kr(p.each)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <p className="mt-1 text-[12px] text-[var(--nw-muted)]">
-                  Inklusive startkostnad {kr(ready.prices[0]?.setup ?? 0)}, exklusive plagg och moms.
-                </p>
-                <a href={wordmarkExportUrl(spec, club.id, opts)} className="nw-btn mt-3 h-10">
+                <p className="m-dam mt-1">Inklusive startkostnad {kr(ready.prices[0]?.setup ?? 0)}, exklusive plagg och moms.</p>
+                <a href={wordmarkExportUrl(spec, club.id, opts)} className="m-knapp mt-4">
                   Ladda ner tryckfiler (zip)
                 </a>
-                <p className="mt-1.5 text-[12px] text-[var(--nw-muted)]">{ready.files.map((f) => f.label).join(" · ")}</p>
+                <p className="m-dam mt-2">{ready.files.map((f) => f.label).join(" · ")}</p>
               </div>
             </div>
           )}
         </section>
 
-        <section className="mt-6">
-          <h3 className="text-[15px] font-semibold text-[var(--nw-ink)]">Digitalt</h3>
-          <div className="mt-2 grid grid-cols-2 items-start gap-2 min-[700px]:grid-cols-4">
+        <section>
+          <h3 className={rubrik}>Digitalt</h3>
+          <div className="grid grid-cols-2 items-start gap-2.5 min-[700px]:grid-cols-4">
             {SOCIAL.map((s) => {
               const src = wordmarkSocialUrl(spec, club.id, s.kind);
               return (
                 <figure key={s.kind} className="min-w-0">
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                  <img src={src} alt={`${s.label} för ${club.name}`} loading="lazy" className="max-h-[220px] w-full rounded-[12px] bg-[var(--nw-soft)] object-contain" />
-                  <a href={src} download={`${club.id}-${spec.template}-${s.kind}.${s.kind === "anim" ? "svg" : "png"}`} className="mt-1 inline-block text-[12px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+                  <img src={src} alt={`${s.label} för ${club.name}`} loading="lazy" className="max-h-[220px] w-full rounded-[var(--m-r-sm)] bg-[var(--m-tint)] object-contain" />
+                  <a href={src} download={`${club.id}-${spec.template}-${s.kind}.${s.kind === "anim" ? "svg" : "png"}`} className="m-lank mt-1.5 inline-block text-[13px]">
                     {s.label} ↓
                   </a>
                 </figure>
@@ -209,6 +207,7 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
           </div>
         </section>
       </div>
-    </div>
+    </>,
+    document.body,
   );
 }

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import { catalogNote, productOptions } from "@/components/poc/craft/catalogOptions";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { CollectionBuilder, type Preset, type SavedDesign } from "@/components/poc/craft/CollectionBuilder";
-import { Info } from "@/components/poc/craft/Info";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
 import { requireRole } from "@/lib/poc/auth";
 import { DEMOLAGE_PARAM } from "@/lib/poc/demolage";
@@ -67,13 +67,8 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     season: sasong ? { id: sasong, label: season?.name ?? season?.label, date: season?.date, hook: season?.hook } : undefined,
   };
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-3">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Klubbkollektion</h1>
-        <Info label="Om klubbkollektionen">
-          Gör en design en gång – ett wordmark eller ert eget märke – så blir den varje klubbs egen, med klubbens namn, färger och märke. När ni godkänner förbereds produkterna för New Wave, och inlägget till klubben skapas.
-        </Info>
-      </div>
+    <div className="m-sida">
+      <Sidhuvud oga="Skapa" titel="Klubbkollektion" />
       {/* Nyckeln gör att nya förval i adressen – som demoknappens – börjar om flödet med dem. */}
       <CollectionBuilder key={here.toString()} templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} demo={one(p[DEMOLAGE_PARAM]) === "1"} />
     </div>

@@ -2,7 +2,7 @@
 
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
+import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import type { Converted } from "@/lib/newwave/wordmark/convert";
 import { FONT_ROLE_LABEL, FONT_ROLES, type FontRole, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { type Candidate, type Described, defaultStyle, describeSvg, type Imported, importSvg, isTextRole, NoLayerNames, PART_HUES, READ_ROLE_LABEL, READ_ROLES, type Reading, type ReadRole, type TextRole } from "@/lib/newwave/wordmark/importSvg";
@@ -20,7 +20,7 @@ import { WordmarkClubs } from "./WordmarkClubs";
 import { WordmarkDetail } from "./WordmarkDetail";
 import type { LabClub } from "./WordmarkLab";
 
-export const tile = (v: WordmarkVariant) => `relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[12px] ${v === "dark" ? "bg-[#1C1C1E]" : "bg-[var(--nw-soft)]"}`;
+export const tile = (v: WordmarkVariant) => `relative grid aspect-[4/3] place-items-center overflow-hidden rounded-[var(--m-r-sm)] ${v === "dark" ? "bg-[#1C1C1E]" : "bg-[var(--m-bg)]"}`;
 export const IMG = "absolute inset-0 h-full w-full object-contain p-[9%]";
 
 export async function post<T>(url: string, body: unknown): Promise<T> {
@@ -75,11 +75,11 @@ export function Draft({ template, club, variant, original, against, onLikeness }
     <figure className="min-w-0">
       <div className={tile(variant)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- osparad mall */}
-        {src ? <img src={src} alt={`Förhandsvisning med ${club.name}`} className={IMG} /> : <span className="text-[12px] text-[var(--nw-muted)]">{failed ? "Gick inte att rita" : "Ritar…"}</span>}
+        {src ? <img src={src} alt={`Förhandsvisning med ${club.name}`} className={IMG} /> : <span className="m-dam text-[12.5px]">{failed ? "Gick inte att rita" : "Ritar…"}</span>}
       </div>
-      <figcaption className="mt-1 truncate text-[12px] text-[var(--nw-muted)]">{club.name}</figcaption>
+      <figcaption className="m-dam mt-1.5 truncate px-0.5 text-[12.5px]">{club.name}</figcaption>
       {against && like !== null ? (
-        <p className="text-[12px] font-medium text-[var(--nw-ink)]" data-likeness={like} data-texts={JSON.stringify(original?.texts ?? {})}>
+        <p className="px-0.5 text-[12.5px] font-semibold" data-likeness={like} data-texts={JSON.stringify(original?.texts ?? {})}>
           Återskapar originalet till {like} %
         </p>
       ) : null}
@@ -93,17 +93,19 @@ const GUIDE = [
   "AI och PDF går också: spara AI-filen med ”Skapa PDF-kompatibel fil” ikryssat. Texten blir då former, och agenten väljer ett typsnitt i samma stil.",
   "PNG och JPG görs om till vektorer: välj en bild med rena färger, helst med genomskinlig bakgrund och minst 1500 pixlar bred. Foton och övertoningar går inte, och på vit botten blir vita detaljer genomskinliga.",
 ];
-/** Råden om filen, bakom ett frågetecken vid uppladdningen. */
+/** Råden om filen, bakom en knapp vid uppladdningen: det behövs sällan, och då står det i rutan från höger. */
 const GUIDE_INFO = (
-  <Info label="Så blir det bäst">
-    <span className="block font-semibold">Så blir det bäst</span>
-    {GUIDE.map((g, i) => (
-      <span key={g} className="mt-2 block">
-        {i + 1}. {g}
-      </span>
-    ))}
-    <span className="mt-2 block">Har lagren i en SVG de här namnen läses filen direkt, utan agenten.</span>
-  </Info>
+  <Ruta knapp={{ label: "Filråd", className: "m-knapp-tyst m-liten" }} titel="Så blir filen bäst">
+    <ol className="grid gap-4 text-[14.5px] leading-relaxed">
+      {GUIDE.map((g, i) => (
+        <li key={g} className="grid grid-cols-[24px_minmax(0,1fr)] gap-2">
+          <span className="m-oga-utan pt-1">{i + 1}</span>
+          <span>{g}</span>
+        </li>
+      ))}
+    </ol>
+    <p className="m-dam mt-6 border-t border-[var(--m-line)] pt-4">Har lagren i en SVG de här namnen läses filen direkt, utan agenten.</p>
+  </Ruta>
 );
 const MAX_UPLOAD = 10_000_000;
 const ACCEPT = ".svg,image/svg+xml,.ai,.pdf,application/pdf,.eps,application/postscript,application/eps,image/x-eps,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp";
@@ -230,29 +232,21 @@ const fontRows = (draft: Imported, matches: Matches) =>
   });
 
 /**
- * Raden under förhandsvisningen: vilket typsnitt varje text fick och hur likt originalet det är. På sidan står bara
- * namnen och siffrorna; vad de betyder står bakom frågetecknet.
+ * Raden under förhandsvisningen: vilket typsnitt varje text fick och hur likt originalet det är (mätt mot de
+ * licensierade typsnitten, bokstav för bokstav).
  */
 function MatchLine({ draft, matches }: { draft: Imported; matches: Matches }) {
   const rows = fontRows(draft, matches);
   if (!rows.length) return null;
-  const far = rows.some((r) => !r.used || r.used.score < MATCH_MIN);
   return (
-    <div className="flex items-center gap-2.5">
-      <p className="min-w-0 text-[12.5px] leading-snug text-[var(--nw-muted)]">
-        <span className="font-medium text-[var(--nw-ink)]">Typsnitt</span>{" "}
-        {rows.map((r, i) => (
-          <span key={r.text}>
-            {i ? " · " : ""}”{r.text}” {r.used ? `${r.used.label} ${r.used.score} %` : `inget nära (bäst ${r.best.label} ${r.best.score} %)`}
-          </span>
-        ))}
-      </p>
-      <Info label="Om typsnitten">
-        Varje text i filen är mätt mot de licensierade typsnitten, bokstav för bokstav. Siffran är hur likt originalet det valda typsnittet är.
-        {far ? <span className="mt-2 block">Där siffran är låg finns inget licensierat typsnitt som är riktigt likt – det närmaste är valt.</span> : null}
-        <span className="mt-2 block">Typsnitt, storlek och läge finjusteras i designstudion.</span>
-      </Info>
-    </div>
+    <p className="m-dam min-w-0 leading-snug">
+      <span className="m-oga-utan mr-2">Typsnitt</span>
+      {rows.map((r, i) => (
+        <span key={r.text}>
+          {i ? " · " : ""}”{r.text}” {r.used ? `${r.used.label} ${r.used.score} %` : `inget nära (bäst ${r.best.label} ${r.best.score} %)`}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -281,18 +275,19 @@ async function readSvgText(file: File) {
 
 const when = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/**
- * Var tolkningen kom ifrån: agenten nu, med hur många rättelser den lärt sig av, eller minnet utan nytt AI-anrop. Står i
- * förklaringen bakom frågetecknet vid tolkningen.
- */
+/** Var tolkningen kom ifrån: AI-modellen nu, eller minnet utan nytt AI-anrop. Ett märke vid tolkningen. */
 function ReadSource({ meta }: { meta: AgentRead["meta"] }) {
-  const text =
+  const title =
     meta.memory === "new"
-      ? `Läst nu av AI-modellen ${meta.model}${meta.lessons ? `, med ${meta.lessons} tidigare rättelser från Craft som exempel` : ""}. Läsningen sparas – samma fil öppnas nästa gång utan nytt AI-anrop.`
+      ? `Läst nu av ${meta.model}${meta.lessons ? `, med ${meta.lessons} tidigare rättelser som exempel` : ""}. Sparas – samma fil öppnas nästa gång utan nytt AI-anrop.`
       : meta.memory === "corrected"
-        ? `Ur minnet: er rättade tolkning från ${when(meta.at)}. Inget nytt AI-anrop.`
-        : `Ur minnet: filen lästes av ${meta.model} ${when(meta.at)}. Inget nytt AI-anrop.`;
-  return <span className="mt-2 block">{text}</span>;
+        ? `Er rättade tolkning från ${when(meta.at)}. Inget nytt AI-anrop.`
+        : `Läst av ${meta.model} ${when(meta.at)}. Inget nytt AI-anrop.`;
+  return (
+    <span className={meta.memory === "new" ? "m-marke m-lila" : "m-marke"} title={title}>
+      {meta.memory === "new" ? `AI · ${meta.model}` : "Ur minnet"}
+    </span>
+  );
 }
 
 const KIND_LABEL: Record<Candidate["kind"], string> = { group: "Grupp", shape: "Form", image: "Inbäddad bild", text: "Text" };
@@ -308,8 +303,8 @@ function partBox(c: Candidate, aspect: number) {
   return { left: `${((x + PAD) / w) * 100}%`, top: `${((y + PAD) / h) * 100}%`, width: `${(bw / w) * 100}%`, height: `${(bh / h) * 100}%` };
 }
 
-const select = "h-7 min-w-0 rounded-[7px] border border-[var(--nw-line)] bg-white px-1.5 text-[12px] text-[var(--nw-ink)] outline-none focus:border-[#0A84FF]";
-const panelHead = "flex h-9 shrink-0 items-center border-b border-[var(--nw-line)] px-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--nw-muted)]";
+const select = "h-8 min-w-0 rounded-[8px] border-0 bg-[var(--m-falt)] px-2 text-[12.5px] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
+const panelHead = "m-oga-utan flex h-10 shrink-0 items-center border-b border-[var(--m-line)] px-4";
 
 /**
  * Delarna som agenten såg dem, med numren från bilden, och rollen var och en fick – som Craft kan ändra. Samma
@@ -322,14 +317,11 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
   const [hot, setHot] = useState<number | null>(null);
   const shown = hot === null ? undefined : described.candidates.find((c) => c.i === hot);
   return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2.5">
-        <p className="text-[14px] font-semibold text-[var(--nw-ink)]">Justera tolkningen</p>
-        <Info label="Om att justera tolkningen">
-          Peka på en rad, så syns delen i bilden. Numren är desamma som agenten såg. Rollen avgör vad delen byts mot för varje klubb. Är texten former i filen väljer ni också stilen på typsnittet och om den ska stå i versaler. Under Färger väljer ni vilken av klubbens färger varje färg i originalet blir.
-        </Info>
+    <section className="m-kort m-lista">
+      <div className="m-list-huvud">
+        <h3 className="m-rubrik2">Justera tolkningen</h3>
       </div>
-      <div className="grid overflow-hidden rounded-[14px] border border-[var(--nw-line)] bg-white min-[860px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid border-t border-[var(--m-line)] min-[860px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="grid place-items-center bg-[#8E8E8E]">
           <div className="relative w-full">
             {/* eslint-disable-next-line @next/next/no-img-element -- agentens bild av designen */}
@@ -339,25 +331,25 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
             ) : null}
           </div>
         </div>
-        <div className="flex min-w-0 flex-col border-t border-[var(--nw-line)] min-[860px]:border-l min-[860px]:border-t-0">
+        <div className="flex min-w-0 flex-col border-t border-[var(--m-line)] min-[860px]:border-l min-[860px]:border-t-0">
           <h4 className={panelHead}>Delar</h4>
-          <ol className="flex flex-col p-1.5">
+          <ol className="flex flex-col p-2">
             {described.candidates.map((c) => {
               const role = reading.roles[c.i] ?? "ornament";
               const style = reading.styles?.[c.i] ?? defaultStyle(role);
               const setStyle = (s: Partial<typeof style>) => onChange({ ...reading, styles: { ...reading.styles, [c.i]: { ...style, ...s, picked: true } } });
               const detail = partDetail(c);
               return (
-                <li key={c.i} onMouseEnter={() => setHot(c.i)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(c.i)} onBlur={() => setHot(null)} className={`flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-[7px] px-1.5 py-1 transition-colors ${hot === c.i ? "bg-[var(--nw-soft)]" : ""}`}>
+                <li key={c.i} onMouseEnter={() => setHot(c.i)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(c.i)} onBlur={() => setHot(null)} className={`flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-[8px] px-2 py-1 transition-colors ${hot === c.i ? "bg-[var(--m-hov)]" : ""}`}>
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-[5px] text-[11px] font-bold text-black" style={{ background: PART_HUES[c.i % PART_HUES.length] }}>
                     {c.i}
                   </span>
-                  <span className="flex min-w-[90px] flex-1 items-center gap-1.5 text-[12.5px]">
-                    <span className="truncate font-medium text-[var(--nw-ink)]">{partTitle(c)}</span>
+                  <span className="flex min-w-[90px] flex-1 items-center gap-1.5 text-[13px]">
+                    <span className="truncate font-semibold">{partTitle(c)}</span>
                     {c.colors.map((h) => (
                       <span key={h} title={h} className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: h }} />
                     ))}
-                    {detail ? <span className="hidden truncate text-[11.5px] text-[var(--nw-muted)] min-[1100px]:inline">{detail}</span> : null}
+                    {detail ? <span className="hidden truncate text-[12px] text-[var(--m-muted)] min-[1100px]:inline">{detail}</span> : null}
                   </span>
                   {c.kind !== "text" && isTextRole(role) ? (
                     <>
@@ -368,14 +360,14 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
                           </option>
                         ))}
                       </select>
-                      <span className="flex h-7 shrink-0 rounded-[7px] border border-[var(--nw-line)] bg-white p-0.5" role="group" aria-label={`Versaler för del ${c.i}`}>
+                      <span className="flex h-8 shrink-0 rounded-[8px] bg-[var(--m-falt)] p-0.5 shadow-[inset_0_0_0_1px_var(--m-line)]" role="group" aria-label={`Versaler för del ${c.i}`}>
                         {(
                           [
                             [true, "AA", "VERSALER"],
                             [false, "Aa", "Som namnet"],
                           ] as const
                         ).map(([upper, label, title]) => (
-                          <button key={label} type="button" title={title} aria-label={title} aria-pressed={Boolean(style.upper) === upper} onClick={() => setStyle({ upper })} className="grid w-7 place-items-center rounded-[5px] text-[11.5px] text-[var(--nw-muted)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:font-medium aria-pressed:text-white">
+                          <button key={label} type="button" title={title} aria-label={title} aria-pressed={Boolean(style.upper) === upper} onClick={() => setStyle({ upper })} className="grid w-7 place-items-center rounded-[6px] text-[11.5px] text-[var(--m-muted)] aria-pressed:bg-[var(--m-ink)] aria-pressed:font-semibold aria-pressed:text-[var(--m-on-ink)]">
                             {label}
                           </button>
                         ))}
@@ -394,11 +386,11 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
             })}
           </ol>
           <h4 className={`${panelHead} border-t`}>Färger</h4>
-          <ul className="grid gap-x-3 gap-y-1 p-1.5 sm:grid-cols-2">
+          <ul className="grid gap-x-3 gap-y-1 p-2 sm:grid-cols-2">
             {hexes.map((h) => (
-              <li key={h} className="flex h-9 items-center gap-2 px-1.5">
+              <li key={h} className="flex h-10 items-center gap-2 px-2">
                 <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: h }} />
-                <span className="w-[58px] shrink-0 font-mono text-[11px] uppercase text-[var(--nw-muted)]">{h}</span>
+                <span className="w-[62px] shrink-0 font-[family-name:var(--m-mono)] text-[11px] uppercase text-[var(--m-muted)]">{h}</span>
                 <select
                   value={reading.colors[h] ?? "auto"}
                   onChange={(e) => {
@@ -600,18 +592,15 @@ export function ImportPanel({
   );
   if (step.kind === "saved")
     return (
-      <>
+      <div className="flex flex-col gap-[14px]">
         {/* Nästa steg i flödet: plaggen väljs och kollektionen godkänns i klubbkollektionen, med designen och klubbarna förvalda. */}
-        <div className="mb-4 flex flex-col gap-3 rounded-[16px] bg-[var(--nw-soft)] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <p className="text-[14.5px] font-semibold text-[var(--nw-ink)]">
-              Designen är klar{step.clubs.length ? ` för ${step.clubs.length} ${step.clubs.length === 1 ? "klubb" : "klubbar"}` : ""}
-            </p>
-            <Info label="Om nästa steg">Nästa steg är att välja plagg, se varje klubbs produkter och godkänna. Då förbereds produkterna för New Wave och inlägget till klubben skapas.</Info>
-          </div>
+        <div className="m-stor flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[17px] font-bold">
+            Designen är klar{step.clubs.length ? ` för ${step.clubs.length} ${step.clubs.length === 1 ? "klubb" : "klubbar"}` : ""}
+          </p>
           <a
             href={`/newwave/craft/klubbkollektion?mall=${encodeURIComponent(step.template.id)}${step.clubs.length ? `&klubbar=${step.clubs.slice(0, 300).map((c) => encodeURIComponent(c.id)).join(",")}` : ""}`}
-            className="nw-btn h-10 shrink-0"
+            className="m-knapp shrink-0 bg-[var(--m-on-ink)] text-[var(--m-ink)]"
           >
             Välj plagg och godkänn
           </a>
@@ -627,13 +616,14 @@ export function ImportPanel({
           }}
         />
         {loader}
-      </>
+      </div>
     );
 
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+  const sample = [step.kind === "draft" ? step.draft.sample.name : "", step.kind === "draft" ? step.draft.sample.name1 : "", step.kind === "draft" ? step.draft.sample.name2 : ""].filter(Boolean);
   return (
     <div
-      className="relative flex flex-col gap-4"
+      className="relative flex flex-col gap-[14px]"
       onDragEnter={(e) => files(e) && setDrag(true)}
       onDragOver={(e) => {
         if (!files(e)) return;
@@ -649,117 +639,119 @@ export function ImportPanel({
       }}
     >
       {drag ? (
-        <div aria-hidden className="pointer-events-none absolute -inset-2 z-20 grid place-items-center rounded-[18px] border-2 border-dashed border-[var(--nw-ink)] bg-white/85 backdrop-blur-[2px]">
-          <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "draft" ? "Släpp filen för att läsa en ny design" : "Släpp filen så analyseras den"}</span>
+        <div aria-hidden className="pointer-events-none absolute -inset-2 z-20 grid place-items-center rounded-[var(--m-r-xl)] border-2 border-dashed border-[var(--m-ink)] bg-[var(--m-surface)]/85 backdrop-blur-[2px]">
+          <span className="text-[16px] font-bold">{step.kind === "draft" ? "Släpp filen för att läsa en ny design" : "Släpp filen så analyseras den"}</span>
         </div>
       ) : null}
-      {/* Vad verktyget gör står bakom frågetecknet vid radens rubrik (WordmarkLab); råden om filen står här, vid uppladdningen. */}
-      {step.kind === "draft" ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <label className="nw-chip h-10 w-fit cursor-pointer border-dashed px-4 hover:border-[var(--nw-ink)]">
-            <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
-            Välj en annan fil
-          </label>
-          <span className="text-[12.5px] text-[var(--nw-muted)]">eller dra in den här · {step.file}</span>
-          {GUIDE_INFO}
-        </div>
-      ) : (
+      {step.kind === "draft" ? null : (
         <div className="relative">
-          <label className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-[var(--nw-line)] px-6 py-9 text-center transition-colors hover:border-[var(--nw-ink)] hover:bg-[var(--nw-soft)]/60 ${step.kind === "reading" ? "pointer-events-none opacity-60" : ""}`}>
+          <label className={`${enkel ? "m-kort" : "rounded-[var(--m-r)] bg-[var(--m-surface)]"} flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2 px-6 py-10 text-center outline-2 -outline-offset-[10px] outline-dashed outline-[var(--m-line-2)] transition-[outline-color,background-color] hover:outline-[var(--m-ink)] ${step.kind === "reading" ? "m-vanta pointer-events-none" : ""}`}>
             <input type="file" accept={ACCEPT} className="sr-only" disabled={step.kind === "reading"} onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
-            <svg viewBox="0 0 24 24" className="h-7 w-7 fill-none stroke-[var(--nw-ink)]" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
-            </svg>
-            <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{step.kind === "reading" ? "Designen analyseras…" : "Dra in en fil här eller klicka för att välja"}</span>
-            <span className="text-[12.5px] text-[var(--nw-muted)]">SVG, AI, PDF, EPS, PNG eller JPG · max 10 MB · filen analyseras direkt</span>
+            <span className="mb-1 grid h-12 w-12 place-items-center rounded-full bg-[var(--m-ink)] text-[var(--m-on-ink)]">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
+              </svg>
+            </span>
+            <span className="text-[17px] font-bold tracking-[-0.02em]">{step.kind === "reading" ? "Designen analyseras…" : "Dra in en fil eller klicka för att välja"}</span>
+            <span className="m-dam">SVG, AI, PDF, EPS, PNG eller JPG · max 10 MB</span>
           </label>
-          {/* Frågetecknet är en knapp och får inte ligga i etiketten: det står i ytans vänstra hörn, där rutan har plats åt höger. */}
-          <span className="absolute left-3 top-3 flex">{GUIDE_INFO}</span>
+          {/* Knappen får inte ligga i etiketten: den står i ytans hörn. */}
+          <span className="absolute right-5 top-5 flex">{GUIDE_INFO}</span>
         </div>
       )}
-      {error && step.kind !== "draft" ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
+      {/* Klasserna text-[13.5px] text-[#B42318] står kvar: scripts/wordmark-bench.mjs känner igen felet på dem. */}
+      {error && step.kind !== "draft" ? <p className="m-fel text-[13.5px] text-[#B42318]">{error}</p> : null}
       {step.kind === "draft" ? (
-        <div className="nw-fade flex flex-col gap-5">
-          {step.read ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2.5">
-                <p className="text-[13.5px] text-[var(--nw-ink)]">
-                  <span className="font-semibold">{step.read.meta.memory === "corrected" ? "Er rättade tolkning" : "Agentens tolkning"}</span>
-                  {step.read.club ? <span className="text-[var(--nw-muted)]"> · designen är gjord för {step.read.club}</span> : null}
-                </p>
-                <Info label="Om tolkningen">
-                  Stämmer något inte? Byt rollen eller färgen under bilderna, så ritas förhandsvisningen om direkt, utan AI.
-                  <ReadSource meta={step.read.meta} />
-                </Info>
+        <>
+          <section className="m-kort m-lista m-upp">
+            <div className="m-list-huvud flex-wrap">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <h3 className="m-rubrik2 min-w-0 truncate">{step.file}</h3>
+                {step.read ? <ReadSource meta={step.read.meta} /> : <span className="m-marke">Namngivna lager</span>}
               </div>
-              {step.read.mark ? (
-                <p className="rounded-[10px] border border-[#F5C26B] bg-[#FFF8EB] px-3 py-2 text-[13px] leading-snug text-[#7A4B00]" data-mark={step.read.mark}>
-                  <span className="font-semibold">⚠ Agenten känner igen varumärket {step.read.mark}.</span> Det får inte tryckas för andra klubbar utan licens. Använd bara stilen – typsnitt, färger och komposition – och se till att figurer och märken från originalet inte följer med. Klubbmärket byts alltid mot varje klubbs eget.
+              <div className="flex shrink-0 items-center gap-2">
+                {GUIDE_INFO}
+                <label className="m-knapp-tyst m-liten cursor-pointer">
+                  <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
+                  Välj en annan fil
+                </label>
+              </div>
+            </div>
+            <div className="flex flex-col gap-4 px-6 pb-6">
+              {step.read ? (
+                <>
+                  <p className="m-dam">
+                    {step.read.meta.memory === "corrected" ? "Er rättade tolkning" : "Agentens tolkning"}
+                    {step.read.club ? ` · designen är gjord för ${step.read.club}` : ""}
+                  </p>
+                  {step.read.mark ? (
+                    <p className="rounded-[var(--m-r-sm)] bg-[var(--m-orange-bg)] px-4 py-3 text-[14px] leading-snug text-[var(--m-orange)]" data-mark={step.read.mark}>
+                      <span className="font-bold">⚠ Agenten känner igen varumärket {step.read.mark}.</span> Det får inte tryckas för andra klubbar utan licens. Använd bara stilen – typsnitt, färger och komposition – och se till att figurer och märken från originalet inte följer med. Klubbmärket byts alltid mot varje klubbs eget.
+                    </p>
+                  ) : null}
+                  {step.read.notes.length ? (
+                    <ul className="flex flex-col gap-1 text-[14px] font-semibold text-[var(--m-orange)]">
+                      {step.read.notes.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </>
+              ) : (
+                <p className="m-dam">
+                  {step.draft.template.layers.length} lager{sample.length ? ` · ${sample.join(" · ")}` : ""}
                 </p>
-              ) : null}
-              {step.read.notes.length ? (
-                <ul className="flex flex-col gap-1 text-[13px] text-[#8A5300]">
-                  {step.read.notes.map((n) => (
+              )}
+              {step.draft.notes.length || dubbelRad(step.draft.template) ? (
+                <ul className="flex flex-col gap-1 text-[14px] font-semibold text-[var(--m-orange)]">
+                  {step.draft.notes.map((n) => (
                     <li key={n}>{n}</li>
                   ))}
+                  {dubbelRad(step.draft.template) ? <li data-dubbel-rad>Designen har både sporten och en rad för grundandeåret. Klubbar utan grundandeår får sporten på båda raderna – ta bort den ena delen under Justera tolkningen.</li> : null}
                 </ul>
               ) : null}
+              <div className="grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-5">
+                <figure className="min-w-0">
+                  <div className={tile("light")}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- originalfilen */}
+                    <img src={step.draft.original.image} alt="Originalet" className={IMG} />
+                  </div>
+                  <figcaption className="mt-1.5 truncate px-0.5 text-[12.5px] font-semibold">Originalet</figcaption>
+                </figure>
+                {clubs[0] ? <Draft template={step.draft.template} club={{ id: clubs[0].id, name: "Mallen med originalets namn" }} variant="light" original={sampleOf(step.draft, step.read?.club)} against={step.draft.original.image} onLikeness={setLike} /> : null}
+                {clubs.map((c) => (
+                  <Draft key={c.id} template={step.draft.template} club={c} variant={variant} />
+                ))}
+              </div>
+              <MatchLine draft={step.draft} matches={step.matches} />
+              <div className="m-falt max-w-[340px]">
+                <label htmlFor="nw-import-namn">Designens namn</label>
+                <input id="nw-import-namn" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+              </div>
             </div>
-          ) : (
-            <p className="text-[13px] text-[var(--nw-muted)]">
-              {step.draft.template.layers.length} lager · namngivna lager i filen{[step.draft.sample.name, step.draft.sample.name1, step.draft.sample.name2].some(Boolean) ? ` · ${[step.draft.sample.name, step.draft.sample.name1, step.draft.sample.name2].filter(Boolean).join(" · ")}` : ""}
-            </p>
-          )}
-          {step.draft.notes.length || dubbelRad(step.draft.template) ? (
-            <ul className="flex flex-col gap-1 text-[13px] text-[#8A5300]">
-              {step.draft.notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-              {dubbelRad(step.draft.template) ? <li data-dubbel-rad>Designen har både sporten och en rad för grundandeåret. Klubbar utan grundandeår får sporten på båda raderna – ta bort den ena delen under Justera tolkningen.</li> : null}
-            </ul>
-          ) : null}
-          <div className="flex flex-col gap-2.5">
-            <div className="grid grid-cols-2 gap-2 min-[700px]:grid-cols-5">
-              <figure className="min-w-0">
-                <div className={tile("light")}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- originalfilen */}
-                  <img src={step.draft.original.image} alt="Originalet" className={IMG} />
-                </div>
-                <figcaption className="mt-1 truncate text-[12px] font-medium text-[var(--nw-ink)]">Originalet</figcaption>
-              </figure>
-              {clubs[0] ? <Draft template={step.draft.template} club={{ id: clubs[0].id, name: "Mallen med originalets namn" }} variant="light" original={sampleOf(step.draft, step.read?.club)} against={step.draft.original.image} onLikeness={setLike} /> : null}
-              {clubs.map((c) => (
-                <Draft key={c.id} template={step.draft.template} club={c} variant={variant} />
-              ))}
-            </div>
-            <MatchLine draft={step.draft} matches={step.matches} />
-            <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-[var(--nw-ink)]">
-              Designens namn
-              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className="nw-input h-10 w-full max-w-[280px]" />
-            </label>
-          </div>
+          </section>
           {step.read ? <Parts read={step.read} onChange={(r) => void reinterpret(r)} /> : null}
-          <section className="flex flex-col gap-3 border-t border-[var(--nw-line)] pt-5" aria-labelledby={enkel ? undefined : "nw-import-assign"} aria-label={enkel ? "Rätten att använda designen" : undefined}>
+          <section className="m-kort m-lista" aria-labelledby={enkel ? undefined : "nw-import-assign"} aria-label={enkel ? "Rätten att använda designen" : undefined}>
             {enkel ? null : (
               <>
-                <div className="flex items-center gap-2.5">
-                  <h3 id="nw-import-assign" className="text-[15px] font-semibold text-[var(--nw-ink)]">
+                <div className="m-list-huvud">
+                  <h3 id="nw-import-assign" className="m-rubrik2">
                     Tilldela klubbar
                   </h3>
-                  <Info label="Om att välja klubbar">Sök och välj en, flera eller alla klubbar. Var och en får en liknande design med sitt eget namn, märke och sina färger – utan AI.</Info>
+                  {all || picked.length ? <span className="m-antal">{all ? "Alla" : picked.length}</span> : null}
                 </div>
-                <div className="grid gap-4 min-[900px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+                <div className="grid gap-5 px-6 pb-6 min-[900px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
                   <ClubPicker selected={picked} all={all} onChange={setPicked} onAll={setAll} max={MAX_CLUBS} />
                   <div className="min-w-0">
-                    <p className="text-[13px] text-[var(--nw-muted)]">
+                    <p className="m-dam">
                       {all
                         ? "Alla klubbar får designen i sin shop – här några av dem."
                         : picked.length
-                          ? `Så blir designen för ${picked.length === 1 ? picked[0].name : `de ${picked.length} klubbarna`}${picked.length > PREVIEWS ? ` – de första ${PREVIEWS} visas` : ""}.`
-                          : "Välj klubbar i listan, så syns designen för dem här."}
+                          ? `${picked.length === 1 ? picked[0].name : `${picked.length} klubbar`}${picked.length > PREVIEWS ? ` – de första ${PREVIEWS} visas` : ""}`
+                          : "Ingen klubb vald."}
                     </p>
                     {all || picked.length ? (
-                      <div className="mt-2 grid grid-cols-2 gap-2 min-[700px]:grid-cols-3 min-[1200px]:grid-cols-4">
+                      <div className="mt-3 grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-3 min-[1200px]:grid-cols-4">
                         {(all ? clubs : picked.slice(0, PREVIEWS)).map((c) => (
                           <Draft key={c.id} template={step.draft.template} club={c} variant={variant} />
                         ))}
@@ -769,14 +761,16 @@ export function ImportPanel({
                 </div>
               </>
             )}
-            <label className="flex max-w-[70ch] items-start gap-2 text-[13px] leading-snug text-[var(--nw-ink)]">
-              <input type="checkbox" checked={Boolean(rights)} onChange={(e) => setRights(e.target.checked ? new Date().toISOString() : null)} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--nw-ink)]" />
-              <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck. Bekräftelsen sparas med designen.</span>
-            </label>
-            {error ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
+            <div className={`flex flex-col gap-3 px-6 py-5 ${enkel ? "" : "border-t border-[var(--m-line)]"}`}>
+              <label className="flex max-w-[72ch] cursor-pointer items-start gap-3 text-[14px] leading-snug">
+                <input type="checkbox" checked={Boolean(rights)} onChange={(e) => setRights(e.target.checked ? new Date().toISOString() : null)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
+                <span>Vi har rätt att använda designen – den är vår egen, beställarens eller klubbens, eller köpt med licens för tryck. Bekräftelsen sparas med designen.</span>
+              </label>
+              {error ? <p className="m-fel text-[13.5px] text-[#B42318]">{error}</p> : null}
+            </div>
           </section>
-          <div className="sticky bottom-[calc(88px+env(safe-area-inset-bottom))] z-10 mr-14 flex items-center gap-2 rounded-[16px] border border-[var(--nw-line)] bg-white/90 p-2 shadow-[0_16px_40px_-20px_rgba(0,0,0,0.35)] backdrop-blur md:bottom-4 md:mr-0">
-            <button type="button" disabled={busy} onClick={() => void create()} className="nw-btn h-10 disabled:opacity-50">
+          <div className="m-kort sticky bottom-4 z-10 flex items-center gap-2 p-2 shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-24px_var(--m-djup)]">
+            <button type="button" disabled={busy} onClick={() => void create()} className="m-knapp">
               {busy ? (
                 "Skapar…"
               ) : enkel ? (
@@ -805,22 +799,22 @@ export function ImportPanel({
                 learn();
                 onEdit(finished(step), { image: step.draft.original.image, sample: sampleOf(step.draft, step.read?.club), matches: step.matches });
               }}
-              className="nw-chip h-10 gap-2 px-4"
+              className="m-knapp-tyst"
             >
-              <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <svg viewBox="0 0 24 24" className="fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
               </svg>
-              <span className="sm:hidden">Designstudion</span>
+              <span className="sm:hidden">Studion</span>
               <span className="hidden sm:inline">Öppna i designstudion</span>
             </button>
-            <button type="button" onClick={() => setStep({ kind: "idle" })} aria-label="Avbryt" className="nw-btn nw-btn-ghost ml-auto h-10 w-10 px-0 sm:w-auto sm:px-4">
-              <span className="sm:hidden" aria-hidden>
-                ✕
-              </span>
-              <span className="hidden sm:inline">Avbryt</span>
+            <button type="button" onClick={() => setStep({ kind: "idle" })} aria-label="Avbryt" className="m-rund m-kryss ml-auto sm:hidden">
+              <Kryss />
+            </button>
+            <button type="button" onClick={() => setStep({ kind: "idle" })} className="m-knapp-tyst ml-auto hidden sm:inline-flex">
+              Avbryt
             </button>
           </div>
-        </div>
+        </>
       ) : null}
       {loader}
     </div>
@@ -873,23 +867,23 @@ function follow(template: string, variant: WordmarkVariant, list: LabClub[], onN
 
 /** Kontrollen av designen för de största klubbarna, innan den går till alla. */
 function SampleCheck({ checked }: { checked: ClubCheck[] | null | "error" }) {
-  if (checked === null) return <p className="text-[12.5px] text-[var(--nw-muted)]">Kontrollerar designen för de {SAMPLE} största klubbarna…</p>;
-  if (checked === "error") return <p className="text-[12.5px] text-[var(--nw-muted)]">Kontrollen kunde inte köras just nu.</p>;
+  if (checked === null) return <p className="m-dam">Kontrollerar designen för de {SAMPLE} största klubbarna…</p>;
+  if (checked === "error") return <p className="m-dam">Kontrollen kunde inte köras just nu.</p>;
   const sum = summera(checked);
   const { flagged } = sum;
   return (
-    <div className="text-[12.5px] leading-snug">
-      <p className={flagged.length ? "text-[#9A5B00]" : "text-[#1F7A4D]"}>
+    <div className="text-[13.5px] leading-snug">
+      <p className={`font-semibold ${flagged.length ? "text-[var(--m-orange)]" : "text-[var(--m-gron)]"}`}>
         {flagged.length ? "⚠ " : "✓ "}Kontrollerad för de {checked.length} största klubbarna:{" "}
         {kontrollDelar(sum).join(", ") || "alla ser bra ut"}.
       </p>
       {flagged.length ? (
-        <details className="mt-1 text-[var(--nw-muted)]">
-          <summary className="cursor-pointer">Visa klubbarna</summary>
-          <ul className="mt-1 flex flex-col gap-0.5">
+        <details className="m-dam mt-1.5">
+          <summary className="m-lank cursor-pointer">Visa klubbarna</summary>
+          <ul className="mt-1.5 flex flex-col gap-0.5">
             {flagged.slice(0, 30).map((c) => (
               <li key={c.id}>
-                <span className="font-medium text-[var(--nw-ink)]">{c.name}</span> – {worthSeeing(c.notes)[0]?.text}
+                <span className="font-semibold text-[var(--m-ink)]">{c.name}</span> – {worthSeeing(c.notes)[0]?.text}
               </li>
             ))}
           </ul>
@@ -981,88 +975,83 @@ export function ClubBatch({ template, variant, onNew, newLabel = "Ladda upp en n
   const headline = made ? `skapad för ${made} ${made === 1 ? "klubb" : "klubbar"}` : everyone === "published" ? "skapad för alla klubbar" : "sparad";
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[14px] text-[var(--nw-ink)]">
-          <span className="font-semibold">”{template.name}” är {headline}.</span>{" "}
-          <span className="text-[var(--nw-muted)]">{headline === "sparad" ? "Välj klubbarna den ska göras för." : "Lägg till fler klubbar eller ladda ner tryckfilerna."}</span>
+    <div className="flex flex-col gap-[14px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <p className="text-[15px]">
+          <span className="font-bold">”{template.name}” är {headline}.</span>
         </p>
-        <button type="button" onClick={onNew} className="nw-chip h-9 px-3">
-          {newLabel}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {template.made ? (
+            <Ruta knapp={{ label: "Så gjordes designen", className: "m-knapp-tyst m-liten" }} titel="Så gjordes designen">
+              <Provenance made={template.made} />
+            </Ruta>
+          ) : null}
+          <button type="button" onClick={onNew} className="m-knapp-tyst m-liten">
+            {newLabel}
+          </button>
+        </div>
       </div>
-      {template.made ? (
-        <details className="rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white px-4 py-3">
-          <summary className="cursor-pointer text-[13.5px] font-semibold text-[var(--nw-ink)]">Så gjordes designen</summary>
-          <div className="mt-2">
-            <Provenance made={template.made} />
-          </div>
-        </details>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white px-4 py-3">
+      <div className="m-kort flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <p className="text-[14px] font-semibold text-[var(--nw-ink)]">{everyone === "published" ? "✓ Tilldelad alla klubbar" : "Alla klubbar"}</p>
-            <Info label="Om alla klubbar">Tilldelar ni designen alla klubbar visas den i varje klubbs shop med klubbens namn och färger, efter klubbens egna favoriter.</Info>
-          </div>
-          <div className="mt-1.5">
+          <p className="m-rubrik2">{everyone === "published" ? "✓ Tilldelad alla klubbar" : "Alla klubbar"}</p>
+          <div className="mt-2">
             <SampleCheck checked={sample} />
           </div>
         </div>
         {everyone === "published" ? (
-          <button key="off" type="button" onClick={() => void assignAll(false)} className="nw-chip h-9 px-3">
+          <button key="off" type="button" onClick={() => void assignAll(false)} className="m-knapp-tyst m-liten">
             Ta bort från alla
           </button>
         ) : (
-          <button key="on" type="button" disabled={everyone === "busy" || everyone === "checking"} onClick={() => void assignAll(true)} className="nw-btn h-9 px-4 text-[13px] disabled:opacity-50">
+          <button key="on" type="button" disabled={everyone === "busy" || everyone === "checking"} onClick={() => void assignAll(true)} className="m-knapp m-liten">
             {everyone === "busy" ? "Tilldelar…" : "Tilldela alla klubbar"}
           </button>
         )}
       </div>
-      {problem ? <p className="text-[13.5px] text-[#B42318]">{problem}</p> : null}
-      <WordmarkClubs selected={clubs} onToggle={toggle} onPickAll={add} title="Eller välj vissa klubbar" hint={`sök på namn eller ort och välj, högst ${MAX_CLUBS} åt gången`} />
+      {problem ? <p className="m-fel px-1">{problem}</p> : null}
+      <WordmarkClubs selected={clubs} onToggle={toggle} onPickAll={add} title="Eller välj vissa klubbar" />
       {clubs.length ? (
-        <section className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13.5px] text-[var(--nw-muted)]">
-              {clubs.length} {clubs.length === 1 ? "klubb" : "klubbar"} · {done} publicerade i sin shop
-              {review ? <span className="text-[#9A5B00]"> · {review} att se över</span> : null}
+        <section className="flex flex-col gap-[14px]">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+            <p className="m-dam">
+              {clubs.length} {clubs.length === 1 ? "klubb" : "klubbar"} av högst {MAX_CLUBS} · {done} publicerade i sin shop
+              {review ? <span className="font-semibold text-[var(--m-orange)]"> · {review} att se över</span> : null}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setClubs([])} className="nw-chip h-9 px-3">
+              <button type="button" onClick={() => setClubs([])} className="m-knapp-tyst m-liten">
                 Rensa
               </button>
-              <button type="button" disabled={!waiting.length} onClick={() => void publishAll()} className="nw-btn h-9 px-4 text-[13px] disabled:opacity-50">
+              <button type="button" disabled={!waiting.length} onClick={() => void publishAll()} className="m-knapp m-liten">
                 Publicera {waiting.length ? `${waiting.length} ` : ""}i klubbarnas shoppar
               </button>
             </div>
           </div>
-          <ul className="grid grid-cols-2 gap-3 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-[14px] min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
             {clubs.map((c) => {
               const s = state[c.id] ?? "checking";
               return (
-                <li key={c.id} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-2">
+                <li key={c.id} className="m-kort flex min-w-0 flex-col gap-1.5 p-3">
                   <button type="button" onClick={() => setDetail(c)} aria-label={`${template.name} för ${c.name}: tryckfiler, pris och digitalt`} className={`${tile(variant)} w-full`}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
                     <img src={wordmarkUrl(spec, c.id, variant, 480)} alt={`${template.name} för ${c.name}`} loading="lazy" className={IMG} />
                   </button>
-                  <p className="mt-1.5 truncate px-0.5 text-[12.5px] font-semibold text-[var(--nw-ink)]">{c.name}</p>
+                  <p className="truncate px-0.5 text-[13.5px] font-bold">{c.name}</p>
                   {worthSeeing(notes[c.id] ?? []).map((n) => (
-                    <p key={n.text} className={`mt-0.5 px-0.5 text-[11.5px] leading-snug ${n.level === "varning" ? "text-[#9A5B00]" : "text-[var(--nw-muted)]"}`}>
+                    <p key={n.text} className={`px-0.5 text-[12px] leading-snug ${n.level === "varning" ? "font-semibold text-[var(--m-orange)]" : "text-[var(--m-muted)]"}`}>
                       {n.level === "varning" ? "⚠ " : "✓ "}
                       {n.text}
                     </p>
                   ))}
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 px-0.5 text-[12px]">
-                    <button type="button" onClick={() => setDetail(c)} className="text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 px-0.5 pt-1 text-[13px]">
+                    <button type="button" onClick={() => setDetail(c)} className="m-lank text-[13px] text-[var(--m-muted)]">
                       Tryckfiler
                     </button>
                     {s === "published" ? (
-                      <a href={`/newwave/klubbar/${c.id}/butik`} target="_blank" rel="noopener noreferrer" className="font-medium text-[#1F7A4D] underline underline-offset-4">
+                      <a href={`/newwave/klubbar/${c.id}/butik`} target="_blank" rel="noopener noreferrer" className="m-marke m-gron no-underline">
                         ✓ I shoppen ↗
                       </a>
                     ) : (
-                      <button type="button" disabled={s === "busy" || s === "checking"} onClick={() => void publish(c)} className={`font-medium underline underline-offset-4 disabled:no-underline disabled:opacity-60 ${s === "error" ? "text-[#B42318]" : "text-[var(--nw-ink)]"}`}>
+                      <button type="button" disabled={s === "busy" || s === "checking"} onClick={() => void publish(c)} className={`m-lank text-[13px] ${s === "error" ? "text-[var(--m-danger)]" : ""}`}>
                         {s === "busy" ? "Publicerar…" : s === "checking" ? "…" : s === "error" ? "Försök igen" : "Publicera"}
                       </button>
                     )}

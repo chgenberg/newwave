@@ -4,6 +4,9 @@ import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
+import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import type { Tre } from "@/lib/nwg/tre";
@@ -14,7 +17,6 @@ import type { ClubCheck } from "@/lib/newwave/wordmark/render";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
 import type { CatalogProduct } from "@/lib/poc/types";
-import { Info } from "./Info";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
@@ -63,7 +65,7 @@ export function stockLabelOf(p: Pick<ProductOption, "stock" | "sizes" | "colors"
 /** Lagrets text i Crafts vyer, röd när något är slut och gul när det är lite kvar. */
 export function StockNote({ label, className = "" }: { label: StockLabel | null; className?: string }) {
   if (!label) return null;
-  return <span className={`${label.tone === "slut" ? "text-[#9B1C1C]" : "text-[#8A4B00]"} ${className}`}>{label.text}</span>;
+  return <span className={`${label.tone === "slut" ? "text-[var(--m-danger)]" : "text-[var(--m-orange)]"} ${className}`}>{label.text}</span>;
 }
 /** `published` och `clubs`: hur många produkter och klubbshoppar designen finns i nu. */
 export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; art?: string; createdAt: string; published?: number; clubs?: number };
@@ -168,13 +170,6 @@ function draftCount(json: unknown): number | null {
 const ORDER = KOLLEKTION_STEG.slice(0, 5).map((s) => s.id) as StegId[];
 const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as Record<StegId, string>;
 const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
-/** Var ytans mått kommer ifrån, som Craft ska kunna läsa det. */
-const ZONE_SOURCE: Record<PrintZoneOption["kalla"], string> = {
-  api: "New Waves rekommenderade yta, ur deras API.",
-  lånad: "New Waves yta, lånad från systerplagget – API:et har inga mått för det här plagget än.",
-  härledd: "Speglad från New Waves yta.",
-  förslag: "Vårt förslag. New Wave sätter ingen största storlek: trycket får vara större än deras rekommenderade yta, så länge det inte ligger där det inte går att trycka.",
-};
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
 /** Bildgranskarens besked som en mening. */
 function reviewText(r: Review, color?: string): string {
@@ -189,38 +184,41 @@ function reviewText(r: Review, color?: string): string {
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
 }
 
-const chip = (on: boolean) => `nw-chip h-8 px-3 ${on ? "border-[var(--nw-ink)] bg-[var(--nw-ink)] text-white" : "hover:border-[var(--nw-ink)]"}`;
+/** Ett valbart piller (mallen): ifyllt när det är valt. */
+const chip = (on: boolean) =>
+  `inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[12.5px] font-semibold transition-colors ${on ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line-2)] hover:bg-[var(--m-hov)]"}`;
+/** Ett kort att välja (wordmark, design, produkt): en ring i bläck när det är valt. */
+const tile = (on: boolean) => `m-kort relative w-full p-2 text-left transition-shadow ${on ? "shadow-[inset_0_0_0_2px_var(--m-ink)]" : "hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`;
+/** Valen i verktygsraden (sport, län, kommun, design per klubb): samma form som sökfältet. */
+const valjare = "h-[42px] w-full appearance-none truncate rounded-full bg-[var(--m-surface)] pl-4 pr-9 text-[14px] font-medium text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
 const small = (url: string) => url.replace("&s=800", "&s=480");
 const plural = (n: number, one: string, many: string) => `${fmtN(n)} ${n === 1 ? one : many}`;
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} och ${names.at(-1)}` : (names[0] ?? ""));
 const isStandard = (v: VariantChoice[]) => v.length === 1 && sameChoice(v[0], STANDARD_VARIANT);
 
 /**
- * Ett steg i guiden. `sub` är kort och säger bara vad som är valt; `info` är förklaringen, som ligger bakom ett
- * frågetecken vid rubriken så att sidan hålls ren.
+ * Ett steg i guiden. Stegets namn står i stegraden; här står bara verktygsraden (`sub` säger ett läge, `aside` har
+ * stegets knappar) och innehållet.
  */
-function Step({ show, n, title, sub, info, children, aside }: { show: boolean; n: number; title: string; sub?: string; info?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }) {
+function Step({ show, title, sub, children, aside }: { show: boolean; title: string; sub?: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }) {
   if (!show) return null;
   return (
-    <section className="nw-fade">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">
-            {n}. {title}
-          </h2>
-          {info ? <Info label={`Om steget ${title.toLowerCase()}`}>{info}</Info> : null}
-          {sub ? <p className="text-[13px] text-[var(--nw-muted)]">{sub}</p> : null}
+    <section className="m-upp grid min-w-0 gap-[14px]" aria-label={title}>
+      <h2 className="sr-only">{title}</h2>
+      {sub || aside ? (
+        <div className="m-verktyg">
+          <div className="m-dam mr-auto min-w-0">{sub}</div>
+          {aside}
         </div>
-        {aside}
-      </div>
-      <div className="mt-3">{children}</div>
+      ) : null}
+      {children}
     </section>
   );
 }
 
 export function Tick({ on }: { on: boolean }) {
   return (
-    <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md border ${on ? "border-[var(--nw-ink)] bg-[var(--nw-ink)] text-white" : "border-[#c9c9c4] bg-white"}`} aria-hidden>
+    <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full ${on ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "bg-[var(--m-surface)] shadow-[inset_0_0_0_1.5px_var(--m-line-2)]"}`} aria-hidden>
       {on ? (
         <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
           <path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
@@ -242,13 +240,9 @@ function Swatches({ colors }: { colors: string[] }) {
 
 function Select({ label, value, onChange, options, all }: { label: string; value: string; onChange: (v: string) => void; options: { name: string; n: number }[]; all: string }) {
   return (
-    <label className="relative min-w-0 flex-1">
+    <label className="relative min-w-0 flex-1 sm:w-[190px] sm:flex-none">
       <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-4 pr-9 text-[14px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
-      >
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={valjare}>
         <option value="">{all}</option>
         {options.map((o) => (
           <option key={o.name} value={o.name}>
@@ -263,7 +257,7 @@ function Select({ label, value, onChange, options, all }: { label: string; value
 
 export function Chevron() {
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--nw-muted)]" aria-hidden>
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" aria-hidden>
       <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -279,15 +273,54 @@ const facet = (clubs: Club[], key: "sport" | "county" | "municipality") => {
 function SeasonBanner({ season }: { season: PresetSeason }) {
   const when = season.date && !Number.isNaN(Date.parse(season.date)) ? new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", year: "numeric" }).format(new Date(season.date)) : season.date;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-[var(--nw-soft)] px-4 py-3">
-      <span className="text-[12px] font-medium uppercase tracking-[0.1em] text-[var(--nw-muted)]">Säsong</span>
-      <span className="text-[14.5px] font-semibold text-[var(--nw-ink)]">{season.label ?? season.id}</span>
-      {when ? <span className="text-[13px] text-[var(--nw-muted)]">{when}</span> : null}
-      {season.hook ? <span className="w-full text-[13px] text-[var(--nw-muted)] sm:w-auto">”{season.hook}”</span> : null}
-      <Link href="/newwave/craft/sasonger" className="ml-auto text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+    <div className="m-kort flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3.5">
+      <span className="m-oga">Säsong</span>
+      <span className="text-[15px] font-bold">{season.label ?? season.id}</span>
+      {when ? <span className="m-dam">{when}</span> : null}
+      {season.hook ? <span className="m-dam w-full sm:w-auto">”{season.hook}”</span> : null}
+      <Link href="/newwave/craft/sasonger" className="m-lank ml-auto">
         Säsongerna
       </Link>
     </div>
+  );
+}
+
+/**
+ * Tre punkter vid en sparad design som finns i klubbarnas shoppar: rutan med uppgifterna och knappen som tar bort den
+ * ur alla shoppar (frågan före ställs av `onTaBort`).
+ */
+function FlerVal({ name, clubs, published, busy, onTaBort }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void }) {
+  return (
+    <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name}>
+      <dl className="m-uppgifter mb-6">
+        <div>
+          <dt>Klubbshoppar</dt>
+          <dd>{fmtN(clubs)}</dd>
+        </div>
+        <div>
+          <dt>Produkter</dt>
+          <dd>{fmtN(published)}</dd>
+        </div>
+      </dl>
+      <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} />
+    </Ruta>
+  );
+}
+
+function TaBortOverallt({ clubs, busy, onTaBort }: { clubs: number; busy: boolean; onTaBort: () => void }) {
+  const stang = useStangRuta();
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        stang();
+        onTaBort();
+      }}
+      className="m-knapp-tyst m-bred m-fara"
+    >
+      {busy ? "Tar bort…" : `Ta bort designen ur alla klubbar (${fmtN(clubs)})`}
+    </button>
   );
 }
 
@@ -708,36 +741,30 @@ export function CollectionBuilder({
         : `högst ${plural(productCount, "produkt", "produkter")}`
       : plural(productCount, "produkt", "produkter");
   const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review));
-  const reviewInfo = (
-    <Info label="Om bildgranskningen">
-      Bildgranskaren tittar på varje plagg i sin färg, mot New Waves foto, så att trycket inte hamnar över dragkedja, fickor eller sömmar. På en hoodie ligger brösttrycket under snörena, som på det färdiga plagget; ett bröstmärke får inte nudda dem. Är ytan stoppad i en färg läggs trycket i nästa yta som går fri. Alla produkter granskas på samma sätt innan de skapas – också de som inte visas här – och det som inte är godkänt skapas inte.
-    </Info>
-  );
   // Medan bildgranskaren arbetar visar laddningsbannern vid knapparna förloppet; beskedet står här när den är klar.
   const reviewNote = !ready || reviewing ? null : stopped.length || unreviewed.length ? (
-    <div className="mb-3 rounded-2xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#7A1414]" role="alert">
+    <div className="grid gap-1.5 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-5 py-3.5 text-[13.5px] text-[var(--m-danger)]" role="alert">
       {stopped.length ? (
         <p>
-          <span className="font-semibold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.
+          <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.
         </p>
       ) : null}
       {unreviewed.length ? (
-        <p className={stopped.length ? "mt-1.5" : ""}>
+        <p>
           {plural(unreviewed.length, "produkt kunde inte granskas", "produkter kunde inte granskas")} just nu.{" "}
-          <button type="button" onClick={() => setAgain((n) => n + 1)} className="font-medium underline underline-offset-4">
+          <button type="button" onClick={() => setAgain((n) => n + 1)} className="font-bold underline underline-offset-4">
             Granska igen
           </button>
         </p>
       ) : null}
     </div>
   ) : reviewed.length ? (
-    <p className="mb-3 flex items-center gap-2 text-[13.5px] text-[var(--nw-ink)]" role="status">
+    <p className="flex items-center gap-2.5 text-[14px] font-semibold" role="status">
       <Tick on />
       <span>
         Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}
         {moved.length ? ` · ${fmtN(moved.length)} i en annan yta` : ""}
       </span>
-      {reviewInfo}
     </p>
   ) : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
@@ -745,7 +772,6 @@ export function CollectionBuilder({
   const perDesign = chosen.map((c) => ({ c, n: picked.filter((id) => assigned[id] === c.key).length }));
   // Fördelningen kommun för kommun, så att grannarna står bredvid varandra.
   const distRows = [...picked].sort((a, b) => (byId.get(a)?.municipality ?? "").localeCompare(byId.get(b)?.municipality ?? "", "sv") || (byId.get(a)?.name ?? a).localeCompare(byId.get(b)?.name ?? b, "sv"));
-  const savedInShops = designs.filter((d) => (d.published ?? 0) > 0);
   const totalClubs = run ? run.groups.reduce((n, x) => n + x.clubIds.length, 0) : 0;
   const doneClubs = run ? run.groups.reduce((n, x) => n + x.done, 0) : 0;
   // Laddningsbannern, samma som när ett eget märke tolkas: från 0 till 100 % medan bildgranskaren tittar på plaggen i
@@ -788,61 +814,54 @@ export function CollectionBuilder({
     ) : null;
 
   return (
-    <div className="mt-5 flex flex-col gap-6">
+    <div className="grid min-w-0 gap-[14px]">
       {preset.season ? <SeasonBanner season={preset.season} /> : null}
-      <Stegrad steg={stegrad} aktivt={steg} onValj={(id) => go(id as StegId)} />
+      <div className="m-verktyg">
+        <Stegrad steg={stegrad} aktivt={steg} onValj={(id) => go(id as StegId)} />
+      </div>
       <Step
         show={steg === "design"}
-        n={1}
         title="Designerna"
-        info={
-          <>
-            Välj en eller flera. Ett wordmark sätter in klubbens namn, färger och märke; en egen fil trycks som den är i klubbens färger. Väljer ni flera fördelas de över klubbarna, så att klubbar i samma kommun får olika. Mallarna visas här med {byId.get(sample)?.name ?? "en klubb"} som exempel.
-          </>
-        }
-        aside={
-          <div className="flex rounded-full bg-[var(--nw-soft)] p-0.5" role="group" aria-label="Designens källa">
+        sub={
+          <div className="m-filter" role="group" aria-label="Designens källa">
             {(
               [
                 ["ordmall", "Wordmark"],
                 ["fil", "Egen fil"],
-                ["sparad", `Sparade${designs.length ? ` (${designs.length})` : ""}`],
+                ["sparad", "Sparade"],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id} className={`h-8 rounded-full px-3.5 text-[13px] font-medium ${mode === id ? "bg-white text-[var(--nw-ink)] shadow-sm" : "text-[var(--nw-muted)]"}`}>
+              <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id}>
                 {label}
+                {id === "sparad" && designs.length ? <small>{designs.length}</small> : null}
               </button>
             ))}
           </div>
         }
+        aside={
+          mode === "ordmall" ? (
+            <Link href="/newwave/craft/designa/ordmarken?flik=import" className="m-knapp-tyst m-liten">
+              Ladda upp ett wordmark
+            </Link>
+          ) : null
+        }
       >
         {mode === "ordmall" ? (
           <>
-            <p className="mb-3 flex items-center gap-2 text-[13.5px]">
-              <Link href="/newwave/craft/designa/ordmarken?flik=import" className="font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                Ladda upp ett wordmark
-              </Link>
-              <Info label="Om att ladda upp ett wordmark">Har ni en färdig design, gjord för en klubb? Ladda upp den, så läser agenten av den och gör samma design för varje klubb ni väljer. Era egna wordmarks ligger först bland mallarna här.</Info>
-            </p>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+            <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 xl:grid-cols-5">
               {(allTemplates ? templates : templates.slice(0, TEMPLATES_SHOWN)).map((t) => {
                 const on = chosenBy.has(`t:${t.id}`);
                 return (
                   <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggleChosen({ key: `t:${t.id}`, name: t.name, type: "ordmall", template: t.id })}
-                      aria-pressed={on}
-                      className={`relative w-full rounded-2xl border p-1.5 text-left transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}
-                    >
-                      <span className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)]">
+                    <button type="button" onClick={() => toggleChosen({ key: `t:${t.id}`, name: t.name, type: "ordmall", template: t.id })} aria-pressed={on} className={tile(on)}>
+                      <span className="m-bild aspect-[4/3]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern för klubben */}
-                        <img src={wordmarkUrl({ template: t.id, icon: true, ornament: true }, sample, "light", 480)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain p-[10%]" />
+                        <img src={wordmarkUrl({ template: t.id, icon: true, ornament: true }, sample, "light", 480)} alt="" loading="lazy" className="absolute inset-0 p-[10%]" />
                       </span>
-                      <span className="mt-1.5 block truncate px-1 text-[12.5px] font-medium text-[var(--nw-ink)]">{t.name}</span>
-                      <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">{t.own ? "Egen" : t.style}</span>
+                      <span className="mt-1 block truncate px-1.5 text-[14px] font-bold tracking-[-0.01em]">{t.name}</span>
+                      <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">{t.own ? "Egen" : t.style}</span>
                       {on ? (
-                        <span className="absolute right-2.5 top-2.5">
+                        <span className="absolute right-3.5 top-3.5">
                           <Tick on />
                         </span>
                       ) : null}
@@ -851,17 +870,15 @@ export function CollectionBuilder({
                 );
               })}
             </ul>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-              {templates.length > TEMPLATES_SHOWN ? (
-                <button type="button" onClick={() => setAllTemplates((v) => !v)} className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  {allTemplates ? "Visa färre" : `Visa alla ${templates.length} wordmarks`}
-                </button>
-              ) : null}
-            </div>
+            {templates.length > TEMPLATES_SHOWN ? (
+              <button type="button" onClick={() => setAllTemplates((v) => !v)} className="m-knapp-tyst m-liten justify-self-start">
+                {allTemplates ? "Visa färre" : `Visa alla ${templates.length} wordmarks`}
+              </button>
+            ) : null}
           </>
         ) : mode === "fil" ? (
           <div
-            className={`relative rounded-[22px] border border-dashed p-4 transition-colors sm:p-5 ${drag ? "border-[var(--nw-ink)] bg-[var(--nw-soft)]" : "border-[#cfcfca]"}`}
+            className={`m-kort p-3 transition-shadow sm:p-4 ${drag ? "shadow-[inset_0_0_0_2px_var(--m-ink)]" : ""}`}
             onDragEnter={(e) => files(e) && setDrag(true)}
             onDragOver={(e) => {
               if (!files(e)) return;
@@ -876,24 +893,21 @@ export function CollectionBuilder({
               chooseFile(e.dataTransfer.files[0]);
             }}
           >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="grid aspect-[4/3] w-full shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)] sm:w-[200px]">
-                <span className="px-4 text-center text-[12.5px] text-[var(--nw-muted)]">{file ? file.name : "Släpp en fil här"}</span>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+              <div className="grid aspect-[4/3] w-full shrink-0 place-items-center rounded-[var(--m-r-sm)] bg-[var(--m-falt)] shadow-[inset_0_0_0_1px_var(--m-line)] sm:w-[240px]">
+                <span className="m-dam px-4 text-center">{file ? file.name : "Släpp en fil här"}</span>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[13.5px] leading-snug text-[var(--nw-muted)]">
-                  PNG, JPG, WEBP eller SVG
-                  <Info label="Om egen fil">Högst 10 MB. En vit bakgrund blir genomskinlig. Motivet trycks i klubbens färger – mörka partier i den första färgen som syns på plagget, ljusa i den andra – med klubbens märke ovanför.</Info>
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <label className="nw-btn nw-btn-ghost cursor-pointer">
+              <div className="grid min-w-0 flex-1 gap-3">
+                <p className="m-oga-utan">PNG, JPG, WEBP eller SVG · högst 10 MB</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="m-knapp-tyst cursor-pointer">
                     {file ? "Välj en annan fil" : "Välj fil"}
                     <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => chooseFile(e.target.files?.[0])} />
                   </label>
                   {file ? (
                     <>
-                      <input value={fileName} onChange={(e) => setFileName(e.target.value)} maxLength={60} placeholder="Designens namn" className="nw-input h-10 w-auto min-w-0 flex-1 sm:max-w-[260px]" />
-                      <button type="button" disabled={uploading} onClick={upload} className="nw-btn disabled:opacity-50">
+                      <input value={fileName} onChange={(e) => setFileName(e.target.value)} maxLength={60} placeholder="Designens namn" aria-label="Designens namn" className="m-in w-auto min-w-0 flex-1 sm:max-w-[260px]" />
+                      <button type="button" disabled={uploading} onClick={upload} className="m-knapp">
                         {uploading ? "Laddar upp…" : "Ladda upp"}
                       </button>
                     </>
@@ -903,28 +917,23 @@ export function CollectionBuilder({
             </div>
           </div>
         ) : designs.length ? (
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 xl:grid-cols-5">
             {designs.map((d) => {
               const on = chosenBy.has(`d:${d.id}`);
               const img = thumb(d);
               return (
                 <li key={d.id}>
-                  <button
-                    type="button"
-                    onClick={() => toggleChosen({ key: `d:${d.id}`, name: d.name, type: d.type, template: d.template, designId: d.id, art: d.art })}
-                    aria-pressed={on}
-                    className={`relative w-full rounded-2xl border p-1.5 text-left transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}
-                  >
-                    <span className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)]">
+                  <button type="button" onClick={() => toggleChosen({ key: `d:${d.id}`, name: d.name, type: d.type, template: d.template, designId: d.id, art: d.art })} aria-pressed={on} className={tile(on)}>
+                    <span className="m-bild aspect-[4/3]">
                       {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern */}
-                      {img ? <img src={img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain p-[10%]" /> : null}
+                      {img ? <img src={img} alt="" loading="lazy" className="absolute inset-0 p-[10%]" /> : null}
                     </span>
-                    <span className="mt-1.5 block truncate px-1 text-[12.5px] font-medium text-[var(--nw-ink)]">{d.name}</span>
-                    <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
+                    <span className="mt-1 block truncate px-1.5 text-[14px] font-bold tracking-[-0.01em]">{d.name}</span>
+                    <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">
                       {d.type === "fil" ? "Egen fil" : "Wordmark"} · {d.published ? `i ${plural(d.clubs ?? 0, "shop", "shoppar")}` : new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short" }).format(new Date(d.createdAt))}
                     </span>
                     {on ? (
-                      <span className="absolute right-2.5 top-2.5">
+                      <span className="absolute right-3.5 top-3.5">
                         <Tick on />
                       </span>
                     ) : null}
@@ -934,50 +943,44 @@ export function CollectionBuilder({
             })}
           </ul>
         ) : (
-          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Inga sparade designer än. Välj ett wordmark eller ladda upp en fil.</p>
+          <p className="m-kort m-dam px-6 py-5">Inga sparade designer än.</p>
         )}
 
         {chosen.length ? (
-          <ul className="mt-4 flex flex-col gap-1.5" aria-label="Valda designer">
-            {chosen.map((c) => {
-              const saved = c.designId ? designs.find((d) => d.id === c.designId) : undefined;
-              const img = thumb(c);
-              return (
-                <li key={c.key} className="flex items-center gap-2.5 rounded-2xl bg-[var(--nw-soft)] p-1.5 pr-2">
-                  <span className="relative h-10 w-14 shrink-0 overflow-hidden rounded-lg bg-white">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern */}
-                    {img ? <img src={img} alt="" className="absolute inset-0 h-full w-full object-contain p-1" /> : null}
-                  </span>
-                  {c.designId ? (
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{c.name}</span>
-                  ) : (
-                    <label className="min-w-0 flex-1">
-                      <span className="sr-only">Designens namn</span>
-                      <input
-                        value={c.name}
-                        onChange={(e) => setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))}
-                        maxLength={60}
-                        placeholder="Designens namn"
-                        className="h-8 w-full rounded-lg bg-transparent px-1 text-[13.5px] font-medium text-[var(--nw-ink)] outline-none focus:bg-white focus:ring-1 focus:ring-[var(--nw-line)]"
-                      />
-                    </label>
-                  )}
-                  <span className="hidden shrink-0 text-[12px] text-[var(--nw-muted)] sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
-                  {saved?.published ? (
-                    <button type="button" disabled={removing === saved.id} onClick={() => removeEverywhere(saved)} className="nw-hit shrink-0 text-[12.5px] font-medium text-[#9B1C1C] underline underline-offset-4 disabled:opacity-50">
-                      {removing === saved.id ? "Tar bort…" : `Ta bort designen ur alla klubbar (${fmtN(saved.clubs ?? 0)})`}
-                    </button>
-                  ) : null}
-                  <button type="button" onClick={() => toggleChosen(c)} aria-label={`Ta bort ${c.name} ur valet`} className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--nw-muted)] hover:bg-white hover:text-[var(--nw-ink)]">
-                    ×
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <Kort rubrik="Valda" slut={<span className="m-antal">{chosen.length}</span>}>
+            <ul aria-label="Valda designer">
+              {chosen.map((c) => {
+                const saved = c.designId ? designs.find((d) => d.id === c.designId) : undefined;
+                const img = thumb(c);
+                return (
+                  <li key={c.key} className="m-rad min-h-[60px] grid-cols-[56px_minmax(0,1fr)_auto] py-2 pl-4 sm:grid-cols-[56px_minmax(0,1fr)_auto_auto] sm:pl-6">
+                    <span className="m-bild h-10 w-14 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern */}
+                      {img ? <img src={img} alt="" className="absolute inset-0 p-1" /> : null}
+                    </span>
+                    {c.designId ? (
+                      <span className="min-w-0 truncate font-semibold">{c.name}</span>
+                    ) : (
+                      <label className="min-w-0">
+                        <span className="sr-only">Designens namn</span>
+                        <input value={c.name} onChange={(e) => setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} maxLength={60} placeholder="Designens namn" className="m-in h-9 min-h-9 px-3 font-semibold" />
+                      </label>
+                    )}
+                    <span className="m-dam hidden sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
+                    <span className="flex items-center gap-2">
+                      {saved?.published ? <FlerVal name={saved.name} clubs={saved.clubs ?? 0} published={saved.published} busy={removing === saved.id} onTaBort={() => removeEverywhere(saved)} /> : null}
+                      <button type="button" onClick={() => toggleChosen(c)} aria-label={`Ta bort ${c.name} ur valet`} className="m-rund m-kryss">
+                        <Kryss />
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Kort>
         ) : null}
         {removal ? (
-          <p className="mt-2 text-[13px] text-[var(--nw-ink)]" role="status">
+          <p className="text-[13.5px]" role="status">
             {removal.undone ? `”${removal.name}” är tillbaka i shopparna.` : `”${removal.name}” är borttagen ur ${plural(removal.clubs, "klubbshop", "klubbshoppar")} (${plural(removal.ids.length, "produkt", "produkter")}). Ordrarna som redan gjorts påverkas inte.`}{" "}
             {!removal.undone ? (
               <button
@@ -986,30 +989,17 @@ export function CollectionBuilder({
                   const d = designs.find((x) => x.id === removal.designId);
                   if (d) void removeEverywhere(d, removal);
                 }}
-                className="font-medium underline underline-offset-4"
+                className="m-lank underline underline-offset-4"
               >
                 Ångra
               </button>
             ) : null}
           </p>
         ) : null}
-        {mode === "sparad" && savedInShops.length && !chosen.some((c) => c.designId && savedInShops.some((d) => d.id === c.designId)) ? (
-          <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Välj en sparad design för att ta bort den ur alla klubbars shoppar.</p>
-        ) : null}
       </Step>
 
-      <Step
-        show={steg === "produkter"}
-        n={2}
-        title="Produkterna"
-        sub={skus.length ? `${skus.length} ${skus.length === 1 ? "vald" : "valda"}` : undefined}
-        info={
-          <>
-            Välj vad klubbarna ska sälja – {catalogNote}. Vid varje valt plagg väljer ni färg och var trycket ska sitta. Trycket håller sig inom plaggets ytor, och innan något skapas tittar bildgranskaren på varje plagg i den valda färgen, så att trycket inte hamnar över snören, dragkedja, fickor eller sömmar.
-          </>
-        }
-      >
-        <ul className="grid grid-cols-2 items-start gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+      <Step show={steg === "produkter"} title="Produkterna" sub={catalogNote}>
+        <ul className="grid grid-cols-2 items-start gap-[14px] sm:grid-cols-3 xl:grid-cols-4">
           {products.map((p) => {
             const on = skus.includes(p.sku);
             const stock = stockLabelOf(p);
@@ -1030,16 +1020,16 @@ export function CollectionBuilder({
             const zonUrl = zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
             const photo = zonUrl ?? ((on && shown?.photo) || p.photo);
             return (
-              <li key={p.sku} className={`flex min-w-0 flex-col rounded-2xl border p-1.5 transition-all ${on ? "border-[var(--nw-ink)] ring-1 ring-[var(--nw-ink)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>
+              <li key={p.sku} className={`${tile(on)} flex min-w-0 flex-col`}>
                 <button type="button" onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))} aria-pressed={on} className="relative w-full text-left">
-                  <span className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-[var(--nw-soft)]">
+                  <span className="m-bild aspect-square">
                     {photo ? (
                       /* eslint-disable-next-line @next/next/no-img-element -- produktfoto */
                       <img
                         src={photo}
                         alt=""
                         loading="lazy"
-                        className="h-full w-full object-contain"
+                        className="absolute inset-0"
                         onError={zonFoto && shown && photo !== zonFoto.url ? () => setUtanVy((u) => [...u, `${p.sku} ${shown.hex} ${zonFoto.vy}`]) : undefined}
                       />
                     ) : (
@@ -1055,25 +1045,25 @@ export function CollectionBuilder({
                       />
                     ) : null}
                   </span>
-                  <span className="mt-1.5 block truncate px-1 text-[13px] font-medium text-[var(--nw-ink)]">{p.name}</span>
-                  <span className="block truncate px-1 pb-0.5 text-[11.5px] text-[var(--nw-muted)]">
+                  <span className="mt-1 line-clamp-2 min-h-[2.5em] px-1.5 text-[14px] font-bold leading-[1.25] tracking-[-0.01em] sm:line-clamp-1 sm:min-h-0">{p.name}</span>
+                  <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">
                     {p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
                   </span>
-                  {stock ? <StockNote label={stock} className="block truncate px-1 pb-0.5 text-[11.5px] font-medium" /> : null}
+                  {stock ? <StockNote label={stock} className="block truncate px-1.5 pb-1 text-[12px] font-semibold" /> : null}
                   {on ? (
-                    <span className="absolute right-2.5 top-2.5">
+                    <span className="absolute right-1.5 top-1.5">
                       <Tick on />
                     </span>
                   ) : null}
                 </button>
                 {on && p.kind === "plagg" && (p.colorOptions?.length || p.clubColor) ? (
-                  <div className="mt-1.5 border-t border-[var(--nw-line)] px-1 pb-1 pt-2.5">
-                    <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">
-                      Plaggets färg{shown ? <span className="normal-case tracking-normal text-[var(--nw-ink)]">· {shown.name}</span> : value === "klubb" ? <span className="normal-case tracking-normal text-[var(--nw-ink)]">· klubbens mörkaste</span> : null}
-                      <Info label="Om plaggets färg">Automatiskt får varje klubb den färg där trycket syns bäst – en svart hoodie med mörkblått tryck blir till exempel vit. Välj en färg om alla klubbar ska ha samma.</Info>
+                  <div className="mt-2 grid gap-2.5 border-t border-[var(--m-line)] px-1.5 pb-1.5 pt-3">
+                    <p className="m-oga-utan flex flex-wrap items-baseline gap-x-1.5">
+                      Färg
+                      {shown ? <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">{shown.name}</span> : value === "klubb" ? <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">klubbens mörkaste</span> : null}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
-                      <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={`${chip(value === "auto")} h-7 px-2.5 text-[12px]`}>
+                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
+                      <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={chip(value === "auto")}>
                         Automatiskt
                       </button>
                       {(p.colorOptions ?? []).map((c) => (
@@ -1084,18 +1074,18 @@ export function CollectionBuilder({
                           aria-pressed={value === c.hex}
                           aria-label={c.name}
                           title={c.name}
-                          className={`h-6 w-6 rounded-full transition-shadow ${value === c.hex ? "ring-2 ring-[var(--nw-ink)] ring-offset-2" : "hover:ring-1 hover:ring-[#bdbdb8] hover:ring-offset-1"}`}
+                          className={`h-6 w-6 rounded-full transition-shadow ${value === c.hex ? "ring-2 ring-[var(--m-ink)] ring-offset-2" : "hover:ring-1 hover:ring-[var(--m-line-2)] hover:ring-offset-1"}`}
                           style={{ background: c.hex, boxShadow: value === c.hex ? undefined : "inset 0 0 0 1px rgba(0,0,0,0.18)" }}
                         />
                       ))}
                       {p.clubColor ? (
-                        <button type="button" onClick={() => pick("klubb")} aria-pressed={value === "klubb"} className={`${chip(value === "klubb")} h-7 px-2.5 text-[12px]`}>
+                        <button type="button" onClick={() => pick("klubb")} aria-pressed={value === "klubb"} className={chip(value === "klubb")}>
                           Klubbens mörkaste
                         </button>
                       ) : null}
                     </div>
                     {low.length ? (
-                      <p className="mt-1 text-[12px] text-[var(--nw-muted)]">
+                      <p className="m-dam text-[12.5px]">
                         Lager:{" "}
                         {low.map((l, i) => (
                           <span key={l.name}>
@@ -1107,17 +1097,17 @@ export function CollectionBuilder({
                     ) : null}
                     {zone && p.zones ? (
                       <>
-                        <p className="mt-3 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)]">
-                          Tryckets plats
-                          <Info label="Om tryckets plats">
-                            {zone.yta}
-                            {zone.breddCm && zone.hojdCm ? `: högst ${cm(zone.breddCm)} × ${cm(zone.hojdCm)} cm.` : "."} {ZONE_SOURCE[zone.kalla]}
-                            {zone.utokad ? " Bredden och läget är New Waves. Höjden är utökad, eftersom deras yta är en rekommendation och ingen gräns." : ""}
-                          </Info>
+                        <p className="m-oga-utan mt-1 flex flex-wrap items-baseline gap-x-1.5">
+                          Tryck
+                          {zone.breddCm && zone.hojdCm ? (
+                            <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">
+                              högst {cm(zone.breddCm)} × {cm(zone.hojdCm)} cm
+                            </span>
+                          ) : null}
                         </p>
-                        <div className="mt-1.5 flex flex-wrap gap-1" role="group" aria-label={`Tryckets plats på ${p.name}`}>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Tryckets plats på ${p.name}`}>
                           {p.zones.map((x) => (
-                            <button key={x.id} type="button" onClick={() => setZones((z) => ({ ...z, [p.sku]: x.id }))} aria-pressed={zone.id === x.id} className={`${chip(zone.id === x.id)} h-7 px-2.5 text-[12px]`}>
+                            <button key={x.id} type="button" onClick={() => setZones((z) => ({ ...z, [p.sku]: x.id }))} aria-pressed={zone.id === x.id} className={chip(zone.id === x.id)}>
                               {x.yta}
                             </button>
                           ))}
@@ -1132,28 +1122,11 @@ export function CollectionBuilder({
         </ul>
       </Step>
 
-      <Step
-        show={steg === "klubbar"}
-        n={3}
-        title="Klubbarna"
-        sub={clubs ? (picked.length ? plural(picked.length, "vald", "valda") : undefined) : loadError ? "Klubbregistret gick inte att läsa." : "Läser klubbregistret…"}
-        info={
-          clubs ? (
-            <>
-              {fmtN(clubs.filter((c) => c.vector).length)} av {fmtN(clubs.length)} klubbar i registret går att välja: de vars märke är omritat som vektor och godkänt, så att det trycks skarpt i alla storlekar. Övriga visas gråa tills deras märke är vektoriserat.
-            </>
-          ) : undefined
-        }
-        aside={
-          picked.length ? (
-            <button type="button" onClick={() => setPicked([])} className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-              Rensa valet
-            </button>
-          ) : null
-        }
-      >
-        <SearchBox value={q} onChange={setQ} placeholder="Sök klubb, ort eller sport" size="md" />
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+      <Step show={steg === "klubbar"} title="Klubbarna">
+        <div className="m-verktyg">
+          <div className="w-full sm:w-auto sm:flex-1">
+            <SearchBox mall value={q} onChange={setQ} placeholder="Sök klubb, ort eller sport" />
+          </div>
           <Select label="Sport" value={sport} onChange={setSport} options={sports} all="Alla sporter" />
           <Select
             label="Län"
@@ -1167,10 +1140,20 @@ export function CollectionBuilder({
           />
           <Select label="Kommun" value={municipality} onChange={setMunicipality} options={towns} all="Alla kommuner" />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-[13px] text-[var(--nw-muted)]">
-            <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{fmtN(selectable.length)}</span> {selectable.length === 1 ? "klubb" : "klubbar"} att välja
-            {filtered.length > selectable.length ? ` · ${fmtN(filtered.length - selectable.length)} utan vektoriserad logga` : ""}
+        <div className="m-verktyg">
+          <p className="m-dam mr-auto">
+            {clubs ? (
+              <>
+                <span className="font-bold tabular-nums text-[var(--m-ink)]">{fmtN(selectable.length)}</span> {selectable.length === 1 ? "klubb" : "klubbar"} att välja
+                {filtered.length > selectable.length ? ` · ${fmtN(filtered.length - selectable.length)} utan vektoriserad logga` : ""}
+              </>
+            ) : loadError ? (
+              <span className="m-fel" role="alert">
+                Klubbregistret gick inte att läsa.
+              </span>
+            ) : (
+              "Läser klubbregistret…"
+            )}
           </p>
           {picked.length ? (
             <button type="button" onClick={() => setOnlyPicked((v) => !v)} aria-pressed={onlyPicked} className={chip(onlyPicked)}>
@@ -1187,112 +1170,114 @@ export function CollectionBuilder({
                 setMunicipality("");
                 setOnlyPicked(false);
               }}
-              className="nw-chip h-8 px-3 hover:border-[var(--nw-ink)]"
+              className={chip(false)}
             >
               Rensa filtret
             </button>
           ) : null}
-          <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="nw-btn h-8 px-3.5 text-[13px] disabled:opacity-40">
+          {picked.length ? (
+            <button type="button" onClick={() => setPicked([])} className={chip(false)}>
+              Rensa valet
+            </button>
+          ) : null}
+          <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="m-knapp m-liten">
             {allFiltered ? "Avmarkera filtret" : `Välj alla i filtret (${fmtN(selectable.length)})`}
           </button>
         </div>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-          {filtered.slice(0, limit).map((c) => {
-            const on = pickedSet.has(c.id);
-            // Än så länge går bara klubbar med vektoriserat märke att välja: de övriga visas gråa, med skälet utskrivet.
-            if (!c.vector)
+        <section className="m-kort m-lista" aria-label="Klubbarna i registret">
+          <ul>
+            {filtered.slice(0, limit).map((c, i) => {
+              const on = pickedSet.has(c.id);
+              const forst = i === 0 ? "border-t-0" : "";
+              // Än så länge går bara klubbar med vektoriserat märke att välja: de övriga visas gråa, med skälet utskrivet.
+              if (!c.vector)
+                return (
+                  <li key={c.id}>
+                    <div aria-disabled className={`m-rad min-h-[58px] cursor-not-allowed grid-cols-[34px_minmax(0,1fr)] py-2 ${forst}`}>
+                      <span className="opacity-35 grayscale">
+                        <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
+                      </span>
+                      <span className="min-w-0 opacity-60">
+                        <span className="block truncate font-semibold text-[var(--m-muted)]">{c.name}</span>
+                        <span className="m-dam block truncate text-[12.5px]">Ej vektoriserad logga ännu</span>
+                      </span>
+                    </div>
+                  </li>
+                );
               return (
                 <li key={c.id}>
-                  <div aria-disabled className="flex w-full cursor-not-allowed items-center gap-3 rounded-2xl border border-dashed border-[var(--nw-line)] bg-[#FAFAF8] p-2.5 text-left">
-                    <span className="shrink-0 opacity-35 grayscale">
-                      <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
+                  <button type="button" onClick={() => toggleClub(c.id)} aria-pressed={on} className={`m-rad m-rad-klick min-h-[58px] grid-cols-[34px_minmax(0,1fr)_auto_20px] py-2 ${on ? "shadow-[inset_3px_0_0_var(--m-accent)]" : ""} ${forst}`}>
+                    <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{c.name}</span>
+                      <span className="m-dam block truncate text-[12.5px]">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium text-[#a3a39d]">{c.name}</span>
-                      <span className="block truncate text-[12px] text-[#a3a39d]">Ej vektoriserad logga ännu</span>
-                    </span>
-                  </div>
+                    <Swatches colors={c.colors} />
+                    <Tick on={on} />
+                  </button>
                 </li>
               );
-            return (
-              <li key={c.id}>
-                <button type="button" onClick={() => toggleClub(c.id)} aria-pressed={on} className={`flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-colors ${on ? "border-[var(--nw-ink)] bg-[var(--nw-soft)]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>
-                  <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium text-[var(--nw-ink)]">{c.name}</span>
-                    <span className="block truncate text-[12px] text-[var(--nw-muted)]">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  <Swatches colors={c.colors} />
-                  <Tick on={on} />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        {filtered.length > limit ? (
-          <button type="button" onClick={() => setLimit((n) => n + PAGE * 2)} className="nw-hit mt-3 text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-            Visa fler ({fmtN(filtered.length - limit)} till)
-          </button>
-        ) : null}
-        {clubs && !filtered.length ? <p className="mt-4 text-center text-[14px] text-[var(--nw-muted)]">Inga klubbar matchar.</p> : null}
+            })}
+          </ul>
+          {clubs && !filtered.length ? <p className="m-tomt border-t-0">Inga klubbar matchar.</p> : null}
+          {!clubs ? <div className={`h-[58px] ${loadError ? "" : "m-vanta"}`} aria-hidden /> : null}
+          {filtered.length > limit ? (
+            <div className="border-t border-[var(--m-line)] px-6 py-4">
+              <button type="button" onClick={() => setLimit((n) => n + PAGE * 2)} className="m-knapp-tyst m-liten">
+                Visa fler ({fmtN(filtered.length - limit)} till)
+              </button>
+            </div>
+          ) : null}
+        </section>
       </Step>
 
-      <Step
-        show={steg === "texter"}
-        n={4}
-        title="Texterna och fördelningen"
-        info={
-          chosen.length > 1
-            ? "Klubbar i samma kommun får olika designer så långt det går. Här ändrar ni design och texter för en enskild klubb."
-            : "Wordmarkets texter gäller alla klubbar. Här ändrar ni dem för en enskild klubb, till exempel om den ska ha ett smeknamn eller en stadsdel."
-        }
-      >
+      <Step show={steg === "texter"} title="Texterna och fördelningen">
         {anyWordmark ? (
-          <div className="rounded-2xl bg-[var(--nw-soft)] p-3 sm:p-4">
-            <p className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--nw-ink)]">
-              Wordmarkets texter
-              <Info label="Om wordmarkets texter">
-                Stor text är den största texten i designen, oftast klubbens namn. Liten text är den näst största, till exempel ”IF” eller ”Sedan 1904”. Som i designen betyder att designen sätter klubbens namn själv. Inom parentes står vad valet blir för exempelklubben – varje klubb får sitt eget. Varje version blir egna produkter i klubbens shop, till exempel en med orten och en med stadsdelen. Lämnar ni en egen text tom skriver ni den per klubb längre ner – klubbar utan text får inte den versionen.
-              </Info>
-              {sampleFacts ? <span className="ml-auto truncate text-[12px] font-normal text-[var(--nw-muted)]">Exempel: {sampleFacts.name}</span> : null}
-            </p>
-            <VariantRows value={variants} onChange={setVariants} sample={sampleFacts} empty="Skrivs per klubb nedan" />
-          </div>
+          <Kort rubrik="Wordmarkets texter" slut={sampleFacts ? <span className="m-dam hidden min-w-0 truncate sm:block">Exempel: {sampleFacts.name}</span> : null}>
+            <div className="grid gap-2 px-6 pb-6">
+              {sampleFacts ? <p className="m-dam -mt-1 truncate sm:hidden">Exempel: {sampleFacts.name}</p> : null}
+              <VariantRows value={variants} onChange={setVariants} sample={sampleFacts} empty="Skrivs per klubb nedan" />
+            </div>
+          </Kort>
         ) : chosen.length ? (
-          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">En egen fil trycks som den är.</p>
+          <p className="m-kort m-dam px-6 py-5">En egen fil trycks som den är.</p>
         ) : null}
 
         {!chosen.length || !picked.length ? (
-          <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">{!chosen.length ? "Välj minst en design." : "Välj klubbar för att se fördelningen."}</p>
+          <p className="m-kort m-dam px-6 py-5">{!chosen.length ? "Välj minst en design." : "Välj minst en klubb."}</p>
         ) : (
-          <>
-            <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          <Kort
+            rubrik="Fördelning"
+            slut={
+              Object.keys(fixed).length ? (
+                <button type="button" onClick={() => setFixed({})} className="m-knapp-tyst m-liten">
+                  Fördela om automatiskt
+                </button>
+              ) : null
+            }
+          >
+            <div className="flex flex-wrap items-center gap-1.5 px-6 pb-4">
               {perDesign.map(({ c, n }) => (
-                <span key={c.key} className="inline-flex h-8 items-center gap-2 rounded-full border border-[var(--nw-line)] pl-1 pr-3 text-[13px] text-[var(--nw-ink)]">
-                  <span className="relative h-6 w-8 overflow-hidden rounded-full bg-[var(--nw-soft)]">
+                <span key={c.key} className="inline-flex h-9 items-center gap-2 rounded-full pl-1 pr-3.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line-2)]">
+                  <span className="relative h-7 w-9 overflow-hidden rounded-full bg-[var(--m-bild)]">
                     {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern */}
                     {thumb(c) ? <img src={thumb(c)} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" /> : null}
                   </span>
                   <span className="max-w-[160px] truncate">{c.name}</span>
-                  <span className="tabular-nums text-[var(--nw-muted)]">{fmtN(n)}</span>
+                  <span className="tabular-nums text-[var(--m-muted)]">{fmtN(n)}</span>
                 </span>
               ))}
-              {Object.keys(fixed).length ? (
-                <button type="button" onClick={() => setFixed({})} className="nw-hit ml-1 text-[12.5px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                  Fördela om automatiskt
-                </button>
-              ) : null}
             </div>
             {chosen.length > 1 && crowd.length ? (
-              <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
+              <p className="px-6 pb-4 text-[13px] font-semibold text-[var(--m-orange)]">
                 {crowd
                   .slice(0, 2)
                   .map((x) => `I ${x.municipality} har ${fmtN(x.most)} av ${fmtN(x.clubs)} klubbar samma design`)
                   .join(", ")}
-                {crowd.length > 2 ? ` och i ${plural(crowd.length - 2, "kommun", "kommuner")} till` : ""} – kommunen har fler klubbar än det finns designer.
+                {crowd.length > 2 ? ` och i ${plural(crowd.length - 2, "kommun", "kommuner")} till` : ""}.
               </p>
             ) : null}
-            <ul className="mt-3 flex flex-col">
+            <ul>
               {distRows.slice(0, distLimit).map((id, i, rows) => {
                 const c = byId.get(id);
                 const town = c?.municipality ?? "";
@@ -1304,42 +1289,44 @@ export function CollectionBuilder({
                 return (
                   <li key={id}>
                     {head ? (
-                      <p className="mb-1 mt-3 px-1 text-[11.5px] font-medium uppercase tracking-[0.08em] text-[var(--nw-muted)] first:mt-0">
+                      <p className="m-rad m-th border-t border-[var(--m-line)] bg-[var(--m-falt)]">
                         {town || "Utan kommun"} · {fmtN(picked.filter((x) => (byId.get(x)?.municipality ?? "") === town).length)}
                       </p>
                     ) : null}
-                    <div className="flex items-center gap-2.5 border-b border-[var(--nw-line)] py-2 pl-1">
+                    <div className="m-rad min-h-[58px] grid-cols-[28px_minmax(0,1fr)] gap-y-2 py-2.5 sm:grid-cols-[28px_minmax(0,1fr)_auto]">
                       <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={28} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{c?.name ?? id}</span>
-                        <span className="block truncate text-[12px] text-[var(--nw-muted)]">{labels.map((l) => l.label || "Som i designen").join(" + ")}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{c?.name ?? id}</span>
+                        <span className="m-dam block truncate text-[12.5px]">{labels.map((l) => l.label || "Som i designen").join(" + ")}</span>
                       </span>
-                      {chosen.length > 1 ? (
-                        <label className="relative shrink-0">
-                          <span className="sr-only">Design för {c?.name ?? id}</span>
-                          <select
-                            value={assigned[id]}
-                            onChange={(e) => setFixed((f) => ({ ...f, [id]: e.target.value }))}
-                            className={`h-8 max-w-[150px] appearance-none truncate rounded-full pl-3 pr-8 text-[12.5px] font-medium outline-none focus:ring-2 focus:ring-[var(--club)] sm:max-w-[190px] ${fixed[id] ? "bg-[var(--nw-ink)] text-white" : "bg-[var(--nw-soft)] text-[var(--nw-ink)]"}`}
-                          >
-                            {chosen.map((x) => (
-                              <option key={x.key} value={x.key}>
-                                {x.name}
-                              </option>
-                            ))}
-                          </select>
-                          <Chevron />
-                        </label>
-                      ) : null}
-                      {design?.type === "ordmall" ? (
-                        <button type="button" onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen} className={`${chip(isOpen || own)} shrink-0`}>
-                          Texter{own ? " ✓" : ""}
-                        </button>
-                      ) : null}
+                      <span className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
+                        {chosen.length > 1 ? (
+                          <label className="relative shrink-0">
+                            <span className="sr-only">Design för {c?.name ?? id}</span>
+                            <select
+                              value={assigned[id]}
+                              onChange={(e) => setFixed((f) => ({ ...f, [id]: e.target.value }))}
+                              className={`h-8 max-w-[170px] appearance-none truncate rounded-full pl-3 pr-8 text-[12.5px] font-semibold outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)] sm:max-w-[200px] ${fixed[id] ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}
+                            >
+                              {chosen.map((x) => (
+                                <option key={x.key} value={x.key}>
+                                  {x.name}
+                                </option>
+                              ))}
+                            </select>
+                            <Chevron />
+                          </label>
+                        ) : null}
+                        {design?.type === "ordmall" ? (
+                          <button type="button" onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen} className={chip(isOpen || own)}>
+                            Texter{own ? " ✓" : ""}
+                          </button>
+                        ) : null}
+                      </span>
                     </div>
                     {isOpen ? (
-                      <div className="mb-2 mt-1 rounded-2xl bg-[var(--nw-soft)] p-3">
-                        <p className="text-[12.5px] text-[var(--nw-muted)]">{own ? `Egna texter för ${c?.name ?? id}.` : `Samma texter som kollektionen. Ändra här för att ge ${c?.name ?? id} egna texter.`}</p>
+                      <div className="grid gap-3 border-t border-[var(--m-line)] bg-[var(--m-falt)] px-6 py-4">
+                        <p className="m-oga-utan">{own ? `Egna texter för ${c?.name ?? id}` : "Samma texter som kollektionen"}</p>
                         <VariantRows value={variantsOf(id)} onChange={(v) => setClubVariants((m) => ({ ...m, [id]: v }))} sample={factsOf(c)} empty="Utan text blir det ingen produkt" />
                         {own ? (
                           <button
@@ -1351,7 +1338,7 @@ export function CollectionBuilder({
                                 return rest;
                               })
                             }
-                            className="nw-hit mt-2 text-[12.5px] font-medium text-[var(--nw-ink)] underline underline-offset-4"
+                            className="m-knapp-tyst m-liten justify-self-start"
                           >
                             Samma texter som kollektionen
                           </button>
@@ -1363,77 +1350,67 @@ export function CollectionBuilder({
               })}
             </ul>
             {distRows.length > distLimit ? (
-              <button type="button" onClick={() => setDistLimit((n) => n + DIST_PAGE * 2)} className="nw-hit mt-3 text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                Visa fler ({fmtN(distRows.length - distLimit)} till)
-              </button>
+              <div className="border-t border-[var(--m-line)] px-6 py-4">
+                <button type="button" onClick={() => setDistLimit((n) => n + DIST_PAGE * 2)} className="m-knapp-tyst m-liten">
+                  Visa fler ({fmtN(distRows.length - distLimit)} till)
+                </button>
+              </div>
             ) : null}
-          </>
+          </Kort>
         )}
       </Step>
 
-      <Step
-        show={steg === "forhandsvisning"}
-        n={5}
-        title="Förhandsvisning"
-        sub={picked.length > PREVIEW_MAX ? `${PREVIEW_MAX} av ${fmtN(picked.length)} klubbar visas` : undefined}
-        info={
-          <>
-            Så blir designen hos varje klubb, i klubbens färger och med klubbens märke. Klicka på ett plagg för att se det större och vrida det i 3D.
-            {picked.length > PREVIEW_MAX ? ` Här visas de ${PREVIEW_MAX} första klubbarna – alla ${fmtN(picked.length)} skapas när ni godkänner.` : ""}
-          </>
-        }
-      >
+      <Step show={steg === "forhandsvisning"} title="Förhandsvisning" sub={picked.length > PREVIEW_MAX ? `${PREVIEW_MAX} av ${fmtN(picked.length)} klubbar visas` : undefined}>
         {reviewNote}
         {ready && !reviewing && textRader.length ? (
-          <div className="mb-3 flex items-start gap-2 text-[13.5px] text-[#8A5300]" role="status" data-textkontroll={textRader.length}>
-            <p className="min-w-0">
-              <span className="font-semibold">{plural(textRader.length, "klubb får en text som bör ses över", "klubbar får en text som bör ses över")}:</span>{" "}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--m-r-sm)] bg-[var(--m-orange-bg)] px-5 py-3.5 text-[13.5px] text-[var(--m-orange)]" role="status" data-textkontroll={textRader.length}>
+            <p className="min-w-0 flex-1">
+              <span className="font-bold">{plural(textRader.length, "klubb får en text som bör ses över", "klubbar får en text som bör ses över")}:</span>{" "}
               {textRader
                 .slice(0, 4)
                 .map((r) => `${r.name}${chosen.length > 1 ? ` (${r.design})` : ""}`)
                 .join(", ")}
               {textRader.length > 4 ? ` och ${fmtN(textRader.length - 4)} till` : ""}.
             </p>
-            <Info label="Om kontrollen av texterna">
-              Designen är ritad för varje klubb, utan AI. Här står klubbarna där namnet blir mindre än hälften så stort som designen är gjord för, eller där samma text hamnar på två rader.
-              <span className="mt-2 block">Ge klubben en annan design eller en egen text i steg 4, eller låt det vara – produkterna skapas ändå.</span>
-              <span className="mt-2 block">
+            <Ruta knapp={{ label: "Visa", className: "font-bold underline underline-offset-4" }} titel="Texter att se över">
+              <dl className="m-uppgifter">
                 {textRader.slice(0, 12).map((r) => (
-                  <span key={`${r.id} ${r.design}`} className="block">
-                    <span className="font-semibold">{r.name}:</span> {r.text}
-                  </span>
+                  <div key={`${r.id} ${r.design}`}>
+                    <dt>{r.name}</dt>
+                    <dd>{r.text}</dd>
+                  </div>
                 ))}
-              </span>
-            </Info>
+              </dl>
+            </Ruta>
           </div>
         ) : null}
         {!chosen.length || !skus.length || !picked.length ? (
-          <p className="rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">{!chosen.length ? "Välj en design först." : !skus.length ? "Välj minst en produkt." : "Välj minst en klubb."}</p>
+          <p className="m-kort m-dam px-6 py-5">{!chosen.length ? "Välj en design först." : !skus.length ? "Välj minst en produkt." : "Välj minst en klubb."}</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {previewClubs.map((id) => {
+          <ul className="grid gap-[14px] sm:grid-cols-2">
+            {previewClubs.map((id, n) => {
               const c = byId.get(id);
               // Klubbens plagg visas så snart just den klubben är hämtad.
               const mine = previewNow?.perKlubb[id] ?? null;
               const keys = resolved(id);
               return (
-                <li key={id} className="nw-fade min-w-0 rounded-[22px] border border-[var(--nw-line)] p-2.5">
-                  <div className="flex items-center gap-2.5 px-1 pb-2.5 pt-1">
-                    <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={28} />
+                <li key={id} className="m-kort m-upp min-w-0 p-3" style={{ "--i": Math.min(n, 8) } as React.CSSProperties}>
+                  <div className="flex items-center gap-3 px-1.5 pb-3 pt-1.5">
+                    <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={30} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-[var(--nw-ink)]">{c?.name ?? id}</span>
-                      {chosen.length > 1 ? <span className="block truncate text-[11.5px] text-[var(--nw-muted)]">{chosenBy.get(assigned[id])?.name}</span> : null}
+                      <span className="block truncate text-[15px] font-bold tracking-[-0.01em]">{c?.name ?? id}</span>
+                      {chosen.length > 1 ? <span className="m-dam block truncate text-[12.5px]">{chosenBy.get(assigned[id])?.name}</span> : null}
                     </span>
                     {c ? <Swatches colors={c.colors} /> : null}
                   </div>
-                  <div className="flex flex-col gap-2">
+                  <div className="grid gap-3">
                     {keys.map((k) => {
                       const items: (Partial<PreviewItem> & Pick<PreviewItem, "sku" | "title" | "mockupUrl">)[] = mine ? mine.filter((i) => (i.variant ?? "") === k.key) : skus.map((sku) => ({ sku, title: "", mockupUrl: "" }));
                       return (
                         <div key={k.key}>
-                          {keys.length > 1 || k.label ? <p className="mb-1 truncate px-0.5 text-[11.5px] font-medium text-[var(--nw-ink)]">{k.label || "Som i designen"}</p> : null}
+                          {keys.length > 1 || k.label ? <p className="m-oga-utan mb-1.5 truncate px-1">{k.label || "Som i designen"}</p> : null}
                           {/* Plaggen fyller kortets bredd: två plagg blir två stora bilder, fler blir tre i bredd. */}
-                          <div className={`grid gap-1.5 ${items.length <= 1 ? "max-w-[260px] grid-cols-1" : items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                          <div className={`grid gap-2 ${items.length <= 1 ? "max-w-[260px] grid-cols-1" : items.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
                             {items.map((i) => (
                               <figure key={i.sku} className="min-w-0">
                                 <button
@@ -1441,19 +1418,19 @@ export function CollectionBuilder({
                                   disabled={!i.mockupUrl}
                                   onClick={() => setView({ clubId: id, kind: "plagg", priceSek: 0, variant: "", label: "", ...i, clubName: c?.name ?? id })}
                                   aria-label={i.title ? `Visa ${i.title} större${i.tre ? " och i 3D" : ""}` : undefined}
-                                  className={`block aspect-square w-full overflow-hidden rounded-xl bg-[var(--nw-soft)] transition hover:ring-1 hover:ring-[#bdbdb8] disabled:hover:ring-0 ${reviewOk(i.review) ? "" : "opacity-50"}`}
+                                  className={`m-bild aspect-square w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)] transition-[outline-color] hover:outline-[var(--m-line-2)] ${i.mockupUrl ? "" : "m-vanta"} ${reviewOk(i.review) ? "" : "opacity-50"}`}
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */}
-                                  {i.mockupUrl ? <img src={small(i.mockupUrl)} alt={i.title} loading="lazy" className="h-full w-full object-contain" /> : null}
+                                  {i.mockupUrl ? <img src={small(i.mockupUrl)} alt={i.title} loading="lazy" className="absolute inset-0" /> : null}
                                 </button>
                                 {i.title ? (
-                                  <figcaption className="mt-1 truncate px-0.5 text-[11px] text-[var(--nw-muted)]" title={i.note ?? (i.color ? (i.color.how === "auto" ? `${i.color.name}, vald efter kontrasten mot trycket` : `${i.color.name}, vald av Craft`) : undefined)}>
+                                  <figcaption className="mt-1.5 truncate px-0.5 text-[12px] font-semibold" title={i.note ?? (i.color ? (i.color.how === "auto" ? `${i.color.name}, vald efter kontrasten mot trycket` : `${i.color.name}, vald av Craft`) : undefined)}>
                                     {(products.find((p) => p.sku === i.sku)?.name ?? i.sku).replace(/^Stickad klubbhalsduk$/, "Halsduk")}
-                                    {i.color ? ` · ${i.color.name}` : i.note ? " · klassisk" : ""}
+                                    {i.color ? <span className="font-normal text-[var(--m-muted)]"> · {i.color.name}</span> : i.note ? <span className="font-normal text-[var(--m-muted)]"> · klassisk</span> : null}
                                   </figcaption>
                                 ) : null}
                                 {i.review ? (
-                                  <div className={`truncate px-0.5 text-[11px] ${reviewOk(i.review) ? "text-[var(--nw-muted)]" : i.review.besked === "ogranskad" ? "text-[#8A4B00]" : "font-medium text-[#9B1C1C]"}`} title={reviewText(i.review, i.color?.name)}>
+                                  <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
                                     {REVIEW_LABEL[i.review.besked]}
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
                                   </div>
@@ -1471,115 +1448,117 @@ export function CollectionBuilder({
           </ul>
         )}
         {classic.length ? (
-          <p className="mt-3 text-[12.5px] leading-snug text-[var(--nw-muted)]">
-            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}: wordmarket går inte att sticka läsbart med deras namn i 120 maskors bredd. {classic[0].note}
+          <p className="m-dam" title={classic[0].note}>
+            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}.
           </p>
         ) : null}
+        <div className="m-kort flex items-center justify-between gap-4 px-5 py-3.5">
+          <span id="kollektion-inlagg" className="text-[14px] font-semibold">
+            Skapa inlägg och mejl till klubbarna
+          </span>
+          <button type="button" role="switch" aria-checked={content} aria-labelledby="kollektion-inlagg" onClick={() => setContent((v) => !v)} className="m-brytare" />
+        </div>
       </Step>
 
-      {steg === "forhandsvisning" ? (
-        <div className="-mb-2 flex items-center gap-2.5 px-1">
-          <button type="button" onClick={() => setContent((v) => !v)} aria-pressed={content} className="flex items-center gap-2.5 text-left">
-            <Tick on={content} />
-            <span className="text-[13.5px] font-medium text-[var(--nw-ink)]">Skapa inlägg och mejl till klubbarna</span>
-          </button>
-          <Info label="Om inlägg och mejl">Fotografier, film, texter till sociala medier, story och affisch görs för varje klubb. De visas i nästa steg och skickas från Utskick – inget skickas av sig självt.</Info>
-        </div>
-      ) : null}
-
-      <div className="sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 min-[900px]:bottom-4">
+      <div className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 grid gap-2">
         <AnimatePresence>{banner}</AnimatePresence>
-        <div className="overflow-hidden rounded-[24px] border border-[var(--nw-line)] bg-white/90 shadow-[var(--nw-shadow)] backdrop-blur">
-        <div className="flex items-center justify-between gap-2 p-2 max-[899px]:pr-[68px] sm:gap-3 sm:p-3">
-          {at > 0 ? (
-            <button type="button" disabled={busy || leaving} onClick={() => go(ORDER[at - 1])} className="nw-btn nw-btn-ghost shrink-0 disabled:opacity-40">
-              Tillbaka
-            </button>
-          ) : null}
-          <div className={`min-w-0 flex-1 truncate text-[13px] text-[var(--nw-muted)] sm:text-[13.5px] ${at > 0 ? "" : "pl-2 sm:pl-3"}`} aria-live="polite">
-            {leaving ? (
-              <span className="text-[var(--nw-ink)]">Godkänd – öppnar sociala medier…</span>
-            ) : busy && run ? (
-              <span className="text-[var(--nw-ink)]">
-                Skapar {fmtN(Math.min(doneClubs + run.batch, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
-              </span>
-            ) : error ? (
-              <span className="text-[#9B1C1C]">{error}</span>
-            ) : ready ? (
-              at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
+        <div className="m-kort overflow-hidden rounded-[28px] shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-30px_var(--m-djup)]">
+          <div className="flex items-center justify-between gap-2 p-2 sm:gap-3">
+            {at > 0 ? (
+              <button type="button" disabled={busy || leaving} onClick={() => go(ORDER[at - 1])} className="m-knapp-tyst shrink-0 max-sm:px-4">
+                Tillbaka
+              </button>
+            ) : null}
+            <div className={`m-dam min-w-0 flex-1 truncate ${at > 0 ? "" : "pl-3 sm:pl-4"}`} aria-live="polite">
+              {leaving ? (
+                <span className="text-[var(--m-ink)]">Godkänd – öppnar sociala medier…</span>
+              ) : busy && run ? (
+                <span className="text-[var(--m-ink)]">
+                  Skapar {fmtN(Math.min(doneClubs + run.batch, totalClubs))} av {fmtN(totalClubs)} {totalClubs === 1 ? "klubb" : "klubbar"}…
+                </span>
+              ) : error ? (
+                <span className="font-semibold text-[var(--m-danger)]">{error}</span>
+              ) : ready ? (
+                at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
+              ) : (
+                missing
+              )}
+            </div>
+            {steg !== "forhandsvisning" ? (
+              <button type="button" disabled={!open5(ORDER[at + 1])} onClick={() => go(ORDER[at + 1])} className="m-knapp shrink-0 max-sm:px-5">
+                <span className="sm:hidden">Nästa</span>
+                <span className="hidden sm:inline">Nästa: {TITLE[ORDER[at + 1]]}</span>
+              </button>
+            ) : run && !busy && !leaving ? (
+              <>
+                <button type="button" onClick={() => setRun(null)} className="m-lank m-dam shrink-0 px-1 underline underline-offset-4">
+                  Avbryt
+                </button>
+                <button type="button" onClick={() => publish(run)} className="m-knapp shrink-0">
+                  Fortsätt ({fmtN(totalClubs - doneClubs)} kvar)
+                </button>
+              </>
             ) : (
-              missing
+              <button type="button" disabled={!ready || busy || leaving || reviewing || !creatable} onClick={() => publish()} className="m-knapp shrink-0 max-sm:px-5">
+                {busy || leaving ? (
+                  "Godkänner…"
+                ) : (
+                  <>
+                    <span className="sm:hidden">Godkänn</span>
+                    <span className="hidden sm:inline">Godkänn och skapa</span>
+                  </>
+                )}
+              </button>
             )}
           </div>
-          {steg !== "forhandsvisning" ? (
-            <button type="button" disabled={!open5(ORDER[at + 1])} onClick={() => go(ORDER[at + 1])} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
-              <span className="sm:hidden">Nästa</span>
-              <span className="hidden sm:inline">Nästa: {TITLE[ORDER[at + 1]]}</span>
-            </button>
-          ) : run && !busy && !leaving ? (
-            <>
-              <button type="button" onClick={() => setRun(null)} className="nw-hit shrink-0 text-[13px] font-medium text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                Avbryt
-              </button>
-              <button type="button" onClick={() => publish(run)} className="nw-btn shrink-0">
-                Fortsätt ({fmtN(totalClubs - doneClubs)} kvar)
-              </button>
-            </>
-          ) : (
-            <button type="button" disabled={!ready || busy || leaving || reviewing || !creatable} onClick={() => publish()} className="nw-btn shrink-0 disabled:cursor-not-allowed disabled:opacity-40">
-              {busy || leaving ? (
-                "Godkänner…"
-              ) : (
-                <>
-                  <span className="sm:hidden">Godkänn</span>
-                  <span className="hidden sm:inline">Godkänn och skapa</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-        {/* Medan skapandet pågår visar bannern förloppet; den tunna stapeln står kvar när det har stannat och kan fortsätta. */}
-        {run && !busy ? (
-          <div className="h-1 bg-[var(--nw-soft)]" role="progressbar" aria-label="Skapandet" aria-valuemin={0} aria-valuemax={totalClubs} aria-valuenow={doneClubs}>
-            <div className="h-full bg-[var(--nw-ink)] transition-[width] duration-500" style={{ width: `${totalClubs ? (doneClubs / totalClubs) * 100 : 0}%` }} />
-          </div>
-        ) : null}
+          {/* Medan skapandet pågår visar bannern förloppet; den tunna stapeln står kvar när det har stannat och kan fortsätta. */}
+          {run && !busy ? (
+            <div className="h-1 bg-[var(--m-tint)]" role="progressbar" aria-label="Skapandet" aria-valuemin={0} aria-valuemax={totalClubs} aria-valuenow={doneClubs}>
+              <div className="h-full origin-left bg-[var(--m-ink)] transition-transform duration-500" style={{ transform: `scaleX(${totalClubs ? doneClubs / totalClubs : 0})` }} />
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {view ? (
-        <div role="dialog" aria-modal="true" aria-label={view.title} className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/45 p-3 sm:p-6" onClick={() => setView(null)}>
-          <div className="nw-fade w-full max-w-[560px] rounded-[28px] bg-white p-3 shadow-2xl sm:p-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3 px-1 pb-3">
-              <div className="min-w-0">
-                <div className="truncate text-[15px] font-semibold text-[var(--nw-ink)]">{view.title}</div>
-                <div className="truncate text-[12.5px] text-[var(--nw-muted)]">{[view.clubName, view.color?.name, view.review?.yta].filter(Boolean).join(" · ")}</div>
+      {view
+        ? createPortal(
+            <>
+              <div className="m-skugga" aria-hidden onClick={() => setView(null)} />
+              <div role="dialog" aria-modal="true" aria-label={view.title} className="m-ruta m-ruta-bred">
+                <div className="m-rut-huvud items-start">
+                  <div className="min-w-0">
+                    <h2 className="m-rut-titel text-[20px] [overflow-wrap:anywhere] sm:text-[24px]">{view.title}</h2>
+                    <p className="m-dam mt-1.5 truncate">{[view.clubName, view.color?.name, view.review?.yta].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <button type="button" onClick={() => setView(null)} aria-label="Stäng" className="m-rund m-kryss">
+                    <Kryss />
+                  </button>
+                </div>
+                {view.tre ? (
+                  <Produkt3D tre={view.tre} bild={view.mockupUrl} alt={view.title} />
+                ) : (
+                  <div className="m-bild aspect-square w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)]">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */}
+                    <img src={view.mockupUrl} alt={view.title} className="absolute inset-0" />
+                  </div>
+                )}
+                {view.review ? (
+                  <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
+                    <span className="font-bold text-[var(--m-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
+                  </p>
+                ) : null}
               </div>
-              <button type="button" onClick={() => setView(null)} aria-label="Stäng" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px] leading-none text-[var(--nw-ink)] hover:bg-[#e7e6e1]">
-                ×
-              </button>
-            </div>
-            {view.tre ? (
-              <Produkt3D tre={view.tre} bild={view.mockupUrl} alt={view.title} />
-            ) : (
-              /* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */
-              <img src={view.mockupUrl} alt={view.title} className="aspect-square w-full rounded-[24px] bg-[var(--nw-soft)] object-contain" />
-            )}
-            {view.review ? (
-              <p className={`mt-3 px-1 text-[13px] leading-snug ${reviewOk(view.review) ? "text-[var(--nw-muted)]" : "text-[#9B1C1C]"}`}>
-                <span className="font-medium text-[var(--nw-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+            </>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }
 
 function ScarfIcon() {
   return (
-    <svg viewBox="0 0 64 64" className="h-1/2 w-1/2 text-[var(--nw-muted)]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden>
+    <svg viewBox="0 0 64 64" className="h-1/2 w-1/2 text-[var(--m-muted)]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden>
       <path d="M14 10h12v34H14zM38 20h12v34H38zM26 10l12 10M26 44l12-10" />
       <path d="M14 18h12M14 36h12M38 28h12M38 46h12" />
     </svg>

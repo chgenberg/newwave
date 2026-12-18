@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { Nyckeltal, RundPil } from "@/components/newwave/shop/MallDelar";
 import { TestAsCustomer } from "@/components/newwave/shop/ShopClient";
 import { offeredOccasions } from "@/lib/newwave/occasions";
 import { BUILDER_STEPS, fmtDay, shopUrl, stepsDone, withinDays } from "@/lib/newwave/reseller";
@@ -24,19 +26,41 @@ export default async function Butiken() {
   };
 
   return (
-    <div className="nw-page">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Butiken</h1>
-          <p className="mt-1 max-w-[62ch] text-[14.5px] text-[var(--nw-muted)]">Er egen webbshop, med ert namn och er logga. Företagskunderna designar och beställer här – New Wave sköter tryck och leverans i bakgrunden.</p>
-        </div>
-        <Link href="/newwave/shop/butiken/ny" className="nw-btn nw-btn-ghost">
-          Bygg om från en webbplats
-        </Link>
+    <div className="m-sida">
+      <Sidhuvud oga="Försäljning" titel="Butiken">
+        {live ? (
+          <Link href="/newwave/shop/butiken/ny" className="m-knapp-tyst">
+            Bygg om från en webbplats
+          </Link>
+        ) : null}
+      </Sidhuvud>
+
+      <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <section className="m-kort col-span-2 flex min-w-0 flex-col justify-between gap-6 p-6 lg:col-span-1">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="m-oga">Adress</p>
+              <p className="mt-3 text-[22px] font-extrabold leading-tight tracking-[-0.03em] [overflow-wrap:anywhere] sm:text-[26px]">{shopUrl(reseller)}</p>
+            </div>
+            <span className={`m-marke shrink-0 ${live ? "m-gron" : "m-gul"}`}>{live ? "Live" : "Utkast"}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {live ? (
+              <TestAsCustomer slug={reseller.slug} className="m-knapp" />
+            ) : (
+              <Link href="/newwave/shop/butiken/redigera?flik=publicera" className="m-knapp">
+                Publicera
+              </Link>
+            )}
+            <span className="m-dam">Uppdaterad {fmtDay(reseller.updatedAt)}</span>
+          </div>
+        </section>
+        <Nyckeltal oga="Produkter" varde={String(reseller.products.length)} under={<span className="m-dam">påslag {reseller.markup} %</span>} />
+        <Nyckeltal oga="Inkommet 30 dagar" varde={String(recent.length)} href="/newwave/shop/offerter" />
       </div>
 
-      <section className="mt-7 grid overflow-hidden rounded-[var(--nw-radius)] border border-[var(--nw-line)] sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <div className="flex min-h-[180px] flex-col justify-between gap-6 bg-[var(--shop-bg)] p-5 text-[var(--shop)]" style={shopVars(reseller.theme)}>
+      <div className="grid gap-[14px] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <section className="m-kort flex min-h-[240px] flex-col justify-between gap-6 overflow-hidden bg-[var(--shop-bg)]! p-6 text-[var(--shop)]" style={shopVars(reseller.theme)} aria-label="Butikens startsida">
           {reseller.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={reseller.logo} alt={reseller.name} className="h-11 w-auto max-w-[200px] object-contain object-left" />
@@ -44,56 +68,28 @@ export default async function Butiken() {
             <p className="text-[18px] font-bold">{reseller.texts.shopName || reseller.name}</p>
           )}
           <div>
-            <p className="line-clamp-2 text-[22px] font-bold leading-tight tracking-tight">{reseller.texts.heroTitle || "Rubrik till startsidan"}</p>
+            <p className="line-clamp-2 text-[24px] font-bold leading-tight tracking-tight">{reseller.texts.heroTitle || "Rubrik till startsidan"}</p>
             <span className="mt-3 inline-flex h-8 items-center rounded-full bg-[var(--shop-accent)] px-3.5 text-[12.5px] font-semibold text-[var(--shop-on-accent)]">Se produkterna</span>
           </div>
-        </div>
-        <div className="flex min-w-0 flex-col p-5">
-          <div className="flex items-center gap-2">
-            <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${live ? "bg-[#DFF5E7] text-[#17703A]" : "bg-[#FFF1CC] text-[#7A4F00]"}`}>{live ? "Live" : "Utkast"}</span>
-            <p className="truncate text-[12.5px] text-[var(--nw-muted)]">{shopUrl(reseller)}</p>
-          </div>
-          <p className="mt-3 text-[14px] text-[var(--nw-ink)]">
-            {reseller.products.length} produkter · påslag {reseller.markup} % ·{" "}
-            <Link href="/newwave/shop/offerter" className="underline-offset-4 hover:underline">
-              {recent.length} {recent.length === 1 ? "beställning eller förfrågan" : "beställningar och förfrågningar"} senaste 30 dagarna
-            </Link>
-          </p>
-          <p className="mt-0.5 text-[12.5px] text-[var(--nw-muted)]">Uppdaterad {fmtDay(reseller.updatedAt)}</p>
-          <div className="mt-auto flex flex-wrap gap-2 pt-5">
-            {live ? (
-              <>
-                <Link href={shopUrl(reseller)} className="nw-btn nw-club-btn">
-                  Öppna butiken
-                </Link>
-                <TestAsCustomer slug={reseller.slug} />
-              </>
-            ) : (
-              <Link href="/newwave/shop/butiken/redigera?flik=publicera" className="nw-btn nw-club-btn">
-                Publicera
-              </Link>
-            )}
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="mt-9">
-        <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--nw-muted)]">Ändra butiken</h2>
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {BUILDER_STEPS.map((s) => (
-            <li key={s.id}>
-              <Link href={`/newwave/shop/butiken/redigera?flik=${s.id}`} className="flex h-full flex-col rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 transition-colors hover:border-[var(--nw-ink)]">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="text-[15px] font-semibold text-[var(--nw-ink)]">{s.label}</span>
-                  <span aria-label={done[s.id] ? "Klart" : "Inte klart"} className={`h-2 w-2 shrink-0 rounded-full ${done[s.id] ? "bg-[#17703A]" : "bg-[#E0A800]"}`} />
-                </span>
-                <span className="mt-1 line-clamp-2 text-[12.5px] text-[var(--nw-muted)]">{summary[s.id]}</span>
-                <span className="mt-auto pt-3 text-[13px] font-medium text-[var(--nw-ink)]">Ändra →</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+        <Kort rubrik="Ändra butiken">
+          <ul>
+            {BUILDER_STEPS.map((s) => (
+              <li key={s.id}>
+                <Link href={`/newwave/shop/butiken/redigera?flik=${s.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px] py-3">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{s.label}</span>
+                    <span className="m-dam block truncate">{summary[s.id]}</span>
+                  </span>
+                  <span className={`m-marke ${done[s.id] ? "m-gron" : "m-orange"}`}>{done[s.id] ? "Klart" : "Inte klart"}</span>
+                  <RundPil />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Kort>
+      </div>
     </div>
   );
 }

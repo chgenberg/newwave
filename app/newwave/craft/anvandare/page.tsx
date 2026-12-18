@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { Info } from "@/components/poc/craft/Info";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { entraFinns } from "@/lib/konto/entra";
-import { bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
-import { ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
+import { klubbarMedSortiment } from "@/lib/b2b/order";
+import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
+import { arKlubbsparr, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
-import { EntraNy, EntraTaBort, Inbjudan, RollVal, TaBort } from "./Delar";
+import { EntraNy, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -24,110 +25,94 @@ const HANDELSE: Record<string, string> = {
   bolag: "bytte till",
   entra: "kopplade en roll från Microsoft",
   "entra-borttagen": "tog bort en koppling från Microsoft",
+  klubbar: "kopplade klubbar till en användare",
 };
+
+const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
   const [alla, kopplingar, handelser] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20)]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
   const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
+  // Säljare, partner och klubbanvändare når bara sina klubbar: deras klubbar, och bolagets klubbar att välja bland.
+  const sparrade = alla.filter((u) => arKlubbsparr(u.role));
+  const [deras, bolagets] = await Promise.all([Promise.all(sparrade.map(async (u) => [u.id, await anvandarensKlubbar(u.id, inne.company.id)] as const)), sparrade.length ? klubbarMedSortiment(inne.company.id) : []]);
+  const klubbarFor = new Map(deras);
+  const valbara = (id: string) => {
+    const k = new Map(bolagets.map((b) => [b.id, { id: b.id, namn: b.namn }]));
+    for (const c of klubbarFor.get(id) ?? []) if (!k.has(c)) k.set(c, { id: c, namn: c });
+    return [...k.values()];
+  };
 
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-2.5">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Användare</h1>
-        <Info label="Om användare">
-          Alla som arbetar i {inne.company.name} i Next Wave, och vad deras roll får göra. Roller som kommer från Microsoft uppdateras vid varje inloggning och ändras i Entra, inte här.
-        </Info>
-      </div>
-      <p className="mt-1.5 text-[14.5px] text-[var(--nw-muted)]">{inne.company.name}</p>
+    <div className="m-sida">
+      <Sidhuvud oga="Inställningar" titel="Användare">
+        <Inbjudan />
+      </Sidhuvud>
 
-      <section className="mt-7">
-        <h2 className="text-[15px] font-semibold">Bjud in</h2>
-        <p className="mt-1 text-[13.5px] text-[var(--nw-muted)]">Personen får en länk som gäller i sju dagar, och loggar sedan in med sin e-post eller sitt Microsoft-konto.</p>
-        <div className="mt-3">
-          <Inbjudan />
+      <Kort rubrik="I bolaget" slut={<span className="m-antal">{alla.length}</span>}>
+        <div className={`m-rad m-th hidden sm:grid ${KOLUMNER}`}>
+          <span>Namn</span>
+          <span>Roll</span>
+          <span>Senast inne</span>
+          <span />
         </div>
-      </section>
+        <ul>
+          {alla.map((u) => (
+            <li key={u.id} className={`m-rad grid-cols-[minmax(0,1fr)_36px] gap-y-2.5 py-3 ${KOLUMNER}`}>
+              <div className="col-start-1 row-start-1 min-w-0">
+                <span className="block truncate font-semibold">{u.name || u.email}</span>
+                {u.name ? <span className="m-dam block truncate">{u.email}</span> : null}
+              </div>
+              <div className="col-start-1 row-start-2 flex max-w-[260px] flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1">
+                <RollVal anvandare={u.id} roll={u.role} lasning={u.source === "entra"} />
+                {u.source === "entra" ? <span className="m-marke m-bla">Microsoft</span> : null}
+                {arKlubbsparr(u.role) ? <KlubbVal anvandare={u.id} namn={u.name || u.email} valda={klubbarFor.get(u.id) ?? []} klubbar={valbara(u.id)} /> : null}
+                {u.status === "avstangd" ? <span className="m-marke m-rod">Avstängd</span> : null}
+              </div>
+              <span className="m-dam hidden sm:col-start-3 sm:row-start-1 sm:block">{datum(u.lastLoginAt)}</span>
+              <span className="col-start-2 row-start-1 justify-self-end sm:col-start-4">{u.id === inne.user.id ? <span className="m-dam">Du</span> : <TaBort anvandare={u.id} epost={u.email} />}</span>
+            </li>
+          ))}
+        </ul>
+      </Kort>
 
-      <section className="mt-9">
-        <h2 className="text-[15px] font-semibold">{alla.length} användare</h2>
-        <div className="mt-3 rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
-          <div className="hidden grid-cols-[1fr_190px_130px_88px] gap-4 border-b border-[var(--nw-line)] px-4 py-3 text-[12.5px] text-[var(--nw-muted)] sm:grid">
-            <span>Namn</span>
-            <span>Roll</span>
-            <span>Senast inloggad</span>
-            <span />
-          </div>
-          <ul className="divide-y divide-[var(--nw-line)]">
-            {alla.map((u) => (
-              <li key={u.id} className="grid gap-3 px-4 py-3.5 sm:grid-cols-[1fr_190px_130px_88px] sm:items-center sm:gap-4">
-                <div className="min-w-0">
-                  <span className="block truncate font-medium">{u.name || u.email}</span>
-                  {u.name ? <span className="block truncate text-[13px] text-[var(--nw-muted)]">{u.email}</span> : null}
-                  {u.status === "avstangd" ? <span className="mt-0.5 block text-[12.5px] text-[#B42318]">Avstängd</span> : null}
-                </div>
-                <div>
-                  <RollVal anvandare={u.id} roll={u.role} lasning={u.source === "entra"} />
-                  {u.source === "entra" ? <span className="mt-0.5 block text-[12.5px] text-[var(--nw-muted)]">från Microsoft</span> : null}
-                </div>
-                <div className="flex items-center justify-between gap-3 sm:contents">
-                  <span className="text-[13.5px] text-[var(--nw-muted)]">
-                    <span className="sm:hidden">Senast inloggad </span>
-                    {datum(u.lastLoginAt)}
-                  </span>
-                  <span className="sm:text-right">{u.id === inne.user.id ? <span className="text-[13px] text-[var(--nw-muted)]">Du</span> : <TaBort anvandare={u.id} epost={u.email} />}</span>
-                </div>
+      <div className="grid gap-[14px] lg:grid-cols-2">
+        <Kort rubrik="Roller">
+          <ul>
+            {ROLLER.map((r) => (
+              <li key={r} className="m-rad grid-cols-[110px_minmax(0,1fr)]">
+                <span className="font-semibold">{ROLL_NAMN[r]}</span>
+                <span className="m-dam">{ROLL_BESKRIVNING[r]}</span>
               </li>
             ))}
           </ul>
-        </div>
-      </section>
+        </Kort>
 
-      <section className="mt-9">
-        <h2 className="text-[15px] font-semibold">Rollerna</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2.5 text-[14px] sm:grid-cols-[auto_1fr]">
-          {ROLLER.map((r) => (
-            <div key={r} className="contents">
-              <dt className="font-medium">{ROLL_NAMN[r]}</dt>
-              <dd className="text-[var(--nw-muted)]">{ROLL_BESKRIVNING[r]}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="mt-9">
-        <h2 className="text-[15px] font-semibold">Roller från Microsoft Entra</h2>
-        <p className="mt-1 max-w-[640px] text-[13.5px] leading-[1.5] text-[var(--nw-muted)]">
-          {entraFinns() ? "Inloggning med Microsoft är påslagen." : "Inloggning med Microsoft slås på när appen är registrerad i ert Entra."} En approll som heter{" "}
-          <code className="rounded bg-[#F4F4F2] px-1 py-0.5 text-[12.5px]">{inne.company.id}.designer</code> ger rollen direkt. En grupp kopplas här med sitt id.
-        </p>
-        {egna.length ? (
-          <ul className="mt-3 divide-y divide-[var(--nw-line)] rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
+        <Kort rubrik="Microsoft Entra" slut={entraFinns() ? <span className="m-marke m-gron">Påslagen</span> : <span className="m-marke">Inte påslagen</span>}>
+          <ul>
             {egna.map((k) => (
-              <li key={k.value} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                <span className="min-w-0">
-                  <span className="block truncate font-mono text-[13px]">{k.value}</span>
-                  <span className="block text-[13px] text-[var(--nw-muted)]">{ROLL_NAMN[k.role]}</span>
-                </span>
+              <li key={k.value} className="m-rad grid-cols-[minmax(0,1fr)_auto_36px]">
+                <span className="truncate font-mono text-[13px]">{k.value}</span>
+                <span className="m-dam">{ROLL_NAMN[k.role]}</span>
                 <EntraTaBort varde={k.value} />
               </li>
             ))}
           </ul>
-        ) : null}
-        <div className="mt-3">
-          <EntraNy />
-        </div>
-      </section>
+          <div className="border-t border-[var(--m-line)] px-6 py-5">
+            <EntraNy />
+          </div>
+        </Kort>
+      </div>
 
-      <section className="mt-9 pb-4">
-        <h2 className="text-[15px] font-semibold">Senaste händelserna</h2>
+      <Kort rubrik="Händelser">
         {handelser.length ? (
-          <ul className="mt-3 space-y-1.5 text-[13.5px]">
+          <ul>
             {handelser.map((h) => (
-              <li key={h.id} className="flex gap-3">
-                <span className="w-[110px] shrink-0 text-[var(--nw-muted)]">{datum(h.at)}</span>
-                <span>
+              <li key={h.id} className="m-rad min-h-[52px] grid-cols-[120px_minmax(0,1fr)]">
+                <span className="m-dam">{datum(h.at)}</span>
+                <span className="text-[14px]">
                   {h.email ?? "Okänd"} {HANDELSE[h.action] ?? h.action}
                   {h.action === "bolag" ? ` ${inne.company.name}` : ""}
                   {h.target && namn.has(h.target) && h.target !== h.user_id ? ` (${namn.get(h.target)})` : ""}
@@ -136,9 +121,9 @@ export default async function Anvandare() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-[13.5px] text-[var(--nw-muted)]">Inga ännu.</p>
+          <p className="m-tomt">Inga än.</p>
         )}
-      </section>
+      </Kort>
     </div>
   );
 }

@@ -12,12 +12,12 @@ export function MerchKnapp({ vad, ghost, disabled }: { vad: keyof typeof ACTIONS
   return (
     <div className="flex min-w-0 flex-col items-start gap-1.5">
       <form action={action}>
-        <button type="submit" disabled={running || disabled} className={`nw-btn ${ghost ? "nw-btn-ghost" : ""} disabled:opacity-50`}>
+        <button type="submit" disabled={running || disabled} className={ghost ? "m-knapp-tyst" : "m-knapp"}>
           {running ? a.busy : a.label}
         </button>
       </form>
       {state.error || state.done ? (
-        <p role="status" className={`max-w-[52ch] text-[12.5px] ${state.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={`max-w-[52ch] text-[12.5px] font-semibold ${state.error ? "text-[var(--m-danger)]" : "text-[var(--m-gron)]"}`}>
           {state.error ?? state.done}
         </p>
       ) : null}

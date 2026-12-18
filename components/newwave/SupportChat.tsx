@@ -71,14 +71,14 @@ export function SupportChat({ clubId }: { clubId: string }) {
   };
 
   return (
-    <div className="rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
-      <div className="min-h-[280px] space-y-3 p-4 sm:p-5" aria-live="polite">
+    <div className="m-kort overflow-hidden">
+      <div className="min-h-[320px] space-y-3 p-5 sm:p-6" aria-live="polite">
         {messages.length === 0 ? (
           <div>
-            <p className="text-[14.5px] text-[var(--nw-ink)]">Hej! Vad kan jag hjälpa er med?</p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <p className="m-rubrik2">Hej! Vad kan jag hjälpa er med?</p>
+            <div className="m-val mt-5">
               {STARTERS.map((s) => (
-                <button key={s} type="button" onClick={() => ask(s)} className="nw-chip h-9 max-w-full px-3.5 text-[13px] hover:border-[var(--nw-ink)]">
+                <button key={s} type="button" onClick={() => ask(s)} className="max-w-full">
                   <span className="truncate">{s}</span>
                 </button>
               ))}
@@ -88,8 +88,8 @@ export function SupportChat({ clubId }: { clubId: string }) {
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[14.5px] leading-relaxed [overflow-wrap:anywhere] ${
-                m.role === "user" ? "whitespace-pre-line bg-[var(--club)] text-white" : "bg-[var(--nw-soft)] text-[var(--nw-ink)]"
+              className={`max-w-[85%] rounded-[18px] px-4 py-2.5 text-[14.5px] leading-relaxed [overflow-wrap:anywhere] ${
+                m.role === "user" ? "whitespace-pre-line bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "bg-[var(--m-tint)] text-[var(--m-ink)]"
               }`}
             >
               {m.role === "user" ? m.content : <Rich text={m.content} />}
@@ -98,31 +98,29 @@ export function SupportChat({ clubId }: { clubId: string }) {
         ))}
         {busy ? (
           <div className="flex justify-start">
-            <span className="inline-flex gap-1 rounded-2xl bg-[var(--nw-soft)] px-4 py-3.5" aria-label="Supporten skriver">
+            <span className="inline-flex gap-1 rounded-[18px] bg-[var(--m-tint)] px-4 py-3.5" aria-label="Supporten skriver">
               {[0, 1, 2].map((d) => (
-                <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--nw-muted)]" style={{ animationDelay: `${d * 150}ms` }} />
+                <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--m-muted)]" style={{ animationDelay: `${d * 150}ms` }} />
               ))}
             </span>
           </div>
         ) : null}
-        {error ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="m-fel">
+            {error}
+          </p>
+        ) : null}
         <div ref={end} />
       </div>
       <form
-        className="flex gap-2 border-t border-[var(--nw-line)] p-3"
+        className="flex gap-2 border-t border-[var(--m-line)] p-3 sm:p-4"
         onSubmit={(e) => {
           e.preventDefault();
           void ask(input);
         }}
       >
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Skriv en fråga…"
-          aria-label="Fråga till supporten"
-          className="h-11 min-w-0 flex-1 rounded-full bg-[var(--nw-soft)] px-5 text-[16px] outline-none focus:ring-2 focus:ring-[var(--club)] sm:text-[14.5px]"
-        />
-        <button type="submit" className="nw-btn shrink-0" disabled={busy || !input.trim()}>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Skriv en fråga…" aria-label="Fråga till supporten" className="m-in min-w-0 flex-1 rounded-[var(--m-r-pill)] px-5 text-[16px] sm:text-[14.5px]" />
+        <button type="submit" className="m-knapp shrink-0" disabled={busy || !input.trim()}>
           Skicka
         </button>
       </form>

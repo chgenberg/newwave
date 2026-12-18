@@ -9,6 +9,7 @@ import { nwProduct } from "@/lib/newwave/catalog";
 import { OCCASIONS, type OccasionId, offeredOccasions } from "@/lib/newwave/occasions";
 import { luminance } from "@/lib/newwave/theme";
 import { BUILDER_STEPS, SHOP_CATALOG, SHOP_PACKS, costPrice, fromPrice, sek, stepsDone, type BuilderStep, type Reseller } from "@/lib/newwave/reseller";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { call, readDataUrl } from "./api";
 import { ResellerShare } from "./ShareShop";
 import { ShopPreview } from "./ShopPreview";
@@ -61,63 +62,56 @@ export function ShopBuilder({ initial, initialStep, ws }: Props) {
   const set = <K extends keyof Reseller>(k: K, v: Reseller[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   return (
-    <div className="nw-page">
-      <p className="text-[13px] text-[var(--nw-muted)]">
-        <Link href="/newwave/shop/butiken" className="hover:text-[var(--nw-ink)]">
-          ← Butiken
-        </Link>
-      </p>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Redigera {saved.texts.shopName || saved.name}</h1>
-        <Link href="/newwave/shop/butiken/ny" className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+    <div className="m-sida">
+      <Sidhuvud oga="Försäljning" titel={`Redigera ${saved.texts.shopName || saved.name}`}>
+        <Link href="/newwave/shop/butiken/ny" className="m-knapp-tyst">
           Bygg om från webbplatsen
         </Link>
+      </Sidhuvud>
+
+      <div className="m-verktyg">
+        <div role="tablist" aria-label="Redigera butiken" className="m-filter max-w-full flex-nowrap overflow-x-auto">
+          {BUILDER_STEPS.map((s) => {
+            const on = s.id === step;
+            return (
+              <button key={s.id} type="button" role="tab" aria-selected={on} onClick={() => go(s.id)} className="shrink-0 whitespace-nowrap">
+                <span className={`grid h-4 w-4 place-items-center rounded-full text-[9.5px] font-bold ${done[s.id] ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "shadow-[inset_0_0_0_1px_currentColor] opacity-50"}`} aria-hidden>
+                  {done[s.id] ? "✓" : ""}
+                </span>
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div role="tablist" aria-label="Redigera butiken" className="mt-5 flex gap-1 overflow-x-auto border-b border-[var(--nw-line)]">
-        {BUILDER_STEPS.map((s) => {
-          const on = s.id === step;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => go(s.id)}
-              className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[13.5px] transition-colors ${on ? "border-[var(--club)] font-semibold text-[var(--nw-ink)]" : "border-transparent text-[var(--nw-muted)] hover:text-[var(--nw-ink)]"}`}
-            >
-              <span className={`grid h-4.5 w-4.5 place-items-center rounded-full text-[10px] font-bold ${done[s.id] ? "bg-[var(--club)] text-white" : "border border-[var(--nw-line)]"}`} aria-hidden>
-                {done[s.id] ? "✓" : ""}
-              </span>
-              {s.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-7 grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="min-w-0" role="tabpanel">
+      <div className="grid gap-[14px] xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="grid min-w-0 content-start gap-[14px]" role="tabpanel">
           {step === "varumarke" ? <BrandStep draft={draft} set={set} /> : null}
           {step === "hemsidan" ? <PageStep draft={draft} set={set} onFocus={setFocus} /> : null}
           {step === "sortiment" ? <RangeStep draft={draft} set={set} onFocus={setFocus} /> : null}
           {step === "publicera" ? <PublishStep saved={saved} dirty={dirty} onSaved={apply} ws={ws} /> : null}
 
-          {error ? <p className="mt-4 text-[13px] text-[#B42318]">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="m-fel">
+              {error}
+            </p>
+          ) : null}
           {step !== "publicera" ? (
-            <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-[var(--nw-line)] pt-5">
-              <button type="button" disabled={busy || !dirty} onClick={save} className="nw-btn nw-club-btn disabled:opacity-50">
+            <div className="m-kort flex flex-wrap items-center gap-3 px-5 py-4">
+              <button type="button" disabled={busy || !dirty} onClick={save} className="m-knapp">
                 {busy ? "Sparar…" : dirty ? "Spara" : "Allt är sparat"}
               </button>
               {dirty ? (
-                <button type="button" onClick={() => setDraft(saved)} className="nw-hit text-[13px] text-[var(--nw-muted)] underline underline-offset-4">
+                <button type="button" onClick={() => setDraft(saved)} className="m-lank">
                   Ångra
                 </button>
               ) : null}
-              {saved.status === "publicerad" && dirty ? <span className="text-[12.5px] text-[var(--nw-faint)]">Butiken är live, så det ni sparar syns direkt.</span> : null}
+              {saved.status === "publicerad" && dirty ? <span className="m-dam">Butiken är live – det ni sparar syns direkt.</span> : null}
             </div>
           ) : null}
         </div>
-        <div className="min-w-0 xl:sticky xl:top-24 xl:self-start">
+        <div className="min-w-0 xl:sticky xl:top-6 xl:self-start">
           <ShopPreview shop={draft} focus={step === "hemsidan" || step === "sortiment" ? focus : undefined} />
         </div>
       </div>
@@ -127,12 +121,15 @@ export function ShopBuilder({ initial, initialStep, ws }: Props) {
 
 type StepProps = { draft: Reseller; set: <K extends keyof Reseller>(k: K, v: Reseller[K]) => void };
 
+/** Ett avsnitt i redigeringen: ett kort med rubrik (mallen). `text` bara där den behövs, t.ex. vad priserna gäller. */
 function Section({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) {
   return (
-    <section className="mb-7">
-      <h2 className="text-[16px] font-semibold text-[var(--nw-ink)]">{title}</h2>
-      {text ? <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">{text}</p> : null}
-      <div className="mt-3">{children}</div>
+    <section className="m-kort p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="m-rubrik2">{title}</h2>
+        {text ? <p className="m-dam text-[12.5px]">{text}</p> : null}
+      </div>
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
@@ -182,18 +179,18 @@ function BrandStep({ draft, set }: StepProps) {
   };
 
   return (
-    <div>
-      <Section title="Logga" text="PNG, JPG eller SVG. Vi tar bort bakgrunden och gör en ljus version till mörka produkter.">
+    <>
+      <Section title="Logga">
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex h-28 items-center justify-center rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-4">
+          <div className="flex h-28 items-center justify-center rounded-[var(--m-r-sm)] bg-[var(--m-bild)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
             {draft.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={draft.logo} alt="Logga på ljus botten" className="max-h-full max-w-full object-contain" />
             ) : (
-              <span className="text-[13px] text-[var(--nw-faint)]">Ingen logga än</span>
+              <span className="m-dam">Ingen logga än</span>
             )}
           </div>
-          <div className="flex h-28 items-center justify-center rounded-[var(--nw-radius)] bg-[#141414] p-4">
+          <div className="flex h-28 items-center justify-center rounded-[var(--m-r-sm)] bg-[var(--m-stor-bg)] p-4">
             {draft.logoDark || draft.logo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={draft.logoDark || draft.logo} alt="Logga på mörk botten" className="max-h-full max-w-full object-contain" />
@@ -201,57 +198,62 @@ function BrandStep({ draft, set }: StepProps) {
           </div>
         </div>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} aria-label="Välj loggfil" />
-        <button type="button" onClick={() => file.current?.click()} disabled={busy} className="nw-btn nw-btn-ghost mt-3 disabled:opacity-50">
+        <button type="button" onClick={() => file.current?.click()} disabled={busy} className="m-knapp-tyst m-liten mt-4">
           {busy ? "Laddar upp…" : draft.logo ? "Byt logga" : "Ladda upp loggan"}
         </button>
-        {note ? <p className="mt-3 rounded-xl bg-[#DFF5E7] px-4 py-3 text-[13.5px] text-[#17703A]">{note}</p> : null}
-        {error ? <p className="mt-3 rounded-xl bg-[#FDECEC] px-4 py-3 text-[13.5px] text-[#B42318]">{error}</p> : null}
+        {note ? (
+          <p role="status" className="mt-4 rounded-[var(--m-r-sm)] bg-[var(--m-gron-bg)] px-4 py-3 text-[13.5px] text-[var(--m-gron)]">
+            {note}
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="m-fel mt-4">
+            {error}
+          </p>
+        ) : null}
       </Section>
 
-      <Section title="Grafisk profil" text="Har ni en brandbook som PDF? AI:n läser färger, typsnitt och regler för tryck, och de följer med in i designstudion.">
+      <Section title="Grafisk profil">
         {book ? (
-          <div className="mb-3 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-4">
-            <p className="truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{book.file}</p>
+          <div className="mb-4 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+            <div className="truncate text-[13.5px] font-semibold">{book.file}</div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {book.colors.map((c, i) => (
                 <span key={i} title={`${c.name} ${c.hex}`} className="h-6 w-6 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.1)]" style={{ background: c.hex }} />
               ))}
             </div>
-            <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
+            <p className="m-dam mt-2 text-[12.5px]">
               {[book.fonts.join(", "), book.rules.length ? `${book.rules.length} regler för tryck` : ""].filter(Boolean).join(" · ") || "Inga typsnitt eller regler angivna"}
             </p>
           </div>
         ) : null}
         <input ref={pdf} type="file" accept="application/pdf" className="sr-only" onChange={(e) => e.target.files?.[0] && readBook(e.target.files[0])} aria-label="Välj grafisk profil (PDF)" />
-        <button type="button" onClick={() => pdf.current?.click()} disabled={busy} className="nw-btn nw-btn-ghost disabled:opacity-50">
+        <button type="button" onClick={() => pdf.current?.click()} disabled={busy} className="m-knapp-tyst m-liten">
           {busy ? "Läser…" : book ? "Byt grafisk profil" : "Ladda upp grafisk profil"}
         </button>
       </Section>
 
-      <Section title="Företagsnamn">
-        <input value={draft.name} onChange={(e) => set("name", e.target.value)} className="nw-input w-full" maxLength={60} aria-label="Företagsnamn" />
-      </Section>
-
-      <Section title="Webbplats" text="Vill ni hämta allt på nytt från webbplatsen? Bygg om butiken på en minut.">
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input value={draft.website ?? ""} onChange={(e) => set("website", e.target.value)} placeholder="foretaget.se" className="nw-input min-w-0 sm:flex-1" aria-label="Webbplats" />
-          <Link href="/newwave/shop/butiken/ny" className="nw-btn nw-btn-ghost shrink-0">
-            Bygg om
-          </Link>
+      <section className="m-kort grid gap-5 p-6">
+        <div className="m-falt">
+          <label htmlFor="butik-foretag">Företagsnamn</label>
+          <input id="butik-foretag" value={draft.name} onChange={(e) => set("name", e.target.value)} maxLength={60} />
         </div>
-      </Section>
-    </div>
+        <div className="m-falt">
+          <label htmlFor="butik-webbplats">Webbplats</label>
+          <input id="butik-webbplats" value={draft.website ?? ""} onChange={(e) => set("website", e.target.value)} placeholder="foretaget.se" />
+        </div>
+      </section>
+    </>
   );
 }
 
 type TextField = { key: keyof Reseller["texts"]; label: string; max: number; rows?: number; placeholder?: string; type?: string; wide?: boolean };
 
 /** Hemsidans avsnitt i samma ordning som på sidan; `focus` är avsnittet förhandsvisningen visar. */
-const PAGE_SECTIONS: { focus: string; title: string; text: string; fields: TextField[] }[] = [
+const PAGE_SECTIONS: { focus: string; title: string; fields: TextField[] }[] = [
   {
     focus: "hem",
     title: "Startsidan",
-    text: "Det kunderna ser först.",
     fields: [
       { key: "shopName", label: "Butikens namn", max: 60, wide: true },
       { key: "tagline", label: "Kort rad överst", max: 120, wide: true },
@@ -262,7 +264,6 @@ const PAGE_SECTIONS: { focus: string; title: string; text: string; fields: TextF
   {
     focus: "om",
     title: "Om oss",
-    text: "Berätta vilka ni är. En tom rad ger ett nytt stycke.",
     fields: [
       { key: "aboutTitle", label: "Rubrik", max: 80, placeholder: "Till exempel Profilkläder från västkusten sedan 2009", wide: true },
       { key: "about", label: "Text", max: 1500, rows: 7, wide: true },
@@ -271,7 +272,6 @@ const PAGE_SECTIONS: { focus: string; title: string; text: string; fields: TextF
   {
     focus: "kontakt",
     title: "Kontakt",
-    text: "Visas i kontaktrutan och sidfoten.",
     fields: [
       { key: "email", label: "E-post", max: 120, type: "email" },
       { key: "phone", label: "Telefon", max: 40, type: "tel" },
@@ -289,31 +289,32 @@ const COLORS: { key: keyof Reseller["theme"]; label: string }[] = [
 
 function PageStep({ draft, set, onFocus }: StepProps & { onFocus: (section: string) => void }) {
   return (
-    <div>
+    <>
       {PAGE_SECTIONS.map((s) => (
         <div key={s.focus} onFocus={() => onFocus(s.focus)}>
-          <Section title={s.title} text={s.text}>
-            {s.focus === "om" && draft.brandbook?.tone ? <p className="mb-3 rounded-xl bg-[var(--nw-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--nw-muted)]">Tonen i er grafiska profil: {draft.brandbook.tone}</p> : null}
-            <div className="grid gap-3 sm:grid-cols-2">
+          <Section title={s.title}>
+            {s.focus === "om" && draft.brandbook?.tone ? <p className="m-dam mb-4 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] px-3.5 py-2.5 text-[12.5px]">Tonen i er grafiska profil: {draft.brandbook.tone}</p> : null}
+            <div className="grid gap-4 sm:grid-cols-2">
               {s.fields.map((f) => {
                 const value = draft.texts[f.key] ?? "";
                 const change = (v: string) => set("texts", { ...draft.texts, [f.key]: v });
+                const id = `butik-${f.key}`;
                 return (
-                  <label key={f.key} className={`block min-w-0 text-[13px] font-medium text-[var(--nw-ink)] ${f.wide ? "sm:col-span-2" : ""}`}>
-                    <span className="flex items-baseline justify-between gap-2">
-                      {f.label}
+                  <div key={f.key} className={`m-falt min-w-0 ${f.wide ? "sm:col-span-2" : ""}`}>
+                    <span className="m-falt-namn flex items-baseline justify-between gap-2">
+                      <label htmlFor={id}>{f.label}</label>
                       {f.rows ? (
-                        <span className="text-[11.5px] font-normal text-[var(--nw-faint)]">
+                        <span className="tracking-normal">
                           {value.length}/{f.max}
                         </span>
                       ) : null}
                     </span>
                     {f.rows ? (
-                      <textarea value={value} rows={f.rows} maxLength={f.max} placeholder={f.placeholder} onChange={(e) => change(e.target.value)} className="nw-input mt-1.5 w-full resize-y" />
+                      <textarea id={id} value={value} rows={f.rows} maxLength={f.max} placeholder={f.placeholder} onChange={(e) => change(e.target.value)} className="resize-y py-3" />
                     ) : (
-                      <input type={f.type ?? "text"} value={value} maxLength={f.max} placeholder={f.placeholder} onChange={(e) => change(e.target.value)} className="nw-input mt-1.5 w-full" />
+                      <input id={id} type={f.type ?? "text"} value={value} maxLength={f.max} placeholder={f.placeholder} onChange={(e) => change(e.target.value)} />
                     )}
-                  </label>
+                  </div>
                 );
               })}
             </div>
@@ -323,24 +324,24 @@ function PageStep({ draft, set, onFocus }: StepProps & { onFocus: (section: stri
       <div onFocus={() => onFocus("hem")}>
         <ColorSection draft={draft} set={set} />
       </div>
-    </div>
+    </>
   );
 }
 
 function ColorSection({ draft, set }: StepProps) {
   return (
-    <Section title="Färger" text="Hämtade från loggan och den grafiska profilen. Klicka på en färg för att ändra.">
+    <Section title="Färger">
       <div className="grid grid-cols-3 gap-3">
         {COLORS.map((c) => (
-          <label key={c.key} className="block min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-3">
-            <span className="relative block h-14 overflow-hidden rounded-xl border border-black/10" style={{ background: draft.theme[c.key] }}>
+          <label key={c.key} className="block min-w-0 rounded-[var(--m-r-sm)] p-3 shadow-[inset_0_0_0_1px_var(--m-line)]">
+            <span className="relative block h-14 overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_var(--m-line)]" style={{ background: draft.theme[c.key] }}>
               <input type="color" value={draft.theme[c.key]} onChange={(e) => set("theme", { ...draft.theme, [c.key]: e.target.value.toUpperCase() })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={c.label} />
             </span>
-            <span className="mt-2 block truncate text-[12.5px] font-medium text-[var(--nw-ink)]">{c.label}</span>
+            <span className="mt-2 block truncate text-[13px] font-semibold">{c.label}</span>
             <input
               value={draft.theme[c.key]}
               onChange={(e) => /^#[0-9A-Fa-f]{0,6}$/.test(e.target.value) && set("theme", { ...draft.theme, [c.key]: e.target.value.toUpperCase() })}
-              className="mt-0.5 w-full bg-transparent text-[12px] text-[var(--nw-muted)] outline-none"
+              className="mt-0.5 w-full bg-transparent font-mono text-[12px] text-[var(--m-muted)] outline-none"
               aria-label={`${c.label}, hex`}
             />
           </label>
@@ -362,8 +363,8 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
   const packs = SHOP_PACKS.map((p) => ({ ...p, products: p.products.filter((id) => catalog.includes(id)) })).filter((p) => p.products.length);
 
   return (
-    <div>
-      <Section title="Börja från ett paket" text="Sortiment som brukar sälja till kundgruppen, med ett påslag som passar. Ändra fritt efteråt.">
+    <>
+      <Section title="Börja från ett paket">
         <ul className="grid gap-2 sm:grid-cols-2">
           {packs.map((pk) => {
             const on = sameSet(pk.products, products) && pk.markup === markup;
@@ -373,21 +374,23 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
                   type="button"
                   aria-pressed={on}
                   onClick={() => onChange({ products: pk.products, markup: pk.markup })}
-                  className={`flex w-full items-center gap-3 rounded-[var(--nw-radius)] border-2 p-3 text-left transition-colors ${on ? "border-[var(--club)] bg-[var(--club-soft)]" : "border-[var(--nw-line)] hover:border-[var(--nw-ink)]"}`}
+                  className={`flex w-full items-center gap-3 rounded-[var(--m-r-sm)] p-3 text-left transition-shadow ${on ? "shadow-[inset_0_0_0_2px_var(--m-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line)] hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}
                 >
                   <span className="flex shrink-0 -space-x-4">
                     {pk.products.slice(0, 2).map((id) => {
                       const p = nwProduct(id);
                       return p ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img key={id} src={p.photo} alt="" className="h-11 w-11 rounded-xl border-2 border-white bg-[#F4F4F2] object-contain" loading="lazy" />
+                        <span key={id} className="m-bild h-11 w-11 p-0.5 shadow-[0_0_0_2px_var(--m-surface),inset_0_0_0_1px_var(--m-line)]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={p.photo} alt="" loading="lazy" />
+                        </span>
                       ) : null;
                     })}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] font-semibold leading-tight text-[var(--nw-ink)]">{pk.name}</span>
-                    <span className="mt-0.5 block text-[12.5px] leading-snug text-[var(--nw-muted)]">{pk.text}</span>
-                    <span className="mt-0.5 block text-[12px] font-medium text-[var(--nw-ink)]">
+                    <span className="block text-[14px] font-semibold leading-tight">{pk.name}</span>
+                    <span className="m-dam mt-0.5 block text-[12.5px] leading-snug">{pk.text}</span>
+                    <span className="mt-0.5 block text-[12px] font-semibold">
                       {pk.products.length} produkter · +{pk.markup} %
                     </span>
                   </span>
@@ -398,65 +401,71 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
         </ul>
       </Section>
 
-      <Section title="Ert påslag" text="Läggs på New Waves cirkapriser. Kunden ser bara ert pris.">
-        <div className="flex items-center gap-4 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4">
-          <input type="range" min={-10} max={40} step={1} value={markup} onChange={(e) => onChange({ markup: Number(e.target.value) })} className="min-w-0 flex-1 accent-[var(--club)]" aria-label="Påslag i procent" />
-          <span className="nw-club-heading w-16 shrink-0 text-right text-[22px] text-[var(--club)]">
+      <Section title="Ert påslag">
+        <div className="flex items-center gap-4">
+          <input type="range" min={-10} max={40} step={1} value={markup} onChange={(e) => onChange({ markup: Number(e.target.value) })} className="min-w-0 flex-1 accent-[var(--m-accent)]" aria-label="Påslag i procent" />
+          <span className="m-tal w-20 shrink-0 text-right text-[26px]">
             {markup > 0 ? "+" : ""}
             {markup} %
           </span>
         </div>
       </Section>
 
-      <Section title={`Prislista (${rows.length} produkter)`} text="Per styck vid 100 st med standardtryck, exkl. moms.">
+      <section className="m-kort m-lista">
+        <div className="m-list-huvud flex-wrap">
+          <h2 className="m-rubrik2">Prislista ({rows.length} produkter)</h2>
+          <p className="m-dam text-[12.5px]">Per styck vid 100 st med standardtryck, exkl. moms.</p>
+        </div>
         {rows.length ? (
-          <div className="overflow-hidden rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
-            <table className="w-full text-[13px]">
-              <thead className="bg-[var(--nw-soft)] text-left text-[12px] text-[var(--nw-muted)]">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Produkt</th>
-                  <th className="px-3 py-2 text-right font-medium">Kunden betalar</th>
-                  <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">New Wave</th>
-                  <th className="px-3 py-2 text-right font-medium">Ni tjänar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--nw-line)]">
-                {rows.map((p) => {
-                  const price = fromPrice(p, markup);
-                  const cost = costPrice(p);
-                  return (
-                    <tr key={p.id}>
-                      <td className="truncate px-3 py-2 text-[var(--nw-ink)]">{p.name}</td>
-                      <td className="px-3 py-2 text-right font-medium text-[var(--nw-ink)]">{sek(price)}</td>
-                      <td className="hidden px-3 py-2 text-right text-[var(--nw-muted)] sm:table-cell">{sek(cost)}</td>
-                      <td className={`px-3 py-2 text-right font-semibold ${price - cost > 0 ? "text-[#17703A]" : "text-[#B42318]"}`}>{sek(price - cost)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <table className="m-tabell [&_td]:h-12">
+            <thead>
+              <tr>
+                <th>Produkt</th>
+                <th className="text-right">Kunden betalar</th>
+                <th className="hidden text-right sm:table-cell">New Wave</th>
+                <th className="text-right">Ni tjänar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => {
+                const price = fromPrice(p, markup);
+                const cost = costPrice(p);
+                return (
+                  <tr key={p.id}>
+                    <td className="max-w-0 truncate">{p.name}</td>
+                    <td className="m-num text-right font-semibold">{sek(price)}</td>
+                    <td className="m-num hidden text-right text-[var(--m-muted)] sm:table-cell">{sek(cost)}</td>
+                    <td className={`m-num text-right font-semibold ${price - cost > 0 ? "text-[var(--m-gron)]" : "text-[var(--m-danger)]"}`}>{sek(price - cost)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         ) : (
-          <p className="text-[13px] text-[var(--nw-muted)]">Välj ett paket eller produkter nedan.</p>
+          <p className="m-tomt">Välj ett paket eller produkter nedan.</p>
         )}
-      </Section>
+      </section>
 
-      <details className="group mb-7 rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[14px] font-semibold text-[var(--nw-ink)] [&::-webkit-details-marker]:hidden">
-          Välj produkter själv ({products.length} av {all.length})
-          <span aria-hidden className="text-[var(--nw-muted)] transition-transform group-open:rotate-180">
-            ▾
+      <details className="group m-kort">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-6 py-5 [&::-webkit-details-marker]:hidden">
+          <span className="m-rubrik2">
+            Välj produkter själv <span className="m-dam font-normal">({products.length} av {all.length})</span>
+          </span>
+          <span aria-hidden className="m-rund transition-transform group-open:rotate-180">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </span>
         </summary>
-        <div className="flex flex-col gap-6 px-4 pb-4">
+        <div className="flex flex-col gap-6 border-t border-[var(--m-line)] px-6 py-5">
           {categories.map((c) => {
             const items = all.filter((p) => p.category === c);
             const every = items.every((p) => chosen.has(p.id));
             return (
               <div key={c}>
-                <div className="mb-2 flex items-center justify-between">
-                  <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">{c}</p>
-                  <button type="button" onClick={() => toggle(items.map((p) => p.id), !every)} className="nw-hit text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <p className="m-oga-utan">{c}</p>
+                  <button type="button" onClick={() => toggle(items.map((p) => p.id), !every)} className="m-lank text-[12.5px]">
                     {every ? "Ta bort alla" : "Välj alla"}
                   </button>
                 </div>
@@ -469,12 +478,14 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
                           type="button"
                           aria-pressed={on}
                           onClick={() => toggle([p.id], !on)}
-                          className={`relative block w-full overflow-hidden rounded-2xl border-2 text-left transition-colors ${on ? "border-[var(--club)]" : "border-transparent hover:border-[var(--nw-line)]"}`}
+                          className={`relative block w-full overflow-hidden rounded-[var(--m-r-sm)] text-left transition-shadow ${on ? "shadow-[inset_0_0_0_2px_var(--m-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line)] hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.photo} alt="" className="aspect-square w-full bg-[#F4F4F2] object-contain" loading="lazy" />
-                          <span className={`absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${on ? "bg-[var(--club)] text-white" : "border border-[var(--nw-line)] bg-white"}`}>{on ? "✓" : ""}</span>
-                          <span className="block truncate px-2 pb-2 pt-1.5 text-[12px] font-medium text-[var(--nw-ink)]">{p.name}</span>
+                          <span className="m-bild aspect-square w-full p-1.5">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={p.photo} alt="" loading="lazy" />
+                          </span>
+                          <span className={`absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${on ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "bg-[var(--m-surface)] shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}>{on ? "✓" : ""}</span>
+                          <span className="block truncate px-2 pb-2 pt-1 text-[12px] font-semibold">{p.name}</span>
                         </button>
                       </li>
                     );
@@ -485,14 +496,14 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
           })}
         </div>
       </details>
-    </div>
+    </>
   );
 }
 
 function RangeStep({ draft, set, onFocus }: StepProps & { onFocus: (section: string | undefined) => void }) {
   return (
     <>
-      <div onFocusCapture={() => onFocus(undefined)} onPointerDownCapture={() => onFocus(undefined)}>
+      <div className="grid gap-[14px]" onFocusCapture={() => onFocus(undefined)} onPointerDownCapture={() => onFocus(undefined)}>
         <RangePicker
           products={draft.products}
           markup={draft.markup}
@@ -514,7 +525,7 @@ function OccasionSection({ draft, set }: StepProps) {
   const on = new Set(offeredOccasions(draft).map((o) => o.id));
   const toggle = (id: OccasionId) => set("occasions", OCCASIONS.filter((o) => (o.id === id ? !on.has(id) : on.has(o.id))).map((o) => o.id));
   return (
-    <Section title="Event i butiken" text="Kunderna väljer tillfälle, lägger till sin logga och får en hel kollektion att designa och beställa. Produkterna följer med tillfället.">
+    <Section title="Event i butiken">
       <ul className="grid gap-2 sm:grid-cols-2">
         {OCCASIONS.map((o) => {
           const active = on.has(o.id);
@@ -525,17 +536,17 @@ function OccasionSection({ draft, set }: StepProps) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => toggle(o.id)}
-                className={`flex w-full items-center gap-3 rounded-2xl border p-2 text-left transition-colors ${active ? "border-[var(--club)] bg-white" : "border-[var(--nw-line)] bg-[var(--nw-soft)] opacity-70 hover:opacity-100"}`}
+                className={`flex w-full items-center gap-3 rounded-[var(--m-r-sm)] p-2 text-left transition-[box-shadow,opacity] ${active ? "shadow-[inset_0_0_0_2px_var(--m-accent)]" : "opacity-60 shadow-[inset_0_0_0_1px_var(--m-line)] hover:opacity-100"}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={o.scene} alt="" className="h-12 w-[72px] shrink-0 rounded-xl object-cover" loading="lazy" />
+                <img src={o.scene} alt="" className="h-12 w-[72px] shrink-0 rounded-[10px] object-cover" loading="lazy" />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold text-[var(--nw-ink)]">{o.name}</span>
-                  <span className="block truncate text-[12px] text-[var(--nw-muted)]" title={outside ? `${outside} av produkterna ligger inte i sortimentet men kan beställas för tillfället` : undefined}>
+                  <span className="block text-[14px] font-semibold">{o.name}</span>
+                  <span className="m-dam block truncate text-[12px]" title={outside ? `${outside} av produkterna ligger inte i sortimentet men kan beställas för tillfället` : undefined}>
                     {o.products.length} produkter{outside ? ` · ${outside} nya` : ""}
                   </span>
                 </span>
-                <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${active ? "bg-[var(--club)] text-white" : "border border-[var(--nw-line)]"}`} aria-hidden>
+                <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${active ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`} aria-hidden>
                   {active ? "✓" : ""}
                 </span>
               </button>
@@ -543,7 +554,7 @@ function OccasionSection({ draft, set }: StepProps) {
           );
         })}
       </ul>
-      {on.size ? null : <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Inga tillfällen valda. Event-delen syns inte i butiken.</p>}
+      {on.size ? null : <p className="m-dam mt-3 text-[12.5px]">Inga tillfällen valda. Event-delen syns inte i butiken.</p>}
     </Section>
   );
 }
@@ -576,49 +587,61 @@ function PublishStep({ saved, dirty, onSaved, ws }: { saved: Reseller; dirty: bo
 
   if (live)
     return (
-      <div>
-        <Section title="Butiken är live" text="Dela den med kunderna. Varje förfrågan hamnar under Offerter.">
-          <ResellerShare shop={saved} ws={ws} />
-        </Section>
-        <div className="flex flex-wrap items-center gap-3 border-t border-[var(--nw-line)] pt-5 text-[13px]">
+      <>
+        <h2 className="m-rubrik2 flex items-center gap-2.5">
+          <span className="m-prick" aria-hidden />
+          Butiken är live
+        </h2>
+        <ResellerShare shop={saved} ws={ws} />
+        <div className="m-kort flex flex-wrap items-center gap-3 px-5 py-4 text-[13.5px]">
           {confirm ? (
             <>
-              <span className="text-[var(--nw-ink)]">Kunderna kommer inte åt butiken förrän ni publicerar igen.</span>
-              <button type="button" onClick={toggle} disabled={busy} className="nw-btn nw-btn-ghost disabled:opacity-50">
+              <span>Kunderna kommer inte åt butiken förrän ni publicerar igen.</span>
+              <button type="button" onClick={toggle} disabled={busy} className="m-knapp-tyst m-liten m-fara">
                 {busy ? "Avpublicerar…" : "Ja, avpublicera"}
               </button>
-              <button type="button" onClick={() => setConfirm(false)} className="nw-hit text-[var(--nw-muted)] underline underline-offset-4">
+              <button type="button" onClick={() => setConfirm(false)} className="m-lank">
                 Avbryt
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => setConfirm(true)} className="nw-hit text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
+            <button type="button" onClick={() => setConfirm(true)} className="m-lank text-[var(--m-muted)]">
               Avpublicera butiken
             </button>
           )}
         </div>
-        {error ? <p className="mt-2 text-[13px] text-[#B42318]">{error}</p> : null}
-      </div>
+        {error ? (
+          <p role="alert" className="m-fel">
+            {error}
+          </p>
+        ) : null}
+      </>
     );
 
   return (
-    <div>
-      <Section title="Klart att publicera?" text="När butiken är publicerad kan era kunder designa och begära offert.">
-        <ul className="divide-y divide-[var(--nw-line)] rounded-[var(--nw-radius)] border border-[var(--nw-line)]">
+    <>
+      <Section title="Klart att publicera?">
+        <ul className="-mx-6 -mb-6">
           {checks.map((c) => (
-            <li key={c.label} className="flex items-center gap-3 px-4 py-3 text-[14px]">
-              <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${c.ok ? "bg-[var(--club)] text-white" : "border border-[var(--nw-line)]"}`}>{c.ok ? "✓" : ""}</span>
-              <span className={c.ok ? "text-[var(--nw-ink)]" : "text-[var(--nw-muted)]"}>{c.label}</span>
-              {!c.ok ? <span className="ml-auto text-[12px] text-[var(--nw-faint)]">{c.optional ? "Valfritt" : "Saknas"}</span> : null}
+            <li key={c.label} className="m-rad min-h-[56px] grid-cols-[20px_minmax(0,1fr)_auto] text-[14.5px]">
+              <span className={`grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ${c.ok ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}>{c.ok ? "✓" : ""}</span>
+              <span className={c.ok ? "" : "text-[var(--m-muted)]"}>{c.label}</span>
+              {!c.ok ? <span className={`m-marke ${c.optional ? "m-gra" : "m-orange"}`}>{c.optional ? "Valfritt" : "Saknas"}</span> : <span />}
             </li>
           ))}
         </ul>
       </Section>
-      {dirty ? <p className="mb-4 text-[13px] text-[var(--nw-muted)]">Ni har osparade ändringar – spara dem först.</p> : null}
-      <button type="button" onClick={toggle} disabled={busy || !ready || dirty} className="nw-btn nw-club-btn disabled:opacity-40">
-        {busy ? "Publicerar…" : "Publicera butiken"}
-      </button>
-      {error ? <p className="mt-2 text-[13px] text-[#B42318]">{error}</p> : null}
-    </div>
+      {dirty ? <p className="m-dam">Ni har osparade ändringar – spara dem först.</p> : null}
+      <div>
+        <button type="button" onClick={toggle} disabled={busy || !ready || dirty} className="m-knapp">
+          {busy ? "Publicerar…" : "Publicera butiken"}
+        </button>
+      </div>
+      {error ? (
+        <p role="alert" className="m-fel">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }

@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { KONTO_SCHEMA } from "@/lib/konto/schema";
+import { REGISTER_SCHEMA } from "@/lib/register/schema";
+import { MATERIAL_SCHEMA } from "./materialSchema";
+import { B2B_SCHEMA } from "@/lib/b2b/schema";
+import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
 
 /**
  * Postgres för POC-flödet. Poolen och schemat cachas på globalThis, så att de överlever omladdning i dev. Tabellerna
@@ -140,12 +144,20 @@ CREATE TABLE IF NOT EXISTS hub_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ${KONTO_SCHEMA}
+${REGISTER_SCHEMA}
+${MATERIAL_SCHEMA}
+${B2B_SCHEMA}
+${FORSLAG_SCHEMA}
 -- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE designs SET company_id = 'craft' WHERE company_id IS NULL;
 ALTER TABLE designs ALTER COLUMN company_id SET DEFAULT 'craft';
 ALTER TABLE designs ALTER COLUMN company_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS designs_company ON designs (company_id, created_at DESC);
+-- Versionskedjan (lib/poc/versioner.ts): en ny version av en grunddesign pekar på kedjans första design.
+ALTER TABLE designs ADD COLUMN IF NOT EXISTS parent_id text REFERENCES designs(id) ON DELETE SET NULL;
+ALTER TABLE designs ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS designs_parent ON designs (parent_id) WHERE parent_id IS NOT NULL;
 -- En order hör till samma bolag som produkterna i den. Ordrar från innan konton infördes är Crafts.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE orders SET company_id = 'craft' WHERE company_id IS NULL;

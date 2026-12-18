@@ -1,10 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { TIP } from "./tip";
-
 const ICONS: Record<string, React.ReactNode> = {
   home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" />,
   spark: <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
@@ -34,96 +29,5 @@ export function Icon({ name, className = "h-[19px] w-[19px]" }: { name: string; 
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
       {ICONS[name]}
     </svg>
-  );
-}
-
-function useActive(base: string, overview: string[], home = base) {
-  const pathname = usePathname();
-  return (href: string) => (href === home ? pathname === home || overview.some((p) => pathname.startsWith(`${base}/${p}`)) : pathname.startsWith(href));
-}
-
-type Props = {
-  base: string;
-  /** Översiktens adress, om den inte är `base`. */
-  home?: string;
-  items: NavItem[];
-  label: string;
-  /** Undersidor som räknas till översikten, t.ex. "godkann". */
-  overview?: string[];
-  badge?: number;
-  /** Siffror per menyval, nyckel = href. */
-  badges?: Record<string, number>;
-};
-
-const SLIDE = { type: "spring", bounce: 0.16, duration: 0.55 } as const;
-
-const countFor = (item: NavItem, home: string, badge?: number, badges?: Record<string, number>) => badges?.[item.href] ?? (item.href === home ? badge : undefined);
-
-/** Portalens infällda meny med symboler, samma form som designstudions verktygsmeny. */
-export function DashRail({ base, home = base, items, label, overview = [], badge, badges }: Props) {
-  const active = useActive(base, overview, home);
-  return (
-    <nav aria-label={label} className="flex flex-col items-center gap-1 rounded-[22px] bg-[#F1F1EE] p-1.5 py-2.5 shadow-[inset_0_1px_3px_rgba(17,17,17,0.07),inset_0_0_0_1px_rgba(17,17,17,0.04)]">
-      {items.map((item) => {
-        const on = active(item.href);
-        const count = countFor(item, home, badge, badges);
-        return (
-          <Link key={item.href} href={item.href} aria-current={on ? "page" : undefined} aria-label={count ? `${item.label} (${count})` : item.label} className={`group relative grid h-11 w-11 place-items-center rounded-[14px] transition-colors duration-300 active:scale-95 ${on ? "text-[var(--club)]" : "text-[#55524B] hover:bg-white/70 hover:text-[#111]"}`}>
-            {on ? <motion.span layoutId={`${base}-rail`} transition={SLIDE} aria-hidden className="absolute inset-0 rounded-[14px] bg-white shadow-[0_1px_2px_rgba(17,17,17,0.08),0_6px_14px_-8px_rgba(17,17,17,0.35)]" /> : null}
-            <Icon name={item.icon} className="relative h-[19px] w-[19px]" />
-            {count ? <span className="absolute right-0.5 top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[var(--club)] px-1 text-[11px] font-semibold text-white">{count}</span> : null}
-            <span className={TIP}>{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Var i portalen man är, till toppraden. */
-export function DashCrumb({ base, home, items, overview = [] }: Pick<Props, "base" | "home" | "items" | "overview">) {
-  const active = useActive(base, overview, home);
-  const item = items.find((i) => active(i.href));
-  return item ? <span className="min-w-0 truncate text-[14px] font-medium text-[#111] min-[380px]:max-w-[60%] min-[380px]:shrink-0 min-[900px]:max-w-none">{item.label}</span> : null;
-}
-
-export function DashBottomBar({ base, home = base, items, label, overview = [], badge, badges }: Props) {
-  const active = useActive(base, overview, home);
-  return (
-    <nav
-      aria-label={label}
-      className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 grid gap-1 rounded-[24px] bg-white/90 p-1.5 shadow-[0_0_0_1px_rgba(17,17,17,0.06),0_18px_40px_-14px_rgba(17,17,17,0.45)] backdrop-blur-xl min-[900px]:hidden"
-      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
-    >
-      {items.map((item) => {
-        const on = active(item.href);
-        const count = countFor(item, home, badge, badges);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={on ? "page" : undefined}
-            className={`relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[18px] transition-colors active:scale-[0.96] [transition-property:color,transform] ${on ? "text-white" : "text-[#55524B]"}`}
-          >
-            {on ? <motion.span layoutId={`${base}-bar`} transition={SLIDE} aria-hidden className="absolute inset-0 rounded-[18px] bg-[var(--club)]" /> : null}
-            <Icon name={item.icon} className="relative h-5 w-5" />
-            <span className="relative max-w-full truncate px-0.5 text-[12px] font-medium">{item.label}</span>
-            {count ? <span className={`absolute right-2 top-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[11px] font-semibold ${on ? "bg-white text-[var(--club)]" : "bg-[var(--club)] text-white"}`}>{count}</span> : null}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Sidans innehåll med dashboardens bredd; designmotorn (`/designa`) får hela ytan bredvid menyn. */
-export function DashMain({ width, children }: { width: number; children: React.ReactNode }) {
-  const wide = usePathname().endsWith("/designa");
-  return (
-    <main className={`min-w-0 flex-1 ${wide ? "" : "px-4 py-6 min-[900px]:px-10 min-[900px]:py-10"}`}>
-      <div className="mx-auto" style={{ maxWidth: wide ? undefined : width }}>
-        {children}
-      </div>
-    </main>
   );
 }

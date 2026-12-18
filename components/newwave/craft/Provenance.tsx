@@ -33,11 +33,11 @@ export function Provenance({ made }: { made?: Made }) {
     ...(rights?.mark ? [{ label: "Varumärke", text: `Agenten kände igen ${rights.mark} – använd bara stilen, inte märket.`, warn: true }] : []),
   ];
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px] leading-snug" data-provenance>
+    <dl className="grid gap-x-3 text-[13px] leading-snug" data-provenance>
       {rows.map((r) => (
         <Fragment key={r.label}>
-          <dt className="font-semibold text-[var(--nw-ink)]">{r.label}</dt>
-          <dd className={r.warn ? "text-[#9A5B00]" : "text-[var(--nw-muted)]"}>{r.text}</dd>
+          <dt className="pt-2.5 font-[family-name:var(--m-mono)] text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[var(--m-muted)] [&:not(:first-child)]:border-t [&:not(:first-child)]:border-[var(--m-line)]">{r.label}</dt>
+          <dd className={`mt-1 pb-0.5 ${r.warn ? "font-semibold text-[var(--m-orange)]" : ""}`}>{r.text}</dd>
         </Fragment>
       ))}
     </dl>

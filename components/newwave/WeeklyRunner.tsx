@@ -107,10 +107,14 @@ export function WeeklyRunner({
   return (
     <>
       <ClubLoader state={loader.state} crestUrl={`/api/v1/brand/${clubId}/skold-farg.png`} lines={loaderLines} doneLine={loaderDone} wide />
-      <button type="button" className={`nw-btn ${ghost ? "nw-btn-ghost" : "nw-club-btn"}`} disabled={busy} onClick={run}>
+      <button type="button" className={ghost ? "m-knapp-tyst" : "m-knapp"} disabled={busy} onClick={run}>
         {busy ? "Agenten jobbar…" : label}
       </button>
-      {error ? <p className="mt-3 text-[13.5px] text-[#B42318]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="m-fel mt-3">
+          {error}
+        </p>
+      ) : null}
     </>
   );
 }

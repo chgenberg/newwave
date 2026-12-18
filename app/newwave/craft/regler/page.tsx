@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { RulesEditor } from "@/components/newwave/craft/RulesEditor";
-import { Info } from "@/components/poc/craft/Info";
+import { Ruta } from "@/components/newwave/mall/Ruta";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { CRAFT_CLUBS } from "@/lib/newwave/craft";
 import { DEFAULT_RULES, readState } from "@/lib/newwave/craftState";
 import { requireRole } from "@/lib/poc/auth";
@@ -24,29 +25,22 @@ export default async function CraftRulesPage() {
   const changes = state.log.filter((l) => l.kind === "regler").slice(0, 4);
 
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-2.5">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Regler</h1>
-        <Info label="Om regler">Det här är Crafts gemensamma riktlinjer. Varje klubbagent följer dem utöver klubbens egna färger och ton.</Info>
-      </div>
-      {changes.length ? (
-        <details className="group mt-3 text-[12.5px] text-[var(--nw-muted)]">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-[var(--nw-ink)] [&::-webkit-details-marker]:hidden">
-            Senast ändrat {fmt(changes[0].at)}
-            <span className="underline underline-offset-4">· historik</span>
-          </summary>
-          <ul className="mt-2 flex flex-col gap-1">
-            {changes.map((c) => (
-              <li key={c.id}>
-                {fmt(c.at)} · {c.text}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      <div className="mt-6">
-        <RulesEditor key={JSON.stringify(state.rules ?? null)} initial={state.rules ?? DEFAULT_RULES} clubs={CRAFT_CLUBS.length} />
-      </div>
+    <div className="m-sida">
+      <Sidhuvud oga="Inställningar" titel="Regler">
+        {changes.length ? (
+          <Ruta knapp={{ label: "Historik", className: "m-knapp-tyst" }} titel="Historik">
+            <ul>
+              {changes.map((c) => (
+                <li key={c.id} className="grid gap-1 border-t border-[var(--m-line)] py-3.5">
+                  <span className="m-oga-utan">{fmt(c.at)}</span>
+                  <span className="text-[14.5px]">{c.text}</span>
+                </li>
+              ))}
+            </ul>
+          </Ruta>
+        ) : null}
+      </Sidhuvud>
+      <RulesEditor key={JSON.stringify(state.rules ?? null)} initial={state.rules ?? DEFAULT_RULES} clubs={CRAFT_CLUBS.length} />
     </div>
   );
 }

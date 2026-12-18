@@ -38,19 +38,20 @@ export function SceneCard({ product, scene, garment }: { product: { id: string; 
       setBusy(false);
     }
   };
+  // Produktbilden hel på vit botten (mallen); fotografierna fyller sin ruta.
   return (
     <li className="min-w-0">
       <div className={`grid gap-1.5 ${garment ? "grid-cols-3" : "grid-cols-2"}`}>
-        <a href={product.mockupUrl} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[#F3F2EF]">
-          <img src={product.mockupUrl.replace("&s=800", "&s=480")} alt={product.title} loading="lazy" className="h-full w-full object-contain p-2" />
+        <a href={product.mockupUrl} target="_blank" rel="noreferrer" className="m-bild block aspect-[4/5] p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <img src={product.mockupUrl.replace("&s=800", "&s=480")} alt={product.title} loading="lazy" />
         </a>
         {garment ? (
-          <a href={garment} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
+          <a href={garment} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
             <img src={garment} alt={`${product.title} – fotografi av plagget`} loading="lazy" className="h-full w-full object-cover" />
           </a>
         ) : null}
         {url ? (
-          <a href={url} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
+          <a href={url} target="_blank" rel="noreferrer" className="block aspect-[4/5] overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
             <img src={url} alt={`${product.title} – miljöbild`} loading="lazy" className="h-full w-full object-cover" />
           </a>
         ) : (
@@ -58,15 +59,15 @@ export function SceneCard({ product, scene, garment }: { product: { id: string; 
             type="button"
             disabled={busy}
             onClick={make}
-            className="flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#cfcfca] px-2 text-center text-[12.5px] text-[var(--nw-muted)] transition hover:border-[var(--nw-ink)] hover:text-[var(--nw-ink)] disabled:cursor-wait disabled:opacity-70"
+            className={`flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-[var(--m-r-sm)] px-2 text-center text-[12.5px] text-[var(--m-muted)] shadow-[inset_0_0_0_1px_var(--m-line-2)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)] disabled:cursor-wait ${busy ? "m-vanta" : ""}`}
           >
-            <span className="font-medium text-[var(--nw-ink)]">{busy ? "Skapar…" : "Skapa miljöbild"}</span>
+            <span className="font-semibold text-[var(--m-ink)]">{busy ? "Skapar…" : "Skapa miljöbild"}</span>
             <span>cirka en minut</span>
           </button>
         )}
       </div>
-      <p className="mt-1.5 truncate text-[12.5px] font-medium text-[var(--nw-ink)]">{product.title}</p>
-      {error ? <p className="text-[12px] text-[#9B1C1C]">{error}</p> : null}
+      <div className="mt-1.5 truncate text-[13px] font-semibold">{product.title}</div>
+      {error ? <p className="m-fel text-[12.5px]">{error}</p> : null}
     </li>
   );
 }
@@ -107,36 +108,36 @@ export function SceneBulk({ ids, left, label }: { ids: string[]; left: number; l
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid gap-2">
       {progress ? (
-        <p role="status" className="text-[13px] text-[var(--nw-muted)]">
+        <p role="status" className="m-dam m-vanta w-fit pb-2">
           Skapar miljöbilder… {progress.done} av {progress.total} klara
         </p>
       ) : asking ? (
-        <div className="flex max-w-[560px] flex-col gap-2 rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-          <p className="text-[14px] font-medium text-[var(--nw-ink)]">
+        <div className="grid max-w-[560px] gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <p className="text-[14.5px] font-semibold">
             Skapa {n} {n === 1 ? "miljöbild" : "miljöbilder"} för {label}?
           </p>
-          <p className="text-[13px] text-[var(--nw-muted)]">
+          <p className="m-dam">
             Varje bild tar ungefär en minut.
             {left < n ? ` Högst ${left} kan göras den här timmen – resten när du trycker igen senare.` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={run} disabled={left <= 0} className="nw-btn disabled:opacity-40">
+            <button type="button" onClick={run} disabled={left <= 0} className="m-knapp m-liten">
               Skapa {Math.min(n, left)} {Math.min(n, left) === 1 ? "miljöbild" : "miljöbilder"}
             </button>
-            <button type="button" onClick={() => setAsking(false)} className="nw-btn nw-btn-ghost">
+            <button type="button" onClick={() => setAsking(false)} className="m-knapp-tyst m-liten">
               Avbryt
             </button>
           </div>
         </div>
       ) : n ? (
-        <button type="button" onClick={() => setAsking(true)} className="nw-btn nw-btn-ghost self-start">
+        <button type="button" onClick={() => setAsking(true)} className="m-knapp-tyst m-liten justify-self-start">
           Skapa miljöbild för alla {n}
         </button>
       ) : null}
       {message ? (
-        <p role="status" className={`text-[13px] ${message.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={message.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}>
           {message.text}
         </p>
       ) : null}

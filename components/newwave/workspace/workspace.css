@@ -1,0 +1,142 @@
+/*
+ * Designmotorn i mallens utseende (docs/mallen.md). Designstudions egna regler (components/newwave/studio/studio.css)
+ * gäller överallt där studion används, även i klubbarnas butiker; här skrivs de över bara inne i Workspace (`.nw-ws`),
+ * med mallens variabler. Panelen, scenen och högerkolumnen blir tre kort på mallens botten. Inga egna färgkoder.
+ */
+
+.nw-ws .cz-wrap {
+  --ink: var(--m-ink);
+  --mute: var(--m-muted);
+  --line: var(--m-line);
+  --clay: var(--m-danger);
+  font-family: var(--m-sans);
+}
+
+/* ---------- Tre kort ---------- */
+.nw-ws .cz-wrap.is-fill .cz { gap: 14px; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.nw-ws .cz-wrap .cz-panel,
+.nw-ws .cz-wrap .cz-aside { border: 0; border-radius: var(--m-r); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .cz-stage { overflow: hidden; border-radius: var(--m-r); background: radial-gradient(ellipse 70% 60% at 50% 44%, var(--m-surface) 0%, var(--m-tint) 100%); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .cz-foot { background: linear-gradient(transparent, var(--m-surface) 30%); border-radius: 0 0 var(--m-r) var(--m-r); }
+
+/* ---------- Text ---------- */
+.nw-ws .cz-wrap .kicker { display: inline-flex; align-items: center; gap: 12px; margin: 0; font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--m-muted); }
+.nw-ws .cz-wrap .kicker::before { content: ""; flex: none; width: 24px; height: 3px; background: var(--m-accent); }
+.nw-ws .cz-wrap .drawer-head h2 { margin-top: 10px; font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -0.045em; }
+.nw-ws .cz-wrap .drawer-label { margin: 0 0 10px; font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+.nw-ws .cz-wrap .drawer-label span { margin-left: 8px; font: 700 13px/1 var(--m-sans); letter-spacing: 0; text-transform: none; color: var(--m-ink); }
+.nw-ws .cz-wrap .cz-wm-names label { font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+/* Förklaringen under wordmarkens namnfält (regel 2: inga hjälptexter). */
+.nw-ws .cz-wrap .cz-wm-help { display: none; }
+
+/* ---------- Val: piller som m-val, grupper som m-filter ---------- */
+.nw-ws .cz-wrap .cz-chips button,
+.nw-ws .cz-wrap .cz-tabs button { height: 34px; padding: 0 14px; border: 0; border-radius: var(--m-r-pill); background: none; box-shadow: inset 0 0 0 1px var(--m-line-2); color: var(--m-ink); font: 600 13px/1 var(--m-sans); transition: background-color 0.25s, color 0.25s, box-shadow 0.25s; }
+.nw-ws .cz-wrap .cz-chips button:hover,
+.nw-ws .cz-wrap .cz-tabs button:hover { background: var(--m-hov); }
+.nw-ws .cz-wrap .cz-chips button[aria-pressed="true"],
+.nw-ws .cz-wrap .cz-tabs button[aria-selected="true"] { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; font-weight: 600; }
+.nw-ws .cz-wrap .cz-tab button[role="tab"] { border-radius: var(--m-r-pill) 0 0 var(--m-r-pill); padding-right: 12px; }
+.nw-ws .cz-wrap .cz-tab .cz-tab-x { width: 32px; margin-left: 0; padding: 0; border-radius: 0 var(--m-r-pill) var(--m-r-pill) 0; color: var(--m-muted); }
+.nw-ws .cz-wrap .cz-tabs .cz-tab-add { background: none; color: var(--m-muted); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .cz-tabs .cz-tab-add:hover { color: var(--m-ink); }
+.nw-ws .cz-wrap .seg { gap: 4px; padding: 4px; border-radius: 22px; background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .seg button { height: 34px; padding: 0 14px; border-radius: var(--m-r-pill); color: var(--m-muted); font: 600 13.5px/1 var(--m-sans); transition: background-color 0.25s, color 0.25s; }
+.nw-ws .cz-wrap .seg button:hover { color: var(--m-ink); }
+.nw-ws .cz-wrap .seg button[aria-pressed="true"] { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; font-weight: 600; }
+.nw-ws .cz-wrap .cz-methods button { border: 0; border-radius: var(--m-r-sm); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); transition: box-shadow 0.2s; }
+.nw-ws .cz-wrap .cz-methods button:hover { box-shadow: inset 0 0 0 1px var(--m-line-2); }
+.nw-ws .cz-wrap .cz-methods button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--m-ink); }
+.nw-ws .cz-wrap .cz-wm-tile { border: 0; border-radius: var(--m-r-sm); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .cz-wm-tile:hover { box-shadow: inset 0 0 0 1px var(--m-line-2); }
+.nw-ws .cz-wrap .cz-wm-tile[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--m-ink); }
+.nw-ws .cz-wrap .cz-wm-tile.is-logo { border: 1px dashed var(--m-line-2); box-shadow: none; }
+.nw-ws .cz-wrap .swatch[aria-pressed="true"],
+.nw-ws .cz-wrap .swatch-custom.is-on { box-shadow: 0 0 0 2px var(--m-surface), 0 0 0 4px var(--m-ink); }
+
+/* ---------- Scenen: verktygsraden och vyerna ---------- */
+.nw-ws .cz-wrap .cz-tools { border-radius: 22px; background: var(--m-surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--m-line), 0 14px 30px -22px var(--m-djup); }
+.nw-ws .cz-wrap .cz-tools-name { font-family: var(--m-sans); }
+.nw-ws .cz-wrap .cz-tools-size { font-family: var(--m-mono); font-size: 11.5px; }
+.nw-ws .cz-wrap .cz-tools button { border-radius: 50%; }
+.nw-ws .cz-wrap .cz-tools button:hover:not(:disabled) { background: var(--m-hov); }
+.nw-ws .cz-wrap .cz-tools button.is-on,
+.nw-ws .cz-wrap .cz-tools button.is-on:hover:not(:disabled) { background: var(--m-ink); color: var(--m-on-ink); }
+.nw-ws .cz-wrap .cz-tools button.is-danger:hover { background: var(--m-rod-bg); color: var(--m-rod); }
+.nw-ws .cz-wrap .cz-tools-warn,
+.nw-ws .cz-wrap .cz-tools button.cz-tools-warn,
+.nw-ws .cz-wrap .cz-tools button.is-rec { border-radius: var(--m-r-pill); background: var(--m-rod-bg); color: var(--m-rod); }
+.nw-ws .cz-wrap .cz-views { gap: 4px; padding: 4px; border-radius: 22px; background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line), 0 14px 30px -22px var(--m-djup); }
+.nw-ws .cz-wrap .cz-views button { height: 34px; padding: 0 16px; background: none; box-shadow: none; color: var(--m-muted); font: 600 13.5px/1 var(--m-sans); }
+.nw-ws .cz-wrap .cz-views button:hover { background: none; color: var(--m-ink); }
+.nw-ws .cz-wrap .cz-views button[aria-pressed="true"] { background: var(--m-ink); color: var(--m-on-ink); }
+.nw-ws .cz-wrap .cz-help { border-radius: var(--m-r); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 70px -24px var(--m-djup); }
+.nw-ws .cz-wrap .cz-toast { background: var(--m-ink); font-family: var(--m-sans); font-weight: 600; }
+
+/* ---------- Fält ---------- */
+.nw-ws .cz-wrap .cz-site input,
+.nw-ws .cz-wrap .cz-wm-names input,
+.nw-ws .cz-wrap .cz-names { min-height: 40px; border: 0; outline: 0; border-radius: var(--m-r-sm); background: var(--m-falt); box-shadow: inset 0 0 0 1px var(--m-line); color: var(--m-ink); transition: box-shadow 0.2s; }
+.nw-ws .cz-wrap .cz-site input:focus,
+.nw-ws .cz-wrap .cz-wm-names input:focus,
+.nw-ws .cz-wrap .cz-names:focus { box-shadow: inset 0 0 0 2px var(--m-accent); }
+.nw-ws .cz-wrap .cz-drop { border-color: var(--m-line-2); border-radius: var(--m-r-sm); background: var(--m-falt); }
+.nw-ws .cz-wrap .cz-drop:hover,
+.nw-ws .cz-wrap .cz-drop.is-dropping { border-color: var(--m-ink); background: var(--m-hov); }
+.nw-ws .cz-wrap .cz-logo-thumb { border-color: var(--m-line); border-radius: var(--m-r-sm); }
+.nw-ws .cz-wrap .file-btn { border: 0; border-radius: var(--m-r-pill); box-shadow: inset 0 0 0 1px var(--m-line-2); }
+.nw-ws .cz-wrap .insp-range input { accent-color: var(--m-ink); }
+
+/* ---------- Pris, besked och knapparna ---------- */
+.nw-ws .cz-wrap .cz-price { border-radius: var(--m-r-sm); background: var(--m-falt); box-shadow: inset 0 0 0 1px var(--m-line); }
+.nw-ws .cz-wrap .cz-warn { border-radius: var(--m-r-sm); background: var(--m-rod-bg); color: var(--m-rod); }
+.nw-ws .cz-wrap .cz-contrast button { border-color: var(--m-line-2); color: var(--m-rod); }
+.nw-ws .cz-wrap .cz-note { color: var(--m-gul); }
+.nw-ws .cz-wrap .delivery.ok { color: var(--m-gron); }
+.nw-ws .cz-wrap .delivery.late { color: var(--m-orange); }
+.nw-ws .cz-wrap .drawer-save { font: 700 15px/1 var(--m-sans); transition: transform 0.35s var(--m-ease), box-shadow 0.35s; }
+.nw-ws .cz-wrap .drawer-save:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 30px -12px var(--cz-accent); }
+.nw-ws .cz-wrap .drawer-save:active:not(:disabled) { transform: scale(0.985); transition-duration: 0.08s; }
+.nw-ws .cz-wrap .cz-export { border: 0; border-radius: var(--m-r-pill); background: none; box-shadow: inset 0 0 0 1px var(--m-line-2); font: 700 14px/1 var(--m-sans); transition: background-color 0.25s; }
+.nw-ws .cz-wrap .cz-export:hover:not(:disabled) { background: var(--m-hov); }
+
+@media (prefers-reduced-motion: reduce) {
+  .nw-ws .cz-wrap .drawer-save { transition: none; }
+  .nw-ws .cz-wrap .drawer-save:hover:not(:disabled) { transform: none; }
+}
+
+/* ---------- Skapa även (Workspace.tsx, Also) ---------- */
+.nw-also { display: flex; height: 100%; flex-direction: column; gap: 16px; }
+.nw-also-rad { display: flex; flex: 1; flex-direction: column; gap: 16px; }
+.nw-also-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nw-also-namn { display: flex; align-items: center; gap: 4px; padding: 8px 10px; font-size: 12.5px; font-weight: 600; }
+.nw-also-slut { display: grid; gap: 8px; margin-top: auto; }
+/* Telefon: produkterna i en rad som går att dra i sidled. */
+@media (max-width: 900px) {
+  .nw-also-lista { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .nw-also-lista > li { flex: none; width: 120px; }
+}
+/* Mellanbredd, och i en dashboard (där menyn tar plats) upp till 1680 px: högerkolumnen blir en remsa under scenen. */
+@media (min-width: 901px) and (max-width: 1400px) {
+  .nw-also { gap: 8px; }
+  .nw-also-rad { flex-direction: row; align-items: flex-end; }
+  .nw-also-lista { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nw-also-lista > li { flex: none; width: 76px; }
+  .nw-also-namn { padding: 4px 6px; font-size: 11.5px; }
+  .nw-also-slut { width: 220px; flex: none; margin-left: auto; }
+}
+@media (min-width: 901px) and (max-width: 1680px) {
+  .nw-ws-inbaddad .cz-wrap .cz.has-aside { grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "panel stage" "panel aside"; }
+  .nw-ws-inbaddad .cz-wrap .cz-aside { padding: 12px 18px 14px; }
+  .nw-ws-inbaddad .nw-also { gap: 8px; }
+  .nw-ws-inbaddad .nw-also-rad { flex-direction: row; align-items: flex-end; }
+  .nw-ws-inbaddad .nw-also-lista { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nw-ws-inbaddad .nw-also-lista > li { flex: none; width: 76px; }
+  .nw-ws-inbaddad .nw-also-namn { padding: 4px 6px; font-size: 11.5px; }
+  .nw-ws-inbaddad .nw-also-slut { width: 220px; flex: none; margin-left: auto; }
+}
+/* Verktygsraden får aldrig gå utanför scenen: den rullar i sidled när scenen är smal (under 1400 px gör studio.css det). */
+@media (min-width: 1401px) {
+  .nw-ws .cz-wrap .cz-tools { max-width: calc(100% - 32px); overflow-x: auto; scrollbar-width: none; }
+  .nw-ws .cz-wrap .cz-tools::-webkit-scrollbar { display: none; }
+}

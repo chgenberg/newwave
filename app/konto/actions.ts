@@ -5,12 +5,16 @@ import { redirect } from "next/navigation";
 import { clientIp, createLimiter } from "@/lib/demoLimit";
 import { inloggningsmejl, skicka } from "@/lib/konto/epost";
 import { anvandareMedEpost, anvandLank, avslutaSession, bytBolag, giltigEpost, inloggning, logga, medlemskap, skapaLank, skapaSession } from "@/lib/konto/repo";
-import { efterInloggning, HEM, intern, LOGIN_SIDA, rensaSessionskaka, sattSessionskaka, sessionsId } from "@/lib/konto/session";
+import { efterInloggning, hemFor, intern, LOGIN_SIDA, rensaSessionskaka, sattSessionskaka, sessionsId } from "@/lib/konto/session";
 import { SITE } from "@/lib/newwave/site";
 
-/** Högst fem länkar per adress och tjugo per IP-adress i timmen. */
-const perIp = createLimiter(() => ({ perKey: 20, global: 2000, windowMs: 60 * 60 * 1000 }));
-const perAdress = createLimiter(() => ({ perKey: 5, global: 2000, windowMs: 60 * 60 * 1000 }));
+/**
+ * Högst fem länkar per adress och tjugo per IP-adress i timmen. Utanför produktion loggar alla prov in från samma
+ * dator, så där gäller tjugo per adress och tusen per IP-adress.
+ */
+const PROD = process.env.NODE_ENV === "production";
+const perIp = createLimiter(() => ({ perKey: PROD ? 20 : 1000, global: 2000, windowMs: 60 * 60 * 1000 }));
+const perAdress = createLimiter(() => ({ perKey: PROD ? 5 : 20, global: 2000, windowMs: 60 * 60 * 1000 }));
 
 export type LankSvar = { skickad: true; utveckling?: string } | { fel: string } | null;
 
@@ -55,7 +59,7 @@ export async function valjBolag(form: FormData) {
   const inne = await inloggning(id);
   if (!inne || !(await bytBolag(id, bolag))) redirect("/konto/valj-bolag");
   await logga({ userId: inne.user.id, companyId: bolag, action: "bolag", detail: { fran: inne.company?.id ?? null } });
-  redirect(till ?? HEM);
+  redirect(till ?? hemFor(inne.memberships.find((m) => m.companyId === bolag)?.role));
 }
 
 export async function loggaUt() {

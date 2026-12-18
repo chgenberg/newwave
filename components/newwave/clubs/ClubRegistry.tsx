@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import type { ClubDetail, ClubItem } from "@/lib/newwave/clubRegistry";
 import { VECTOR_LABEL, vectorAsset, type VectorKind } from "@/lib/newwave/clubVector";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { ClubProfileEditor } from "./ClubProfileEditor";
 
 type Facet = { name: string; n: number };
@@ -142,38 +143,32 @@ export function ClubRegistry() {
   const grouped = sort === "vector";
 
   return (
-    <div className="mx-auto w-full max-w-[1480px]">
-      <section className="relative overflow-hidden rounded-[26px] bg-[#111] px-5 pb-6 pt-7 text-white min-[900px]:px-9 min-[900px]:pt-9">
-        <LogoWall items={wall} onPick={setOpen} />
-        <div className="relative">
-          <p className="nw-mono text-[12px] uppercase tracking-[0.08em] text-white/55">Klubbregistret · Sveriges föreningar</p>
-          <h1 className="mt-2 max-w-[760px] text-[30px] font-semibold leading-[1.08] tracking-[-0.02em] min-[900px]:text-[46px]">Varje klubb, med klubbmärke, färger och kanaler.</h1>
-          <p className="mt-3 max-w-[640px] text-[14.5px] leading-relaxed text-white/70">
-            Vi har letat upp klubbens webbplats och hämtat klubbmärket, profilfärgerna, typsnitten, sociala kanaler och klubbshop. Här finns idrottsklubbarna med eget klubbmärke.
-          </p>
-          <div className="mt-6 grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-4">
-            <Stat label="Klubbar" value={stats?.clubs} />
-            <Stat label="Län" value={stats?.counties} />
-            <Stat label="Idrotter" value={stats?.sports} />
-            <Stat label="Uppdaterat" value={stats ? new Date(stats.builtAt).toLocaleDateString("sv-SE", { day: "numeric", month: "short" }) : undefined} />
+    <>
+      <div className="grid gap-[14px] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <section className="m-stor relative flex flex-col justify-end overflow-hidden p-6 min-[900px]:p-7 lg:min-h-[200px]">
+          <LogoWall items={wall} onPick={setOpen} />
+          <div className="relative">
+            <p className="m-oga-utan">Klubbar</p>
+            <p className="m-varde m-num mt-2 lg:mt-3">{stats ? num.format(stats.clubs) : "–"}</p>
           </div>
+        </section>
+        <div className="grid grid-cols-3 gap-[14px] lg:grid-cols-1">
+          <Stat label="Län" value={stats?.counties} />
+          <Stat label="Idrotter" value={stats?.sports} />
+          <Stat label="Uppdaterat" value={stats ? new Date(stats.builtAt).toLocaleDateString("sv-SE", { day: "numeric", month: "short" }) : undefined} />
         </div>
-      </section>
+      </div>
 
-      <div className="mt-5 flex flex-col gap-5 lg:flex-row lg:items-start">
-        <aside className="hidden w-[250px] shrink-0 lg:sticky lg:top-[84px] lg:block">
-          {vectorFacets.length > 0 && (
-            <div className="mb-5">
-              <FacetBars title="Klubbmärke" facets={vectorFacets} value={vector} onPick={setVector} label={(k) => VECTOR_LABEL[k as VectorKind]?.title ?? k} />
-            </div>
-          )}
+      <div className="mt-2 flex flex-col gap-[14px] lg:flex-row lg:items-start">
+        <aside className="hidden w-[260px] shrink-0 gap-[14px] overscroll-contain rounded-[var(--m-r)] lg:sticky lg:top-4 lg:grid lg:max-h-[calc(100dvh-32px)] lg:overflow-y-auto [scrollbar-width:thin]">
+          {vectorFacets.length > 0 && <FacetBars title="Klubbmärke" facets={vectorFacets} value={vector} onPick={setVector} label={(k) => VECTOR_LABEL[k as VectorKind]?.title ?? k} />}
           <FacetBars title="Län" facets={data?.facets.counties ?? []} value={county} onPick={setCounty} />
-          <div className="mt-5">
-            <p className="nw-mono mb-2 text-[11px] uppercase tracking-[0.08em] text-[#6F6B63]">Idrott</p>
-            <div className="flex flex-wrap gap-1.5">
+          <div className="m-kort p-4">
+            <p className="m-oga-utan mb-3 px-1">Idrott</p>
+            <div className="m-val [&_button]:h-8 [&_button]:px-3 [&_button]:text-[12.5px]">
               {(data?.facets.sports ?? []).slice(0, 24).map((f) => (
-                <button key={f.name} type="button" onClick={() => setSport(sport === f.name ? "" : f.name)} aria-pressed={sport === f.name} className={`rounded-full px-2.5 py-1 text-[12px] transition ${sport === f.name ? "bg-[#111] text-white" : "bg-[#F2F1EE] text-[#111] hover:bg-[#E6E4DF]"}`}>
-                  {f.name} <span className="opacity-50">{num.format(f.n)}</span>
+                <button key={f.name} type="button" onClick={() => setSport(sport === f.name ? "" : f.name)} aria-pressed={sport === f.name}>
+                  {f.name}&nbsp;<span className="opacity-50">{num.format(f.n)}</span>
                 </button>
               ))}
             </div>
@@ -181,18 +176,18 @@ export function ClubRegistry() {
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div className="sticky top-[60px] z-20 -mx-1 flex flex-col gap-2 bg-white/90 px-1 py-2 backdrop-blur-xl min-[900px]:top-[64px] min-[700px]:flex-row min-[700px]:items-center">
-            <label className="relative flex-1">
+          <div className="sticky top-0 z-20 -mx-1 flex flex-col gap-2 bg-[var(--m-bg)]/95 px-1 py-2 backdrop-blur-xl min-[700px]:flex-row min-[700px]:items-center">
+            <label className="m-sok h-11 w-full min-w-0 min-[700px]:w-auto min-[700px]:flex-1">
               <span className="sr-only">Sök förening</span>
-              <svg viewBox="0 0 24 24" aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 fill-none stroke-[#6F6B63]" strokeWidth="2" strokeLinecap="round">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
+              <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="m16 16 4 4" />
               </svg>
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Sök förening, ort eller idrott" className="h-11 w-full rounded-full bg-[#F2F1EE] pl-10 pr-4 text-[14.5px] outline-none ring-[#111] placeholder:text-[#8A867E] focus:ring-2" />
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Sök förening, ort eller idrott" />
             </label>
             <div className="flex flex-wrap gap-2 min-[700px]:flex-nowrap">
               {vectorFacets.length > 0 && (
-                <select value={vector} onChange={(e) => setVector(e.target.value)} aria-label="Klubbmärke" className="h-11 min-w-0 basis-full rounded-full bg-[#F2F1EE] px-3.5 text-[13.5px] min-[700px]:basis-auto lg:hidden">
+                <select value={vector} onChange={(e) => setVector(e.target.value)} aria-label="Klubbmärke" className="m-in w-auto min-w-0 basis-full rounded-full bg-[var(--m-surface)] text-[13.5px] min-[700px]:basis-auto lg:hidden">
                   <option value="">Alla klubbmärken</option>
                   {vectorFacets.map((f) => (
                     <option key={f.name} value={f.name}>
@@ -201,7 +196,7 @@ export function ClubRegistry() {
                   ))}
                 </select>
               )}
-              <select value={county} onChange={(e) => setCounty(e.target.value)} aria-label="Län" className="h-11 min-w-0 flex-1 rounded-full bg-[#F2F1EE] px-3.5 text-[13.5px] lg:hidden">
+              <select value={county} onChange={(e) => setCounty(e.target.value)} aria-label="Län" className="m-in w-auto min-w-0 flex-1 rounded-full bg-[var(--m-surface)] text-[13.5px] lg:hidden">
                 <option value="">Alla län</option>
                 {(data?.facets.counties ?? []).map((f) => (
                   <option key={f.name} value={f.name}>
@@ -209,7 +204,7 @@ export function ClubRegistry() {
                   </option>
                 ))}
               </select>
-              <select value={sport} onChange={(e) => setSport(e.target.value)} aria-label="Idrott" className="h-11 min-w-0 flex-1 rounded-full bg-[#F2F1EE] px-3.5 text-[13.5px] lg:hidden">
+              <select value={sport} onChange={(e) => setSport(e.target.value)} aria-label="Idrott" className="m-in w-auto min-w-0 flex-1 rounded-full bg-[var(--m-surface)] text-[13.5px] lg:hidden">
                 <option value="">Alla idrotter</option>
                 {(data?.facets.sports ?? []).map((f) => (
                   <option key={f.name} value={f.name}>
@@ -217,7 +212,7 @@ export function ClubRegistry() {
                   </option>
                 ))}
               </select>
-              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sortering" className="h-11 min-w-0 flex-1 rounded-full bg-[#F2F1EE] px-3.5 text-[13.5px] min-[700px]:flex-none">
+              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sortering" className="m-in w-auto min-w-0 flex-1 rounded-full bg-[var(--m-surface)] text-[13.5px] min-[700px]:flex-none">
                 {SORT.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.label}
@@ -227,8 +222,8 @@ export function ClubRegistry() {
             </div>
           </div>
 
-          <div className="mt-2 flex items-center gap-1.5 pb-1">
-            <span className="ml-auto shrink-0 pl-3 text-[13px] text-[#6F6B63]">{data ? `${num.format(data.total)} träffar` : ""}</span>
+          <div className="flex min-h-8 items-center gap-1.5 pb-1">
+            <span className="m-dam m-num ml-auto shrink-0 pl-3">{data ? `${num.format(data.total)} träffar` : ""}</span>
             {filtered && (
               <button
                 type="button"
@@ -238,52 +233,56 @@ export function ClubRegistry() {
                   setSport("");
                   setVector("");
                 }}
-                className="shrink-0 rounded-full px-3 text-[13px] text-[#6F6B63] underline-offset-2 hover:underline"
+                className="m-lank shrink-0 px-3"
               >
                 Rensa
               </button>
             )}
           </div>
 
-          {error && <p className="mt-6 rounded-2xl bg-[#FDF2F2] p-4 text-[14px] text-[#9B1C1C]">{error}</p>}
-          <ul className="mt-3 grid grid-cols-2 gap-2.5 min-[640px]:grid-cols-3 min-[1100px]:grid-cols-4 2xl:grid-cols-5">
+          {error && (
+            <p role="alert" className="m-fel m-kort mt-3 px-5 py-4">
+              {error}
+            </p>
+          )}
+          <ul className="mt-2 grid grid-cols-2 gap-[14px] min-[640px]:grid-cols-3 min-[1100px]:grid-cols-4 2xl:grid-cols-5">
             {items.flatMap((c, i) => [
               ...(grouped && (i === 0 || kindOf(items[i - 1]) !== kindOf(c)) ? [<GroupHeading key={`grupp-${kindOf(c)}`} kind={kindOf(c)} n={vectorCount(kindOf(c))} first={i === 0} />] : []),
-              <li key={c.id}>
+              <li key={c.id} className="min-w-0">
                 <Card club={c} onOpen={() => setOpen(c)} />
               </li>,
             ])}
-            {loading && items.length === 0 && Array.from({ length: 12 }, (_, i) => <li key={i} className="aspect-[4/4.2] animate-pulse rounded-[20px] bg-[#F2F1EE]" />)}
+            {loading && items.length === 0 && Array.from({ length: 12 }, (_, i) => <li key={i} className="m-kort aspect-[4/4.4] animate-pulse" />)}
           </ul>
-          {!loading && data && items.length === 0 && <p className="mt-10 text-center text-[14px] text-[#6F6B63]">Inga föreningar matchar filtret.</p>}
+          {!loading && data && items.length === 0 && <p className="m-tomt m-kort mt-3 text-center">Inga föreningar matchar filtret.</p>}
           <div ref={sentinel} className="h-10" />
         </div>
       </div>
 
       <AnimatePresence>{open && <Drawer key={open.id} club={open} onClose={() => setOpen(null)} />}</AnimatePresence>
-    </div>
+    </>
   );
 }
 
 function Stat({ label, value }: { label: string; value?: number | string }) {
   return (
-    <div className="rounded-2xl bg-[#1C1C1C] px-4 py-3 ring-1 ring-white/10">
-      <p className="text-[12px] text-white/60">{label}</p>
-      <p className="mt-0.5 text-[24px] font-semibold tabular-nums tracking-[-0.02em] min-[900px]:text-[30px]">{value === undefined ? "–" : typeof value === "number" ? num.format(value) : value}</p>
+    <div className="m-kort min-w-0 px-3.5 py-4 min-[900px]:px-5">
+      <span className="m-oga-utan block truncate tracking-[0.1em] min-[700px]:tracking-[0.16em]">{label}</span>
+      <span className="m-tal m-num mt-2 block truncate text-[22px] min-[700px]:text-[28px]">{value === undefined ? "–" : typeof value === "number" ? num.format(value) : value}</span>
     </div>
   );
 }
 
-/** De senast hämtade klubbmärkena glider förbi bakom rubriken. */
+/** De senast hämtade klubbmärkena glider förbi i det mörka kortet. */
 function LogoWall({ items, onPick }: { items: ClubItem[]; onPick: (c: ClubItem) => void }) {
   if (items.length < 8) return null;
   const rows = [items.filter((_, i) => i % 2 === 0), items.filter((_, i) => i % 2 === 1)];
   return (
-    <div className="absolute right-0 top-7 hidden h-[220px] w-[50%] flex-col justify-center gap-3 opacity-90 [mask-image:linear-gradient(90deg,transparent,#000_35%)] min-[1100px]:flex" aria-hidden>
+    <div className="absolute inset-y-0 right-0 hidden w-[62%] flex-col justify-center gap-3 [mask-image:linear-gradient(90deg,transparent,#000_40%)] min-[1100px]:flex" aria-hidden>
       {rows.map((row, r) => (
         <div key={r} className="flex w-max gap-3" style={{ animation: `nw-wall ${60 + r * 14}s linear infinite${r ? " reverse" : ""}` }}>
           {[...row, ...row].map((c, i) => (
-            <button key={`${c.id}-${i}`} type="button" tabIndex={-1} onClick={() => onPick(c)} className="flex h-[104px] w-[132px] shrink-0 items-center justify-center rounded-2xl p-4 transition hover:scale-[1.04]" style={{ background: backdrop(c) }}>
+            <button key={`${c.id}-${i}`} type="button" tabIndex={-1} onClick={() => onPick(c)} className="flex h-[84px] w-[108px] shrink-0 items-center justify-center rounded-[var(--m-r-sm)] p-3 transition-transform duration-300 hover:scale-[1.04]" style={{ background: backdrop(c) }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={asset(c, "logo.png")} alt="" className="max-h-full max-w-full object-contain" loading="lazy" />
             </button>
@@ -298,11 +297,11 @@ function LogoWall({ items, onPick }: { items: ClubItem[]; onPick: (c: ClubItem) 
 function FacetBars({ title, facets, value, onPick, label = (n) => n }: { title: string; facets: Facet[]; value: string; onPick: (v: string) => void; label?: (name: string) => string }) {
   const max = Math.max(1, ...facets.map((f) => f.n));
   return (
-    <div>
-      <div className="mb-2 flex items-baseline justify-between">
-        <p className="nw-mono text-[11px] uppercase tracking-[0.08em] text-[#6F6B63]">{title}</p>
+    <div className="m-kort p-4">
+      <div className="mb-3 flex items-baseline justify-between px-1">
+        <p className="m-oga-utan">{title}</p>
         {value && (
-          <button type="button" onClick={() => onPick("")} className="text-[12px] text-[#6F6B63] hover:text-[#111]">
+          <button type="button" onClick={() => onPick("")} className="m-lank text-[12.5px]">
             Alla
           </button>
         )}
@@ -310,10 +309,10 @@ function FacetBars({ title, facets, value, onPick, label = (n) => n }: { title: 
       <ul className="space-y-0.5">
         {facets.map((f) => (
           <li key={f.name}>
-            <button type="button" onClick={() => onPick(value === f.name ? "" : f.name)} aria-pressed={value === f.name} className={`group relative flex h-7 w-full items-center justify-between overflow-hidden rounded-lg px-2 text-left text-[12.5px] ${value && value !== f.name ? "opacity-45 hover:opacity-100" : ""}`}>
-              <span className={`absolute inset-y-0 left-0 rounded-lg transition-[width] duration-500 ${value === f.name ? "bg-[#111]" : "bg-[#EDEBE6] group-hover:bg-[#E2DFD8]"}`} style={{ width: value === f.name ? "100%" : `${(f.n / max) * 100}%` }} />
-              <span className={`relative truncate ${value === f.name ? "text-white" : ""}`}>{label(f.name)}</span>
-              <span className={`relative tabular-nums ${value === f.name ? "text-white" : "text-[#6F6B63]"}`}>{num.format(f.n)}</span>
+            <button type="button" onClick={() => onPick(value === f.name ? "" : f.name)} aria-pressed={value === f.name} className={`group relative flex h-8 w-full items-center justify-between gap-2 overflow-hidden rounded-[10px] px-2.5 text-left text-[13px] ${value && value !== f.name ? "opacity-45 hover:opacity-100" : ""}`}>
+              <span className={`absolute inset-y-0 left-0 rounded-[10px] transition-[width] duration-500 ${value === f.name ? "bg-[var(--m-ink)]" : "bg-[var(--m-tint)] group-hover:bg-[var(--m-gra-bg)]"}`} style={{ width: value === f.name ? "100%" : `${(f.n / max) * 100}%` }} />
+              <span className={`relative truncate font-medium ${value === f.name ? "text-[var(--m-on-ink)]" : ""}`}>{label(f.name)}</span>
+              <span className={`m-num relative ${value === f.name ? "text-[var(--m-on-ink)]" : "text-[var(--m-muted)]"}`}>{num.format(f.n)}</span>
             </button>
           </li>
         ))}
@@ -326,24 +325,27 @@ function FacetBars({ title, facets, value, onPick, label = (n) => n }: { title: 
 function GroupHeading({ kind, n, first }: { kind: VectorKind; n: number; first: boolean }) {
   const g = VECTOR_LABEL[kind];
   return (
-    <li className={`col-span-full ${first ? "pt-1" : "mt-6 border-t border-[rgba(17,17,17,0.08)] pt-6"}`}>
-      <h2 className="flex items-baseline gap-2.5 text-[19px] font-semibold tracking-[-0.01em]">
-        {g.title}
-        <span className="text-[14px] font-normal tabular-nums text-[#6F6B63]">{num.format(n)}</span>
-      </h2>
-      <p className="mt-1 max-w-[720px] text-[13px] leading-relaxed text-[#6F6B63]">{g.text}</p>
+    <li className={`col-span-full flex items-center gap-2.5 px-1 ${first ? "pt-1" : "pt-6"}`}>
+      <h2 className="m-rubrik2">{g.title}</h2>
+      <span className="m-marke m-num">{num.format(n)}</span>
     </li>
   );
 }
 
+const Pil = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+
 function Card({ club: c, onOpen }: { club: ClubItem; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="group block w-full overflow-hidden rounded-[20px] bg-white text-left shadow-[0_0_0_1px_rgba(17,17,17,0.07)] transition hover:-translate-y-0.5 hover:shadow-[0_0_0_1px_rgba(17,17,17,0.1),0_18px_40px_-24px_rgba(17,17,17,0.45)]">
-      <div className="relative aspect-[4/3]" style={{ background: backdrop(c) }}>
+    <button type="button" onClick={onOpen} className="m-kort m-kort-lyft group block w-full overflow-hidden p-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--m-ink)]">
+      <span className="m-bild relative aspect-[4/3]" style={c.onDark ? { background: backdrop(c) } : undefined}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={mark(c)} alt={`${c.name} – klubbmärke`} loading="lazy" className="absolute inset-0 m-auto max-h-[68%] max-w-[72%] object-contain transition duration-300 group-hover:scale-[1.05]" />
-        {c.platform && <span className="nw-mono absolute left-2 top-2 rounded-full bg-white/85 px-2 py-0.5 text-[10px] text-[#111] backdrop-blur">{c.platform}</span>}
-        {approved(c) && <span className="nw-mono absolute right-2 top-2 rounded-full bg-[#111] px-2 py-0.5 text-[10px] text-white">Vektor</span>}
+        <img src={mark(c)} alt={`${c.name} – klubbmärke`} loading="lazy" className="absolute inset-0 m-auto h-auto w-auto max-h-[58%] max-w-[64%] translate-y-[5%] object-contain transition-transform duration-300 group-hover:scale-[1.04]" />
+        {c.platform && <span className="m-marke absolute left-2 top-2 h-[22px] px-2 text-[11px]">{c.platform}</span>}
+        {approved(c) && <span className="m-marke m-gron absolute right-2 top-2 h-[22px] px-2 text-[11px]">Vektor</span>}
         {c.colors && c.colors.length > 0 && (
           <span className="absolute inset-x-0 bottom-0 flex h-1.5">
             {c.colors.map((hex) => (
@@ -351,12 +353,16 @@ function Card({ club: c, onOpen }: { club: ClubItem; onOpen: () => void }) {
             ))}
           </span>
         )}
-      </div>
-      <div className="px-3 pb-3 pt-2.5">
-        <p className="truncate text-[13.5px] font-semibold leading-tight">{c.name}</p>
-        <p className="mt-0.5 truncate text-[12px] text-[#6F6B63]">{[c.municipality, c.sport].filter(Boolean).join(" · ") || c.org}</p>
-        <p className="nw-mono mt-1 h-[15px] truncate text-[10.5px] text-[#8A867E]">{c.host}</p>
-      </div>
+      </span>
+      <span className="flex items-center gap-2 px-2 pb-1.5 pt-3">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-bold leading-tight tracking-[-0.01em]">{c.name}</span>
+          <span className="mt-1 block truncate text-[12.5px] text-[var(--m-muted)]">{[c.municipality, c.sport].filter(Boolean).join(" · ") || c.org}</span>
+        </span>
+        <span className="m-rund hidden h-8 w-8 group-hover:translate-x-[3px] group-hover:bg-[var(--m-ink)] group-hover:text-[var(--m-on-ink)] group-hover:shadow-none min-[640px]:grid" aria-hidden>
+          <Pil />
+        </span>
+      </span>
     </button>
   );
 }
@@ -401,39 +407,48 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
 
   return (
     <>
-      <motion.div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div className="m-skugga animate-none" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} onClick={onClose} />
       <motion.aside
         role="dialog"
         aria-modal="true"
         aria-label={c.name}
-        className="fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-[26px] bg-white shadow-2xl min-[900px]:inset-y-3 min-[900px]:left-auto min-[900px]:right-3 min-[900px]:max-h-none min-[900px]:w-[460px] min-[900px]:rounded-[26px]"
-        initial={{ y: 40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 40, opacity: 0 }}
-        transition={{ type: "spring", stiffness: 380, damping: 34 }}
+        className="m-ruta animate-none p-0"
+        initial={{ x: 24, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: 24, opacity: 0 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="relative">
           {c.hero ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={asset(c, "bild.jpg")} alt="" className="h-[170px] w-full object-cover" />
           ) : (
-            <div className="h-[110px] w-full" style={{ background: c.colors?.[0] ? `linear-gradient(120deg, ${c.colors[0]}, ${c.colors[1] ?? mix(c.colors[0], 0, 0.4)})` : "#F2F1EE" }} />
+            <div className="h-[110px] w-full" style={{ background: c.colors?.[0] ? `linear-gradient(120deg, ${c.colors[0]}, ${c.colors[1] ?? mix(c.colors[0], 0, 0.4)})` : "var(--m-tint)" }} />
           )}
-          <button ref={close} type="button" onClick={onClose} aria-label="Stäng" className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-[18px] shadow backdrop-blur">
-            ×
+          <button ref={close} type="button" onClick={onClose} aria-label="Stäng" className="m-rund m-kryss absolute right-4 top-4 bg-[var(--m-surface)] hover:bg-[var(--m-surface)]">
+            <Kryss />
           </button>
         </div>
-        <div className="px-5 pb-8">
+        <div className="px-7 pb-8">
           <div className="relative -mt-12 flex gap-2.5">
-            <LogoTile club={c} bg={c.onDark ? "#1D1D1F" : "#FFFFFF"} />
+            <LogoTile club={c} bg={c.onDark ? "#1D1D1F" : "var(--m-bild)"} />
             {c.colors?.[0] && <LogoTile club={c} bg={c.colors[0]} />}
           </div>
-          <h2 className="mt-4 text-[24px] font-semibold leading-tight tracking-[-0.02em]">{c.name}</h2>
-          <p className="mt-1 text-[13.5px] text-[#6F6B63]">{[c.municipality, c.county && `${c.county} län`, c.sport].filter(Boolean).join(" · ")}</p>
+          <h2 className="m-rut-titel mt-5">{c.name}</h2>
+          <p className="m-dam mt-1.5">{[c.municipality, c.county && `${c.county} län`, c.sport].filter(Boolean).join(" · ")}</p>
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link href={`/newwave/klubbar/${c.id}`} className="m-knapp m-liten">
+              Wordmarks och förhandsvisning för klubben
+            </Link>
+            <Link href={`/newwave/klubbar/${c.id}/butik`} className="m-knapp-tyst m-liten">
+              Klubbens butik
+            </Link>
+          </div>
 
           {d?.url && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              <Chip href={d.url} strong>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Chip href={d.url}>
                 {d.host}
                 {d.platform ? ` · ${d.platform}` : ""}
               </Chip>
@@ -446,27 +461,18 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link href={`/newwave/klubbar/${c.id}`} className="inline-flex h-9 items-center rounded-full bg-[#111] px-4 text-[13px] font-medium text-white transition hover:bg-[#333]">
-              Wordmarks och förhandsvisning för klubben →
-            </Link>
-            <Link href={`/newwave/klubbar/${c.id}/butik`} className="inline-flex h-9 items-center rounded-full border border-[#111] px-4 text-[13px] font-medium transition hover:bg-[#111] hover:text-white">
-              Klubbens butik →
-            </Link>
-          </div>
-
           {c.vector && <VectorNote club={c} />}
 
-          {d?.description && <p className="mt-4 text-[13.5px] leading-relaxed text-[#4A4740]">{d.description}</p>}
+          {d?.description && <p className="m-dam mt-5">{d.description}</p>}
 
           {d?.colorInfo && d.colorInfo.length > 0 && (
             <Section title="Färger">
               <div className="grid grid-cols-4 gap-2">
                 {d.colorInfo.map((x) => (
                   <button key={x.hex} type="button" onClick={() => copy(x.hex)} className="group text-left" title="Kopiera färgkoden">
-                    <span className="block aspect-square rounded-2xl shadow-[inset_0_0_0_1px_rgba(17,17,17,0.08)] transition group-hover:scale-[1.03]" style={{ background: x.hex }} />
-                    <span className="nw-mono mt-1 block text-[11px]">{copied === x.hex ? "Kopierad" : x.hex}</span>
-                    <span className="block text-[10.5px] text-[#8A867E]">{x.source}</span>
+                    <span className="block aspect-square rounded-[var(--m-r-sm)] shadow-[inset_0_0_0_1px_var(--m-line)] transition-transform group-hover:scale-[1.03]" style={{ background: x.hex }} />
+                    <span className="mt-1.5 block font-[family-name:var(--m-mono)] text-[11px]">{copied === x.hex ? "Kopierad" : x.hex}</span>
+                    <span className="block text-[11px] text-[var(--m-muted)]">{x.source}</span>
                   </button>
                 ))}
               </div>
@@ -478,29 +484,29 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
 
           {d?.fonts && (d.fonts.heading || d.fonts.body) && (
             <Section title="Typsnitt på webbplatsen">
-              <div className="grid grid-cols-2 gap-2">
+              <dl className="m-uppgifter">
                 {[
                   ["Rubriker", d.fonts.heading],
                   ["Brödtext", d.fonts.body],
                 ]
                   .filter(([, f]) => f)
                   .map(([k, f]) => (
-                    <div key={k} className="rounded-2xl bg-[#F7F6F3] p-3">
-                      <p className="text-[11px] text-[#8A867E]">{k}</p>
-                      <p className="mt-0.5 truncate text-[14px] font-medium">{f}</p>
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd className="truncate">{f}</dd>
                     </div>
                   ))}
-              </div>
+              </dl>
             </Section>
           )}
 
           {facts.length > 0 && (
             <Section title="Fakta">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px]">
+              <dl className="m-uppgifter">
                 {facts.map(([k, v]) => (
-                  <div key={k} className="min-w-0">
-                    <dt className="text-[11.5px] text-[#8A867E]">{k}</dt>
-                    <dd className="truncate">{v}</dd>
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -508,7 +514,7 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
           )}
 
           {d && (
-            <p className="mt-6 text-[11.5px] leading-relaxed text-[#8A867E]">
+            <p className="m-dam mt-6 text-[12px]">
               Klubbmärket hämtades från {d.logoInfo.source}
               {d.logoInfo.vector ? " (vektor)" : ""}. 
               Säkerhet att webbplatsen är föreningens: {d.confidence} %.{d.at ? ` Hämtad ${new Date(d.at).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}
@@ -526,18 +532,18 @@ function VectorNote({ club: c }: { club: ClubItem }) {
   const g = VECTOR_LABEL[v.k];
   if (v.k !== "godkand")
     return (
-      <div className="mt-4 rounded-2xl bg-[#F7F6F3] p-3.5">
-        <p className="text-[13px] font-semibold">Klubbmärket som vektor: {g.title.toLowerCase()}</p>
-        <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#6F6B63]">{g.text}</p>
+      <div className="mt-5 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+        <span className="m-marke m-orange">{g.title}</span>
+        <p className="m-dam mt-2">{g.text}</p>
       </div>
     );
   return (
-    <div className="mt-4 flex items-center gap-3 rounded-2xl bg-[#F7F6F3] p-3.5">
+    <div className="mt-5 flex flex-wrap items-center gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold">Godkänt som vektor</p>
-        <p className="mt-0.5 text-[12.5px] text-[#6F6B63]">{[v.n && `${v.n} färger`, v.m !== undefined && (v.m < 0.0005 ? "ingen mätbar avvikelse från originalet" : `avviker ${share(v.m)} från originalet`)].filter(Boolean).join(" · ")}</p>
+        <span className="m-marke m-gron">Godkänt som vektor</span>
+        <p className="m-dam mt-2">{[v.n && `${v.n} färger`, v.m !== undefined && (v.m < 0.0005 ? "ingen mätbar avvikelse från originalet" : `avviker ${share(v.m)} från originalet`)].filter(Boolean).join(" · ")}</p>
       </div>
-      <a href={vectorAsset(c.id, v.at, "vektor.svg")} download={`${c.id}.svg`} className="inline-flex h-9 shrink-0 items-center rounded-full bg-[#111] px-4 text-[13px] font-medium text-white transition hover:bg-[#333]">
+      <a href={vectorAsset(c.id, v.at, "vektor.svg")} download={`${c.id}.svg`} className="m-knapp m-liten">
         Ladda ner SVG
       </a>
     </div>
@@ -546,16 +552,16 @@ function VectorNote({ club: c }: { club: ClubItem }) {
 
 function LogoTile({ club, bg }: { club: ClubItem; bg: string }) {
   return (
-    <div className="flex h-[104px] w-[132px] items-center justify-center rounded-2xl p-3.5 shadow-[0_0_0_1px_rgba(17,17,17,0.08),0_12px_30px_-18px_rgba(17,17,17,0.5)]" style={{ background: bg }}>
+    <div className="flex h-[104px] w-[132px] items-center justify-center rounded-[var(--m-r-sm)] p-3.5 shadow-[0_0_0_1px_var(--m-line),0_12px_30px_-18px_var(--m-djup)]" style={{ background: bg }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={mark(club)} alt={`${club.name} – klubbmärke`} className="max-h-full max-w-full object-contain" />
     </div>
   );
 }
 
-function Chip({ href, children, strong }: { href: string; children: React.ReactNode; strong?: boolean }) {
+function Chip({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={`inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium transition ${strong ? "bg-[#111] text-white hover:bg-[#333]" : "shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]"}`}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className="m-knapp-tyst m-liten min-h-8 px-3.5 text-[12.5px]">
       {children}
     </a>
   );
@@ -563,8 +569,8 @@ function Chip({ href, children, strong }: { href: string; children: React.ReactN
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-6">
-      <h3 className="nw-mono mb-2.5 text-[11px] uppercase tracking-[0.08em] text-[#6F6B63]">{title}</h3>
+    <section className="mt-7">
+      <h3 className="m-oga-utan mb-3">{title}</h3>
       {children}
     </section>
   );

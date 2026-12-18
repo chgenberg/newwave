@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { BARA_API_PLAGG } from "@/lib/poc/urval";
 import type { ShopProductView } from "@/app/api/v1/craft/products/view";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
+import { Pil } from "@/components/newwave/craft/mall";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
+import { Kryss, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import type { ClubProductStatus } from "@/lib/poc/types";
-import { Chevron, type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
-import { Info } from "./Info";
+import { type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
 import { VariantRows } from "./VariantRows";
 import { STANDARD_VARIANT, type VariantChoice } from "./variants";
 
@@ -50,8 +51,10 @@ async function call<T>(url: string, method: string, body?: unknown): Promise<T> 
 
 const small = (url: string) => url.replace("&s=800", "&s=480");
 const STATUS_LABEL: Record<ClubProductStatus, string> = { publicerad: "I shoppen", borttagen: "Borttagen", utkast: "Utkast" };
+const STATUS_MARKE: Record<ClubProductStatus, string> = { publicerad: "m-gron", borttagen: "m-gra", utkast: "m-gul" };
 const ORDER: Record<ClubProductStatus, number> = { publicerad: 0, utkast: 1, borttagen: 2 };
-const field = "h-9 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-3.5 pr-8 text-[13px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]";
+/** Kolumnerna på datorn: bilden, produkten, läget, priset och knappen. Fasta bredder, eftersom varje rad är ett eget rutnät. */
+const KOLUMNER = "md:grid-cols-[56px_minmax(0,1fr)_140px_180px_124px]";
 
 export function ShopEditor({ initialClub, designs, products, catalogNote }: { initialClub: string; designs: SavedDesign[]; products: ProductOption[]; catalogNote?: string }) {
   const [clubs, setClubs] = useState<Club[] | null>(null);
@@ -132,30 +135,40 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     const words = fold(q).split(/\s+/).filter(Boolean);
     const hits = (clubs ?? []).filter((c) => words.every((w) => c.text.includes(w))).slice(0, 24);
     return (
-      <div className="mt-6">
-        <SearchBox value={q} onChange={setQ} placeholder="Sök klubb, ort eller sport" size="md" />
-        {clubId && clubs && !club ? <p className="mt-3 text-[13.5px] text-[#9B1C1C]">Klubben finns inte i klubbregistret.</p> : null}
+      <>
+        <div className="m-verktyg">
+          <SearchBox value={q} onChange={setQ} placeholder={clubs?.length ? `Sök bland ${fmtN(clubs.length)} klubbar` : "Sök klubb, ort eller sport"} mall />
+        </div>
+        {clubId && clubs && !club ? (
+          <p role="alert" className="m-fel">
+            Klubben finns inte i klubbregistret.
+          </p>
+        ) : null}
         {!clubs ? (
-          <p className="mt-4 text-[13.5px] text-[var(--nw-muted)]">Läser klubbregistret…</p>
+          <p className="m-dam m-vanta w-fit pb-2">Läser klubbregistret…</p>
         ) : words.length ? (
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {hits.map((c) => (
-              <li key={c.id}>
-                <button type="button" onClick={() => pick(c.id)} className="flex w-full items-center gap-3 rounded-2xl border border-[var(--nw-line)] p-2.5 text-left transition-colors hover:border-[#bdbdb8]">
-                  <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium text-[var(--nw-ink)]">{c.name}</span>
-                    <span className="block truncate text-[12px] text-[var(--nw-muted)]">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-            {!hits.length ? <li className="text-[14px] text-[var(--nw-muted)]">Inga klubbar matchar.</li> : null}
-          </ul>
-        ) : (
-          <p className="mt-4 text-[13.5px] text-[var(--nw-muted)]">Sök bland {fmtN(clubs.length)} klubbar i klubbregistret.</p>
-        )}
-      </div>
+          <section className="m-kort m-lista">
+            {hits.length ? (
+              <ul>
+                {hits.map((c, i) => (
+                  <li key={c.id} className={i ? "" : "[&>button]:border-t-0"}>
+                    <button type="button" onClick={() => pick(c.id)} className="m-rad m-rad-klick grid-cols-[34px_minmax(0,1fr)_36px]">
+                      <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{c.name}</span>
+                        <span className="m-dam block truncate">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      <Pil />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-tomt border-t-0">Inga klubbar matchar.</p>
+            )}
+          </section>
+        ) : null}
+      </>
     );
   }
 
@@ -164,51 +177,64 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   const removed = (items ?? []).filter((p) => p.status === "borttagen").length;
 
   return (
-    <div className="mt-6 flex flex-col gap-7">
-      <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-        <Crest name={club?.name ?? clubId} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={44} />
+    <>
+      <section className="m-kort flex flex-wrap items-center gap-4 p-5 sm:px-6">
+        <Crest name={club?.name ?? clubId} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={48} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-semibold text-[var(--nw-ink)]">{club?.name ?? clubId}</p>
-          <p className="truncate text-[12.5px] text-[var(--nw-muted)]">
+          <h2 className="m-rubrik2 text-[20px]">
+            <span className="block truncate">{club?.name ?? clubId}</span>
+          </h2>
+          <div className="m-dam truncate">
             {[club?.municipality, club?.sport].filter(Boolean).join(" · ")}
             {items ? ` · ${fmtN(live)} i shoppen${removed ? `, ${fmtN(removed)} borttagna` : ""}` : ""}
-          </p>
+          </div>
         </div>
-        <div className="flex w-full items-center gap-3 sm:w-auto">
-          <a href={`/intersport/${clubId}`} target="_blank" rel="noreferrer" className="nw-btn nw-btn-ghost h-9 px-3.5 text-[13px]">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
+          <AddProduct
+            clubId={clubId}
+            designs={designs}
+            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
+            catalogNote={catalogNote}
+            sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
+            onAdded={(p, existed) => {
+              replace(p);
+              setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
+            }}
+          />
+          <a href={`/intersport/${clubId}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
             Öppna shoppen ↗
           </a>
-          <button type="button" onClick={() => pick("")} className="nw-hit text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
+          <button type="button" onClick={() => pick("")} className="m-knapp-tyst m-liten">
             Byt klubb
           </button>
         </div>
-      </div>
+      </section>
 
       {message ? (
-        <p className="-mt-3 text-[13.5px] text-[var(--nw-ink)]" role="status">
+        <p className="text-[14px] font-semibold" role="status">
           {message}
         </p>
       ) : null}
 
-      {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
-      <AddProduct
-        clubId={clubId}
-        designs={designs}
-        products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
-        catalogNote={catalogNote}
-        sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
-        onAdded={(p, existed) => {
-          replace(p);
-          setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
-        }}
-      />
-
-      <section>
-        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Produkterna</h2>
-        {loadError ? <p className="mt-3 text-[13.5px] text-[#9B1C1C]">{loadError}</p> : null}
-        {!items && !loadError ? <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">Läser shoppen…</p> : null}
-        {items && !items.length ? <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Klubben har inga produkter i klubbkollektionen än. Lägg till en ovan, eller publicera en kollektion.</p> : null}
-        <ul className="mt-3 flex flex-col gap-2">
+      <section className="m-kort m-lista">
+        <div className="m-list-huvud">
+          <h2 className="m-rubrik2">Produkter</h2>
+          {items ? <span className="m-antal">{fmtN(items.length)}</span> : null}
+        </div>
+        {loadError ? <p className="m-fel border-t border-[var(--m-line)] px-6 py-5">{loadError}</p> : null}
+        {!items && !loadError ? <p className="m-tomt m-vanta">Läser shoppen…</p> : null}
+        {items && !items.length ? <p className="m-tomt">Inga produkter än.</p> : null}
+        {sorted.length ? (
+          <div className={`m-rad m-th hidden md:grid ${KOLUMNER}`}>
+            <span />
+            <span>Produkt</span>
+            <span>Läge</span>
+            <span>Pris</span>
+            <span />
+          </div>
+        ) : null}
+        <ul>
           {sorted.map((p) => {
             const gone = p.status !== "publicerad";
             const price = prices[p.id] ?? String(p.priceSek);
@@ -216,51 +242,52 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
             const option = products.find((o) => o.sku === p.sku);
             const stock = option ? stockLabelOf(option, p.color) : null;
             return (
-              <li key={p.id} className={`flex flex-col gap-3 rounded-[20px] border border-[var(--nw-line)] p-2.5 sm:flex-row sm:items-center ${gone ? "bg-[var(--nw-soft)]" : ""}`}>
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[var(--nw-soft)] ${gone ? "opacity-50" : ""}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */}
-                    {p.mockupUrl ? <img src={small(p.mockupUrl)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain" /> : null}
+              <li key={p.id} className={`m-rad grid-cols-[56px_minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3 ${KOLUMNER}`}>
+                <span className={`m-bild h-14 w-14 shadow-[inset_0_0_0_1px_var(--m-line)] ${gone ? "opacity-50" : ""}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */}
+                  {p.mockupUrl ? <img src={small(p.mockupUrl)} alt="" loading="lazy" /> : null}
+                </span>
+                <span className="min-w-0">
+                  <span className={`block truncate font-semibold ${gone ? "text-[var(--m-muted)]" : ""}`}>{p.title}</span>
+                  <span className="m-dam block truncate">{[p.designName, p.color?.name, p.orders ? `${fmtN(p.orders)} ${p.orders === 1 ? "order" : "ordrar"}` : ""].filter(Boolean).join(" · ")}</span>
+                  {stock ? <StockNote label={stock} className="block truncate text-[12.5px] font-semibold" /> : null}
+                </span>
+                {/* Telefonen: läget och priset på samma rad under namnet; på datorn var sin kolumn (contents). */}
+                <span className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 md:contents">
+                  <span className="flex flex-wrap gap-1.5 md:col-start-3 md:row-start-1">
+                    <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                    {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] font-medium text-[var(--nw-ink)]">{p.title}</span>
-                    <span className="block truncate text-[12px] text-[var(--nw-muted)]">
-                      {[p.designName, p.color?.name, p.orders ? `${fmtN(p.orders)} ${p.orders === 1 ? "order" : "ordrar"}` : ""].filter(Boolean).join(" · ")}
-                    </span>
-                    {stock ? <StockNote label={stock} className="block truncate text-[12px] font-medium" /> : null}
-                    <span className="mt-1 flex flex-wrap gap-1">
-                      <span className={`inline-flex h-5 items-center rounded-full px-2 text-[11px] font-medium ${gone ? "bg-white text-[var(--nw-muted)]" : "bg-[var(--nw-ink)] text-white"}`}>{STATUS_LABEL[p.status]}</span>
-                      {!option ? <span className="inline-flex h-5 items-center rounded-full bg-[#FDECEA] px-2 text-[11px] font-medium text-[#9B1C1C]">Säljs inte längre</span> : null}
-                    </span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-4 md:row-start-1">
+                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
+                    <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
+                      <span className="sr-only">Pris för {p.title}</span>
+                      <input
+                        value={price}
+                        inputMode="numeric"
+                        onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
+                        onBlur={() => savePrice(p)}
+                        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+                        disabled={busy === p.id}
+                        className="m-in min-h-9 w-[84px] px-3 text-right tabular-nums"
+                      />
+                      <span className="m-dam">kr</span>
+                    </label>
+                    {p.customPrice && p.catalogPriceSek ? (
+                      <button type="button" disabled={busy === p.id} onClick={() => patch(p, { priceSek: null }, `${p.title} kostar nu katalogpriset, ${fmtKr(p.catalogPriceSek!)}.`)} className="m-lank m-dam text-[12.5px] underline underline-offset-4">
+                        Katalogpris {fmtKr(p.catalogPriceSek)}
+                      </button>
+                    ) : null}
                   </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
-                  <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
-                    <span className="sr-only">Pris för {p.title}</span>
-                    <input
-                      value={price}
-                      inputMode="numeric"
-                      onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
-                      onBlur={() => savePrice(p)}
-                      onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-                      disabled={busy === p.id}
-                      className="h-9 w-[84px] rounded-full border border-[var(--nw-line)] bg-white px-3 text-right text-[13.5px] tabular-nums text-[var(--nw-ink)] outline-none focus:border-[var(--nw-ink)]"
-                    />
-                    <span className="text-[13px] text-[var(--nw-muted)]">kr</span>
-                  </label>
-                  {p.customPrice && p.catalogPriceSek ? (
-                    <button type="button" disabled={busy === p.id} onClick={() => patch(p, { priceSek: null }, `${p.title} kostar nu katalogpriset, ${fmtKr(p.catalogPriceSek!)}.`)} className="nw-hit text-[12px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                      Katalogpris {fmtKr(p.catalogPriceSek)}
-                    </button>
-                  ) : null}
+                </span>
+                <span className="col-start-3 row-start-1 justify-self-end md:col-start-5">
                   {gone ? (
                     <button
                       type="button"
                       disabled={busy === p.id || !option}
                       title={option ? undefined : "Artikeln säljs inte längre och syns inte i shoppen"}
                       onClick={() => patch(p, { status: "publicerad" }, `${p.title} är tillbaka i shoppen.`)}
-                      className="nw-btn h-9 px-3.5 text-[13px] disabled:opacity-50"
+                      className="m-knapp-tyst m-liten"
                     >
                       {p.status === "utkast" ? "Publicera" : "Lägg tillbaka"}
                     </button>
@@ -269,18 +296,20 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                       type="button"
                       disabled={busy === p.id}
                       onClick={() => patch(p, { status: "borttagen" }, `${p.title} är borttagen ur shoppen${p.orders ? ` – ${p.orders === 1 ? "ordern" : `de ${fmtN(p.orders)} ordrarna`} med den påverkas inte` : ""}.`)}
-                      className="nw-btn nw-btn-ghost h-9 px-3.5 text-[13px] disabled:opacity-50"
+                      className="m-rund m-kryss disabled:opacity-50"
+                      aria-label={`Ta bort ${p.title} ur shoppen`}
+                      title="Ta bort ur shoppen"
                     >
-                      Ta bort ur shoppen
+                      <Kryss />
                     </button>
                   )}
-                </div>
+                </span>
               </li>
             );
           })}
         </ul>
       </section>
-    </div>
+    </>
   );
 }
 
@@ -300,7 +329,37 @@ function AddProduct({
   sample?: { name: string; municipality?: string; sport?: string; founded?: number };
   onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // Utan en design finns inget att lägga till: knappen står kvar, avstängd.
+  if (!designs.length)
+    return (
+      <button type="button" disabled title="Gör en design i Klubbkollektion först." className="m-knapp m-liten">
+        Lägg till produkt
+      </button>
+    );
+  return (
+    <Ruta knapp={{ label: "Lägg till produkt", className: "m-knapp m-liten" }} titel="Lägg till produkt" bred>
+      <AddProductForm clubId={clubId} designs={designs} products={products} catalogNote={catalogNote} sample={sample} onAdded={onAdded} />
+    </Ruta>
+  );
+}
+
+/** Formuläret i rutan: design, variant, artikel och färg, med förhandsbilden. */
+function AddProductForm({
+  clubId,
+  designs,
+  products,
+  catalogNote,
+  sample,
+  onAdded,
+}: {
+  clubId: string;
+  designs: SavedDesign[];
+  products: ProductOption[];
+  catalogNote?: string;
+  sample?: { name: string; municipality?: string; sport?: string; founded?: number };
+  onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
+}) {
+  const stang = useStangRuta();
   const [designId, setDesignId] = useState(designs[0]?.id ?? "");
   const [variant, setVariant] = useState<VariantChoice[]>([STANDARD_VARIANT]);
   const [sku, setSku] = useState(products[0]?.sku ?? "");
@@ -315,7 +374,8 @@ function AddProduct({
   const stock = product ? stockLabelOf(product, /^#/.test(color) ? { hex: color, name: product.colorOptions?.find((c) => c.hex === color)?.name } : null) : null;
   const wordmark = design?.type === "ordmall";
   const body = design && product ? { clubId, designId, sku, color: product.kind === "plagg" ? color : undefined, variant: wordmark ? variant[0] : undefined } : null;
-  const key = open && body ? JSON.stringify(body) : "";
+  // Förhandsbilden ritas medan formuläret syns (det syns bara när rutan är öppen).
+  const key = body ? JSON.stringify(body) : "";
 
   useEffect(() => {
     if (!key) return;
@@ -345,7 +405,7 @@ function AddProduct({
     try {
       const res = await call<{ product: ShopProductView; existed: ClubProductStatus | null }>("/api/v1/craft/products", "POST", body);
       onAdded(res.product, res.existed);
-      setOpen(false);
+      stang();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kunde inte lägga till produkten.");
     } finally {
@@ -353,120 +413,86 @@ function AddProduct({
     }
   };
 
-  if (!open)
-    return (
-      <div>
-        <button type="button" onClick={() => setOpen(true)} disabled={!designs.length} className="nw-btn disabled:opacity-40">
-          Lägg till en produkt
-        </button>
-        {!designs.length ? <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Gör en design i Klubbkollektion först.</p> : null}
-      </div>
-    );
-
   const item = preview?.key === key ? preview.item : undefined;
   return (
-    <section className="rounded-[22px] bg-[var(--nw-soft)] p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">Lägg till en produkt</h2>
-          {catalogNote ? <Info label="Om katalogen">Katalogen: {catalogNote}.</Info> : null}
+    <div className="grid gap-5">
+      <div className="m-bild aspect-square w-full max-w-[260px] justify-self-center shadow-[inset_0_0_0_1px_var(--m-line)] sm:justify-self-start">
+        {item?.mockupUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */
+          <img src={small(item.mockupUrl)} alt={item.title} />
+        ) : (
+          <span className={`m-dam px-4 text-center ${item === null ? "" : "m-vanta"}`}>{item === null ? "Ingen förhandsbild" : "Ritar…"}</span>
+        )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="m-falt min-w-0">
+          <label htmlFor="ny-produkt-design">Design</label>
+          <select id="ny-produkt-design" value={designId} onChange={(e) => setDesignId(e.target.value)}>
+            {designs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.type === "fil" ? "egen fil" : "ordmall"})
+              </option>
+            ))}
+          </select>
         </div>
-        <button type="button" onClick={() => setOpen(false)} className="nw-hit text-[13px] font-medium text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-          Stäng
+        <div className="m-falt min-w-0">
+          <label htmlFor="ny-produkt-artikel">Artikel</label>
+          <select
+            id="ny-produkt-artikel"
+            value={sku}
+            onChange={(e) => {
+              setSku(e.target.value);
+              setColor("auto");
+            }}
+          >
+            {products.map((p) => {
+              const stock = stockLabelOf(p);
+              return (
+                <option key={p.sku} value={p.sku}>
+                  {p.name}{p.priceSek > 0 ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      </div>
+      {stock ? (
+        <p className="m-dam -mt-2">
+          Lager{/^#/.test(color) ? " i färgen" : ""}: <StockNote label={stock} className="font-semibold" />
+        </p>
+      ) : null}
+      {product?.kind === "plagg" ? (
+        <div className="m-falt">
+          <span className="m-falt-namn">Färg</span>
+          <div className="m-val" role="group" aria-label="Plaggets färg">
+            {[{ value: "auto", name: "Automatiskt" }, ...(product.colorOptions ?? []).map((c) => ({ value: c.hex, name: c.name, hex: c.hex })), ...(product.clubColor ? [{ value: "klubb", name: "Klubbens mörkaste färg" }] : [])].map((c) => (
+              <button key={c.value} type="button" onClick={() => setColor(c.value)} aria-pressed={color === c.value} className="gap-2">
+                {"hex" in c ? <span className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: c.hex }} aria-hidden /> : null}
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {wordmark ? (
+        <div className="m-falt">
+          <span className="m-falt-namn">Texterna</span>
+          <VariantRows value={variant} onChange={setVariant} sample={sample} max={1} />
+        </div>
+      ) : null}
+      <div className="grid gap-2">
+        <button type="button" disabled={!body || saving} onClick={add} className="m-knapp m-bred">
+          {saving ? "Lägger till…" : "Lägg till i shoppen"}
         </button>
-      </div>
-      <div className="mt-3 flex flex-col gap-4 sm:flex-row">
-        <div className="grid aspect-square w-full shrink-0 place-items-center overflow-hidden rounded-2xl bg-white sm:w-[200px]">
-          {item?.mockupUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element -- mockup ritad av servern */
-            <img src={small(item.mockupUrl)} alt={item.title} className="h-full w-full object-contain" />
-          ) : (
-            <span className="px-4 text-center text-[12.5px] text-[var(--nw-muted)]">{item === null ? "Ingen förhandsbild" : "Ritar…"}</span>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="relative">
-              <span className="mb-1 block px-1 text-[12px] text-[var(--nw-muted)]">Design</span>
-              <span className="relative block">
-                <select value={designId} onChange={(e) => setDesignId(e.target.value)} className={field}>
-                  {designs.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({d.type === "fil" ? "egen fil" : "ordmall"})
-                    </option>
-                  ))}
-                </select>
-                <Chevron />
-              </span>
-            </label>
-            <label className="relative">
-              <span className="mb-1 block px-1 text-[12px] text-[var(--nw-muted)]">Artikel</span>
-              <span className="relative block">
-                <select
-                  value={sku}
-                  onChange={(e) => {
-                    setSku(e.target.value);
-                    setColor("auto");
-                  }}
-                  className={field}
-                >
-                  {products.map((p) => {
-                    const stock = stockLabelOf(p);
-                    return (
-                      <option key={p.sku} value={p.sku}>
-                        {p.name}{p.priceSek > 0 ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
-                      </option>
-                    );
-                  })}
-                </select>
-                <Chevron />
-              </span>
-            </label>
+        {item ? (
+          <div className="m-dam truncate text-center">
+            {item.title}{item.priceSek > 0 ? ` · ${fmtKr(item.priceSek)}` : ""}
+            {item.color ? ` · ${item.color.name}` : ""}
           </div>
-          {stock ? (
-            <p className="px-1 text-[12px] text-[var(--nw-muted)]">
-              Lager{/^#/.test(color) ? " i färgen" : ""}: <StockNote label={stock} className="font-medium" />
-            </p>
-          ) : null}
-          {product?.kind === "plagg" ? (
-            <div>
-              <span className="mb-1 block px-1 text-[12px] text-[var(--nw-muted)]">Färg</span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Plaggets färg">
-                {[{ value: "auto", name: "Automatiskt" }, ...(product.colorOptions ?? []).map((c) => ({ value: c.hex, name: c.name, hex: c.hex })), ...(product.clubColor ? [{ value: "klubb", name: "Klubbens mörkaste färg" }] : [])].map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    onClick={() => setColor(c.value)}
-                    aria-pressed={color === c.value}
-                    className={`nw-chip inline-flex h-8 items-center gap-1.5 px-3 ${color === c.value ? "border-[var(--nw-ink)] bg-[var(--nw-ink)] text-white" : "bg-white hover:border-[var(--nw-ink)]"}`}
-                  >
-                    {"hex" in c ? <span className="h-3 w-3 rounded-full" style={{ background: c.hex, boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.18)" }} aria-hidden /> : null}
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          {wordmark ? (
-            <div>
-              <span className="block px-1 text-[12px] text-[var(--nw-muted)]">Texterna</span>
-              <VariantRows value={variant} onChange={setVariant} sample={sample} max={1} />
-            </div>
-          ) : null}
-          <div className="mt-1 flex flex-wrap items-center gap-3">
-            <button type="button" disabled={!body || saving} onClick={add} className="nw-btn disabled:opacity-40">
-              {saving ? "Lägger till…" : "Lägg till i shoppen"}
-            </button>
-            {item ? (
-              <span className="min-w-0 truncate text-[13px] text-[var(--nw-muted)]">
-                {item.title}{item.priceSek > 0 ? ` · ${fmtKr(item.priceSek)}` : ""}
-                {item.color ? ` · ${item.color.name}` : ""}
-              </span>
-            ) : null}
-          </div>
-          {error ? <p className="text-[13px] text-[#9B1C1C]">{error}</p> : null}
-        </div>
+        ) : null}
+        {error ? <p className="m-fel">{error}</p> : null}
       </div>
-    </section>
+      {catalogNote ? <p className="m-dam border-t border-[var(--m-line)] pt-4 text-[12.5px]">Katalogen: {catalogNote}.</p> : null}
+    </div>
   );
 }

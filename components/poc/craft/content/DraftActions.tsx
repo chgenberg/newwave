@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FlerVal } from "@/components/newwave/craft/FlerVal";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import type { MejlLage } from "@/lib/poc/klubbmejl";
 import { mejlHinder } from "./SendMail";
 
@@ -96,56 +98,58 @@ export function DraftActions({
   const hinder = mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.");
   const line = sent && utskick && !utskick.prov ? `Skickat ${utskick.nar} till ${adresser(utskick.till)}` : !canAsk ? "" : hinder || (lage.prov ? `Provutskick till den inställda provadressen${utskick?.prov ? ` · senast ${utskick.nar}` : ""}` : "");
 
+  // Huvudknappen: skicka när det går, annars ladda ner paketet (för att skicka från det egna e-postprogrammet).
+  const skicka = canAsk && !hinder;
+  const statusText = busy === "status" ? "Sparar…" : status === "skickat" ? "Markera som utkast" : "Markera som skickat";
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid gap-2.5">
       {asking ? (
-        <div className="flex max-w-[560px] flex-col gap-2 rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-          <p className="text-[14px] font-medium text-[var(--nw-ink)]">
+        <div className="grid gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <p className="text-[14.5px] font-semibold">
             Skicka till {adresser(till.length)} hos {klubb}?
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={send} className="nw-btn">
+            <button type="button" onClick={send} className="m-knapp">
               Skicka
             </button>
-            <button type="button" onClick={() => setAsking(false)} className="nw-btn nw-btn-ghost">
+            <button type="button" onClick={() => setAsking(false)} className="m-knapp-tyst">
               Avbryt
             </button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {canAsk ? (
-            <button type="button" disabled={!!busy || !!hinder} onClick={() => (lage.prov ? send() : setAsking(true))} className={`nw-btn disabled:opacity-50 ${hinder ? "nw-btn-ghost" : ""}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          {skicka ? (
+            <button type="button" disabled={!!busy} onClick={() => (lage.prov ? send() : setAsking(true))} className="m-knapp">
               {busy === "mejl" ? "Skickar…" : lage.prov ? "Skicka prov" : "Skicka till klubben"}
             </button>
-          ) : null}
-          <button type="button" onClick={() => setPreview(true)} aria-haspopup="dialog" className="nw-btn nw-btn-ghost">
+          ) : (
+            <a href={zip} download className="m-knapp">
+              Ladda ner paketet
+            </a>
+          )}
+          <button type="button" onClick={() => setPreview(true)} aria-haspopup="dialog" className="m-knapp-tyst">
             Visa mejlet
           </button>
+          <FlerVal
+            val={[
+              ...(skicka ? [{ label: "Ladda ner innehållspaketet", href: zip, ladda: "" }] : []),
+              { label: "Kopiera mejlet", onClick: copy },
+              { label: statusText, onClick: () => void (busy || call("status")) },
+              { label: busy === "ai" ? "Skriver om…" : "Skriv om med AI", onClick: () => void (busy || call("ai")) },
+            ]}
+          />
         </div>
       )}
       {line ? (
-        <p className="text-[12.5px] text-[var(--nw-muted)]" title={mejlHinder(lage) && !sent && lage.saknas.length ? `Saknas: ${lage.saknas.join(", ")}` : undefined}>
+        <p className="m-dam" title={mejlHinder(lage) && !sent && lage.saknas.length ? `Saknas: ${lage.saknas.join(", ")}` : undefined}>
           {line}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <a href={zip} download className={`nw-btn ${canAsk && !hinder ? "nw-btn-ghost" : ""}`}>
-          Ladda ner innehållspaketet
-        </a>
-        <button type="button" onClick={copy} className="nw-btn nw-btn-ghost">
-          Kopiera mejlet
-        </button>
-        <button type="button" disabled={!!busy} onClick={() => call("status")} className="nw-btn nw-btn-ghost disabled:opacity-50">
-          {busy === "status" ? "Sparar…" : status === "skickat" ? "Markera som utkast" : "Markera som skickat"}
-        </button>
-        <button type="button" disabled={!!busy} onClick={() => call("ai")} className="nw-btn nw-btn-ghost disabled:opacity-50" title="Texterna till Instagram, Facebook och nyhetsbrevet skrivs om av gpt-5-mini">
-          {busy === "ai" ? "Skriver om…" : "Skriv om med AI"}
-        </button>
-      </div>
-      {rewritten && !message ? <p className="text-[12.5px] text-[var(--nw-muted)]">Texterna är omskrivna med AI.</p> : null}
+      {rewritten && !message ? <p className="m-dam">Texterna är omskrivna med AI.</p> : null}
       {message ? (
-        <p role="status" className={`text-[13px] ${message.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={message.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}>
           {message.text}
         </p>
       ) : null}
@@ -171,39 +175,39 @@ function MejlVy({ id, klubb, till, amne, onClose }: { id: string; klubb: string;
     };
   }, [onClose]);
   const src = `/api/v1/craft/innehall/${id}/mejl${text ? "?text=1" : ""}`;
+  // Mallens ruta från höger, bred, med mejlet under rubriken.
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={`Mejlet till ${klubb}`} onClick={onClose}>
-      <div className="nw-pop flex h-[94vh] w-full max-w-[700px] flex-col overflow-hidden rounded-t-[24px] bg-white shadow-[0_40px_120px_-30px_rgba(0,0,0,0.6)] sm:h-[92vh] sm:rounded-[24px]" onClick={(e) => e.stopPropagation()}>
-        <header className="border-b border-[var(--nw-line)] px-4 pb-3 pt-4 sm:px-6">
+    <>
+      <div className="m-skugga" aria-hidden onClick={onClose} />
+      <div className="m-ruta m-ruta-bred flex flex-col overflow-hidden p-0" role="dialog" aria-modal="true" aria-label={`Mejlet till ${klubb}`}>
+        <header className="grid gap-2 border-b border-[var(--m-line)] px-6 pb-4 pt-6 sm:px-7">
           <div className="flex items-start gap-3">
-            <h2 className="min-w-0 flex-1 text-[16px] font-semibold leading-snug text-[var(--nw-ink)] sm:text-[17px]">{amne}</h2>
-            <button ref={close} type="button" onClick={onClose} aria-label="Stäng" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--nw-soft)] text-[var(--nw-ink)] transition hover:bg-[var(--nw-soft-2)]">
-              <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
+            <h2 className="m-rut-titel min-w-0 flex-1 text-[22px]">{amne}</h2>
+            <button ref={close} type="button" onClick={onClose} aria-label="Stäng" className="m-rund m-kryss">
+              <Kryss />
             </button>
           </div>
-          <div className="mt-1.5 flex items-end justify-between gap-3 text-[13px]">
-            <p className="min-w-0 text-[var(--nw-muted)] [overflow-wrap:anywhere]">Till: {till.length ? till.join(", ") : <span className="text-[#9B1C1C]">e-post saknas</span>}</p>
+          <div className="flex items-end justify-between gap-3">
+            <p className="m-dam min-w-0 [overflow-wrap:anywhere]">Till: {till.length ? till.join(", ") : <span className="text-[var(--m-danger)]">e-post saknas</span>}</p>
             <button
               type="button"
               onClick={() => {
                 setLoaded(false);
                 setText(!text);
               }}
-              className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-4"
+              className="m-lank shrink-0 underline underline-offset-4"
             >
               {text ? "Visa mejlet" : "Visa som text"}
             </button>
           </div>
         </header>
-        <div className="relative min-h-0 flex-1 bg-[#F2F2F4]">
-          {loaded ? null : <p className="absolute inset-x-0 top-10 text-center text-[13px] text-[var(--nw-muted)]">Hämtar mejlet…</p>}
+        <div className="relative min-h-0 flex-1 bg-[var(--m-bg)]">
+          {loaded ? null : <p className="m-dam absolute inset-x-0 top-10 text-center">Hämtar mejlet…</p>}
           {/* Mejlet visas instängt: inga skript, och länkarna öppnas i en ny flik. */}
           <iframe key={src} title={`Mejlet till ${klubb}`} src={src} sandbox="allow-popups allow-popups-to-escape-sandbox" onLoad={() => setLoaded(true)} className={`relative block h-full w-full border-0 ${text ? "bg-white" : ""} ${loaded ? "" : "opacity-0"}`} />
         </div>
       </div>
-    </div>,
+    </>,
     document.body,
   );
 }
@@ -242,31 +246,22 @@ export function CreateDrafts({ designs }: { designs: { id: string; name: string;
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <label className="relative min-w-0 flex-1 sm:max-w-[420px]">
-          <span className="sr-only">Publicerad design</span>
-          <select
-            value={designId}
-            onChange={(e) => setDesignId(e.target.value)}
-            className="h-10 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-4 pr-9 text-[14px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
-          >
-            {designs.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} · {d.clubIds.length} {d.clubIds.length === 1 ? "klubb" : "klubbar"}
-              </option>
-            ))}
-          </select>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--nw-muted)]" aria-hidden>
-            <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </label>
-        <button type="button" disabled={!!progress || !design} onClick={run} className="nw-btn shrink-0 disabled:opacity-50">
-          {progress ? `Skapar… ${progress}` : "Skapa innehåll och mejlutkast"}
-        </button>
+    <div className="grid gap-5">
+      <div className="m-falt">
+        <label htmlFor="utkast-design">Publicerad design</label>
+        <select id="utkast-design" value={designId} onChange={(e) => setDesignId(e.target.value)}>
+          {designs.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} · {d.clubIds.length} {d.clubIds.length === 1 ? "klubb" : "klubbar"}
+            </option>
+          ))}
+        </select>
       </div>
+      <button type="button" disabled={!!progress || !design} onClick={run} className={`m-knapp m-bred ${progress ? "m-vanta" : ""}`}>
+        {progress ? `Skapar… ${progress}` : "Skapa innehåll och mejlutkast"}
+      </button>
       {message ? (
-        <p role="status" className={`text-[13px] ${message.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={message.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}>
           {message.text}
         </p>
       ) : null}

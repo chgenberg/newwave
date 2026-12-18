@@ -18,19 +18,19 @@ async function save(clubId: string, body: unknown) {
 function StatusLine({ status, shop }: { status: Status; shop: string }) {
   if (status.kind === "idle" || status.kind === "busy") return null;
   return (
-    <p role="status" className={`text-[13.5px] ${status.kind === "error" ? "text-[#B42318]" : "text-[#1F7A3A]"}`}>
+    <p role="status" className={status.kind === "error" ? "m-fel" : "m-dam font-semibold text-[var(--m-gron)]"}>
       {status.text}{" "}
       {status.kind === "ok" ? (
-        <Link href={shop} className="font-semibold underline underline-offset-4">
-          Visa butiken →
+        <Link href={shop} className="m-lank underline underline-offset-4">
+          Visa butiken
         </Link>
       ) : null}
     </p>
   );
 }
 
-const BTN = "inline-flex h-11 items-center justify-center rounded-full bg-[#111] px-5 text-[14px] font-semibold text-white transition hover:bg-[#333] disabled:opacity-50";
-const GHOST = "inline-flex h-11 items-center justify-center rounded-full border border-[rgba(17,17,17,0.15)] px-5 text-[14px] font-medium transition hover:border-[#111] disabled:opacity-50";
+const BTN = "m-knapp";
+const GHOST = "m-knapp-tyst";
 
 /** Några av butikens texter; tomt fält tar bort texten. */
 export function TextsEditor({ clubId, shop, fields, current, submit: label, saved }: { clubId: string; shop: string; fields: TextField[]; current: Partial<Record<TextKey, string>>; submit: string; saved: string }) {
@@ -49,7 +49,7 @@ export function TextsEditor({ clubId, shop, fields, current, submit: label, save
     }
   };
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4 min-[700px]:grid-cols-2">
+    <form onSubmit={submit} noValidate className="grid gap-5 min-[700px]:grid-cols-2">
       {fields.map((f) => {
         const value = texts[f.key];
         const id = `${clubId}-${f.key}`;
@@ -63,18 +63,19 @@ export function TextsEditor({ clubId, shop, fields, current, submit: label, save
             setTexts({ ...texts, [f.key]: e.target.value.replace(/[<>\n\r\t]/g, "") });
             setStatus({ kind: "idle" });
           },
-          className: "w-full rounded-xl border border-[#DCDAD4] bg-white px-3 text-[15px] text-[#111] outline-none placeholder:text-[#9A968C] focus:border-[#111]",
         };
         return (
-          <div key={f.key} className={`grid content-start gap-1 ${f.area ? "min-[700px]:col-span-2" : ""}`}>
-            <span className="flex items-baseline justify-between gap-3 text-[13.5px] font-semibold">
-              <label htmlFor={id}>{f.label}</label>
-              <span aria-hidden className="text-[12px] font-normal text-[#9A968C]">
+          <div key={f.key} className={`m-falt content-start ${f.area ? "min-[700px]:col-span-2" : ""}`}>
+            <span className="flex items-baseline justify-between gap-3">
+              <label htmlFor={id} className="m-oga-utan">
+                {f.label}
+              </label>
+              <span aria-hidden className="m-num font-[family-name:var(--m-mono)] text-[10.5px] text-[var(--m-muted)]">
                 {value.length}/{f.max}
               </span>
             </span>
-            {f.area ? <textarea rows={3} {...props} className={`${props.className} resize-none py-2.5 leading-relaxed`} /> : <input type={f.type ?? "text"} {...props} className={`${props.className} h-12`} />}
-            <span id={`${id}-hjalp`} className="text-[12.5px] text-[#6F6B63]">
+            {f.area ? <textarea rows={3} {...props} className="resize-none py-3 leading-[1.45]" /> : <input type={f.type ?? "text"} {...props} />}
+            <span id={`${id}-hjalp`} className="sr-only">
               {f.hint}
             </span>
           </div>
@@ -118,12 +119,12 @@ export function PhotoEditor({ clubId, shop, photo, own, standard, color }: { clu
 
   return (
     <div className="grid gap-4 min-[760px]:grid-cols-[1.2fr_1fr] min-[760px]:items-center">
-      <div className="relative aspect-[16/9] overflow-hidden rounded-[18px]" style={{ background: color }}>
-        {photo ? <img src={photo} alt="Fotot överst i butiken" className="absolute inset-0 h-full w-full object-cover" /> : <p className="absolute inset-0 grid place-items-center p-6 text-center text-[14px] text-white/80">Ingen bild – butiken visar klubbens färg och wordmark.</p>}
-        {status.kind === "busy" ? <span className="absolute inset-0 grid place-items-center bg-black/40 text-[14px] font-medium text-white">Laddar upp …</span> : null}
+      <div className="relative aspect-[16/9] overflow-hidden rounded-[var(--m-r-sm)]" style={{ background: color }}>
+        {photo ? <img src={photo} alt="Fotot överst i butiken" className="absolute inset-0 h-full w-full object-cover" /> : null}
+        {status.kind === "busy" ? <span className="m-vanta absolute inset-0 grid place-items-center bg-black/40 text-[14px] font-semibold text-white">Laddar upp …</span> : null}
       </div>
       <div className="grid content-start gap-3">
-        <p className="text-[14px] text-[#4A4740]">{own ? "Klubbens eget foto." : photo && Standard ? `${Standard}.` : "Ingen bild."} Lagbilder och läktarbilder blir bäst, gärna liggande och minst 1600 pixlar brett.</p>
+        <p className="m-oga-utan">{own ? "Klubbens eget foto" : photo && Standard ? Standard : "Ingen bild"}</p>
         <input
           ref={input}
           type="file"
@@ -184,32 +185,32 @@ export function AssortmentEditor({ clubId, shop, items, hidden: initial }: { clu
   };
   return (
     <div>
-      <div className="sticky top-[68px] z-10 -mx-1 flex flex-wrap items-center gap-3 bg-white/90 px-1 py-2 backdrop-blur">
-        <p className="text-[14px] text-[#4A4740]">
-          <b>{items.length - hidden.size}</b> av {items.length} varor visas
+      <div className="sticky top-[var(--m-topp,0px)] z-10 -mx-1 flex flex-wrap items-center gap-3 bg-[var(--m-bg)]/95 px-1 py-2 backdrop-blur">
+        <p className="m-dam">
+          <b className="text-[var(--m-ink)]">{items.length - hidden.size}</b> av {items.length} varor visas
         </p>
-        <button type="button" disabled={!dirty || status.kind === "busy"} onClick={submit} className={`${BTN} ml-auto h-10`}>
+        <button type="button" disabled={!dirty || status.kind === "busy"} onClick={submit} className={`${BTN} m-liten ml-auto`}>
           {status.kind === "busy" ? "Sparar …" : "Spara sortimentet"}
         </button>
         <StatusLine status={status} shop={shop} />
       </div>
       {groups.map((g) => (
-        <div key={g} className="mt-4">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.14em] text-[#6F6B63]">{g}</p>
-          <ul className="mt-2 grid grid-cols-2 gap-2.5 min-[600px]:grid-cols-4 min-[1000px]:grid-cols-6">
+        <div key={g} className="mt-5">
+          <p className="m-oga-utan px-1">{g}</p>
+          <ul className="mt-3 grid grid-cols-2 gap-2.5 min-[600px]:grid-cols-4 min-[1000px]:grid-cols-6">
             {items
               .filter((i) => i.group === g)
               .map((i) => {
                 const off = hidden.has(i.id);
                 return (
                   <li key={i.id} className="min-w-0">
-                    <button type="button" aria-pressed={!off} onClick={() => toggle(i.id)} className={`group block w-full rounded-[14px] p-1.5 text-left transition ${off ? "bg-[#F2F1EE]" : "bg-white shadow-[inset_0_0_0_1px_rgba(17,17,17,0.12)] hover:shadow-[inset_0_0_0_1px_#111]"}`}>
-                      <span className="relative block aspect-square overflow-hidden rounded-[10px] bg-[#F3F2EF]">
-                        <img src={i.image} alt="" loading="lazy" className={`h-full w-full object-cover transition ${off ? "opacity-35 grayscale" : ""}`} />
-                        <span className={`absolute right-1.5 top-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${off ? "bg-[#111] text-white" : "bg-white text-[#1F7A3A]"}`}>{off ? "Dold" : "Visas"}</span>
+                    <button type="button" aria-pressed={!off} onClick={() => toggle(i.id)} className={`m-kort group block w-full p-2 text-left transition-[box-shadow,opacity] ${off ? "opacity-70" : "hover:shadow-[inset_0_0_0_1px_var(--m-ink)]"}`}>
+                      <span className="m-bild relative block aspect-square">
+                        <img src={i.image} alt="" loading="lazy" className={`transition-opacity ${off ? "opacity-35 grayscale" : ""}`} />
+                        <span className={`m-marke absolute right-1.5 top-1.5 h-[22px] px-2 text-[11px] ${off ? "m-gra" : "m-gron"}`}>{off ? "Dold" : "Visas"}</span>
                       </span>
-                      <span className={`mt-1.5 block truncate px-0.5 text-[12.5px] font-medium ${off ? "text-[#9A968C]" : ""}`}>{i.name}</span>
-                      <span className="block px-0.5 text-[12px] text-[#6F6B63]">{i.price}</span>
+                      <span className={`mt-2 block truncate px-1 text-[13px] font-semibold ${off ? "text-[var(--m-muted)]" : ""}`}>{i.name}</span>
+                      <span className="m-num block px-1 pb-0.5 text-[12.5px] text-[var(--m-muted)]">{i.price}</span>
                     </button>
                   </li>
                 );

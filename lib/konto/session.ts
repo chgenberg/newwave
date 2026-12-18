@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { type Bolag, type Inloggning, inloggning } from "./repo";
-import { arPersonal, type Behorighet, kan, type Roll } from "./roller";
+import { arKlubbsparr, arPersonal, type Behorighet, kan, type Roll } from "./roller";
 import { KAKA, kontoNyckel } from "./kaka";
 import { lasSessionskaka, sessionskaka } from "./token";
 
@@ -19,6 +19,11 @@ export const VALJ_BOLAG = "/konto/valj-bolag";
 export const INGEN_BEHORIGHET = "/konto/ingen-behorighet";
 /** Dit personalen kommer efter inloggningen när ingen annan sida anges. */
 export const HEM = "/newwave/craft";
+/** Portalen för säljare, partner och klubbanvändare (roller med klubbspärr): bara deras klubbar. */
+export const PORTAL = "/portal";
+
+/** Startsidan för en roll i bolaget: portalen för den med klubbspärr, annars dashboarden. */
+export const hemFor = (roll: Roll | null | undefined) => (arKlubbsparr(roll) ? PORTAL : HEM);
 
 const PROD = process.env.NODE_ENV === "production";
 
@@ -71,7 +76,7 @@ export const valjBolagSida = (till?: string | null) => med(VALJ_BOLAG, till);
 export function efterInloggning(inne: Pick<Inloggning, "company" | "memberships">, till: string | null) {
   if (!inne.memberships.length) return INGEN_BEHORIGHET;
   if (!inne.company) return valjBolagSida(till);
-  return intern(till) ?? HEM;
+  return intern(till) ?? hemFor(inne.memberships.find((m) => m.companyId === inne.company?.id)?.role);
 }
 
 export type IBolag = Inloggning & { company: Bolag; role: Roll };

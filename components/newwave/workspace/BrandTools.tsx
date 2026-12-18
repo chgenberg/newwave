@@ -6,9 +6,8 @@ import { type BrandKit, type Brandbook, DEFAULT_KIT, MAX_COLORS, isHex, isOwnKit
 import { PLACEHOLDER } from "../shop/cart";
 import { call, readDataUrl } from "../shop/api";
 
-const FIELD = "h-10 w-full min-w-0 rounded-xl border border-[var(--line)] bg-white px-3 text-[14px] outline-none transition focus:border-[var(--ink)]";
-const ACTION = "flex flex-col items-start gap-1 rounded-2xl border border-[var(--line)] bg-white p-3 text-left text-[13px] font-semibold transition hover:border-[var(--ink)] disabled:opacity-50";
-const HINT = "text-[12px] font-normal text-[var(--mute)]";
+const ACTION = "m-knapp-tyst m-liten w-full whitespace-normal px-3 text-center leading-tight";
+const HINT = "text-[12.5px] font-normal text-[var(--m-muted)]";
 
 /** Kör filvalet och tömmer fältet så att samma fil kan väljas igen. */
 const picked = (e: React.ChangeEvent<HTMLInputElement>, then: (f: File) => void) => {
@@ -93,8 +92,8 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
     <div className="grid gap-5">
       <div>
         <p className="drawer-label">Varumärke</p>
-        <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white p-2.5">
-          <span className="flex h-12 w-14 shrink-0 items-center justify-center rounded-xl bg-[#F2F2EF] p-1.5">
+        <div className="flex items-center gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-2.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <span className="flex h-12 w-14 shrink-0 items-center justify-center rounded-[10px] bg-[var(--m-tint)] p-1.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={kit.logo ?? PLACEHOLDER.light} alt="" className="max-h-full max-w-full object-contain" />
           </span>
@@ -102,7 +101,7 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
             <input value={kit.name} onChange={(e) => edit({ ...kit, name: e.target.value.slice(0, 80) })} aria-label="Varumärkets namn" className="w-full min-w-0 bg-transparent text-[14px] font-semibold outline-none" />
             <span className={`flex items-center gap-1.5 truncate ${HINT}`}>
               {kit.source.kind !== "standard" ? (
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-[#2F7D4F]" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-[var(--m-gron)]" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
                   <path d="M5 12.5l4.5 4.5L19 7.5" />
                 </svg>
               ) : null}
@@ -111,20 +110,18 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
           </span>
         </div>
         {home && kit.source.kind !== "profil" ? (
-          <button type="button" onClick={() => onChange(home)} className={`mt-2 underline underline-offset-4 hover:text-[var(--ink)] ${HINT}`}>
+          <button type="button" onClick={() => onChange(home)} className="m-lank mt-2">
             Tillbaka till {home.name}
           </button>
         ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={ACTION} onClick={() => pdf.current?.click()} disabled={Boolean(busy)}>
+        <button type="button" className={`${ACTION} ${busy === "pdf" ? "m-vanta" : ""}`} onClick={() => pdf.current?.click()} disabled={Boolean(busy)}>
           {busy === "pdf" ? "AI läser profilen…" : "Ladda upp brandbook"}
-          <span className={HINT}>PDF – AI fyller i färger, typsnitt och regler</span>
         </button>
-        <button type="button" className={ACTION} onClick={() => logoFile.current?.click()} disabled={Boolean(busy)}>
+        <button type="button" className={`${ACTION} ${busy === "logo" ? "m-vanta" : ""}`} onClick={() => logoFile.current?.click()} disabled={Boolean(busy)}>
           {busy === "logo" ? "Läser loggan…" : "Ladda upp logga"}
-          <span className={HINT}>PNG, JPG, WebP eller SVG</span>
         </button>
         <input ref={pdf} type="file" accept="application/pdf" className="sr-only" tabIndex={-1} aria-label="Välj brandbook (PDF)" onChange={(e) => picked(e, (f) => void readBook(f))} />
         <input ref={logoFile} type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" className="sr-only" tabIndex={-1} aria-label="Välj loggfil" onChange={(e) => picked(e, (f) => void readLogo(f))} />
@@ -141,8 +138,8 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
           Från webbplats
         </label>
         <div className="flex gap-2">
-          <input id="nw-brand-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="foretaget.se" inputMode="url" autoComplete="url" className={FIELD} />
-          <button type="submit" disabled={Boolean(busy) || url.trim().length < 3} className="h-10 shrink-0 rounded-xl bg-[var(--cz-accent)] px-4 text-[13px] font-semibold text-[var(--cz-on-accent)] transition disabled:opacity-40">
+          <input id="nw-brand-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="foretaget.se" inputMode="url" autoComplete="url" className="m-in min-h-10! min-w-0 flex-1 px-3.5!" />
+          <button type="submit" disabled={Boolean(busy) || url.trim().length < 3} className={`m-knapp m-liten min-h-10 shrink-0 ${busy === "url" ? "m-vanta" : ""}`}>
             {busy === "url" ? "Hämtar…" : "Hämta"}
           </button>
         </div>
@@ -155,18 +152,18 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
         <div className="flex flex-wrap gap-2">
           {kit.colors.map((c, i) => (
             <span key={`${i}-${c.name}`} className="group relative">
-              <label className="block h-10 w-10 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgba(17,17,17,0.12)] transition hover:scale-105" style={{ background: c.hex }} title={`${c.name} ${c.hex}`}>
+              <label className="block h-10 w-10 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)] transition-transform hover:scale-105" style={{ background: c.hex }} title={`${c.name} ${c.hex}`}>
                 <input type="color" value={c.hex.toLowerCase()} onChange={(e) => setColor(i, e.target.value)} className="sr-only" aria-label={`Ändra ${c.name}`} />
               </label>
               {kit.colors.length > 1 ? (
-                <button type="button" onClick={() => removeColor(i)} aria-label={`Ta bort ${c.name}`} className="absolute -right-1 -top-1 hidden h-5 w-5 place-items-center rounded-full bg-[var(--ink)] text-[12px] leading-none text-white group-focus-within:grid group-hover:grid">
+                <button type="button" onClick={() => removeColor(i)} aria-label={`Ta bort ${c.name}`} className="absolute -right-1 -top-1 hidden h-5 w-5 place-items-center rounded-full bg-[var(--m-ink)] text-[12px] leading-none text-[var(--m-on-ink)] group-focus-within:grid group-hover:grid">
                   ×
                 </button>
               ) : null}
             </span>
           ))}
           {kit.colors.length < MAX_COLORS ? (
-            <button type="button" onClick={addColor} aria-label="Lägg till färg" className="grid h-10 w-10 place-items-center rounded-full border border-dashed border-[rgba(17,17,17,0.3)] text-[18px] text-[var(--mute)] transition hover:border-[var(--ink)] hover:text-[var(--ink)]">
+            <button type="button" onClick={addColor} aria-label="Lägg till färg" className="grid h-10 w-10 place-items-center rounded-full border border-dashed border-[var(--m-line-2)] text-[18px] text-[var(--m-muted)] transition-colors hover:border-[var(--m-ink)] hover:text-[var(--m-ink)]">
               +
             </button>
           ) : null}
@@ -178,7 +175,7 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
           <p className="drawer-label">Typsnitt</p>
           <div className="flex flex-wrap gap-1.5">
             {kit.fonts.map((f) => (
-              <span key={f} className="rounded-full bg-[#F2F2EF] px-3 py-1.5 text-[12px] font-semibold">
+              <span key={f} className="m-marke">
                 {f}
               </span>
             ))}
@@ -189,11 +186,11 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
       {kit.rules.length || kit.tone ? (
         <div>
           <p className="drawer-label">Ur profilen</p>
-          {kit.tone ? <p className="mb-2 text-[13px] leading-snug text-[var(--mute)]">{kit.tone}</p> : null}
-          <ul className="grid gap-1.5 text-[13px] leading-snug">
+          {kit.tone ? <p className="m-dam mb-2">{kit.tone}</p> : null}
+          <ul className="grid gap-1.5 text-[13.5px] leading-snug">
             {kit.rules.map((r) => (
               <li key={r} className="flex gap-2">
-                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[var(--ink)]" aria-hidden />
+                <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[var(--m-ink)]" aria-hidden />
                 {r}
               </li>
             ))}
@@ -201,7 +198,7 @@ export function BrandTools({ kit, home, onChange }: { kit: BrandKit; home?: Bran
         </div>
       ) : null}
 
-      <p role="status" className={`min-h-[1lh] text-[12px] leading-snug ${error ? "text-[#B42318]" : "text-[var(--mute)]"}`}>
+      <p role="status" className={`min-h-[1lh] ${error ? "m-fel" : "m-dam"}`}>
         {error || note}
       </p>
     </div>

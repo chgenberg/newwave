@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Ruta } from "@/components/newwave/mall/Ruta";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { CopyLink, LiveRefresh, SendQuote } from "@/components/newwave/shop/QuoteActions";
 import { QuoteFlow, QuoteLines, StatusPill, Timeline } from "@/components/newwave/shop/QuoteParts";
 import { quoteLinks } from "@/lib/newwave/quoteDoc";
@@ -21,114 +23,150 @@ export default async function OffertDetalj({ params }: { params: Promise<{ id: s
   if (!reseller || !quote) notFound();
   const link = `${shopUrl(reseller)}/offert/${quote.token}`;
   const links = quoteLinks(reseller, quote.token, await workspaceId());
+  const order = quote.status === "godkänd" || quote.status === "produktion" || quote.status === "levererad";
+
   return (
-    <div className="nw-page">
-      <p className="text-[13px] text-[var(--nw-muted)]">
-        <Link href={quote.direct ? "/newwave/shop/ordrar" : "/newwave/shop/offerter"} className="hover:text-[var(--nw-ink)]">
-          {quote.direct ? "← Ordrar" : "← Offerter"}
-        </Link>
-      </p>
-      <div className="mt-3 flex flex-wrap items-start gap-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={quote.lines[0]?.logo} alt="" className="h-14 w-14 shrink-0 rounded-2xl bg-[var(--nw-soft)] object-contain p-2" />
-        <div className="min-w-0 flex-1">
-          <h1 className="nw-club-heading text-[24px] leading-tight text-[var(--club)] sm:text-[28px]">{quote.company.name}</h1>
-          <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">
-            {quote.id} · inkom {fmtDay(quote.createdAt)}
-            {quote.needBy ? ` · behövs ${fmtDay(quote.needBy)}` : ""}
-          </p>
-        </div>
+    <div className="m-sida">
+      <Sidhuvud
+        oga="Försäljning"
+        titel={
+          <span className="flex items-center gap-4">
+            {quote.lines[0]?.logo ? (
+              <span className="m-bild h-14 w-14 shrink-0 p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={quote.lines[0].logo} alt="" />
+              </span>
+            ) : null}
+            <span className="min-w-0">{quote.company.name}</span>
+          </span>
+        }
+      >
         <StatusPill status={quote.status} direct={quote.direct} />
-      </div>
+      </Sidhuvud>
 
-      <div className="mt-6">
-        <QuoteFlow status={quote.status} direct={quote.direct} />
-      </div>
+      <section className="m-kort grid gap-5 p-6">
+        <dl className="grid grid-cols-3 gap-4">
+          {[
+            [quote.direct ? "Order" : "Offert", quote.id],
+            ["Inkom", fmtDay(quote.createdAt)],
+            ["Behövs", quote.needBy ? fmtDay(quote.needBy) : "–"],
+          ].map(([k, v]) => (
+            <div key={k} className="min-w-0">
+              <dt className="m-oga-utan">{k}</dt>
+              <dd className="mt-1.5 truncate text-[15px] font-semibold">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <QuoteFlow status={quote.status} direct={quote.direct} mall />
+      </section>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
+      <div className="grid gap-[14px] lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-w-0 content-start gap-[14px]">
           {quote.message ? (
-            <blockquote className="mb-5 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 text-[14px] leading-relaxed text-[var(--nw-ink)]">
-              <p className="mb-1 text-[12px] font-semibold text-[var(--nw-muted)]">Från {quote.company.contact}</p>”{quote.message}”
-            </blockquote>
+            <section className="m-kort p-6">
+              <p className="m-oga-utan">Från {quote.company.contact}</p>
+              <blockquote className="mt-3 text-[15px] leading-relaxed">”{quote.message}”</blockquote>
+            </section>
           ) : null}
-          <QuoteLines quote={quote} cost edit={canEdit(quote.status) ? { quoteId: quote.id, markup: reseller.markup } : undefined} />
-          <div className="mt-6">
-            {quote.status === "ny" ? <SendQuote id={quote.id} contact={quote.company.contact} email={quote.company.email} /> : null}
-            {quote.status === "skickad" ? (
-              <div className="rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4 text-[14px] sm:p-5">
-                <LiveRefresh />
-                <p className="font-semibold text-[var(--nw-ink)]">Skickad – väntar på kunden</p>
-                {quote.mailed && !quote.mailed.error ? (
-                  <p className="mt-1 text-[13.5px] text-[var(--nw-ink)]">
-                    Mejlad till {quote.mailed.to} {fmtWhen(quote.mailed.at)}. Kunden godkänner eller tackar nej direkt från mejlet, och svaret syns här.
-                  </p>
-                ) : quote.mailed ? (
-                  <p className="mt-1 text-[13.5px] text-[#8A4B00]">
-                    {quote.mailed.error === "not_configured" ? "E-post är inte inkopplad än, så mejlet gick inte iväg." : `Mejlet till ${quote.mailed.to} gick inte fram.`} Skicka länken till kunden själv, eller visa mejlet här.
+
+          <Kort rubrik="Produkter" slut={<span className="m-antal">{quote.lines.length}</span>}>
+            <QuoteLines quote={quote} cost edit={canEdit(quote.status) ? { quoteId: quote.id, markup: reseller.markup } : undefined} mall />
+          </Kort>
+
+          {quote.status === "ny" ? (
+            <Kort rubrik="Skicka offerten">
+              <div className="border-t border-[var(--m-line)] px-6 py-6">
+                <SendQuote id={quote.id} contact={quote.company.contact} email={quote.company.email} />
+              </div>
+            </Kort>
+          ) : null}
+
+          {quote.status === "skickad" ? (
+            <Kort
+              rubrik="Väntar på kunden"
+              slut={
+                <Ruta knapp={{ label: "Skicka igen", className: "m-knapp-tyst m-liten" }} titel="Skicka igen">
+                  <SendQuote id={quote.id} contact={quote.company.contact} email={quote.company.email} reply={quote.reply} resend />
+                </Ruta>
+              }
+            >
+              <LiveRefresh />
+              <div className="border-t border-[var(--m-line)] px-6 pb-6 pt-2">
+                <dl className="m-uppgifter [&>div:first-child]:border-t-0">
+                  {quote.mailed && !quote.mailed.error ? (
+                    <div>
+                      <dt>Mejlad</dt>
+                      <dd>
+                        {quote.mailed.to} · {fmtWhen(quote.mailed.at)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {quote.reply ? (
+                    <div>
+                      <dt>Hälsning</dt>
+                      <dd className="text-[var(--m-muted)]">”{quote.reply}”</dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>Giltig till</dt>
+                    <dd>{quote.validUntil ? fmtDay(quote.validUntil) : "–"}</dd>
+                  </div>
+                </dl>
+                {quote.mailed?.error ? (
+                  <p role="alert" className="m-fel mt-3">
+                    {quote.mailed.error === "not_configured" ? "E-post är inte inkopplad än, så mejlet gick inte iväg." : `Mejlet till ${quote.mailed.to} gick inte fram.`} Skicka länken till kunden själv.
                   </p>
                 ) : null}
-                {quote.reply ? <p className="mt-2 text-[13.5px] text-[var(--nw-muted)]">”{quote.reply}”</p> : null}
-                <p className="mt-1 text-[13px] text-[var(--nw-muted)]">Giltig till {quote.validUntil ? fmtDay(quote.validUntil) : "–"}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Link href={link} className="nw-btn nw-btn-ghost">
-                    Öppna kundens vy
-                  </Link>
-                  <a href={`/api/v1/newwave/quotes/mejl?id=${quote.id}`} target="_blank" rel="noreferrer" className="nw-btn nw-btn-ghost">
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <CopyLink url={links.page} label="Kopiera kundens länk" className="m-knapp m-liten" />
+                  <a href={`/api/v1/newwave/quotes/mejl?id=${quote.id}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
                     Visa mejlet
                   </a>
-                  <CopyLink url={links.page} label="Kopiera kundens länk" />
-                  <a href={`/api/v1/newwave/quotes/pdf?t=${quote.token}`} className="nw-btn nw-btn-ghost">
+                  <a href={`/api/v1/newwave/quotes/pdf?t=${quote.token}`} className="m-knapp-tyst m-liten">
                     PDF
                   </a>
                 </div>
-                <details className="mt-4 border-t border-[var(--nw-line)] pt-3">
-                  <summary className="cursor-pointer text-[13.5px] font-semibold text-[var(--nw-ink)]">Skicka igen</summary>
-                  <div className="mt-3">
-                    <SendQuote id={quote.id} contact={quote.company.contact} email={quote.company.email} reply={quote.reply} resend />
-                  </div>
-                </details>
               </div>
-            ) : null}
-            {quote.status === "nekad" ? (
-              <div className="flex flex-col gap-4">
-                <div className="rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 text-[14px] sm:p-5">
-                  <p className="font-semibold text-[var(--nw-ink)]">
-                    {quote.company.contact} tackade nej{quote.declined ? ` ${fmtWhen(quote.declined.at)}` : ""}
-                  </p>
-                  {quote.declined?.reason ? <p className="mt-1 text-[13.5px] text-[var(--nw-ink)]">”{quote.declined.reason}”</p> : null}
-                  <p className="mt-1 text-[13.5px] text-[var(--nw-muted)]">Justera designen eller antalen ovan och skicka en ny offert.</p>
-                </div>
+            </Kort>
+          ) : null}
+
+          {quote.status === "nekad" ? (
+            <Kort rubrik={`${quote.company.contact} tackade nej`} slut={quote.declined ? <span className="m-dam">{fmtWhen(quote.declined.at)}</span> : null}>
+              {quote.declined?.reason ? <p className="border-t border-[var(--m-line)] px-6 py-4 text-[15px]">”{quote.declined.reason}”</p> : null}
+              <div className="border-t border-[var(--m-line)] px-6 py-6">
                 <SendQuote id={quote.id} contact={quote.company.contact} email={quote.company.email} reply={quote.reply} resend />
               </div>
-            ) : null}
-            {quote.status === "godkänd" || quote.status === "produktion" || quote.status === "levererad" ? (
-              <div className="rounded-[var(--nw-radius)] bg-[#DFF5E7] p-4 text-[14px] text-[#17703A] sm:p-5">
-                <p className="font-semibold">Ordern ligger hos New Wave</p>
-                <p className="mt-1 text-[13.5px]">Tryckfiler, storlekar och leveransadress gick över automatiskt. Ni ser var ordern är under Ordrar.</p>
-                <Link href="/newwave/new-wave/ordrar" className="mt-3 inline-block text-[13.5px] font-semibold underline underline-offset-4">
-                  Så ser New Wave ordern →
-                </Link>
-              </div>
-            ) : null}
-          </div>
+            </Kort>
+          ) : null}
+
+          {order ? (
+            <section className="m-kort flex flex-wrap items-center justify-between gap-3 p-6">
+              <p className="font-semibold">Ordern ligger hos New Wave</p>
+              <Link href="/newwave/new-wave/ordrar" className="m-lank">
+                Så ser New Wave ordern →
+              </Link>
+            </section>
+          ) : null}
         </div>
-        <aside className="flex flex-col gap-6">
-          <div className="rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 text-[14px]">
-            <p className="text-[12px] font-semibold text-[var(--nw-muted)]">Kund</p>
-            <p className="mt-1 font-semibold text-[var(--nw-ink)]">{quote.company.contact}</p>
-            <p className="text-[var(--nw-muted)]">{quote.company.email}</p>
-            {quote.company.phone ? <p className="text-[var(--nw-muted)]">{quote.company.phone}</p> : null}
+
+        <aside className="grid min-w-0 content-start gap-[14px]">
+          <section className="m-kort p-6">
+            <p className="m-oga">Kund</p>
+            <p className="mt-4 font-semibold">{quote.company.contact}</p>
+            <p className="m-dam [overflow-wrap:anywhere]">{quote.company.email}</p>
+            {quote.company.phone ? <p className="m-dam">{quote.company.phone}</p> : null}
             {quote.status !== "ny" ? (
-              <Link href={link} className="mt-3 inline-block text-[13px] font-medium text-[var(--nw-ink)] underline decoration-[var(--nw-line)] underline-offset-4">
+              <Link href={link} className="m-knapp-tyst m-liten mt-5">
                 {quote.direct ? "Kundens ordersida" : "Kundens offertsida"}
               </Link>
             ) : null}
-          </div>
-          <div>
-            <p className="mb-3 text-[12px] font-semibold text-[var(--nw-muted)]">Händelser</p>
-            <Timeline events={quote.events} />
-          </div>
+          </section>
+          <section className="m-kort p-6">
+            <p className="m-oga">Händelser</p>
+            <div className="mt-5">
+              <Timeline events={quote.events} />
+            </div>
+          </section>
         </aside>
       </div>
     </div>

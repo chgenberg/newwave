@@ -1,28 +1,47 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/newwave/Logo";
 
-/** Kortet mitt på grå botten som inloggningens sidor delar, som /logga-in. */
-export function KontoKort({ children }: { children: React.ReactNode }) {
+/**
+ * Kortet mitt på mallens grå botten som inloggningens sidor delar (mallen, som inloggningen i Merchins dashboard):
+ * märket överst, den lilla raden, rubriken och formuläret. `under` står under kortet (en länk bort från sidan).
+ * `hem={null}` när märket inte ska vara en länk.
+ */
+export function KontoKort({ children, under, hem = "/konto" }: { children: React.ReactNode; under?: React.ReactNode; hem?: string | null }) {
+  const marke = (
+    <>
+      <LogoMark size={28} />
+      <span>Next Wave</span>
+    </>
+  );
   return (
-    <main className="grid min-h-[100svh] place-items-center bg-[#F4F4F2] px-4 py-10 text-[#111]">
-      <div className="w-full max-w-[420px]">
-        <Link href="/konto" className="mb-5 flex items-center justify-center gap-2.5" aria-label="Next Wave">
-          <LogoMark size={28} />
-          <span className="text-[13px] font-semibold tracking-[0.18em]">NEXT WAVE</span>
-        </Link>
-        <section className="rounded-[30px] bg-white p-7 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.35)] sm:p-9">{children}</section>
+    <main className="grid min-h-[100svh] place-items-center bg-[var(--m-bg)] px-3.5 py-7 text-[var(--m-ink)] [font-family:var(--m-sans)] sm:px-5 sm:py-12">
+      <div className="grid w-full max-w-[440px] justify-items-center gap-[18px]">
+        <section className="m-kort m-upp grid w-full gap-3.5 px-5 pb-6 pt-[22px] sm:px-[30px] sm:pb-[30px] sm:pt-7">
+          <div className="mb-2 flex min-h-[38px] items-center">
+            {hem ? (
+              <Link href={hem} className="m-ram-marke" aria-label="Next Wave">
+                {marke}
+              </Link>
+            ) : (
+              <span className="m-ram-marke">{marke}</span>
+            )}
+          </div>
+          {children}
+        </section>
+        {under}
       </div>
     </main>
   );
 }
 
-export const rubrik = "text-[28px] font-semibold leading-[1.1] tracking-[-0.03em]";
-export const ledtext = "mt-2 text-[15px] leading-[1.5] text-[#6F6B63]";
-export const etikett = "block text-[13px] font-semibold text-[#6F6B63]";
-export const falt = "mt-1.5 h-14 w-full rounded-2xl bg-[#F4F4F2] px-4 text-[17px] outline-none transition focus:bg-white focus:shadow-[inset_0_0_0_2px_#111]";
-export const knapp = "flex h-14 w-full items-center justify-center rounded-full bg-[#111] text-[16px] font-semibold text-white transition hover:bg-[#2B2D31] disabled:opacity-70";
-export const knappLjus = "flex h-14 w-full items-center justify-center gap-2.5 rounded-full bg-white text-[16px] font-semibold text-[#111] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.16)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.45)]";
-export const lank = "text-[13.5px] font-medium text-[#6F6B63] underline-offset-2 hover:text-[#111] hover:underline";
+/** Den lilla raden över rubriken. */
+export const oga = "m-oga";
+export const rubrik = "m-rubrik m-0 mb-1 text-[clamp(30px,3vw,38px)]";
+export const ledtext = "m-dam m-0 wrap-anywhere";
+export const knapp = "m-knapp m-bred";
+export const knappLjus = "m-knapp-tyst m-bred";
+/** Länken under kortet. */
+export const lank = "text-[13.5px] font-medium text-[var(--m-muted)] underline decoration-[var(--m-line-2)] underline-offset-[3px] hover:text-[var(--m-ink)]";
 
 /** Microsofts märke i fyra rutor, för knappen "Logga in med Microsoft". */
 export function MicrosoftMark() {

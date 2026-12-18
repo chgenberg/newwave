@@ -79,6 +79,13 @@ async function loadVectors() {
   return vectorCache;
 }
 
+/** Hela indexet (utan leadlistans siffror), för synken till databasen (lib/register/klubbar.ts). */
+export async function registerIndex(): Promise<{ builtAt: string; items: ClubItem[] } | null> {
+  const index = (await loadIndex())?.index;
+  if (!index) return null;
+  return { builtAt: index.builtAt, items: index.items.map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== "surplus")) as ClubItem) };
+}
+
 /** Vektorstatusen för en klubb i registret. */
 export async function clubVector(id: string) {
   return (await loadIndex())?.index.items.find((c) => c.id === id)?.vector;

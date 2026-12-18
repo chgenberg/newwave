@@ -37,11 +37,11 @@ export function ScaledPreview({ url, label = "Förhandsvisning", tools, height =
 
   return (
     <div className="min-w-0">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12.5px] font-medium text-[var(--nw-muted)]">{label}</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="m-oga">{label}</p>
         <div className="flex flex-wrap items-center gap-2">
           {tools}
-          <div className="nw-segment">
+          <div className="m-filter">
             {(Object.keys(WIDTH) as (keyof typeof WIDTH)[]).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
                 {m === "dator" ? "Dator" : "Mobil"}
@@ -50,14 +50,14 @@ export function ScaledPreview({ url, label = "Förhandsvisning", tools, height =
           </div>
         </div>
       </div>
-      <div className="overflow-hidden rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-[var(--nw-soft)] shadow-[var(--nw-shadow)]">
-        <div className="flex h-8 items-center gap-1.5 border-b border-[var(--nw-line)] bg-white px-3">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57]" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
-          <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
-          <span className="ml-2 truncate text-[11px] text-[var(--nw-faint)]">{url}</span>
+      <div className="m-kort overflow-hidden border border-[var(--m-line)] shadow-none">
+        <div className="flex h-9 items-center gap-1.5 border-b border-[var(--m-line)] px-4">
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--m-line-2)]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--m-line-2)]" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[var(--m-line-2)]" />
+          <span className="ml-2 truncate font-mono text-[11px] text-[var(--m-muted)]">{url}</span>
         </div>
-        <div ref={box} className={`${height} overflow-y-auto overflow-x-hidden`}>
+        <div ref={box} className={`${height} overflow-y-auto overflow-x-hidden bg-[var(--m-bg)]`}>
           <div className="mx-auto" style={{ width: WIDTH[mode] * scale, height: innerHeight * scale }}>
             <div ref={inner} style={{ width: WIDTH[mode], transform: `scale(${scale})`, transformOrigin: "top left" }} className="pointer-events-none select-none" aria-hidden>
               {children}

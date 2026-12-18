@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
+import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import { FONT_ROLE_LABEL, FONT_ROLES, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { COLOR_SLOTS, type ColorSlot, SHAPES, type ShapeKind, TEXT_SLOTS, type TemplateInput, type TextSlot } from "@/lib/newwave/wordmark/schema";
 import type { MatchOption } from "@/lib/newwave/wordmark/match";
@@ -94,21 +94,27 @@ type Tool = "move" | "text" | "shape" | "icon";
 type Guides = { x: number[]; y: number[] };
 const NO_GUIDES: Guides = { x: [], y: [] };
 const TOOL_KEY: Record<string, Tool> = { v: "move", t: "text", u: "shape", m: "icon" };
+/** Kortkommandona, bakom knappen med tangentbordet i studions rad. */
+const KORTKOMMANDON = [
+  ["V", "Markera och flytta"],
+  ["T", "Text"],
+  ["U", "Form"],
+  ["M", "Klubbens märke"],
+  ["Pilar", "Flytta, med Skift tio steg"],
+  ["Alt + dra", "Kopiera"],
+  ["⌘D", "Duplicera"],
+  ["⌘Z", "Ångra, med Skift gör om"],
+  ["[ och ]", "Byt ordning"],
+  ["Mellanslag + dra", "Flytta vyn"],
+  ["⌘ + rullning", "Zooma"],
+  ["⌘0", "Anpassa"],
+  ["⌘ medan man drar", "Utan fästning"],
+] as const;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
 const layerLabel = (l: LayerIn) => (l.kind === "text" ? SLOT_LABEL[l.slot] : l.kind === "shape" ? SHAPE_LABEL[l.shape] : l.kind === "icon" ? "Klubbens märke" : "Grafik från filen");
 const artSlots = (l: ArtIn) => COLOR_SLOTS.filter((c) => l.svg.includes(`{${c}}`));
 const outlineOf = (l: TextIn) => (Array.isArray(l.outline) ? l.outline[0] : l.outline);
-/** Förklaringen till ett lager, bakom frågetecknet vid lagrets rubrik. */
-const layerHelp = (l: LayerIn) =>
-  l.kind === "icon"
-    ? "Här hamnar klubbens märke – varje klubb får sitt eget. Dra i ett hörn för att ändra storleken."
-    : l.kind === "art" && artSlots(l).length
-      ? "Formen kommer från originalfilen. Färgerna följer varje klubbs färger – här byter ni vilken av dem varje del får."
-      : l.kind === "text"
-        ? "Texten byts mot varje klubbs egen. Rutan är ytan texten får ta: ett långt namn krymper så att det ryms. Den lilla raden över namnet får växa i sidled när klubbens ord är långt, som Sportklubb, så länge inget står i vägen bredvid."
-        : null;
-
 function Icon({ d, children, size = 16 }: { d?: string; children?: ReactNode; size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} className="fill-none stroke-current" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -138,7 +144,7 @@ function IconButton({ label, onClick, disabled, pressed, children, danger }: { l
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-8 w-8 shrink-0 place-items-center rounded-[8px] transition-colors hover:bg-[var(--nw-soft)] disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-[var(--nw-ink)] aria-pressed:text-white ${danger ? "text-[#B42318]" : "text-[var(--nw-ink)]"}`}
+      className={`grid h-8 w-8 shrink-0 place-items-center rounded-[10px] transition-colors hover:bg-[var(--m-hov)] disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-[var(--m-ink)] aria-pressed:text-[var(--m-on-ink)] ${danger ? "text-[var(--m-danger)]" : "text-[var(--m-ink)]"}`}
     >
       {children}
     </button>
@@ -148,8 +154,8 @@ function IconButton({ label, onClick, disabled, pressed, children, danger }: { l
 /** Rubriken över en panel, som i ett bildprogram. */
 function PanelTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--nw-line)] px-3">
-      <h3 className="flex min-w-0 items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--nw-muted)]">{children}</h3>
+    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--m-line)] px-3.5">
+      <h3 className="m-oga-utan flex min-w-0 items-center gap-2 overflow-hidden">{children}</h3>
       {right}
     </div>
   );
@@ -159,7 +165,7 @@ function PanelTitle({ children, right }: { children: ReactNode; right?: ReactNod
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[78px_minmax(0,1fr)] items-center gap-2">
-      <span className="truncate text-[12px] text-[var(--nw-muted)]">{label}</span>
+      <span className="truncate text-[12.5px] text-[var(--m-muted)]">{label}</span>
       <div className="flex min-w-0 items-center gap-1.5">{children}</div>
     </div>
   );
@@ -180,8 +186,8 @@ function Num({ label, aria, value, min, max, unit, onStart, onChange }: { label?
     onChange(Math.min(max, Math.max(min, Math.round(v))));
   };
   return (
-    <label className="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-[7px] bg-[var(--nw-soft)] px-2 text-[12px] focus-within:ring-1 focus-within:ring-[#0A84FF]">
-      {label ? <span className="shrink-0 text-[var(--nw-muted)]">{label}</span> : null}
+    <label className="flex h-8 min-w-0 flex-1 items-center gap-1 rounded-[8px] bg-[var(--m-falt)] px-2 text-[12.5px] shadow-[inset_0_0_0_1px_var(--m-line)] focus-within:shadow-[inset_0_0_0_2px_var(--m-accent)]">
+      {label ? <span className="shrink-0 font-[family-name:var(--m-mono)] text-[11px] text-[var(--m-muted)]">{label}</span> : null}
       <input
         type="number"
         inputMode="numeric"
@@ -205,9 +211,9 @@ function Num({ label, aria, value, min, max, unit, onStart, onChange }: { label?
           setText(null);
           set(value + (e.key === "ArrowUp" ? 10 : -10));
         }}
-        className="w-full min-w-0 bg-transparent text-right tabular-nums text-[var(--nw-ink)] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="w-full min-w-0 bg-transparent text-right tabular-nums text-[var(--m-ink)] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      {unit ? <span className="shrink-0 text-[var(--nw-muted)]">{unit}</span> : null}
+      {unit ? <span className="shrink-0 text-[var(--m-muted)]">{unit}</span> : null}
     </label>
   );
 }
@@ -216,7 +222,7 @@ function Num({ label, aria, value, min, max, unit, onStart, onChange }: { label?
 function Slide({ label, value, min, max, unit, onStart, onChange }: { label: string; value: number; min: number; max: number; unit?: string; onStart: () => void; onChange: (v: number) => void }) {
   return (
     <Row label={label}>
-      <input type="range" min={min} max={max} value={value} aria-label={label} onPointerDown={onStart} onKeyDown={(e) => !e.repeat && onStart()} onChange={(e) => onChange(Number(e.target.value))} className="h-7 min-w-0 flex-1 accent-[var(--nw-ink)]" />
+      <input type="range" min={min} max={max} value={value} aria-label={label} onPointerDown={onStart} onKeyDown={(e) => !e.repeat && onStart()} onChange={(e) => onChange(Number(e.target.value))} className="h-8 min-w-0 flex-1 accent-[var(--m-ink)]" />
       <span className="w-[58px] shrink-0">
         <Num aria={`${label}, siffra`} value={value} min={min} max={max} unit={unit} onStart={onStart} onChange={onChange} />
       </span>
@@ -225,11 +231,11 @@ function Slide({ label, value, min, max, unit, onStart, onChange }: { label: str
 }
 
 function Swatches({ value, palette, onChange, none, label }: { value: ColorSlot | null; palette: Palette | null; onChange: (c: ColorSlot | null) => void; none?: boolean; label: string }) {
-  const ring = (on: boolean) => (on ? "ring-2 ring-[#0A84FF] ring-offset-1" : "");
+  const ring = (on: boolean) => (on ? "ring-2 ring-[var(--m-ink)] ring-offset-2" : "");
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={label}>
       {none ? (
-        <button type="button" role="radio" aria-checked={value === null} aria-label="Ingen" title="Ingen" onClick={() => onChange(null)} className={`grid h-[22px] w-[22px] place-items-center rounded-full border border-[var(--nw-line)] bg-white text-[11px] text-[var(--nw-muted)] ${ring(value === null)}`}>
+        <button type="button" role="radio" aria-checked={value === null} aria-label="Ingen" title="Ingen" onClick={() => onChange(null)} className={`grid h-[22px] w-[22px] place-items-center rounded-full border border-[var(--m-line-2)] bg-[var(--m-surface)] text-[11px] text-[var(--m-muted)] ${ring(value === null)}`}>
           ∅
         </button>
       ) : null}
@@ -242,9 +248,9 @@ function Swatches({ value, palette, onChange, none, label }: { value: ColorSlot 
 
 function Segments<T extends string>({ value, options, onChange, label }: { value: T; options: readonly { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div className="flex h-7 flex-1 rounded-[7px] bg-[var(--nw-soft)] p-0.5" role="group" aria-label={label}>
+    <div className="flex h-8 flex-1 rounded-[8px] bg-[var(--m-falt)] p-0.5 shadow-[inset_0_0_0_1px_var(--m-line)]" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" title={o.title} aria-label={o.title} aria-pressed={value === o.value} onClick={() => onChange(o.value)} className="grid flex-1 place-items-center rounded-[5px] text-[12px] text-[var(--nw-muted)] aria-pressed:bg-white aria-pressed:font-medium aria-pressed:text-[var(--nw-ink)] aria-pressed:shadow-[0_1px_2px_rgba(0,0,0,0.12)]">
+        <button key={o.value} type="button" title={o.title} aria-label={o.title} aria-pressed={value === o.value} onClick={() => onChange(o.value)} className="grid flex-1 place-items-center rounded-[6px] text-[12px] text-[var(--m-muted)] aria-pressed:bg-[var(--m-surface)] aria-pressed:font-semibold aria-pressed:text-[var(--m-ink)] aria-pressed:shadow-[inset_0_0_0_1px_var(--m-line)]">
           {o.label}
         </button>
       ))}
@@ -252,7 +258,7 @@ function Segments<T extends string>({ value, options, onChange, label }: { value
   );
 }
 
-const SELECT = "h-7 w-full min-w-0 rounded-[7px] border-0 bg-[var(--nw-soft)] px-2 text-[12px] text-[var(--nw-ink)] outline-none focus:ring-1 focus:ring-[#0A84FF]";
+const SELECT = "h-8 w-full min-w-0 rounded-[8px] border-0 bg-[var(--m-falt)] px-2 text-[12.5px] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
 
 /**
  * Designstudion: en arbetsyta som i ett bildprogram. Verktygen står till vänster, duken i mitten, egenskaperna och
@@ -780,14 +786,19 @@ export function WordmarkStudio({
 
   if (saved)
     return (
-      <div role="dialog" aria-modal="true" aria-label={`Tilldela ${saved.name}`} className="nw-fade fixed inset-0 z-50 overflow-y-auto bg-white p-5 min-[900px]:p-8">
-        <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[22px] font-semibold text-[var(--nw-ink)]">Tilldela designen</h2>
-            <button type="button" onClick={onClose} aria-label="Stäng" className="grid h-9 w-9 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px]">
-              ×
-            </button>
-          </div>
+      <div role="dialog" aria-modal="true" aria-label={`Tilldela ${saved.name}`} className="fixed inset-0 z-50 overflow-y-auto bg-[var(--m-bg)] px-[clamp(18px,4vw,56px)] py-6 font-[family-name:var(--m-sans)] text-[var(--m-ink)] animate-[m-tona_0.3s_both]">
+        <div className="mx-auto flex max-w-[1180px] flex-col gap-[14px]">
+          <header className="m-huvud">
+            <div>
+              <p className="m-oga">{saved.name}</p>
+              <h2 className="m-rubrik">Tilldela designen</h2>
+            </div>
+            <div className="m-knappar">
+              <button type="button" onClick={onClose} aria-label="Stäng" className="m-rund m-kryss">
+                <Kryss />
+              </button>
+            </div>
+          </header>
           <ClubBatch template={saved} variant={variant} onNew={() => setSaved(null)} newLabel="Tillbaka till studion" />
         </div>
       </div>
@@ -827,34 +838,43 @@ export function WordmarkStudio({
   const HINT: Record<Tool, string> = { move: "", text: "Dra upp en textruta på duken, eller klicka", shape: `Dra upp formen ${SHAPE_LABEL[shape].toLowerCase()} på duken, eller klicka`, icon: "Dra upp rutan för klubbens märke, eller klicka" };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Designstudion" className="nw-fade fixed inset-0 z-50 flex flex-col bg-white text-[var(--nw-ink)]">
-      {/* Raden ligger över duken, så att förklaringsrutan inte hamnar under ett markerat lager. */}
-      <header className="relative z-[70] flex h-12 shrink-0 items-center gap-1 border-b border-[var(--nw-line)] px-2">
-        <IconButton label="Stäng studion" onClick={close}>
-          <Icon d="M6 6l12 12M18 6 6 18" />
-        </IconButton>
-        <input value={t.name} onChange={(e) => setT({ ...t, name: e.target.value.slice(0, 40) })} aria-label="Designens namn" className="h-8 w-[150px] min-w-0 rounded-[8px] border border-transparent bg-transparent px-2 text-[13.5px] font-semibold outline-none hover:border-[var(--nw-line)] focus:border-[#0A84FF] min-[700px]:w-[220px]" />
-        <Info label="Om designstudion">
-          Välj en del på duken eller bland lagren. Dra den för att flytta, och dra i handtagen för att ändra storlek. Texterna byts mot varje klubbs namn, märket mot klubbens märke och färgerna mot klubbens färger.
-          <span className="mt-2 block">Under duken syns designen för klubbar med kort, mellanlångt och långt namn. Nere till höger står kontrollen: designen ritad för de 200 största klubbarna, med de som får för liten text eller samma text på två rader.</span>
-          <span className="mt-2 block">
-            <b>Kortkommandon</b> · V markera · T text · U form · M märke · piltangenter flyttar (Skift = tio steg) · Alt + dra kopierar · ⌘D duplicerar · ⌘Z ångrar, ⇧⌘Z gör om · [ och ] byter ordning · Mellanslag + dra flyttar vyn · ⌘ + rullning zoomar · ⌘0 anpassar · ⌘ medan man drar stänger av fästningen.
-          </span>
-        </Info>
-        <span className="mx-1 h-5 w-px bg-[var(--nw-line)]" />
+    <div role="dialog" aria-modal="true" aria-label="Designstudion" className="fixed inset-0 z-50 flex flex-col bg-[var(--m-surface)] font-[family-name:var(--m-sans)] text-[var(--m-ink)] animate-[m-tona_0.3s_both]">
+      {/* Raden ligger över duken, så att formlistan inte hamnar under ett markerat lager. */}
+      {/* På telefon två rader: stäng, namnet och Spara överst, ångra, klubben och plaggets färg under (order). */}
+      <header className="relative z-[70] flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--m-line)] px-2.5 py-2 min-[700px]:h-14 min-[700px]:flex-nowrap min-[700px]:py-0">
+        <span className="order-1 flex min-[700px]:order-none">
+          <IconButton label="Stäng studion" onClick={close}>
+            <Icon d="M6 6l12 12M18 6 6 18" />
+          </IconButton>
+        </span>
+        <input value={t.name} onChange={(e) => setT({ ...t, name: e.target.value.slice(0, 40) })} aria-label="Designens namn" className="order-2 h-9 min-w-0 flex-1 rounded-[10px] border-0 bg-transparent px-2 text-[14.5px] font-bold tracking-[-0.01em] outline-none hover:bg-[var(--m-hov)] focus:bg-[var(--m-falt)] focus:shadow-[inset_0_0_0_2px_var(--m-accent)] min-[700px]:order-none min-[700px]:w-[220px] min-[700px]:flex-none" />
+        <Ruta knapp={{ label: <Icon d="M3.5 7.5h17v10h-17zM7 11h.01M10.5 11h.01M14 11h.01M17.5 11h.01M8 14.5h8" />, className: "hidden h-8 w-8 shrink-0 place-items-center rounded-[10px] text-[var(--m-ink)] hover:bg-[var(--m-hov)] min-[700px]:grid", aria: "Kortkommandon" }} titel="Kortkommandon">
+          <dl className="m-uppgifter">
+            {KORTKOMMANDON.map(([tangent, gor]) => (
+              <div key={tangent}>
+                <dt>{tangent}</dt>
+                <dd className="text-[14px]">{gor}</dd>
+              </div>
+            ))}
+          </dl>
+        </Ruta>
+        <span className="mx-1 hidden h-5 w-px bg-[var(--m-line-2)] min-[700px]:block" />
+        <span aria-hidden className="order-4 h-0 basis-full min-[700px]:hidden" />
+        <span className="order-5 flex min-[700px]:order-none">
         <IconButton label="Ångra (⌘Z)" disabled={!past.length} onClick={undo}>
           <Icon d="M9 14 4 9l5-5M4 9h10.500a5.5 5.5 0 0 1 0 11H11" />
         </IconButton>
         <IconButton label="Gör om (⇧⌘Z)" disabled={!future.length} onClick={redo}>
           <Icon d="m15 14 5-5-5-5M20 9H9.500a5.5 5.5 0 0 0 0 11H13" />
         </IconButton>
-        <span className="flex-1" />
+        </span>
+        <span className="hidden flex-1 min-[700px]:block" />
         {from ? (
-          <button type="button" aria-pressed={ghost} onClick={() => setGhost((g) => !g)} title="Lägg originalfilen genomskinligt ovanpå" className="hidden h-8 shrink-0 whitespace-nowrap rounded-[8px] px-2.5 text-[12.5px] hover:bg-[var(--nw-soft)] aria-pressed:bg-[#E8F1FF] aria-pressed:text-[#0A6DD9] min-[700px]:block">
+          <button type="button" aria-pressed={ghost} onClick={() => setGhost((g) => !g)} title="Lägg originalfilen genomskinligt ovanpå" className="hidden h-9 shrink-0 whitespace-nowrap rounded-[var(--m-r-pill)] px-3.5 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line-2)] hover:bg-[var(--m-hov)] aria-pressed:bg-[var(--m-ink)] aria-pressed:text-[var(--m-on-ink)] aria-pressed:shadow-none min-[700px]:block">
             Originalet ovanpå
           </button>
         ) : null}
-        <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Visa med klubben" title="Visa med klubben" className="h-8 max-w-[150px] rounded-[8px] border-0 bg-[var(--nw-soft)] px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-[#0A84FF] min-[700px]:max-w-[210px]">
+        <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Visa med klubben" title="Visa med klubben" className="order-6 h-9 min-w-0 flex-1 rounded-[var(--m-r-pill)] border-0 bg-[var(--m-falt)] px-3 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)] min-[700px]:order-none min-[700px]:max-w-[220px] min-[700px]:flex-none">
           {from ? <option value={ORIGINAL}>Originalets namn och färger</option> : null}
           {allaKlubbar.map((c) => (
             <option key={c.id} value={c.id}>
@@ -862,22 +882,22 @@ export function WordmarkStudio({
             </option>
           ))}
         </select>
-        <div className="flex h-8 items-center gap-0.5 rounded-[8px] bg-[var(--nw-soft)] p-0.5" role="group" aria-label="Plaggets färg">
+        <div className="order-7 flex h-9 items-center gap-0.5 rounded-[var(--m-r-pill)] bg-[var(--m-falt)] p-[3px] shadow-[inset_0_0_0_1px_var(--m-line)] min-[700px]:order-none" role="group" aria-label="Plaggets färg">
           {(["light", "dark"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={variant === v} aria-label={v === "light" ? "Ljust plagg" : "Mörkt plagg"} title={v === "light" ? "Ljust plagg" : "Mörkt plagg"} onClick={() => setVariant(v)} className="grid h-7 w-7 place-items-center rounded-[6px] aria-pressed:bg-white aria-pressed:shadow-[0_1px_2px_rgba(0,0,0,0.14)]">
+            <button key={v} type="button" aria-pressed={variant === v} aria-label={v === "light" ? "Ljust plagg" : "Mörkt plagg"} title={v === "light" ? "Ljust plagg" : "Mörkt plagg"} onClick={() => setVariant(v)} className="grid h-[30px] w-[30px] place-items-center rounded-full aria-pressed:bg-[var(--m-surface)] aria-pressed:shadow-[inset_0_0_0_1px_var(--m-line-2)]">
               <span className={`h-3.5 w-3.5 rounded-full border ${v === "light" ? "border-black/25 bg-white" : "border-black bg-[#1C1C1E]"}`} />
             </button>
           ))}
         </div>
-        <button type="button" disabled={busy} onClick={() => void save()} title={onKlar ? "Spara och välj plagg i klubbkollektionen" : "Spara och välj klubbar"} className="nw-btn ml-1 h-8 px-4 text-[13px] disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void save()} title={onKlar ? "Spara och välj plagg i klubbkollektionen" : "Spara och välj klubbar"} className="m-knapp m-liten order-3 ml-1 min-[700px]:order-none">
           {busy ? "Sparar…" : "Spara"}
         </button>
       </header>
-      {error ? <p className="bg-[#FEF3F2] px-4 py-2 text-[13px] text-[#B42318]">{error}</p> : null}
+      {error ? <p className="m-fel bg-[var(--m-danger-bg)] px-4 py-2.5">{error}</p> : null}
 
       <div className="grid min-h-0 flex-1 grid-cols-[44px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_minmax(0,44%)] min-[900px]:grid-cols-[44px_minmax(0,1fr)_292px] min-[900px]:grid-rows-1">
         {/* Verktygen. Ett ritverktyg gäller för en del: sedan går man tillbaka till att markera. */}
-        <nav aria-label="Verktyg" className="relative z-[65] flex flex-col items-center gap-1 border-r border-[var(--nw-line)] py-2">
+        <nav aria-label="Verktyg" className="relative z-[65] flex flex-col items-center gap-1 border-r border-[var(--m-line)] py-2.5">
           {TOOLS.map((b) => (
             <IconButton
               key={b.id}
@@ -895,7 +915,7 @@ export function WordmarkStudio({
             </IconButton>
           ))}
           {shapes ? (
-            <div role="menu" aria-label="Välj form" className="absolute left-[46px] top-[76px] grid w-[232px] grid-cols-2 gap-0.5 rounded-[12px] border border-[var(--nw-line)] bg-white p-1.5 shadow-[0_18px_44px_-18px_rgba(0,0,0,0.4)]">
+            <div role="menu" aria-label="Välj form" className="m-upp absolute left-[46px] top-[76px] grid w-[240px] grid-cols-2 gap-0.5 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-1.5 shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-20px_var(--m-djup)]">
               {SHAPES.map((s) => (
                 <button
                   key={s}
@@ -907,7 +927,7 @@ export function WordmarkStudio({
                     setShapes(false);
                     setTool(full ? "move" : "shape");
                   }}
-                  className="h-7 rounded-[6px] px-2 text-left text-[12.5px] hover:bg-[var(--nw-soft)] aria-checked:bg-[#E8F1FF] aria-checked:font-medium"
+                  className="h-8 rounded-[8px] px-2.5 text-left text-[13px] hover:bg-[var(--m-hov)] aria-checked:bg-[var(--m-ink)] aria-checked:font-semibold aria-checked:text-[var(--m-on-ink)]"
                 >
                   {SHAPE_LABEL[s]}
                 </button>
@@ -918,7 +938,7 @@ export function WordmarkStudio({
 
         {/* Arbetsytan: duken ligger mitt i, med luft runt om, och går att rulla när den är större än ytan. */}
         <div className="flex min-h-0 min-w-0 flex-col">
-          <div ref={view} onPointerDown={press} className={`relative min-h-0 flex-1 overflow-auto bg-[#ECECEF] ${hand ? "cursor-grab" : tool === "move" ? "" : "cursor-crosshair"}`}>
+          <div ref={view} onPointerDown={press} className={`relative min-h-0 flex-1 overflow-auto bg-[var(--m-tint)] ${hand ? "cursor-grab" : tool === "move" ? "" : "cursor-crosshair"}`}>
             <div className="flex min-h-full min-w-full w-max" style={{ padding: PAD }}>
               <div ref={canvas} className={`relative m-auto shrink-0 select-none shadow-[0_1px_3px_rgba(0,0,0,0.12),0_12px_32px_-16px_rgba(0,0,0,0.25)] ${dark ? "bg-[#1C1C1E]" : "bg-white"}`} style={{ width: px(1000), height: px(t.height) }}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern vid varje ändring */}
@@ -968,39 +988,39 @@ export function WordmarkStudio({
             </div>
           </div>
           {/* Under duken: samma design för några klubbar med olika långa namn. Ett klick visar klubben på duken. */}
-          <div className="flex shrink-0 items-stretch gap-1.5 overflow-x-auto border-t border-[var(--nw-line)] bg-white px-2 py-1.5" role="group" aria-label="Designen för klubbar med olika långa namn">
+          <div className="flex shrink-0 items-stretch gap-1.5 overflow-x-auto border-t border-[var(--m-line)] bg-[var(--m-surface)] px-2 py-2" role="group" aria-label="Designen för klubbar med olika långa namn">
             {clubs.slice(0, UNDER_DUKEN).map((c) => (
-              <button key={c.id} type="button" aria-pressed={club === c.id} onClick={() => setClub(c.id)} title={`Visa ${c.name} på duken`} className="group flex w-[150px] shrink-0 flex-col gap-1 rounded-[8px] p-1 text-left hover:bg-[var(--nw-soft)] aria-pressed:bg-[#E8F1FF]">
-                <span className={`relative block h-[66px] overflow-hidden rounded-[6px] ${dark ? "bg-[#1C1C1E]" : "bg-[#F2F2F0]"}`}>
+              <button key={c.id} type="button" aria-pressed={club === c.id} onClick={() => setClub(c.id)} title={`Visa ${c.name} på duken`} className="group flex w-[150px] shrink-0 flex-col gap-1 rounded-[10px] p-1 text-left hover:bg-[var(--m-hov)] aria-pressed:shadow-[inset_0_0_0_2px_var(--m-ink)]">
+                <span className={`relative block h-[66px] overflow-hidden rounded-[8px] ${dark ? "bg-[#1C1C1E]" : "bg-[var(--m-bg)]"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern vid varje ändring */}
                   {strip[c.id] ? <img src={strip[c.id]} alt={`${t.name} med ${c.name}`} draggable={false} className="absolute inset-0 h-full w-full object-contain p-1.5" /> : null}
                 </span>
-                <span className="truncate px-0.5 text-[11px] text-[var(--nw-muted)] group-aria-pressed:font-medium group-aria-pressed:text-[var(--nw-ink)]">{c.name}</span>
+                <span className="truncate px-0.5 text-[11.5px] text-[var(--m-muted)] group-aria-pressed:font-semibold group-aria-pressed:text-[var(--m-ink)]">{c.name}</span>
               </button>
             ))}
           </div>
           {/* Statusraden: zoomen, det verktyget väntar på och det kontrollen säger om designen med den valda klubben. */}
-          <footer className="relative flex h-8 shrink-0 items-center gap-1 border-t border-[var(--nw-line)] px-2 text-[12px] text-[var(--nw-muted)]">
-            <button type="button" aria-label="Zooma ut (⌘−)" title="Zooma ut (⌘−)" onClick={() => zoomTo(scale / 1.25)} className="grid h-6 w-6 place-items-center rounded-[6px] hover:bg-[var(--nw-soft)]">
+          <footer className="relative flex h-9 shrink-0 items-center gap-1 border-t border-[var(--m-line)] px-2 text-[12.5px] text-[var(--m-muted)]">
+            <button type="button" aria-label="Zooma ut (⌘−)" title="Zooma ut (⌘−)" onClick={() => zoomTo(scale / 1.25)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-[var(--m-hov)]">
               −
             </button>
-            <button type="button" title="Visa i 100 % (⌘1)" onClick={() => zoomTo(1)} className="h-6 w-[46px] rounded-[6px] text-center tabular-nums text-[var(--nw-ink)] hover:bg-[var(--nw-soft)]" data-zoom={Math.round(scale * 100)}>
+            <button type="button" title="Visa i 100 % (⌘1)" onClick={() => zoomTo(1)} className="h-7 w-[54px] shrink-0 whitespace-nowrap rounded-full text-center font-semibold tabular-nums text-[var(--m-ink)] hover:bg-[var(--m-hov)]" data-zoom={Math.round(scale * 100)}>
               {Math.round(scale * 100)} %
             </button>
-            <button type="button" aria-label="Zooma in (⌘+)" title="Zooma in (⌘+)" onClick={() => zoomTo(scale * 1.25)} className="grid h-6 w-6 place-items-center rounded-[6px] hover:bg-[var(--nw-soft)]">
+            <button type="button" aria-label="Zooma in (⌘+)" title="Zooma in (⌘+)" onClick={() => zoomTo(scale * 1.25)} className="grid h-7 w-7 place-items-center rounded-full hover:bg-[var(--m-hov)]">
               +
             </button>
-            <button type="button" aria-pressed={zoom === "fit"} title="Anpassa duken till ytan (⌘0)" onClick={() => setZoom("fit")} className="h-6 rounded-[6px] px-2 hover:bg-[var(--nw-soft)] aria-pressed:text-[var(--nw-ink)]">
+            <button type="button" aria-pressed={zoom === "fit"} title="Anpassa duken till ytan (⌘0)" onClick={() => setZoom("fit")} className="h-7 rounded-full px-2.5 hover:bg-[var(--m-hov)] aria-pressed:font-semibold aria-pressed:text-[var(--m-ink)]">
               Anpassa
             </button>
-            <span className="mx-1 h-4 w-px bg-[var(--nw-line)]" />
+            <span className="mx-1 h-4 w-px bg-[var(--m-line-2)]" />
             <span className="min-w-0 flex-1 truncate" role="status">
               {broken ? (
-                <span className="text-[#B42318]">Kunde inte rita – ångra den senaste ändringen.</span>
+                <span className="font-semibold text-[var(--m-danger)]">Kunde inte rita – ångra den senaste ändringen.</span>
               ) : tool !== "move" ? (
                 `${HINT[tool]} · Esc avbryter`
               ) : worst ? (
-                <span className={worst.level === "varning" ? "text-[#9A5B00]" : ""} title={notes.map((n) => n.text).join("\n")}>
+                <span className={worst.level === "varning" ? "font-semibold text-[var(--m-orange)]" : ""} title={notes.map((n) => n.text).join("\n")}>
                   {worst.level === "varning" ? "⚠ " : "✓ "}
                   {worst.text}
                   {notes.length > 1 ? ` · ${notes.length - 1} till` : ""}
@@ -1014,7 +1034,7 @@ export function WordmarkStudio({
                 data-kontroll={summa.flagged.length}
                 onClick={() => setKollOppen((o) => !o)}
                 title={`Designen ritad för de ${summa.antal} största klubbarna – klicka för att se klubbarna`}
-                className={`h-6 shrink-0 rounded-[6px] px-2 hover:bg-[var(--nw-soft)] aria-expanded:bg-[var(--nw-soft)] ${summa.flagged.length ? "text-[#9A5B00]" : ""}`}
+                className={`h-7 shrink-0 rounded-full px-2.5 hover:bg-[var(--m-hov)] aria-expanded:bg-[var(--m-hov)] ${summa.flagged.length ? "font-semibold text-[var(--m-orange)]" : ""}`}
               >
                 {summa.antal} klubbar: {kontrollDelar(summa).slice(0, 2).join(" · ") || "alla ser bra ut"}
               </button>
@@ -1022,17 +1042,17 @@ export function WordmarkStudio({
               <span className="shrink-0 px-2">Kontrollerar…</span>
             )}
             {summa && kollOppen ? (
-              <div role="dialog" aria-label="Kontrollen av designen" className="absolute bottom-[calc(100%+6px)] right-2 z-[80] flex max-h-[min(420px,60vh)] w-[340px] flex-col rounded-[12px] border border-[var(--nw-line)] bg-white shadow-[0_18px_44px_-18px_rgba(0,0,0,0.4)]">
-                <p className="border-b border-[var(--nw-line)] px-3 py-2 text-[12px] leading-snug text-[var(--nw-ink)]">
+              <div role="dialog" aria-label="Kontrollen av designen" className="m-upp absolute bottom-[calc(100%+6px)] right-2 z-[80] flex max-h-[min(420px,60vh)] w-[min(360px,calc(100vw-16px))] flex-col rounded-[var(--m-r-sm)] bg-[var(--m-surface)] shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-20px_var(--m-djup)]">
+                <p className="border-b border-[var(--m-line)] px-4 py-3 text-[13px] leading-snug text-[var(--m-ink)]">
                   Designen är ritad för de {summa.antal} största klubbarna. {kontrollDelar(summa).join(", ") || "Alla ser bra ut"}.
                 </p>
                 {summa.flagged.length ? (
                   <ul className="flex min-h-0 flex-col overflow-y-auto p-1">
                     {summa.flagged.slice(0, 60).map((c) => (
                       <li key={c.id}>
-                        <button type="button" onClick={() => visaKlubb(c)} title="Visa klubben på duken" className="flex w-full flex-col rounded-[7px] px-2 py-1.5 text-left hover:bg-[var(--nw-soft)]">
-                          <span className="text-[12.5px] font-medium text-[var(--nw-ink)]">{c.name}</span>
-                          <span className="text-[11.5px] leading-snug text-[var(--nw-muted)]">{worthSeeing(c.notes)[0]?.text}</span>
+                        <button type="button" onClick={() => visaKlubb(c)} title="Visa klubben på duken" className="flex w-full flex-col rounded-[8px] px-2.5 py-2 text-left hover:bg-[var(--m-hov)]">
+                          <span className="text-[13px] font-semibold text-[var(--m-ink)]">{c.name}</span>
+                          <span className="text-[12px] leading-snug text-[var(--m-muted)]">{worthSeeing(c.notes)[0]?.text}</span>
                         </button>
                       </li>
                     ))}
@@ -1041,8 +1061,9 @@ export function WordmarkStudio({
               </div>
             ) : null}
             {comparing && like !== null ? (
-              <span data-likeness={like} title="Mallen med originalets texter och färger jämförd pixel för pixel med filen – klubbmärkets ruta räknas inte">
-                Likhet med originalet <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{like} %</span>
+              <span data-likeness={like} title="Mallen med originalets texter och färger jämförd pixel för pixel med filen – klubbmärkets ruta räknas inte" className="shrink-0 whitespace-nowrap">
+                <span className="hidden min-[700px]:inline">Likhet med originalet</span>
+                <span className="min-[700px]:hidden">Likhet</span> <span className="font-semibold tabular-nums text-[var(--m-ink)]">{like} %</span>
               </span>
             ) : null}
             <span className="ml-3 hidden tabular-nums min-[700px]:inline">1000 × {Math.round(t.height)}</span>
@@ -1050,19 +1071,19 @@ export function WordmarkStudio({
         </div>
 
         {/* Panelerna: under varandra till höger på en bred skärm, sida vid sida under duken på en smal. */}
-        <aside className="col-span-2 flex min-h-0 flex-row border-t border-[var(--nw-line)] min-[900px]:col-span-1 min-[900px]:flex-col min-[900px]:border-l min-[900px]:border-t-0">
+        <aside className="col-span-2 flex min-h-0 flex-row border-t border-[var(--m-line)] min-[900px]:col-span-1 min-[900px]:flex-col min-[900px]:border-l min-[900px]:border-t-0">
           <section aria-label="Egenskaper" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <PanelTitle right={layer && layerHelp(layer) ? <Info label={`Om ${layerLabel(layer).toLowerCase()}`}>{layerHelp(layer)}</Info> : null}>
+            <PanelTitle>
               {layer ? (
                 <>
-                  <span className="text-[var(--nw-ink)]">{KIND_ICON[layer.kind]}</span>
-                  <span className="truncate normal-case tracking-normal text-[12.5px] text-[var(--nw-ink)]">{layerLabel(layer)}</span>
+                  <span className="text-[var(--m-ink)]">{KIND_ICON[layer.kind]}</span>
+                  <span className="truncate font-[family-name:var(--m-sans)] text-[13px] font-bold normal-case tracking-normal text-[var(--m-ink)]">{layerLabel(layer)}</span>
                 </>
               ) : (
                 "Duken"
               )}
             </PanelTitle>
-            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3.5">
               {layer && sel !== null ? (
                 <>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1071,18 +1092,18 @@ export function WordmarkStudio({
                     <Num label="B" aria="Bredd" value={layer.box.w} min={1} max={1400} onStart={() => remember()} onChange={(w) => setBox(sel, layer.kind === "icon" || layer.kind === "art" ? { w, h: clamp((w * layer.box.h) / layer.box.w, 1, 3000) } : { w })} />
                     <Num label="H" aria="Höjd" value={layer.box.h} min={1} max={3000} onStart={() => remember()} onChange={(h) => setBox(sel, layer.kind === "icon" || layer.kind === "art" ? { h, w: clamp((h * layer.box.w) / layer.box.h, 1, 1400) } : { h })} />
                   </div>
-                  <div className="h-px shrink-0 bg-[var(--nw-line)]" />
+                  <div className="h-px shrink-0 bg-[var(--m-line)]" />
                   {layer.kind === "text" ? <TextProps l={layer} palette={palette} matches={from?.matches[layer.slot as keyof FromImport["matches"]]} weak={Boolean(shot && shot.text[layer.color] !== shot.palette[layer.color])} set={(p, r) => setLayer(sel, p, r)} remember={() => remember()} /> : null}
                   {layer.kind === "shape" ? <ShapeProps l={layer} palette={palette} set={(p, r) => setLayer(sel, p, r)} remember={() => remember()} /> : null}
                   {layer.kind === "art" ? <ArtProps l={layer} palette={palette} set={(p) => setLayer(sel, p)} /> : null}
-                  {layer.kind === "icon" ? <p className="text-[12px] leading-snug text-[var(--nw-muted)]">Varje klubb får sitt eget märke här.</p> : null}
+                  {layer.kind === "icon" ? <p className="m-dam">Varje klubb får sitt eget märke här.</p> : null}
                 </>
               ) : (
                 <>
                   <Slide label="Höjd" value={Math.round(t.height)} min={100} max={1600} onStart={() => remember()} onChange={(height) => change({ ...t, height }, false)} />
                   {t.made ? (
-                    <div className="mt-1 flex flex-col gap-1.5 border-t border-[var(--nw-line)] pt-3">
-                      <h4 className="text-[12px] font-semibold text-[var(--nw-ink)]">Så gjordes designen</h4>
+                    <div className="mt-1 flex flex-col gap-1 border-t border-[var(--m-line)] pt-3.5">
+                      <h4 className="m-oga-utan">Så gjordes designen</h4>
                       <Provenance made={t.made} />
                     </div>
                   ) : null}
@@ -1091,7 +1112,7 @@ export function WordmarkStudio({
             </div>
           </section>
 
-          <section aria-label="Lager" className="flex min-h-0 w-[40%] shrink-0 flex-col border-l border-[var(--nw-line)] min-[900px]:max-h-[45%] min-[900px]:min-h-[116px] min-[900px]:w-auto min-[900px]:border-l-0 min-[900px]:border-t">
+          <section aria-label="Lager" className="flex min-h-0 w-[48%] shrink-0 flex-col border-l border-[var(--m-line)] min-[900px]:max-h-[45%] min-[900px]:min-h-[116px] min-[900px]:w-auto min-[900px]:border-l-0 min-[900px]:border-t">
             <PanelTitle
               right={
                 <span className="-mr-1.5 flex">
@@ -1121,10 +1142,10 @@ export function WordmarkStudio({
                 .map((l, i) => ({ l, i }))
                 .reverse()
                 .map(({ l, i }) => (
-                  <li key={i} onPointerDown={(e) => dragRow(e, i)} className={`relative select-none ${over?.row === i ? (over.after ? "after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:bg-[#0A84FF]" : "before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:bg-[#0A84FF]") : ""}`}>
+                  <li key={i} onPointerDown={(e) => dragRow(e, i)} className={`relative select-none ${over?.row === i ? (over.after ? "after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:bg-[var(--m-ink)]" : "before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:bg-[var(--m-ink)]") : ""}`}>
                     {/* Klick markerar lagret; raden dras med pekaren (dragRow). */}
-                    <div role="button" tabIndex={0} aria-pressed={sel === i} aria-label={`Lager: ${layerLabel(l)}`} onClick={() => (skipClick.current ? undefined : setSel(i))} onKeyDown={(e) => (e.key === "Enter" ? setSel(i) : undefined)} className="flex h-8 w-full cursor-default items-center gap-2 rounded-[7px] px-2 text-left text-[12.5px] outline-none hover:bg-[var(--nw-soft)] focus-visible:ring-1 focus-visible:ring-[#0A84FF] aria-pressed:bg-[#E8F1FF] aria-pressed:font-medium">
-                      <span aria-hidden className="grid w-4 shrink-0 place-items-center text-[var(--nw-muted)]">
+                    <div role="button" tabIndex={0} aria-pressed={sel === i} aria-label={`Lager: ${layerLabel(l)}`} onClick={() => (skipClick.current ? undefined : setSel(i))} onKeyDown={(e) => (e.key === "Enter" ? setSel(i) : undefined)} className="flex h-9 w-full cursor-default items-center gap-2 rounded-[8px] px-2 text-left text-[13px] outline-none hover:bg-[var(--m-hov)] focus-visible:shadow-[inset_0_0_0_2px_var(--m-accent)] aria-pressed:bg-[var(--m-ink)] aria-pressed:font-semibold aria-pressed:text-[var(--m-on-ink)]">
+                      <span aria-hidden className="grid w-4 shrink-0 place-items-center opacity-60">
                         {KIND_ICON[l.kind]}
                       </span>
                       <span className="truncate">{layerLabel(l)}</span>
@@ -1185,12 +1206,12 @@ function TextProps({ l, palette, weak, matches, set, remember }: PropsOf<TextIn>
         </select>
       </Row>
       {matches?.length ? (
-        <div className="flex flex-col gap-0.5 rounded-[8px] bg-[var(--nw-soft)] p-1" role="group" aria-label="Närmast originalet – mätt mot filens bokstäver">
-          <span className="px-1.5 pt-0.5 text-[11px] text-[var(--nw-muted)]">Närmast originalet</span>
+        <div className="flex flex-col gap-0.5 rounded-[10px] bg-[var(--m-falt)] p-1 shadow-[inset_0_0_0_1px_var(--m-line)]" role="group" aria-label="Närmast originalet – mätt mot filens bokstäver">
+          <span className="m-oga-utan px-1.5 pb-0.5 pt-1">Närmast originalet</span>
           {matches.slice(0, 4).map((o) => (
-            <button key={o.font} type="button" aria-pressed={l.font === o.font} onClick={() => set(matchPatch(o))} className="flex h-6 items-center justify-between gap-2 rounded-[5px] px-1.5 text-left text-[12px] hover:bg-white aria-pressed:bg-white aria-pressed:font-medium aria-pressed:shadow-[0_1px_2px_rgba(0,0,0,0.12)]">
+            <button key={o.font} type="button" aria-pressed={l.font === o.font} onClick={() => set(matchPatch(o))} className="flex h-7 items-center justify-between gap-2 rounded-[6px] px-1.5 text-left text-[12.5px] hover:bg-[var(--m-surface)] aria-pressed:bg-[var(--m-surface)] aria-pressed:font-semibold aria-pressed:shadow-[inset_0_0_0_1px_var(--m-line-2)]">
               <span className="truncate">{o.label}</span>
-              <span className="shrink-0 tabular-nums text-[var(--nw-muted)]">{o.score} %</span>
+              <span className="shrink-0 tabular-nums text-[var(--m-muted)]">{o.score} %</span>
             </button>
           ))}
         </div>
@@ -1213,7 +1234,7 @@ function TextProps({ l, palette, weak, matches, set, remember }: PropsOf<TextIn>
       <Row label="Färg">
         <Swatches label={`Färg: ${COLOR_LABEL[l.color]}`} value={l.color} palette={palette} onChange={(c) => c && set({ color: c })} />
       </Row>
-      {weak ? <p className="text-[11.5px] leading-snug text-[#8A5300]">{COLOR_LABEL[l.color]} syns för svagt mot det här plagget, så bokstäverna blir svarta eller vita här. Som kontur syns färgen.</p> : null}
+      {weak ? <p className="text-[12px] font-semibold leading-snug text-[var(--m-orange)]">{COLOR_LABEL[l.color]} syns för svagt mot det här plagget, så bokstäverna blir svarta eller vita här. Som kontur syns färgen.</p> : null}
       <Row label="Kontur">
         <Swatches none label={`Kontur: ${outline ? COLOR_LABEL[outline.color] : "ingen"}`} value={outline?.color ?? null} palette={palette} onChange={(c) => set({ outline: c ? { color: c, width: outline?.width ?? 6 } : undefined })} />
       </Row>
@@ -1255,7 +1276,7 @@ function ShapeProps({ l, palette, set, remember }: PropsOf<ShapeIn>) {
 /** Grafiken från originalfilen behåller formen; varje klubbfärg i den kan bytas mot en annan. Förklaringen står i `layerHelp`. */
 function ArtProps({ l, palette, set }: Omit<PropsOf<ArtIn>, "remember">) {
   const slots = artSlots(l);
-  if (!slots.length) return <p className="text-[12px] leading-snug text-[var(--nw-muted)]">Grafiken har fasta färger och ser likadan ut för alla klubbar.</p>;
+  if (!slots.length) return <p className="m-dam">Grafiken har fasta färger och ser likadan ut för alla klubbar.</p>;
   return (
     <>
       {slots.map((from) => (

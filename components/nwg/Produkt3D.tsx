@@ -5,13 +5,12 @@ import { useRef, useState } from "react";
 import type { Tre } from "@/lib/nwg/tre";
 
 // 3D-vyn laddas först när någon ber om den: modellen och three.js är tunga.
-const Plagg3D = dynamic(() => import("./Plagg3D").then((m) => m.Plagg3D), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse rounded-[24px] bg-[#ECEAE5]" /> });
+const Plagg3D = dynamic(() => import("./Plagg3D").then((m) => m.Plagg3D), { ssr: false, loading: () => <div className="m-vanta absolute inset-0 rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" /> });
 
 /** Bakgrunden bakom plagget, i vyn och i den sparade bilden. */
 const BOTTEN = "#F3F2EF";
 
-const knapp =
-  "inline-flex h-10 items-center gap-2 rounded-full bg-white/95 px-4 text-[13.5px] font-semibold text-[#111] shadow-[0_1px_2px_rgba(17,17,17,0.12),0_8px_24px_-12px_rgba(17,17,17,0.35)] transition hover:bg-white";
+const knapp = "m-knapp-tyst m-liten bg-[var(--m-surface)] shadow-[inset_0_0_0_1px_var(--m-line),0_8px_24px_-12px_var(--m-djup)] hover:bg-[var(--m-surface)]";
 
 /**
  * Produktbilden med en knapp som byter till 3D: plagget i klubbens färg med trycket på plats, att vrida på.
@@ -47,7 +46,7 @@ export function Produkt3D({ tre, bild, alt, className = "", start3d = false, spa
   };
 
   return (
-    <div ref={ruta} className={`relative aspect-square w-full overflow-hidden rounded-[24px] bg-[#F3F2EF] ${className}`}>
+    <div ref={ruta} className={`relative aspect-square w-full overflow-hidden rounded-[var(--m-r-sm)] bg-[#F3F2EF] ${className}`}>
       {visa ? (
         <Plagg3D modell={tre.modell} farg={tre.farg} tryck={tre.tryck} vy={tre.vy} className="absolute inset-0" fangbar={Boolean(sparaSom)} />
       ) : (

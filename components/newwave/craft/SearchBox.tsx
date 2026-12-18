@@ -3,13 +3,35 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
-export function SearchBox({ value, onChange, placeholder, size = "lg" }: { value: string; onChange: (v: string) => void; placeholder: string; size?: "lg" | "md" }) {
+const Lupp = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" strokeLinecap="round" />
+  </svg>
+);
+
+/**
+ * Sökfältet. `mall`: mallens sökfält (`m-sok`), som fyller raden det står på. Utan `mall` ser det ut som förut, för
+ * sidorna som inte gjorts om (components/poc/craft).
+ */
+export function SearchBox({ value, onChange, placeholder, size = "lg", mall = false }: { value: string; onChange: (v: string) => void; placeholder: string; size?: "lg" | "md"; mall?: boolean }) {
+  if (mall)
+    return (
+      <label className="m-sok w-auto min-w-0 flex-1">
+        <Lupp />
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label="Sök" className="text-[16px] sm:text-[14px]" />
+        {value ? (
+          <button type="button" onClick={() => onChange("")} aria-label="Rensa sökningen" className="m-rund m-kryss -mr-2 h-7 w-7">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        ) : null}
+      </label>
+    );
   return (
     <div className="relative min-w-0 flex-1">
-      <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--nw-faint)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-        <circle cx="11" cy="11" r="6.5" />
-        <path d="m16 16 4 4" strokeLinecap="round" />
-      </svg>
+      <Lupp className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--nw-faint)]" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -53,9 +75,9 @@ export function Toast({ message, onClose }: { message: string | null; onClose: (
   }, [message, onClose]);
   if (!message) return null;
   return createPortal(
-    <div role="status" className="nw-fade fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--nw-ink)] px-4 py-2 text-[13px] font-medium text-white shadow-lg md:bottom-8">
+    <div role="status" className="m-besked">
       ✓ {message}
     </div>,
-    document.querySelector(".nw-club") ?? document.body,
+    document.body,
   );
 }

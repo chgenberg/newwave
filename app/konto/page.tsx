@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { KontoKort, knappLjus, ledtext, rubrik } from "@/components/konto/KontoKort";
+import { KontoKort, knapp, knappLjus, ledtext, oga, rubrik } from "@/components/konto/KontoKort";
 import { kan, ROLL_NAMN } from "@/lib/konto/roller";
 import { HEM, inloggad, loginSida } from "@/lib/konto/session";
 import { loggaUt, valjBolag } from "./actions";
@@ -15,41 +15,44 @@ export default async function Konto() {
   const admin = kan(inne.role, "anvandare");
   return (
     <KontoKort>
-      <h1 className={rubrik}>{inne.user.name || inne.user.email}</h1>
+      <p className={oga}>Konto</p>
+      <h1 className={`${rubrik} wrap-anywhere`}>{inne.user.name || inne.user.email}</h1>
       {inne.user.name ? <p className={ledtext}>{inne.user.email}</p> : null}
 
-      <h2 className="mt-7 text-[13px] font-semibold text-[#6F6B63]">Bolag</h2>
-      <ul className="mt-2 space-y-2">
-        {inne.memberships.map((m) => {
-          const aktivt = m.companyId === inne.company?.id;
-          return (
-            <li key={m.companyId} className="flex h-16 items-center justify-between rounded-2xl bg-[#F4F4F2] px-5">
-              <span>
-                <span className="block text-[15px] font-semibold">{m.companyName}</span>
-                <span className="block text-[13px] text-[#6F6B63]">
-                  {ROLL_NAMN[m.role]}
-                  {m.source === "entra" ? " · från Microsoft" : ""}
+      <div className="-mx-5 mt-2 sm:-mx-[30px]">
+        <p className="m-oga-utan px-5 pb-2.5 sm:px-[30px]">Bolag</p>
+        <ul className="border-b border-[var(--m-line)]">
+          {inne.memberships.map((m) => {
+            const aktivt = m.companyId === inne.company?.id;
+            return (
+              <li key={m.companyId} aria-current={aktivt ? "true" : undefined} className="m-rad grid-cols-[minmax(0,1fr)_auto] px-5 sm:px-[30px]">
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{m.companyName}</span>
+                  <span className="m-dam block">
+                    {ROLL_NAMN[m.role]}
+                    {m.source === "entra" ? " · från Microsoft" : ""}
+                  </span>
                 </span>
-              </span>
-              {aktivt ? (
-                <span className="text-[13px] font-semibold">Aktivt</span>
-              ) : (
-                <form action={valjBolag}>
-                  <input type="hidden" name="bolag" value={m.companyId} />
-                  <input type="hidden" name="till" value="/konto" />
-                  <button type="submit" className="h-9 rounded-full bg-white px-4 text-[13.5px] font-semibold shadow-[inset_0_0_0_1px_rgba(17,17,17,0.16)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.45)]">
-                    Byt hit
-                  </button>
-                </form>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                {aktivt ? (
+                  <span className="m-marke m-gron">Aktivt</span>
+                ) : (
+                  <form action={valjBolag}>
+                    <input type="hidden" name="bolag" value={m.companyId} />
+                    <input type="hidden" name="till" value="/konto" />
+                    <button type="submit" className="m-knapp-tyst m-liten">
+                      Byt hit
+                    </button>
+                  </form>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
-      <div className="mt-7 space-y-2.5">
+      <div className="mt-2 grid gap-2.5">
         {inne.company ? (
-          <Link href={HEM} className={knappLjus}>
+          <Link href={HEM} className={knapp}>
             Till {inne.company.name}
           </Link>
         ) : null}

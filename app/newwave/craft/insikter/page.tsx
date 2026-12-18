@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { AgentStrip } from "@/components/newwave/craft/AgentStrip";
 import { CampaignResults } from "@/components/newwave/craft/CampaignResults";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
-import { Info } from "@/components/poc/craft/Info";
+import { Tal } from "@/components/newwave/craft/mall";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { craftData } from "@/lib/newwave/craft";
 import { weeklySummary } from "@/lib/newwave/craftAgent";
 import { nwProduct } from "@/lib/newwave/catalog";
@@ -20,17 +21,12 @@ function week(t: number) {
   return Math.ceil(((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / DAY + 1) / 7);
 }
 
-/** `sub` är en kort rad som alltid syns (t.ex. perioden); `info` är förklaringen bakom frågetecknet vid rubriken. */
-function Panel({ title, sub, info, children, className = "" }: { title: string; sub?: string; info?: string; children: React.ReactNode; className?: string }) {
+/** Ett kort med rubrik och innehåll (mallen); `slut` står till höger om rubriken, t.ex. perioden. */
+function Panel({ title, slut, children, className = "" }: { title: string; slut?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-5 ${className}`}>
-      <div className="flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>
-        {info ? <Info label={`Om ${title.charAt(0).toLowerCase()}${title.slice(1)}`}>{info}</Info> : null}
-      </div>
-      {sub ? <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">{sub}</p> : null}
-      <div className="mt-4">{children}</div>
-    </section>
+    <Kort rubrik={title} slut={slut} className={`min-w-0 ${className}`}>
+      <div className="px-6 pb-6">{children}</div>
+    </Kort>
   );
 }
 
@@ -76,60 +72,53 @@ export default async function CraftInsights() {
   const usageMax = Math.max(1, ...usage.map((r) => r.stats.total));
 
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-2.5">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Insikter</h1>
-        <Info label="Om insikter">Här syns hur klubbarna använder hubben – vad som skapas, godkänns och säljs.</Info>
-      </div>
+    <div className="m-sida">
+      <Sidhuvud oga="Insikter" titel="Insikter" />
 
-      <div className="mt-5">
-        <AgentStrip summary={summary.text} suggestions={summary.tips} />
-      </div>
+      <AgentStrip summary={summary.text} suggestions={summary.tips} />
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
         {funnel.map((f, i) => (
-          <div key={f.label} className="relative min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] px-4 py-4 sm:px-5">
-            <p className="truncate text-[12.5px] text-[var(--nw-muted)]">{f.label}</p>
-            <p className="nw-club-heading mt-1.5 truncate text-[24px] leading-none text-[var(--club)] sm:text-[28px]">{fmtN(f.n)}</p>
-            {i > 0 && i < 2 ? <p className="mt-1.5 text-[12px] text-[var(--nw-muted)]">{Math.round((f.n / Math.max(1, funnel[i - 1].n)) * 100)} % av skapat</p> : null}
-          </div>
+          <Tal key={f.label} oga={f.label} i={i} under={i > 0 && i < 2 ? `${Math.round((f.n / Math.max(1, funnel[i - 1].n)) * 100)} % av skapat` : undefined}>
+            {fmtN(f.n)}
+          </Tal>
         ))}
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Panel title="Material per vecka" sub="Senaste 12 veckorna">
+      <div className="grid gap-[14px] lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <Panel title="Material per vecka" slut={<span className="m-dam">12 veckor</span>}>
           <div className="flex h-[180px] items-end gap-1.5 sm:gap-2.5">
             {weeks.map((w) => (
               <div key={w.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-                <span className="text-[11px] tabular-nums text-[var(--nw-muted)]">{w.club + w.craft || ""}</span>
-                <div className="flex w-full flex-col overflow-hidden rounded-md" style={{ height: `${((w.club + w.craft) / peak) * 130}px` }} title={`${w.label}: ${w.club} från klubbarna, ${w.craft} från Craft`}>
-                  <div className="bg-[#8E8E89]" style={{ flex: w.craft }} />
-                  <div className="bg-[var(--nw-ink)]" style={{ flex: w.club }} />
+                <span className="text-[11px] tabular-nums text-[var(--m-muted)]">{w.club + w.craft || ""}</span>
+                <div className="flex w-full flex-col overflow-hidden rounded-[6px]" style={{ height: `${((w.club + w.craft) / peak) * 130}px` }} title={`${w.label}: ${w.club} från klubbarna, ${w.craft} från Craft`}>
+                  <div className="bg-[var(--m-line-2)]" style={{ flex: w.craft }} />
+                  <div className="bg-[var(--m-ink)]" style={{ flex: w.club }} />
                 </div>
-                <span className="text-[11px] text-[var(--nw-faint)]">{w.label}</span>
+                <span className="font-[family-name:var(--m-mono)] text-[10.5px] text-[var(--m-muted)]">{w.label}</span>
               </div>
             ))}
           </div>
-          <div className="mt-3 flex gap-4 text-[12px] text-[var(--nw-muted)]">
+          <div className="m-dam mt-4 flex gap-4 text-[12.5px]">
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[var(--nw-ink)]" /> Klubbarnas agenter
+              <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--m-ink)]" /> Klubbarnas agenter
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#8E8E89]" /> Från Craft
+              <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--m-line-2)]" /> Från Craft
             </span>
           </div>
         </Panel>
 
         <Panel title="Populäraste tillfällena">
-          <ul className="flex flex-col gap-2.5">
+          <ul className="flex flex-col gap-3">
             {occ.map(([o, n]) => (
-              <li key={o} className="text-[13px]">
+              <li key={o} className="text-[13.5px]">
                 <div className="flex justify-between gap-3">
-                  <span className="truncate text-[var(--nw-ink)]">{o}</span>
-                  <span className="tabular-nums text-[var(--nw-muted)]">{n}</span>
+                  <span className="truncate">{o}</span>
+                  <span className="tabular-nums text-[var(--m-muted)]">{n}</span>
                 </div>
-                <div className="mt-1 h-1.5 rounded-full bg-[var(--nw-soft)]">
-                  <div className="h-full rounded-full bg-[var(--nw-ink)]" style={{ width: `${(n / occMax) * 100}%` }} />
+                <div className="mt-1.5 h-1.5 rounded-full bg-[var(--m-tint)]">
+                  <div className="h-full rounded-full bg-[var(--m-ink)]" style={{ width: `${(n / occMax) * 100}%` }} />
                 </div>
               </li>
             ))}
@@ -137,44 +126,49 @@ export default async function CraftInsights() {
         </Panel>
       </div>
 
-      <Panel title="Kampanjer från Craft" info="Här syns hur långt varje kampanj har kommit hos klubbarna." className="mt-4">
+      <Kort rubrik="Kampanjer från Craft" slut={data.campaigns.length ? <span className="m-antal">{data.campaigns.length}</span> : undefined}>
         <CampaignResults campaigns={data.campaigns} clubs={rows.map((r) => ({ id: r.id, name: r.name, colors: r.colors, logo: r.logo }))} />
-      </Panel>
+      </Kort>
 
-      <Panel title="Mest godkända produkter" info="Siffran under varje produkt är antalet godkända kampanjer där produkten ingår." className="mt-4">
+      <Panel title="Mest godkända produkter">
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {topProducts.map(({ p, n }, i) => (
             <li key={p!.id} className="min-w-0">
-              <div className="relative">
+              <div className="m-bild aspect-square shadow-[inset_0_0_0_1px_var(--m-line)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p!.photo} alt="" loading="lazy" className="aspect-square w-full rounded-2xl bg-[var(--nw-soft)] object-contain" />
-                <span className="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-white text-[11.5px] font-semibold text-[var(--nw-ink)]">{i + 1}</span>
+                <img src={p!.photo} alt="" loading="lazy" />
+                <span className="m-antal absolute left-2 top-2 bg-[var(--m-ink)]">{i + 1}</span>
               </div>
-              <p className="mt-2 truncate text-[13px] font-medium text-[var(--nw-ink)]">{p!.name}</p>
-              <p className="text-[12px] text-[var(--nw-muted)]">{n} kampanjer</p>
+              <div className="mt-2 truncate text-[13.5px] font-semibold">{p!.name}</div>
+              <p className="m-dam text-[12.5px]">{n} kampanjer</p>
             </li>
           ))}
         </ul>
       </Panel>
 
-      <Panel title="Användning per klubb" info="Varje rad visar klubbens material totalt och andelen som godkänts." className="mt-4">
-        <ul className="flex flex-col gap-3">
+      <Kort rubrik="Användning per klubb">
+        <div className="m-rad m-th grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] sm:grid-cols-[200px_minmax(0,1fr)_140px]">
+          <span>Klubb</span>
+          <span>Material</span>
+          <span className="text-right">Totalt · godk.</span>
+        </div>
+        <ul>
           {usage.map((r) => (
-            <li key={r.id} className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] items-center gap-3 text-[13px] sm:grid-cols-[200px_minmax(0,1fr)_120px]">
-              <span className="flex min-w-0 items-center gap-2">
-                <Crest name={r.name} logo={r.logo} colors={r.colors} size={22} />
-                <span className="truncate text-[var(--nw-ink)]">{r.name}</span>
+            <li key={r.id} className="m-rad min-h-[52px] grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto] text-[13.5px] sm:grid-cols-[200px_minmax(0,1fr)_140px]">
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Crest name={r.name} logo={r.logo} colors={r.colors} size={24} />
+                <span className="truncate font-semibold">{r.name}</span>
               </span>
-              <span className="h-2 rounded-full bg-[var(--nw-soft)]">
-                <span className="block h-full rounded-full bg-[var(--nw-ink)]" style={{ width: `${(r.stats.total / usageMax) * 100}%` }} />
+              <span className="h-2 rounded-full bg-[var(--m-tint)]">
+                <span className="block h-full rounded-full bg-[var(--m-ink)]" style={{ width: `${(r.stats.total / usageMax) * 100}%` }} />
               </span>
-              <span className="text-right tabular-nums text-[var(--nw-muted)]">
-                {r.stats.total} <span className="hidden sm:inline">· {r.stats.approvalRate} % godk.</span>
+              <span className="text-right tabular-nums text-[var(--m-muted)]">
+                <span className="font-semibold text-[var(--m-ink)]">{r.stats.total}</span> · {r.stats.approvalRate} %
               </span>
             </li>
           ))}
         </ul>
-      </Panel>
+      </Kort>
     </div>
   );
 }

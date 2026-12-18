@@ -1,18 +1,10 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import { MotionRoot } from "@/components/newwave/motion/Motion";
 import { ScrollToTop } from "@/components/newwave/ScrollToTop";
 import { SITE } from "@/lib/newwave/site";
 import "./newwave.css";
 
-const sans = localFont({
-  src: [
-    { path: "../fonts/schibsted-grotesk.woff2", weight: "400 900", style: "normal" },
-    { path: "../fonts/schibsted-grotesk-italic.woff2", weight: "400 900", style: "italic" },
-  ],
-  variable: "--font-nw",
-});
-const mono = localFont({ src: "../fonts/fragment-mono.woff2", weight: "400", variable: "--font-nw-mono" });
+// Typsnitten (--font-nw, --font-nw-mono, --font-mall-mono) laddas i app/layout.tsx.
 
 const SHARE = {
   title: "Next Wave – testa själv",
@@ -30,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function NewWaveLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className={`nw ${sans.variable} ${mono.variable} flex min-h-screen flex-col`}>
+    <div className="nw flex min-h-screen flex-col">
       <MotionRoot>
         <ScrollToTop />
         {children}

@@ -54,71 +54,74 @@ export function ApprovalActions({
 
   if (status === "godkänd") {
     return (
-      <div className="mt-6 rounded-[var(--nw-radius)] bg-[var(--club)] p-5 text-white">
-        <p className="nw-club-heading text-[18px]">Godkänd</p>
-        <p className="mt-1 text-[14px] text-white/70">
-          {published ? `${published} produkter ligger nu i klubbens butik. ` : ""}
-          {delivery
-            ? `${delivery.files} produktionsfiler för ${delivery.products} produkter är skickade till New Waves hubb via API.`
-            : published
-              ? ""
-              : "Materialet är skickat vidare till New Wave via API."}
-          {weekly ? " Inläggen, bannern och nyhetsbrevet finns i zip-filen – lägg upp dem när det passar er." : ""}
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="m-kort flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <span className="m-marke m-gron">Godkänd</span>
+          <p className="m-dam mt-2">
+            {published ? `${published} produkter ligger nu i klubbens butik. ` : ""}
+            {delivery
+              ? `${delivery.files} produktionsfiler för ${delivery.products} produkter är skickade till New Waves hubb via API.`
+              : published
+                ? ""
+                : "Materialet är skickat vidare till New Wave via API."}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2">
+          <Link href="/newwave/craft" className="m-lank">
+            Så ser Craft det →
+          </Link>
           {shopCount ? (
-            <Link href="/newwave/klubb/webshop" className="nw-btn nw-club-btn">
+            <Link href="/newwave/klubb/webshop" className="m-knapp">
               Se i butiken
             </Link>
           ) : null}
-          <Link href="/newwave/craft" className="text-[14px] font-medium text-white underline underline-offset-4">
-            Så ser Craft det →
-          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-6">
+    <div className="grid gap-[14px]">
       {status === "ändring" && note ? (
-        <p className="mb-4 rounded-2xl bg-[var(--nw-soft)] p-4 text-[14px] text-[var(--nw-ink)]">
-          <span className="font-medium">{weekly ? "Ni nekade:" : "Ni bad om ändring:"}</span> {note}
+        <p className="m-kort p-5 text-[14.5px]">
+          <span className="font-semibold">{weekly ? "Ni nekade:" : "Ni bad om ändring:"}</span> {note}
         </p>
       ) : null}
       {asking ? (
-        <div className="rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4">
-          <label htmlFor="note" className="text-[13.5px] font-medium text-[var(--nw-ink)]">
-            {weekly ? "Varför passar det inte?" : "Vad ska ändras?"}
-          </label>
+        <div className="m-kort m-falt p-5">
+          <label htmlFor="note">{weekly ? "Varför passar det inte?" : "Vad ska ändras?"}</label>
           <textarea
             id="note"
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
             placeholder={weekly ? "T.ex. för likt förra veckan, eller fel sektion" : "T.ex. mer gult, nämn innebandyn också"}
-            className="mt-2 w-full resize-none rounded-xl bg-[var(--nw-soft)] p-3 text-[16px] outline-none focus:ring-2 focus:ring-[var(--club)] sm:text-[14px]"
+            className="resize-none text-[16px] sm:text-[14.5px]"
           />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="nw-btn" disabled={busy || text.trim().length < 3} onClick={() => decide("ändring")}>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <button type="button" className="m-knapp" disabled={busy || text.trim().length < 3} onClick={() => decide("ändring")}>
               {weekly ? "Neka" : "Skicka till agenten"}
             </button>
-            <button type="button" className="nw-btn nw-btn-ghost" onClick={() => setAsking(false)}>
+            <button type="button" className="m-knapp-tyst" onClick={() => setAsking(false)}>
               Avbryt
             </button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="nw-btn nw-club-btn" disabled={busy} onClick={() => decide("godkänd")}>
+          <button type="button" className="m-knapp" disabled={busy} onClick={() => decide("godkänd")}>
             {busy ? "Godkänner…" : shopCount ? "Godkänn och lägg i butiken" : "Godkänn"}
           </button>
-          <button type="button" className="nw-btn nw-btn-ghost" disabled={busy} onClick={() => setAsking(true)}>
+          <button type="button" className="m-knapp-tyst" disabled={busy} onClick={() => setAsking(true)}>
             {weekly ? "Neka med motivering" : "Begär ändring"}
           </button>
         </div>
       )}
-      {error ? <p className="mt-3 text-[13.5px] text-[#B42318]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="m-fel">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, resolveText, STANDARD_VARIANT, TEXT_SOURCE_LABEL, TEXT_SOURCES, type TextChoice, type TextSource, type VariantChoice } from "./variants";
 
 /**
@@ -10,16 +11,16 @@ import { type ClubFacts, isComplete, MAX_TEXT, MAX_VARIANTS, resolveText, STANDA
 export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS, empty = "" }: { value: VariantChoice[]; onChange: (v: VariantChoice[]) => void; sample?: ClubFacts; max?: number; empty?: string }) {
   const set = (i: number, v: VariantChoice) => onChange(value.map((x, j) => (j === i ? v : x)));
   return (
-    <div className="mt-2.5 flex flex-col gap-2">
+    <div className="grid gap-2">
       {value.map((v, i) => (
-        <div key={i} className="flex flex-col gap-1.5 rounded-xl bg-white p-2 sm:flex-row sm:flex-wrap sm:items-center">
-          {value.length > 1 ? <span className="w-[66px] shrink-0 px-1 text-[12px] font-medium text-[var(--nw-muted)]">Version {i + 1}</span> : null}
+        <div key={i} className="flex flex-col gap-2 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-2 shadow-[inset_0_0_0_1px_var(--m-line)] sm:flex-row sm:flex-wrap sm:items-center">
+          {value.length > 1 ? <span className="m-oga-utan w-[84px] shrink-0 px-1.5">Version {i + 1}</span> : null}
           <TextPick label="Stor text" value={v.main} sample={sample} onChange={(main) => set(i, { ...v, main })} />
           <TextPick label="Liten text" value={v.sub} sample={sample} onChange={(sub) => set(i, { ...v, sub })} />
-          <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-[var(--nw-muted)]">{isComplete(v) ? "" : empty}</span>
+          <span className="m-dam min-w-0 flex-1 truncate px-1 text-[12.5px]">{isComplete(v) ? "" : empty}</span>
           {value.length > 1 ? (
-            <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Ta bort version ${i + 1}`} className="grid h-7 w-7 shrink-0 place-items-center self-end rounded-full text-[var(--nw-muted)] hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)] sm:self-auto">
-              ×
+            <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Ta bort version ${i + 1}`} className="m-rund m-kryss h-8 w-8 self-end sm:self-auto">
+              <Kryss />
             </button>
           ) : null}
         </div>
@@ -28,7 +29,7 @@ export function VariantRows({ value, onChange, sample, max = MAX_VARIANTS, empty
         <button
           type="button"
           onClick={() => onChange([...value, { main: { ...(value.at(-1)?.main ?? STANDARD_VARIANT.main) }, sub: { from: "egen", text: "" } }])}
-          className="nw-hit self-start text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4"
+          className="m-knapp-tyst m-liten justify-self-start"
         >
           Lägg till en version med andra texter
         </button>
@@ -49,13 +50,13 @@ function TextPick({ label, value, sample, onChange }: { label: string; value: Te
     <span className="flex min-w-0 items-center gap-1.5">
       <label className="relative min-w-0 shrink-0">
         <span className="sr-only">{label}</span>
-        <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-[var(--nw-muted)]">
+        <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[11.5px] text-[var(--m-muted)]">
           {label}
         </span>
         <select
           value={value.from}
           onChange={(e) => onChange({ from: e.target.value as TextChoice["from"], ...(e.target.value === "egen" ? { text: value.text ?? "" } : {}) })}
-          className="h-8 max-w-[300px] appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-[72px] pr-8 text-[12.5px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
+          className="h-9 max-w-[300px] appearance-none truncate rounded-full bg-[var(--m-surface)] pl-[76px] pr-8 text-[13px] font-semibold text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line-2)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]"
         >
           {TEXT_SOURCES.map((s) => (
             <option key={s} value={s}>
@@ -63,7 +64,7 @@ function TextPick({ label, value, sample, onChange }: { label: string; value: Te
             </option>
           ))}
         </select>
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--nw-muted)]" aria-hidden>
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" aria-hidden>
           <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </label>
@@ -75,7 +76,7 @@ function TextPick({ label, value, sample, onChange }: { label: string; value: Te
             onChange={(e) => onChange({ from: "egen", text: e.target.value })}
             maxLength={MAX_TEXT}
             placeholder="T.ex. Norra"
-            className="h-8 w-[120px] rounded-full border border-[var(--nw-line)] bg-white px-3 text-[12.5px] text-[var(--nw-ink)] outline-none focus:border-[var(--nw-ink)]"
+            className="m-in h-9 min-h-9 w-[130px] rounded-full px-3.5 text-[13px]"
           />
         </label>
       ) : null}

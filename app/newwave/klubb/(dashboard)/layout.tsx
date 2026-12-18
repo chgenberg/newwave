@@ -32,7 +32,6 @@ export default async function ClubDashboardLayout({ children }: Readonly<{ child
       overview={["godkann"]}
       badge={pending}
       cta={{ href: `${BASE}/material`, label: "Skapa" }}
-      width={860}
     >
       {children}
     </DashShell>

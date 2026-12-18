@@ -7,9 +7,11 @@ import { createPortal } from "react-dom";
 import { nwProduct } from "@/lib/newwave/catalog";
 import type { CraftMaterial } from "@/lib/newwave/craft";
 import { parseMaterialQuery } from "@/lib/newwave/craftQuery";
-import { Info } from "@/components/poc/craft/Info";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { StudioButton } from "../studio/StudioButton";
-import { Crest, MaterialThumb, materialImage, STATUS_PILL, fmtDate } from "./parts";
+import { Chevron } from "./Fold";
+import { STATUS_MARKE } from "./mall";
+import { Crest, MaterialThumb, materialImage, fmtDate } from "./parts";
 import { SearchBox, Toast } from "./SearchBox";
 
 type BoardClub = { id: string; name: string; colors: [string, string]; logo?: string; logoDark?: string; region: string; sports: string[]; city: string };
@@ -28,7 +30,7 @@ const TABS: [Tab, string][] = [
 const DAY = 86_400_000;
 
 const tabOf = (m: CraftMaterial): Tab => (m.gate === "släppt" ? m.status : m.gate);
-const scoreCls = (s: number) => (s >= 8 ? "bg-[#E6F4EA] text-[#1E6B34]" : s >= 7 ? "bg-white text-[var(--nw-ink)]" : "bg-[#FFF4D6] text-[#7A5A00]");
+const scoreCls = (s: number) => (s >= 8 ? "m-gron" : s >= 7 ? "bg-[var(--m-surface)] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)]" : "m-gul");
 
 function Select<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: [T, string][] }) {
   return (
@@ -37,7 +39,7 @@ function Select<T extends string>({ label, value, onChange, options }: { label: 
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
-        className="h-10 w-full appearance-none truncate rounded-full bg-[var(--nw-soft)] pl-4 pr-9 text-[13.5px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
+        className="h-[42px] w-full cursor-pointer appearance-none truncate rounded-[var(--m-r-pill)] border-0 bg-[var(--m-surface)] pl-4 pr-9 text-[13.5px] font-semibold text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]"
       >
         {options.map(([v, l]) => (
           <option key={v} value={v}>
@@ -45,22 +47,22 @@ function Select<T extends string>({ label, value, onChange, options }: { label: 
           </option>
         ))}
       </select>
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--nw-muted)]" aria-hidden>
-        <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--m-muted)]">
+        <Chevron open={false} className="h-3 w-3" />
+      </span>
     </label>
   );
 }
 
 function Bar({ label, value }: { label: string; value: number }) {
   return (
-    <div className="text-[12.5px]">
+    <div className="text-[13px]">
       <div className="flex justify-between">
-        <span className="text-[var(--nw-muted)]">{label}</span>
-        <span className="font-semibold tabular-nums text-[var(--nw-ink)]">{value}</span>
+        <span className="text-[var(--m-muted)]">{label}</span>
+        <span className="font-semibold tabular-nums">{value}</span>
       </div>
-      <div className="mt-1 h-1.5 rounded-full bg-[var(--nw-soft)]">
-        <div className={`h-full rounded-full ${value >= 7 ? "bg-[var(--nw-ink)]" : "bg-[#E0A800]"}`} style={{ width: `${value * 10}%` }} />
+      <div className="mt-1.5 h-1.5 rounded-full bg-[var(--m-tint)]">
+        <div className={`h-full rounded-full ${value >= 7 ? "bg-[var(--m-ink)]" : "bg-[var(--m-orange)]"}`} style={{ width: `${value * 10}%` }} />
       </div>
     </div>
   );
@@ -82,47 +84,47 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-end sm:items-stretch" role="dialog" aria-modal="true" aria-label={m.title}>
-      <button type="button" aria-label="Stäng" onClick={onClose} className="nw-fade absolute inset-0 bg-black/30" />
-      <div className="nw-fade relative max-h-[88dvh] w-full overflow-y-auto rounded-t-[28px] bg-white p-5 shadow-2xl sm:max-h-none sm:w-[440px] sm:rounded-none sm:rounded-l-[28px] sm:p-6">
-        <div className="flex items-start justify-between gap-3">
+    <>
+      <div className="m-skugga" aria-hidden onClick={onClose} />
+      <div className="m-ruta m-ruta-bred" role="dialog" aria-modal="true" aria-label={m.title}>
+        <div className="m-rut-huvud items-start">
           <div className="min-w-0">
-            <p className="text-[12.5px] text-[var(--nw-muted)]">
+            <p className="m-oga-utan">
               {m.kind} · {m.occasion} · {fmtDate(m.createdAt)}
             </p>
-            <h2 className="nw-club-heading mt-1 text-[22px] leading-tight text-[var(--club)] [overflow-wrap:anywhere]">{m.title}</h2>
+            <h2 className="m-rut-titel mt-2 [overflow-wrap:anywhere]">{m.title}</h2>
             {club ? (
-              <p className="mt-2 flex items-center gap-2 text-[13px] text-[var(--nw-ink)]">
+              <p className="mt-2.5 flex items-center gap-2 text-[14px]">
                 <Crest name={club.name} logo={club.logo} colors={club.colors} size={22} />
                 {club.name} · {m.from === "Craft" ? "från Craft" : "klubbens agent"}
               </p>
             ) : null}
           </div>
-          <button type="button" onClick={onClose} aria-label="Stäng" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--nw-soft)] text-[18px] text-[var(--nw-ink)]">
-            ×
+          <button type="button" onClick={onClose} aria-label="Stäng" className="m-rund m-kryss">
+            <Kryss />
           </button>
         </div>
 
-        <div className="mt-4 aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
+        <div className="m-bild aspect-[4/3] shadow-[inset_0_0_0_1px_var(--m-line)]">
           <MaterialThumb image={materialImage(m)} photo={m.photo} kind={m.kind} title={m.title} occasion={m.occasion} seed={m.id} club={club} />
         </div>
 
-        <section className="mt-4 rounded-2xl border border-[var(--nw-line)] p-4">
+        <section className="mt-4 rounded-[var(--m-r-sm)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">Granskningsagenten</p>
-            <span className={`rounded-full px-2.5 py-1 text-[15px] font-bold tabular-nums ${scoreCls(m.review.score)}`}>{m.review.score.toLocaleString("sv-SE")}</span>
+            <p className="font-bold">Granskningsagenten</p>
+            <span className={`m-marke h-7 text-[14px] tabular-nums ${scoreCls(m.review.score)}`}>{m.review.score.toLocaleString("sv-SE")}</span>
           </div>
-          <p className="mt-1 text-[13px] text-[var(--nw-muted)]">{m.review.summary}</p>
-          <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5">
+          <p className="m-dam mt-1">{m.review.summary}</p>
+          <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3">
             <Bar label="Tryck" value={m.review.parts.realism} />
             <Bar label="Träffsäkerhet" value={m.review.parts.relevance} />
             <Bar label="Varumärke" value={m.review.parts.brandFit} />
             <Bar label="Säljbarhet" value={m.review.parts.sales} />
           </div>
           {m.review.flags.length ? (
-            <ul className="mt-3 flex flex-col gap-1.5">
+            <ul className="mt-4 flex flex-col gap-1.5">
               {m.review.flags.map((f) => (
-                <li key={f} className="rounded-xl bg-[#FFF4D6] px-3 py-2 text-[12.5px] text-[#7A5A00]">
+                <li key={f} className="rounded-[var(--m-r-sm)] bg-[var(--m-gul-bg)] px-3 py-2 text-[13px] text-[var(--m-gul)]">
                   {f}
                 </li>
               ))}
@@ -130,24 +132,21 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
           ) : null}
         </section>
 
-        <p className="mt-4 text-[12.5px] text-[var(--nw-muted)]">
+        <p className="m-dam mt-4">
           {m.gate === "granskas"
             ? "Betyget är under klubbens gräns, så klubben har inte sett materialet än."
             : m.gate === "stoppad"
               ? "Craft stoppade materialet. Klubben ser det inte."
               : m.auto
                 ? "Godkänt av autopiloten."
-                : `Hos klubben: ${STATUS_PILL[m.status].label.toLowerCase()}.`}
+                : `Hos klubben: ${STATUS_MARKE[m.status].label.toLowerCase()}.`}
           {m.sold ? ` ${m.sold} sålda.` : ""}
         </p>
 
         {products.length ? (
           <>
-            <p className="mt-4 flex items-center gap-2 text-[12.5px] font-medium text-[var(--nw-muted)]">
-              Produkter
-              <Info label="Om produkterna">Tryck på en produkt för att anpassa den i designstudion.</Info>
-            </p>
-            <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <p className="m-oga-utan mt-5">Produkter</p>
+            <ul className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {products.map((p) => {
                 const saved = m.designs?.[p.id];
                 return (
@@ -159,7 +158,7 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
                       color={saved?.color}
                       brandColor={club?.colors[0]}
                       target={{ kind: "craft", materialId: m.id }}
-                      className="group relative block w-full overflow-hidden rounded-xl bg-[var(--nw-soft)] text-left"
+                      className="m-bild group relative block w-full text-left shadow-[inset_0_0_0_1px_var(--m-line)]"
                     >
                       {saved ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -170,10 +169,10 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
                         </div>
                       )}
                     </StudioButton>
-                    <p className="mt-1 truncate text-[11.5px] text-[var(--nw-muted)]">
+                    <div className="m-dam mt-1.5 truncate text-[12.5px]">
                       {p.name}
                       {saved ? " · anpassad" : ""}
-                    </p>
+                    </div>
                   </li>
                 );
               })}
@@ -181,30 +180,30 @@ function Drawer({ m, club, onClose, onGate }: { m: CraftMaterial; club?: BoardCl
           </>
         ) : null}
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-6 flex flex-wrap gap-2">
           {m.gate === "granskas" ? (
             <>
-              <button type="button" disabled={busy} onClick={() => gate("släppt")} className="nw-btn disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => gate("släppt")} className="m-knapp">
                 Släpp till klubben
               </button>
-              <button type="button" disabled={busy} onClick={() => gate("stoppad")} className="nw-btn nw-btn-ghost disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={() => gate("stoppad")} className="m-knapp-tyst">
                 Stoppa
               </button>
             </>
           ) : null}
           {m.gate === "stoppad" ? (
-            <button type="button" disabled={busy} onClick={() => gate("släppt")} className="nw-btn nw-btn-ghost disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => gate("släppt")} className="m-knapp-tyst">
               Släpp ändå
             </button>
           ) : null}
           {m.gate === "släppt" && m.products.length ? (
-            <Link href={`/newwave/craft/skapa?fran=${m.id}`} className="nw-btn">
+            <Link href={`/newwave/craft/skapa?fran=${m.id}`} className="m-knapp">
               Rulla ut till liknande klubbar
             </Link>
           ) : null}
         </div>
       </div>
-    </div>,
+    </>,
     document.querySelector(".nw-club") ?? document.body,
   );
 }
@@ -267,20 +266,22 @@ export function MaterialBoard({
   }
 
   return (
-    <section>
-      <SearchBox value={q} onChange={setQ} placeholder="Sök eller skriv t.ex. ”fars dag från Craft” eller ”låga betyg i Halland”" />
+    <section className="grid gap-[14px]">
+      <div className="m-verktyg">
+        <SearchBox mall value={q} onChange={setQ} placeholder="Sök eller skriv t.ex. ”fars dag från Craft” eller ”låga betyg i Halland”" />
+      </div>
       {query.labels.length ? (
-        <p className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--nw-muted)]">
+        <p className="m-dam flex flex-wrap items-center gap-1.5">
           Tolkat som
           {query.labels.map((l) => (
-            <span key={l} className="rounded-full bg-[var(--nw-ink)] px-2.5 py-0.5 font-medium text-white">
+            <span key={l} className="m-marke bg-[var(--m-ink)] text-[var(--m-on-ink)]">
               {l}
             </span>
           ))}
         </p>
       ) : null}
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Select label="Klubb" value={club} onChange={setClub} options={[["alla", "Alla klubbar"], ...clubs.map((c) => [c.id, c.name] as [string, string])]} />
         <Select label="Avsändare" value={source} onChange={setSource} options={[["alla", "Alla avsändare"], ["Craft", "Från Craft"], ["Klubbens agent", "Klubbens agent"]]} />
         <span className="col-span-2 sm:col-span-1">
@@ -288,61 +289,66 @@ export function MaterialBoard({
         </span>
       </div>
 
-      <div className="mt-3 flex max-w-full flex-wrap gap-1 rounded-[20px] bg-[var(--nw-soft)] p-1 sm:inline-flex sm:rounded-full" role="group" aria-label="Status">
-        {TABS.map(([t, l]) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => {
-              setTab(t);
-              if (query.gate || query.status) setQ("");
-            }}
-            aria-pressed={effTab === t}
-            className={`h-8 rounded-full px-3 text-[12.5px] font-medium transition-colors ${effTab === t ? "bg-white text-[var(--nw-ink)] shadow-sm" : "text-[var(--nw-muted)] hover:text-[var(--nw-ink)]"}`}
-          >
-            {l} <span className={t === "granskas" && count(t) ? "font-semibold text-[#7A5A00]" : "text-[var(--nw-faint)]"}>{count(t)}</span>
-          </button>
-        ))}
+      <div className="m-verktyg">
+        <div className="m-filter" role="group" aria-label="Status">
+          {TABS.map(([t, l]) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setTab(t);
+                if (query.gate || query.status) setQ("");
+              }}
+              aria-pressed={effTab === t}
+            >
+              {l} <small className={t === "granskas" && count(t) && effTab !== t ? "text-[var(--m-orange)] opacity-100" : ""}>{count(t)}</small>
+            </button>
+          ))}
+        </div>
       </div>
 
-      <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {shown.slice(0, limit).map((m) => {
+      <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-4">
+        {shown.slice(0, limit).map((m, i) => {
           const c = byId[m.clubId];
           const t = tabOf(m);
           return (
-            <li key={m.id} className="min-w-0">
-              <button type="button" onClick={() => setOpen(m.id)} className={`nw-fade w-full rounded-[22px] border p-2 text-left transition-colors ${t === "granskas" ? "border-[#E0A800]" : "border-[var(--nw-line)] hover:border-[#bdbdb8]"}`}>
-                <div className="relative aspect-square overflow-hidden rounded-2xl bg-[var(--nw-soft)]">
+            <li key={m.id} className="m-upp min-w-0" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+              <button type="button" onClick={() => setOpen(m.id)} className={`m-kort m-kort-lyft block h-full w-full p-2.5 text-left ${t === "granskas" ? "shadow-[inset_0_0_0_1.5px_var(--m-orange)]" : ""}`}>
+                <div className="m-bild aspect-square">
                   <MaterialThumb image={materialImage(m)} photo={m.photo} kind={m.kind} title={m.title} occasion={m.occasion} seed={m.id} club={c} />
-                  <span className={`absolute left-2 top-2 z-[1] rounded-full px-2 py-0.5 text-[11px] font-medium ${t === "granskas" ? "bg-[var(--nw-ink)] text-white" : t === "stoppad" ? "bg-[#E5E5E1] text-[var(--nw-muted)]" : STATUS_PILL[m.status].cls}`}>
-                    {t === "granskas" ? "Hos Craft" : t === "stoppad" ? "Stoppad" : m.auto ? "Autopilot" : STATUS_PILL[m.status].label}
+                  <span className={`absolute left-2 top-2 z-[1] ${t === "granskas" ? "m-marke bg-[var(--m-ink)] text-[var(--m-on-ink)]" : t === "stoppad" ? "m-marke m-gra" : m.auto ? "m-marke m-lila" : STATUS_MARKE[m.status].cls}`}>
+                    {t === "granskas" ? "Hos Craft" : t === "stoppad" ? "Stoppad" : m.auto ? "Autopilot" : STATUS_MARKE[m.status].label}
                   </span>
-                  {m.from === "Craft" ? <span className="absolute right-2 top-2 z-[1] rounded-full bg-[var(--nw-ink)] px-2 py-0.5 text-[11px] font-medium text-white ring-1 ring-white/60">Craft</span> : null}
-                  <span className={`absolute bottom-2 right-2 z-[1] flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-bold tabular-nums shadow-sm ${scoreCls(m.review.score)}`}>
+                  {m.from === "Craft" ? <span className="m-marke absolute right-2 top-2 z-[1] bg-[var(--m-ink)] text-[var(--m-on-ink)]">Craft</span> : null}
+                  <span className={`m-marke absolute bottom-2 right-2 z-[1] gap-1 tabular-nums ${scoreCls(m.review.score)}`}>
                     {m.review.flags.length ? <span aria-label="Varning">!</span> : null}
                     {m.review.score.toLocaleString("sv-SE")}
                   </span>
                 </div>
-                <p className="mt-2.5 truncate px-1 text-[14px] font-semibold text-[var(--nw-ink)]">{m.title}</p>
-                <p className="truncate px-1 text-[12px] text-[var(--nw-muted)]">
+                <span className="mt-3 block truncate px-1.5 font-semibold">{m.title}</span>
+                <span className="m-dam block truncate px-1.5 text-[12.5px]">
                   {m.occasion} · {fmtDate(m.createdAt)}
                   {m.sold ? ` · ${m.sold} sålda` : ""}
-                </p>
+                </span>
                 {c ? (
-                  <p className="mt-2 flex items-center gap-2 px-1 pb-1 text-[12.5px] text-[var(--nw-ink)]">
+                  <span className="mt-2 flex items-center gap-2 px-1.5 pb-1 text-[13px]">
                     <Crest name={c.name} logo={c.logo} colors={c.colors} size={20} />
                     <span className="truncate">{c.name}</span>
-                  </p>
+                  </span>
                 ) : null}
               </button>
             </li>
           );
         })}
       </ul>
-      {shown.length === 0 ? <p className="mt-8 text-center text-[14px] text-[var(--nw-muted)]">Inget material matchar.</p> : null}
+      {shown.length === 0 ? (
+        <div className="m-kort">
+          <p className="m-tomt border-t-0">Inget material matchar.</p>
+        </div>
+      ) : null}
       {shown.length > limit ? (
-        <div className="mt-6 text-center">
-          <button type="button" className="nw-btn nw-btn-ghost" onClick={() => setLimit(limit + 24)}>
+        <div className="text-center">
+          <button type="button" className="m-knapp-tyst" onClick={() => setLimit(limit + 24)}>
             Visa fler ({shown.length - limit} kvar)
           </button>
         </div>

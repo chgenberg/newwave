@@ -15,7 +15,7 @@ export function CopyText({ text, label = "Kopiera adressen" }: { text: string; l
     }
   };
   return (
-    <button type="button" onClick={copy} className="inline-flex h-8 items-center rounded-md border border-[#CFCFCF] px-2.5 text-[13px] hover:border-[#111]">
+    <button type="button" onClick={copy} className="m-knapp-tyst m-liten">
       {copied ? "Kopierad ✓" : label}
     </button>
   );

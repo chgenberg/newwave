@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Plagg3DLat } from "@/components/nwg/Plagg3DLat";
 import raw from "@/lib/nwg/plagg.json";
 import { type NwgPlaggData, type NwgZon, type Vinkel, VINKLAR } from "@/lib/nwg/types";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { requireRole } from "@/lib/poc/auth";
 
 export const metadata: Metadata = { title: "Craft · Prov 3D" };
@@ -56,16 +57,18 @@ function provtryck(farg: string) {
 
 function Rad({ namn, children }: { namn: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <span className="w-12 shrink-0 text-[12px] text-[var(--nw-muted)]">{namn}</span>
-      {children}
+    <div className="grid gap-2 border-t border-[var(--m-line)] px-6 py-4 sm:grid-cols-[72px_minmax(0,1fr)] sm:items-center">
+      <span className="m-oga-utan">{namn}</span>
+      <nav className="m-val" aria-label={namn}>
+        {children}
+      </nav>
     </div>
   );
 }
 
 function Val({ href, vald, children }: { href: string; vald: boolean; children: React.ReactNode }) {
   return (
-    <Link href={href} scroll={false} aria-current={vald ? "true" : undefined} className={vald ? "font-semibold text-[var(--nw-ink)] underline underline-offset-4" : "text-[var(--nw-muted)] hover:text-[var(--nw-ink)]"}>
+    <Link href={href} scroll={false} aria-current={vald ? "true" : undefined}>
       {children}
     </Link>
   );
@@ -86,10 +89,10 @@ export default async function Prov3D({ searchParams }: { searchParams: Promise<R
   const matt = zon?.breddCm && zon.hojdCm ? ` · ${zon.breddCm.toLocaleString("sv-SE")} × ${zon.hojdCm.toLocaleString("sv-SE")} cm` : "";
 
   return (
-    <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Prov 3D</h1>
-      <div className="mt-5 grid items-start gap-6 md:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
-        <div className="overflow-hidden rounded-[20px] bg-[#F3F2EF]">
+    <div className="m-sida">
+      <Sidhuvud oga="Skapa" titel="Prov 3D" />
+      <div className="grid items-start gap-[14px] md:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
+        <div className="m-kort overflow-hidden">
           {plagg.modell && zon ? (
             <Plagg3DLat
               modell={`/newwave/models/${plagg.modell}`}
@@ -101,14 +104,14 @@ export default async function Prov3D({ searchParams }: { searchParams: Promise<R
               visaHinder={ramar ? plagg.hinder.map(({ x, y, w, h }) => ({ x, y, w, h })) : undefined}
             />
           ) : (
-            <p className="grid aspect-[3/4] place-items-center text-[13px] text-[var(--nw-muted)]">Plagget saknar 3D-modell</p>
+            <p className="m-tomt grid aspect-[3/4] place-items-center border-t-0">Plagget saknar 3D-modell</p>
           )}
         </div>
-        <div className="flex flex-col gap-3 text-[13.5px]">
-          <p className="text-[14.5px] font-semibold text-[var(--nw-ink)]">
-            {plagg.namn}
-            <span className="font-normal text-[var(--nw-muted)]">{zon ? ` · ${zon.yta}${matt}` : ""}</span>
-          </p>
+        <section className="m-kort overflow-hidden" aria-label="Val">
+          <div className="px-6 pb-4 pt-[22px]">
+            <p className="m-rubrik2">{plagg.namn}</p>
+            {zon ? <p className="m-dam mt-0.5">{`${zon.yta}${matt}`.replace(/^ · /, "")}</p> : null}
+          </div>
           <Rad namn="Plagg">
             {allaNr.map((n) => (
               <Val key={n} href={lank({ ...val, nr: n, vy: undefined })} vald={n === nr}>
@@ -147,7 +150,7 @@ export default async function Prov3D({ searchParams }: { searchParams: Promise<R
               {snurra ? "På" : "Av"}
             </Val>
           </Rad>
-        </div>
+        </section>
       </div>
     </div>
   );

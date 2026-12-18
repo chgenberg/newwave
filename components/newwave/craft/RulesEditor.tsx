@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { CATEGORIES, NW_CATALOG } from "@/lib/newwave/catalog";
 import type { CraftRules } from "@/lib/newwave/craftState";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { Fold } from "./Fold";
 import { Toast } from "./SearchBox";
 
@@ -59,84 +60,65 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <Fold
-        title="Regler för alla klubbagenter"
-        summary={`${rules.filter((r) => r.trim()).length} regler`}
-        info={`Reglerna skickas med till alla ${clubs} klubbars agenter och till granskningsagenten, som flaggar material som bryter mot dem.`}
-      >
-        <ol className="flex flex-col gap-2">
+    <div className="grid gap-[14px]">
+      <Fold title="Regler för alla klubbagenter" summary={`${rules.filter((r) => r.trim()).length} regler · ${clubs} klubbar`}>
+        <ol className="grid gap-2">
           {rules.map((r, i) => (
-            <li key={i} className="flex items-start gap-2">
-              <span className="mt-3 w-5 shrink-0 text-right text-[12.5px] tabular-nums text-[var(--nw-faint)]">{i + 1}</span>
+            <li key={i} className="flex items-start gap-2.5">
+              <span className="m-num mt-3 w-5 shrink-0 text-right font-[family-name:var(--m-mono)] text-[12px] text-[var(--m-muted)]">{i + 1}</span>
               <textarea
                 value={r}
                 rows={1}
                 maxLength={240}
                 onChange={(e) => setRules(rules.map((x, j) => (j === i ? e.target.value : x)))}
                 aria-label={`Regel ${i + 1}`}
-                className="nw-input h-auto min-h-[44px] flex-1 resize-none py-2.5 [field-sizing:content]"
+                className="m-in min-w-0 flex-1 resize-none py-2.5 [field-sizing:content]"
               />
-              <button
-                type="button"
-                onClick={() => setRules(rules.filter((_, j) => j !== i))}
-                aria-label={`Ta bort regel ${i + 1}`}
-                className="mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-full text-[17px] text-[var(--nw-muted)] hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)]"
-              >
-                ×
+              <button type="button" onClick={() => setRules(rules.filter((_, j) => j !== i))} aria-label={`Ta bort regel ${i + 1}`} className="m-rund m-kryss mt-1">
+                <Kryss />
               </button>
             </li>
           ))}
         </ol>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 pl-7">
-          <button type="button" onClick={() => setRules([...rules, ""])} disabled={rules.length >= 20} className="nw-chip h-8 border-dashed px-3 hover:border-[var(--nw-ink)]">
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 pl-[30px]">
+          <button type="button" onClick={() => setRules([...rules, ""])} disabled={rules.length >= 20} className="m-knapp-tyst m-liten">
             + Ny regel
           </button>
           {unused.length ? (
-            <button
-              type="button"
-              aria-expanded={ideas}
-              onClick={() => setIdeas((v) => !v)}
-              className="h-8 px-2 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]"
-            >
+            <button type="button" aria-expanded={ideas} onClick={() => setIdeas((v) => !v)} className="m-lank text-[var(--m-muted)]">
               {ideas ? "Dölj förslag" : `Förslag (${unused.length})`}
             </button>
           ) : null}
         </div>
         {ideas && unused.length ? (
-          <div className="nw-fade mt-2 flex flex-wrap gap-1.5 pl-7">
+          <div className="m-val m-upp mt-3 pl-[30px]">
             {unused.map((x) => (
-              <button
-                key={x}
-                type="button"
-                onClick={() => setRules([...rules, x])}
-                className="nw-chip h-8 max-w-full px-3 text-[var(--nw-muted)] hover:border-[var(--nw-ink)] hover:text-[var(--nw-ink)]"
-              >
-                <span className="truncate">+ {x}</span>
+              <button key={x} type="button" onClick={() => setRules([...rules, x])} className="h-auto min-h-9 max-w-full py-2 text-left">
+                <span className="min-w-0 [overflow-wrap:anywhere]">+ {x}</span>
               </button>
             ))}
           </div>
         ) : null}
       </Fold>
 
-      <Fold title="Sortiment" summary={`${products.length} av ${catalog.length} produkter`} info="Agenterna väljer bara bland produkterna som är påslagna.">
-        <div className="flex flex-col gap-4">
+      <Fold title="Sortiment" summary={`${products.length} av ${catalog.length} produkter`}>
+        <div className="grid gap-6">
           {CATEGORIES.filter((c) => catalog.some((p) => p.category === c)).map((c) => {
             const inCat = catalog.filter((p) => p.category === c);
             const all = inCat.every((p) => products.includes(p.id));
             return (
               <div key={c}>
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[13px] font-semibold text-[var(--nw-ink)]">{c}</p>
+                  <p className="m-oga-utan">{c}</p>
                   <button
                     type="button"
                     onClick={() => setProducts(all ? products.filter((id) => !inCat.some((p) => p.id === id)) : [...new Set([...products, ...inCat.map((p) => p.id)])])}
-                    className="nw-hit text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]"
+                    className="m-lank text-[var(--m-muted)]"
                   >
                     {all ? "Stäng av alla" : "Tillåt alla"}
                   </button>
                 </div>
-                <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
+                <ul className="mt-3 grid grid-cols-2 gap-2.5 min-[480px]:grid-cols-3 sm:grid-cols-5 lg:grid-cols-7">
                   {inCat.map((p) => {
                     const on = products.includes(p.id);
                     return (
@@ -145,14 +127,16 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
                           type="button"
                           onClick={() => setProducts(on ? products.filter((x) => x !== p.id) : [...products, p.id])}
                           aria-pressed={on}
-                          className={`w-full rounded-2xl border p-1.5 text-left transition-all ${on ? "border-[var(--nw-line)]" : "border-dashed border-[#cfcfca] opacity-45 grayscale"}`}
+                          className={`w-full rounded-[var(--m-r-sm)] p-1.5 text-left transition-[box-shadow,opacity] ${on ? "shadow-[inset_0_0_0_1px_var(--m-line)] hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]" : "opacity-45 grayscale shadow-[inset_0_0_0_1px_var(--m-line)]"}`}
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.photo} alt="" loading="lazy" className="aspect-square w-full rounded-xl bg-[var(--nw-soft)] object-contain" />
-                          <span className="mt-1 flex items-center justify-between gap-1 px-1 pb-0.5">
-                            <span className="truncate text-[12px] font-medium text-[var(--nw-ink)]">{p.name}</span>
-                            <span className={`h-3.5 w-6 shrink-0 rounded-full p-0.5 transition-colors ${on ? "bg-[var(--nw-ink)]" : "bg-[#d6d6d1]"}`} aria-hidden>
-                              <span className={`block h-2.5 w-2.5 rounded-full bg-white transition-transform ${on ? "translate-x-2.5" : ""}`} />
+                          <span className="m-bild aspect-square">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={p.photo} alt="" loading="lazy" className="absolute inset-0" />
+                          </span>
+                          <span className="mt-1.5 flex items-center justify-between gap-1.5 px-1 pb-0.5">
+                            <span className="truncate text-[12.5px] font-semibold">{p.name}</span>
+                            <span className={`h-[18px] w-[30px] shrink-0 rounded-full p-[3px] transition-colors ${on ? "bg-[var(--m-accent)]" : "bg-[var(--m-line-2)]"}`} aria-hidden>
+                              <span className={`block h-3 w-3 rounded-full bg-[var(--m-surface)] transition-transform ${on ? "translate-x-3" : ""}`} />
                             </span>
                           </span>
                         </button>
@@ -166,38 +150,23 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
         </div>
       </Fold>
 
-      <Fold
-        title="Granskning"
-        summary={`Lägsta betyg ${minScore}`}
-        info="Här sätts standardgränsen för granskningsagentens betyg. Under gränsen hamnar materialet hos Craft innan klubben ser det. Klubbar kan ha en egen gräns."
-      >
-        <div className="flex rounded-full bg-[var(--nw-soft)] p-1 sm:inline-flex" role="group" aria-label="Lägsta betyg">
+      <Fold title="Granskning" summary={`Lägsta betyg ${minScore}`}>
+        <div className="m-filter" role="group" aria-label="Lägsta betyg">
           {[6, 7, 8, 9].map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setMinScore(t)}
-              aria-pressed={minScore === t}
-              className={`h-9 flex-1 rounded-full px-5 text-[13.5px] font-medium tabular-nums sm:flex-none ${minScore === t ? "bg-white text-[var(--nw-ink)] shadow-sm" : "text-[var(--nw-muted)]"}`}
-            >
+            <button key={t} type="button" onClick={() => setMinScore(t)} aria-pressed={minScore === t} className="m-num">
               Från {t}
             </button>
           ))}
         </div>
       </Fold>
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => save({ reset: true }, "Standardregler återställda")}
-        className="nw-hit mt-2 self-start px-1 text-[12.5px] text-[var(--nw-faint)] underline underline-offset-4 hover:text-[var(--nw-ink)]"
-      >
+      <button type="button" disabled={busy} onClick={() => save({ reset: true }, "Standardregler återställda")} className="m-lank mt-1 justify-self-start px-1 font-medium text-[var(--m-muted)]">
         Återställ standardreglerna
       </button>
 
       {dirty || error ? (
-        <div className="nw-fade sticky bottom-[calc(84px+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-between gap-3 rounded-[24px] border border-[var(--nw-line)] bg-white/90 p-3 pl-5 shadow-[var(--nw-shadow)] backdrop-blur min-[900px]:bottom-4">
-          <p className="min-w-0 text-[13.5px] text-[var(--nw-muted)]">{error ? <span className="text-[#9B1C1C]">{error}</span> : "Osparade ändringar"}</p>
+        <div className="m-kort m-upp sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 p-2.5 pl-6 shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-24px_var(--m-djup)]">
+          <p className="min-w-0 text-[14px]">{error ? <span className="m-fel">{error}</span> : <span className="text-[var(--m-muted)]">Osparade ändringar</span>}</p>
           <div className="flex flex-wrap gap-2">
             {dirty ? (
               <button
@@ -207,7 +176,7 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
                   setProducts(initial.products);
                   setMinScore(initial.minScore);
                 }}
-                className="nw-btn nw-btn-ghost"
+                className="m-knapp-tyst"
               >
                 Ångra
               </button>
@@ -225,7 +194,7 @@ export function RulesEditor({ initial, clubs }: { initial: CraftRules; clubs: nu
                   "Reglerna gäller nu alla klubbagenter",
                 )
               }
-              className="nw-btn disabled:opacity-40"
+              className="m-knapp"
             >
               {busy ? "Sparar…" : "Spara regler"}
             </button>

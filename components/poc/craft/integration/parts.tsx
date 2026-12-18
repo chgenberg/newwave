@@ -1,37 +1,26 @@
 import { fmtN } from "@/components/newwave/craft/parts";
-import { Info } from "@/components/poc/craft/Info";
+import { Tal } from "@/components/newwave/craft/mall";
 import { fmtWhen } from "@/components/poc/craft/orderParts";
 
-/** Delarna på Crafts integrationssida: rubriker, siffror, statusetiketter och tider. Samma färger som ordervyn. */
+/**
+ * Delarna på Crafts integrationssida, i mallens form: rubriker, nyckeltal, märken och tider. Samma färger som
+ * ordervyn. Används också av New Waves Merch API-panel (components/nwg/MerchPanel.tsx).
+ */
 
 export type Tone = "grå" | "blå" | "gul" | "grön" | "röd";
 
-const TONE: Record<Tone, string> = {
-  grå: "bg-[var(--nw-soft)] text-[var(--nw-muted)]",
-  blå: "bg-[#EAF1FE] text-[#1D4ED8]",
-  gul: "bg-[#FFF4D6] text-[#7A5A00]",
-  grön: "bg-[#E6F4EA] text-[#1E6B34]",
-  röd: "bg-[#FDECEC] text-[#9B1C1C]",
-};
+const TONE: Record<Tone, string> = { grå: "m-gra", blå: "m-bla", gul: "m-gul", grön: "m-gron", röd: "m-rod" };
 
 export function Pill({ tone, children }: { tone: Tone; children: React.ReactNode }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${TONE[tone]}`}>{children}</span>;
+  return <span className={`m-marke ${TONE[tone]}`}>{children}</span>;
 }
 
-/** `info`: förklaringen till delen, bakom ett frågetecken intill rubriken. */
-export function Section({ title, info, aside, children, className = "" }: { title: string; info?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  const heading = <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{title}</h2>;
+/** En del av sidan: rubriken och något till höger om den (en knapp), och innehållet under. */
+export function Section({ title, aside, children, className = "" }: { title: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`mt-8 min-w-0 ${className}`}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        {info ? (
-          <div className="flex items-center gap-2">
-            {heading}
-            <Info label={`Om ${title.toLocaleLowerCase("sv-SE")}`}>{info}</Info>
-          </div>
-        ) : (
-          heading
-        )}
+    <section className={`mt-4 grid min-w-0 content-start gap-[14px] ${className}`}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="m-rubrik2">{title}</h2>
         {aside}
       </div>
       {children}
@@ -39,28 +28,30 @@ export function Section({ title, info, aside, children, className = "" }: { titl
   );
 }
 
+const TAL_FARG: Partial<Record<Tone, string>> = { röd: "text-[var(--m-danger)]", gul: "text-[var(--m-gul)]" };
+
 export function Stats({ items }: { items: { label: string; value: string | number; tone?: Tone; hint?: string }[] }) {
   return (
-    <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((s) => (
-        <div key={s.label} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] px-4 py-3.5">
-          <p className="truncate text-[12.5px] text-[var(--nw-muted)]">{s.label}</p>
-          <p className={`mt-1 truncate text-[20px] font-semibold tabular-nums ${s.tone === "röd" ? "text-[#9B1C1C]" : s.tone === "gul" ? "text-[#7A5A00]" : "text-[var(--nw-ink)]"}`}>
-            {typeof s.value === "number" ? fmtN(s.value) : s.value}
-          </p>
-          {s.hint ? <p className="mt-0.5 truncate text-[12px] text-[var(--nw-faint)]">{s.hint}</p> : null}
-        </div>
+    <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
+      {items.map((s, i) => (
+        <Tal key={s.label} oga={s.label} under={s.hint} i={i}>
+          <span className={`tabular-nums ${s.tone ? (TAL_FARG[s.tone] ?? "") : ""}`}>{typeof s.value === "number" ? fmtN(s.value) : s.value}</span>
+        </Tal>
       ))}
     </div>
   );
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">{children}</p>;
+  return <p className="m-kort m-dam px-6 py-5">{children}</p>;
 }
 
 export function Failed({ what }: { what: string }) {
-  return <p className="mt-3 rounded-2xl bg-[#FDECEC] p-4 text-[13.5px] text-[#9B1C1C]">{what} gick inte att läsa just nu.</p>;
+  return (
+    <p role="alert" className="m-fel">
+      {what} gick inte att läsa just nu.
+    </p>
+  );
 }
 
 /** "26 nov. 14:05", eller "aldrig". */

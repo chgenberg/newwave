@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
 import type { TemplateInput } from "@/lib/newwave/wordmark/schema";
 import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { readLogoFile } from "../studio/readLogoFile";
 import { Draft, type FromImport, IMG, ImportPanel, post, type SavedTemplate, tile } from "./DesignImport";
+import { Kryss } from "@/components/newwave/mall/Ruta";
+import { FlerVal } from "./FlerVal";
 import { Fold } from "./Fold";
 import { Toast } from "./SearchBox";
 import { WordmarkClubs } from "./WordmarkClubs";
@@ -27,9 +28,6 @@ const fetchList = async (club: string | undefined, sort: Sort): Promise<Listed[]
   return json?.templates ?? [];
 };
 
-const PRESSED = "nw-chip h-8 px-3 aria-pressed:border-[var(--nw-ink)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:text-white";
-
-/** Vad vart och ett gör står bakom frågetecknet vid radens rubrik, se `TOOLS_INFO`. */
 const TOOLS = [
   { id: "import", label: "Gör en design för flera klubbar" },
   { id: "agent", label: "Inspirationsbank" },
@@ -37,39 +35,21 @@ const TOOLS = [
 ] as const;
 type Tool = (typeof TOOLS)[number]["id"];
 
-/** Förklaringen till de tre verktygen. Den står vid radens rubrik, så att den går att läsa också när raden är hopfälld. */
-const TOOLS_INFO = (
-  <>
-    Här finns tre verktyg.
-    <span className="mt-2 block">
-      <span className="font-semibold">Gör en design för flera klubbar:</span> ladda upp en färdig design som SVG, AI, PDF, EPS, PNG eller JPG, till exempel en ni gjort för IFK Göteborg. Läsagenten ser vad som är klubbens namn, märke, dekor och färger. Sedan görs
-      samma design för de klubbar ni väljer, med deras namn, märke och färger. Agenten läser designen en gång, och varje klubbversion ritas sedan utan AI.
-    </span>
-    <span className="mt-2 block">
-      <span className="font-semibold">Inspirationsbank:</span> ladda upp upp till tre wordmarks ni gillar. Mallagenten, som är AI, läser kompositionen – placering, typsnittsstil, bågar och ornament – och föreslår nya mallar som ritas exakt och går att trycka.
-      Inget sparas förrän ni lägger till det.
-    </span>
-    <span className="mt-2 block">
-      <span className="font-semibold">Granskningskö:</span> kontrollerna per klubb, med klubbarna som behöver rättas.
-    </span>
-  </>
-);
-
 /** Val, favoriter och beställningar; de mest valda märks, och de minst valda inbyggda föreslås för utfasning. */
 function StatLine({ s, top }: { s?: Stat; top: boolean }) {
   if (!s) return null;
   return (
-    <p className="mt-1 flex flex-wrap items-center gap-1.5 px-0.5 text-[11.5px] text-[var(--nw-muted)]">
-      {top ? <span className="rounded-full bg-[#EEF7F1] px-2 py-0.5 font-medium text-[#1F7A4D]">Populär</span> : null}
+    <div className="m-dam flex flex-wrap items-center gap-1.5 text-[12.5px]">
+      {top ? <span className="m-marke m-gron">Populär</span> : null}
       {s.weak ? (
-        <span title="Bland de minst valda – byt ut eller ta bort" className="rounded-full bg-[#FFF4E0] px-2 py-0.5 font-medium text-[#8A5300]">
+        <span title="Bland de minst valda – byt ut eller ta bort" className="m-marke m-orange">
           Lite vald
         </span>
       ) : null}
       <span>
         {s.picks} val · {s.favorites} favoriter · {s.orders} beställda
       </span>
-    </p>
+    </div>
   );
 }
 
@@ -78,23 +58,23 @@ function FocusInfo({ club, info }: { club: LabClub; info: ClubInfo | null }) {
   if (!info) return null;
   const issues = info.issues.filter((i) => i.level !== "info");
   return (
-    <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2 rounded-[14px] bg-[var(--nw-soft)] px-4 py-3 text-[13px]">
-      <span className={`font-semibold ${info.prefs.approved ? "text-[#1F7A4D]" : "text-[var(--nw-ink)]"}`}>
+    <div className="m-kort flex flex-wrap items-start gap-x-5 gap-y-3 px-6 py-4">
+      <span className={info.prefs.approved ? "m-marke m-gron" : "m-marke"}>
         {info.prefs.approved ? `Godkänd av klubben (${info.prefs.approved.by})` : "Inte godkänd av klubben"}
         {info.prefs.favorites.length ? ` · ${info.prefs.favorites.length} favoriter` : ""}
       </span>
       {issues.length ? (
-        <ul className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <ul className="flex min-w-0 flex-1 flex-col gap-1 text-[14px]">
           {issues.map((i) => (
-            <li key={i.id} className={i.level === "fel" ? "text-[#B42318]" : "text-[#8A5300]"}>
+            <li key={i.id} className={i.level === "fel" ? "font-semibold text-[var(--m-danger)]" : "font-semibold text-[var(--m-orange)]"}>
               {i.text}
             </li>
           ))}
         </ul>
       ) : (
-        <span className="flex-1 text-[var(--nw-muted)]">Inga anmärkningar.</span>
+        <span className="m-dam flex-1">Inga anmärkningar.</span>
       )}
-      <a href={`/newwave/klubbar/${club.id}`} target="_blank" rel="noopener noreferrer" className="shrink-0 font-medium underline underline-offset-4">
+      <a href={`/newwave/klubbar/${club.id}`} target="_blank" rel="noopener noreferrer" className="m-lank shrink-0">
         Klubbens sida ↗
       </a>
     </div>
@@ -103,9 +83,9 @@ function FocusInfo({ club, info }: { club: LabClub; info: ClubInfo | null }) {
 
 function Variant({ value, onChange }: { value: WordmarkVariant; onChange: (v: WordmarkVariant) => void }) {
   return (
-    <div className="flex gap-1.5" role="group" aria-label="Plaggets färg">
+    <div className="m-filter" role="group" aria-label="Plaggets färg">
       {(["light", "dark"] as const).map((v) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className="nw-chip h-8 px-3 aria-pressed:border-[var(--nw-ink)] aria-pressed:bg-[var(--nw-ink)] aria-pressed:text-white">
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
           {v === "light" ? "Ljust plagg" : "Mörkt plagg"}
         </button>
       ))}
@@ -201,177 +181,141 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
       onKlar={enkel ? vidare : undefined}
     />
   ) : null;
+  /** Ett eget wordmark med ett kort, ett mellanlångt och ett långt klubbnamn; det som behövs sällan ligger under tre punkter. */
+  const ettEget = (t: Listed, v: WordmarkVariant, i: number) => (
+    <li key={t.id} className="m-kort m-upp flex min-w-0 flex-col gap-3 p-4" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+      <div className="flex min-h-9 items-center gap-2">
+        <p className="min-w-0 flex-1 truncate pl-1 font-bold">
+          {t.name}
+          {enkel ? null : <span className="font-normal text-[var(--m-muted)]"> · {t.style}</span>}
+        </p>
+        {!enkel && t.source !== "inbyggd" ? <span className="m-marke">{t.source === "agent" ? "Från agenten" : "Importerad"}</span> : null}
+        {enkel ? (
+          <a href={kollektionMed(t.id)} className="m-knapp-tyst m-liten">
+            Välj plagg och klubbar
+          </a>
+        ) : null}
+        <FlerVal liten label={`Fler val för ${t.name}`} val={[{ label: "Redigera i studion", onClick: () => void edit(t) }, ...(enkel || t.source !== "inbyggd" ? [{ label: "Ta bort", fara: true, onClick: () => void remove(t) }] : [])]} />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {clubs.map((c) => (
+          <figure key={c.id} className="min-w-0">
+            <div className={tile(v)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
+              <img src={wordmarkUrl(spec(t.id), c.id, v, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
+            </div>
+            <figcaption className="m-dam mt-1.5 truncate px-0.5 text-[12.5px]">{c.name}</figcaption>
+          </figure>
+        ))}
+      </div>
+      {enkel ? null : <StatLine s={t.stats} top={topIds.has(t.id)} />}
+    </li>
+  );
   if (enkel)
     return (
-      <div className="mt-6 flex flex-col gap-8">
+      <>
         <ImportPanel clubs={clubs} variant="light" enkel onKlar={vidare} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
-        <section aria-labelledby="nw-wm-egna">
-          <div className="flex items-center gap-2.5">
-            <h2 id="nw-wm-egna" className="text-[17px] font-semibold text-[var(--nw-ink)]">
+        <section aria-labelledby="nw-wm-egna" className="mt-4 flex flex-col gap-[14px]">
+          <div className="flex items-center gap-3 px-1">
+            <h2 id="nw-wm-egna" className="m-rubrik2">
               Era wordmarks
             </h2>
-            <Info label="Om era wordmarks">
-              Wordmarks ni laddat upp. Varje visas med ett kort, ett mellanlångt och ett långt klubbnamn. De ligger också först bland mallarna i klubbkollektionen.
-              <span className="mt-2 block">Redigera öppnar en kopia i designstudion, så att kollektioner som redan använder wordmarket inte ändras. Ett wordmark som används av en klubb eller kollektion går inte att ta bort.</span>
-            </Info>
+            {own.length ? <span className="m-antal">{own.length}</span> : null}
           </div>
-          {list && !own.length ? <p className="mt-3 rounded-2xl bg-[var(--nw-soft)] p-4 text-[13.5px] text-[var(--nw-muted)]">Inga egna wordmarks än.</p> : null}
-          <ul className="mt-3 grid gap-3 min-[900px]:grid-cols-2">
-            {own.map((t) => (
-              <li key={t.id} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-3">
-                <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--nw-ink)]">{t.name}</p>
-                  <a href={kollektionMed(t.id)} className="shrink-0 text-[12.5px] font-medium text-[var(--nw-ink)] underline underline-offset-4">
-                    Välj plagg och klubbar
-                  </a>
-                  <button type="button" onClick={() => void edit(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                    Redigera i studion
-                  </button>
-                  <button type="button" onClick={() => void remove(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                    Ta bort
-                  </button>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {clubs.map((c) => (
-                    <figure key={c.id} className="min-w-0">
-                      <div className={tile("light")}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                        <img src={wordmarkUrl(spec(t.id), c.id, "light", 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
-                      </div>
-                      <figcaption className="mt-1 truncate text-[12px] text-[var(--nw-muted)]">{c.name}</figcaption>
-                    </figure>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          {list && !own.length ? <p className="m-kort m-dam px-6 py-6">Inga egna wordmarks än.</p> : null}
+          <ul className="grid gap-[14px] min-[900px]:grid-cols-2">{own.map((t, i) => ettEget(t, "light", i))}</ul>
         </section>
         {studio}
         <Toast message={toast} onClose={closeToast} />
-      </div>
+      </>
     );
   return (
-    <div className="mt-6 flex flex-col gap-3">
+    <>
       {/* Alla tre verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
-      <Fold title="Skapa och granska wordmarks" info={TOOLS_INFO} defaultOpen={open}>
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Verktyg">
+      <Fold title="Skapa och granska wordmarks" defaultOpen={open}>
+        <div className="m-filter" role="group" aria-label="Verktyg">
           {TOOLS.map((t) => (
-            <button key={t.id} type="button" aria-pressed={tool === t.id} onClick={() => setTool(t.id)} className={PRESSED}>
+            <button key={t.id} type="button" aria-pressed={tool === t.id} onClick={() => setTool(t.id)}>
               {t.label}
             </button>
           ))}
         </div>
-        <div className="mt-4" hidden={tool !== "import"}>
+        <div className="mt-5" hidden={tool !== "import"}>
           <ImportPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
         </div>
-        <div className="mt-4" hidden={tool !== "agent"}>
+        <div className="mt-5" hidden={tool !== "agent"}>
           <AgentPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "agent")} onEdit={(template) => setEditing({ template, source: "agent" })} />
         </div>
-        <div className="mt-4" hidden={tool !== "queue"}>
+        <div className="mt-5" hidden={tool !== "queue"}>
           <WordmarkQueue onFocus={pickFocus} />
         </div>
       </Fold>
 
       <WordmarkClubs selected={focus ? [focus] : []} onToggle={(c) => setFocus(focus?.id === c.id ? null : c)} />
 
-      <section id="nw-wm-gallery" className="mt-5 scroll-mt-20">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-[17px] font-semibold text-[var(--nw-ink)]">{focus ? `Alla wordmarks för ${focus.name}` : "Alla wordmarks"}</h2>
-              <Info label="Om alla wordmarks">{focus ? "Mallarna visas med klubbens namn, färger och märke, och de som passar klubben bäst kommer först." : "Varje mall visas med ett kort, ett mellanlångt och ett långt klubbnamn."}</Info>
-            </div>
-            <p className="text-[13px] text-[var(--nw-muted)]">{list ? `${list.length} mallar${own.length ? `, varav ${own.length} egna` : ""}` : "Hämtar…"}</p>
+      <section id="nw-wm-gallery" className="mt-4 flex scroll-mt-20 flex-col gap-[14px]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="m-rubrik2 truncate">{focus ? `Alla wordmarks för ${focus.name}` : "Alla wordmarks"}</h2>
+            <span className="m-dam shrink-0">{list ? `${list.length}${own.length ? ` · ${own.length} egna` : ""}` : "Hämtar…"}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {focus ? (
-              <button type="button" onClick={() => setFocus(null)} className="nw-chip h-8 px-3">
-                Visa exempelklubbarna
-              </button>
-            ) : null}
-            <div className="flex gap-1.5" role="group" aria-label="Ordning">
-              <button type="button" aria-pressed={sort === "fit"} onClick={() => setSort("fit")} className={PRESSED}>
-                {focus ? "Bäst passform" : "Standard"}
-              </button>
-              <button type="button" aria-pressed={sort === "popular"} onClick={() => setSort("popular")} className={PRESSED}>
-                Populärast
-              </button>
-            </div>
-            <Variant value={variant} onChange={setVariant} />
-            <button type="button" aria-pressed={worn} onClick={() => setWorn((w) => !w)} className={PRESSED}>
+        </div>
+        <div className="m-verktyg">
+          {focus ? (
+            <button type="button" onClick={() => setFocus(null)} className="m-knapp-tyst m-liten">
+              Visa exempelklubbarna
+            </button>
+          ) : null}
+          <div className="m-filter" role="group" aria-label="Ordning">
+            <button type="button" aria-pressed={sort === "fit"} onClick={() => setSort("fit")}>
+              {focus ? "Bäst passform" : "Standard"}
+            </button>
+            <button type="button" aria-pressed={sort === "popular"} onClick={() => setSort("popular")}>
+              Populärast
+            </button>
+          </div>
+          <Variant value={variant} onChange={setVariant} />
+          <div className="m-filter">
+            <button type="button" aria-pressed={worn} onClick={() => setWorn((w) => !w)}>
               Slitet tryck
             </button>
           </div>
         </div>
         {focus ? <FocusInfo club={focus} info={focusInfo} /> : null}
         {focus ? (
-          <ul className="mt-4 grid grid-cols-2 gap-3 min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
-            {(list ?? []).map((t) => (
-              <li key={t.id} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-2">
+          <ul className="grid grid-cols-2 gap-[14px] min-[700px]:grid-cols-3 min-[1100px]:grid-cols-4">
+            {(list ?? []).map((t, i) => (
+              <li key={t.id} className="m-kort m-upp flex min-w-0 flex-col gap-2 p-3" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <button type="button" onClick={() => setDetail(t)} aria-label={`${t.name}: tryckfiler, pris och digitalt`} className={`${tile(variant)} w-full`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
                   <img src={wordmarkUrl(spec(t.id), focus.id, variant, 480)} alt={`${t.name} med ${focus.name}`} loading="lazy" className={IMG} />
-                  {favs.has(t.id) ? <span className="absolute right-1.5 top-1.5 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#C8102E]">♥ Klubbens favorit</span> : null}
+                  {favs.has(t.id) ? <span className="m-marke m-rosa absolute right-1.5 top-1.5">♥ Klubbens favorit</span> : null}
                 </button>
-                <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
-                  <p className="min-w-0 truncate text-[12.5px] font-semibold text-[var(--nw-ink)]">
-                    {t.name} <span className="font-normal text-[var(--nw-muted)]">· {t.style}</span>
+                <div className="flex items-center gap-1.5">
+                  <p className="min-w-0 flex-1 truncate pl-0.5 text-[13.5px] font-bold">
+                    {t.name} <span className="font-normal text-[var(--m-muted)]">· {t.style}</span>
                   </p>
-                  <span className="flex shrink-0 gap-2.5 text-[12px]">
-                    <button type="button" onClick={() => void edit(t)} className="text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                      Redigera
-                    </button>
-                    <button type="button" onClick={() => setDetail(t)} className="text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                      Tryckfiler
-                    </button>
-                    <a href={wordmarkUrl(spec(t.id), focus.id, variant, 3543)} download={`${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png`} className="text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                      PNG
-                    </a>
-                  </span>
+                  <FlerVal
+                    liten
+                    label={`Fler val för ${t.name}`}
+                    val={[
+                      { label: "Redigera i studion", onClick: () => void edit(t) },
+                      { label: "Ladda ner PNG", href: wordmarkUrl(spec(t.id), focus.id, variant, 3543), ladda: `${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png` },
+                    ]}
+                  />
                 </div>
                 <StatLine s={t.stats} top={topIds.has(t.id)} />
               </li>
             ))}
           </ul>
         ) : (
-          <ul className="mt-4 grid gap-3 min-[900px]:grid-cols-2">
-            {(list ?? []).map((t) => (
-              <li key={t.id} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-3">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-[14px] font-semibold text-[var(--nw-ink)]">
-                    {t.name} <span className="font-normal text-[var(--nw-muted)]">· {t.style}</span>
-                    {t.source !== "inbyggd" ? <span className="ml-2 rounded-full bg-[var(--nw-soft)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--nw-muted)]">{t.source === "agent" ? "Från agenten" : "Importerad"}</span> : null}
-                  </p>
-                  <StatLine s={t.stats} top={topIds.has(t.id)} />
-                  <button type="button" onClick={() => void edit(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                    Redigera i studion
-                  </button>
-                  {t.source !== "inbyggd" ? (
-                    <button type="button" onClick={() => void remove(t)} className="shrink-0 text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]">
-                      Ta bort
-                    </button>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {clubs.map((c) => (
-                    <figure key={c.id} className="min-w-0">
-                      <div className={tile(variant)}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                        <img src={wordmarkUrl(spec(t.id), c.id, variant, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
-                      </div>
-                      <figcaption className="mt-1 truncate text-[12px] text-[var(--nw-muted)]">{c.name}</figcaption>
-                    </figure>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <ul className="grid gap-[14px] min-[900px]:grid-cols-2">{(list ?? []).map((t, i) => ettEget(t, variant, i))}</ul>
         )}
       </section>
       {detail && focus ? <WordmarkDetail spec={spec(detail.id)} name={detail.name} club={focus} onClose={closeDetail} /> : null}
       {studio}
       <Toast message={toast} onClose={closeToast} />
-    </div>
+    </>
   );
 }
 
@@ -436,56 +380,56 @@ function AgentPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; vari
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {refs.map((r, i) => (
-          <span key={i} className="relative grid h-20 w-20 place-items-center overflow-hidden rounded-[12px] bg-[var(--nw-soft)] p-1.5">
+          <span key={i} className="m-bild h-20 w-20 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
             {/* eslint-disable-next-line @next/next/no-img-element -- uppladdad referens */}
-            <img src={r} alt={`Referens ${i + 1}`} className="max-h-full max-w-full object-contain" />
-            <button type="button" aria-label={`Ta bort referens ${i + 1}`} onClick={() => setRefs((x) => x.filter((_, j) => j !== i))} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-white/90 text-[14px] text-[var(--nw-ink)] shadow">
-              ×
+            <img src={r} alt={`Referens ${i + 1}`} className="absolute inset-1.5 h-[calc(100%-12px)] w-[calc(100%-12px)] object-contain" />
+            <button type="button" aria-label={`Ta bort referens ${i + 1}`} onClick={() => setRefs((x) => x.filter((_, j) => j !== i))} className="m-rund m-kryss absolute right-1 top-1 h-6 w-6 bg-[var(--m-surface)] [&_svg]:h-3 [&_svg]:w-3">
+              <Kryss />
             </button>
           </span>
         ))}
         {refs.length < 3 ? (
-          <label className="nw-chip h-20 w-20 cursor-pointer justify-center border-dashed text-center text-[12.5px] leading-tight hover:border-[var(--nw-ink)]">
+          <label className="grid h-20 w-20 cursor-pointer place-items-center rounded-[var(--m-r-sm)] border border-dashed border-[var(--m-line-2)] text-center text-[13px] font-semibold leading-tight transition-colors hover:bg-[var(--m-hov)]">
             <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple className="sr-only" onChange={(e) => void add(e.target.files).finally(() => (e.target.value = ""))} />+ Referens
           </label>
         ) : null}
       </div>
-      <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Önskemål, t.ex. mer retro, inget märke, två rader" aria-label="Önskemål till agenten" className="nw-input h-10" />
+      <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Önskemål, t.ex. mer retro, inget märke, två rader" aria-label="Önskemål till agenten" className="m-in" />
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={!refs.length || Boolean(busy)} onClick={() => void propose()} className="nw-btn h-10 disabled:opacity-50">
+        <button type="button" disabled={!refs.length || Boolean(busy)} onClick={() => void propose()} className="m-knapp">
           {busy === "agent" ? "Agenten tittar…" : "Föreslå mallar"}
         </button>
-        <button type="button" disabled={Boolean(busy)} onClick={() => void propose(true)} title="Utan referenser: nya varianter av de mallar klubbarna väljer mest" className="nw-btn nw-btn-ghost h-10 disabled:opacity-50">
+        <button type="button" disabled={Boolean(busy)} onClick={() => void propose(true)} title="Utan referenser: nya varianter av de mallar klubbarna väljer mest" className="m-knapp-tyst">
           Fler som de populäraste
         </button>
-        <span className="mx-1 h-5 w-px bg-[var(--nw-line)]" aria-hidden />
-        <select value={sketchClub} onChange={(e) => setSketchClub(e.target.value)} aria-label="Klubb för skissen" className="nw-input h-10 w-auto pr-8">
+        <span className="mx-1 h-6 w-px bg-[var(--m-line-2)]" aria-hidden />
+        <select value={sketchClub} onChange={(e) => setSketchClub(e.target.value)} aria-label="Klubb för skissen" className="m-in w-auto pr-9">
           {clubs.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </select>
-        <button type="button" disabled={!refs.length || Boolean(busy)} onClick={() => void draw()} className="nw-btn nw-btn-ghost h-10 disabled:opacity-50">
+        <button type="button" disabled={!refs.length || Boolean(busy)} onClick={() => void draw()} className="m-knapp-tyst">
           {busy === "sketch" ? "Skissar…" : "Skissa med AI"}
         </button>
       </div>
-      {error ? <p className="text-[13.5px] text-[#B42318]">{error}</p> : null}
+      {error ? <p className="m-fel">{error}</p> : null}
 
       {proposals.map((t, i) => (
-        <div key={`${t.id}-${i}`} className="nw-fade rounded-[14px] border border-[var(--nw-line)] p-3">
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[14px] font-semibold text-[var(--nw-ink)]">
-              {t.name} <span className="font-normal text-[var(--nw-muted)]">· förslag från agenten</span>
+        <div key={`${t.id}-${i}`} className="m-kort m-upp p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="pl-1 font-bold">
+              {t.name} <span className="font-normal text-[var(--m-muted)]">· förslag från agenten</span>
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={() => void accept(t)} className="nw-btn h-9 px-4 text-[13px]">
+              <button type="button" onClick={() => void accept(t)} className="m-knapp m-liten">
                 Lägg till
               </button>
-              <button type="button" onClick={() => onEdit(t)} className="nw-chip h-9 px-4 text-[13px]">
+              <button type="button" onClick={() => onEdit(t)} className="m-knapp-tyst m-liten">
                 Redigera
               </button>
-              <button type="button" onClick={() => setProposals((p) => p.filter((x) => x !== t))} className="nw-btn nw-btn-ghost h-9 px-4 text-[13px]">
+              <button type="button" onClick={() => setProposals((p) => p.filter((x) => x !== t))} className="m-knapp-tyst m-liten">
                 Skippa
               </button>
             </div>
@@ -499,15 +443,15 @@ function AgentPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; vari
       ))}
 
       {sketch ? (
-        <figure className="nw-fade w-full max-w-[360px]">
+        <figure className="m-upp w-full max-w-[360px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- AI-skiss */}
-          <img src={sketch} alt="AI-skiss av ett wordmark" className="w-full rounded-[14px] bg-[var(--nw-soft)]" />
-          <figcaption className="mt-1.5 flex items-center gap-2 text-[12.5px] text-[var(--nw-muted)]">
-            Inspiration – inte för tryck.
-            <Info label="Om skissen">Gillar ni skissen? Använd den som referens och låt mallagenten göra en tryckbar mall av den.</Info>
+          <img src={sketch} alt="AI-skiss av ett wordmark" className="w-full rounded-[var(--m-r-sm)] bg-[var(--m-bild)] shadow-[inset_0_0_0_1px_var(--m-line)]" />
+          <figcaption className="mt-2 flex items-center gap-2">
+            <span className="m-marke m-lila">AI-skiss</span>
+            <span className="m-dam">Inspiration – inte för tryck.</span>
           </figcaption>
           {refs.length < 3 ? (
-            <button type="button" onClick={() => void takeSketch(sketch)} className="nw-btn nw-btn-ghost mt-2 h-9 px-4 text-[13px]">
+            <button type="button" onClick={() => void takeSketch(sketch)} className="m-knapp-tyst m-liten mt-3">
               Använd som referens
             </button>
           ) : null}

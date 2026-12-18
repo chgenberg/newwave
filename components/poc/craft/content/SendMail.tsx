@@ -12,7 +12,7 @@ export function MejlRad({ lage }: { lage: MejlLage }) {
   const hinder = mejlHinder(lage);
   if (!hinder && !lage.prov) return null;
   return (
-    <p className="text-[12.5px] text-[var(--nw-muted)]" title={hinder && lage.saknas.length ? `Saknas: ${lage.saknas.join(", ")}` : undefined}>
+    <p className="m-dam" title={hinder && lage.saknas.length ? `Saknas: ${lage.saknas.join(", ")}` : undefined}>
       {hinder || "Provutskick till den inställda provadressen"}
     </p>
   );
@@ -66,34 +66,34 @@ export function SendMail({ designId, antal, saknarAdress, lage }: { designId: st
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="grid gap-2">
       {progress ? (
-        <p role="status" className="text-[13px] text-[var(--nw-muted)]">
+        <p role="status" className="m-dam m-vanta w-fit pb-2">
           Skickar… {progress.done} av {progress.total}
         </p>
       ) : asking ? (
-        <div className="flex max-w-[560px] flex-col gap-2 rounded-[22px] border border-[var(--nw-line)] p-3 sm:p-4">
-          <p className="text-[14px] font-medium text-[var(--nw-ink)]">{lage.prov ? `Skicka prov för ${klubbar(antal)} till provadressen?` : `Skicka till ${klubbar(antal)}?`}</p>
-          {saknarAdress ? <p className="text-[13px] text-[var(--nw-muted)]">{saknarAdress} saknar adress och hoppas över.</p> : null}
+        <div className="grid max-w-[560px] gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <p className="text-[14.5px] font-semibold">{lage.prov ? `Skicka prov för ${klubbar(antal)} till provadressen?` : `Skicka till ${klubbar(antal)}?`}</p>
+          {saknarAdress ? <p className="m-dam">{saknarAdress} saknar adress och hoppas över.</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={run} className="nw-btn">
+            <button type="button" onClick={run} className="m-knapp m-liten">
               {lage.prov ? "Skicka prov" : "Skicka"}
             </button>
-            <button type="button" onClick={() => setAsking(false)} className="nw-btn nw-btn-ghost">
+            <button type="button" onClick={() => setAsking(false)} className="m-knapp-tyst m-liten">
               Avbryt
             </button>
           </div>
         </div>
       ) : antal ? (
         <>
-          <button type="button" disabled={!!hinder} onClick={() => setAsking(true)} className="nw-btn nw-btn-ghost self-start disabled:opacity-50">
+          <button type="button" disabled={!!hinder} onClick={() => setAsking(true)} className="m-knapp-tyst m-liten justify-self-start">
             {lage.prov ? "Skicka prov för designen" : "Skicka till alla klubbar"}
           </button>
           <MejlRad lage={lage} />
         </>
       ) : null}
       {message ? (
-        <p role="status" className={`text-[13px] ${message.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={message.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}>
           {message.text}
         </p>
       ) : null}

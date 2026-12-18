@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Kryss } from "@/components/newwave/mall/Ruta";
+import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import type { OwnRule, RuleScope } from "@/lib/newwave/store";
 
 const SCOPE: Record<RuleScope, { label: string; who: string }> = {
@@ -34,7 +36,7 @@ function ScopeSelect({ value, onChange }: { value: RuleScope; onChange: (s: Rule
       value={value}
       onChange={(e) => onChange(e.target.value as RuleScope)}
       aria-label="Gäller"
-      className="h-8 shrink-0 rounded-full border border-[var(--nw-line)] bg-white px-3 text-[12.5px] font-medium text-[var(--nw-ink)] outline-none focus:ring-2 focus:ring-[var(--club)]"
+      className="m-in min-h-9 w-auto shrink-0 rounded-[var(--m-r-pill)] px-3.5 text-[13px] font-semibold"
     >
       {SCOPES.map((s) => (
         <option key={s} value={s}>
@@ -44,6 +46,15 @@ function ScopeSelect({ value, onChange }: { value: RuleScope; onChange: (s: Rule
     </select>
   );
 }
+
+/** Pilen på en hopfällbar rad. */
+const Pil = () => (
+  <span aria-hidden className="m-rund h-8 w-8 transition-transform duration-300 group-open:rotate-180">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </span>
+);
 
 /** Klubbens regelbok: egna regler med kansliets ord, tolkade av regelagenten, plus grundregler och Crafts regler. */
 export function ClubRules({ clubId, base, craft, initial }: { clubId: string; base: string[]; craft: string[]; initial: OwnRule[] }) {
@@ -102,17 +113,9 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
   const total = base.length + rules.length + craft.length;
 
   return (
-    <section className="mt-8 border-t border-[var(--nw-line)] pt-6">
-      <h2 className="nw-club-heading text-[18px] text-[var(--club)]">Regelbok</h2>
-      <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">
-        {total} regler som alla agenter följer och granskaren kontrollerar allt material mot{rules.length ? ` – ${rules.length} av dem är era egna` : ""}.
-      </p>
-
-      <div className="mt-4 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 sm:p-5">
-        <label htmlFor="rule" className="text-[14px] font-medium text-[var(--nw-ink)]">
-          Lägg till en egen regel
-        </label>
-        <p className="mt-0.5 text-[13px] text-[var(--nw-muted)]">Skriv med egna ord. Regelagenten gör om det till en tydlig regel som alla agenter förstår.</p>
+    <Kort rubrik="Regelbok" slut={<span className="m-antal">{total}</span>}>
+      <div className="m-falt border-t border-[var(--m-line)] px-6 py-5">
+        <label htmlFor="rule">Lägg till en egen regel</label>
         <textarea
           id="rule"
           value={text}
@@ -125,12 +128,12 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
           }}
           rows={2}
           placeholder="T.ex. vi vill inte att det står ÅIF någonstans, det ska alltid vara Åsa IF"
-          className="mt-3 w-full resize-none rounded-xl bg-[var(--nw-soft)] p-3 text-[16px] outline-none focus:ring-2 focus:ring-[var(--club)] sm:text-[14px]"
+          className="min-h-[72px] resize-none text-[16px] [field-sizing:content] sm:text-[14.5px]"
         />
         {!text ? (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="m-val">
             {IDEAS.map((i) => (
-              <button key={i} type="button" onClick={() => setText(i)} className="rounded-full border border-[var(--nw-line)] px-3 py-1.5 text-left text-[12.5px] text-[var(--nw-muted)] transition-colors hover:border-[var(--nw-ink)] hover:text-[var(--nw-ink)]">
+              <button key={i} type="button" onClick={() => setText(i)} className="h-auto min-h-9 py-2 text-left text-[13px] font-medium leading-snug text-[var(--m-muted)]">
                 {i}
               </button>
             ))}
@@ -138,69 +141,76 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
         ) : null}
 
         {draft ? (
-          <div className="mt-4 rounded-2xl bg-[var(--club-soft)] p-4">
-            <p className="text-[13px] font-medium text-[var(--nw-ink)]">Så förstår agenten det</p>
-            <ul className="mt-2.5 space-y-2.5">
+          <div className="mt-2 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
+            <p className="m-oga-utan">Så förstår agenten det</p>
+            <ul className="mt-3 space-y-2.5">
               {draft.map((d, i) => (
-                <li key={i} className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <li key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <input
                     value={d.text}
                     onChange={(e) => setDraft(draft.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
                     aria-label={`Regel ${i + 1}`}
-                    className="h-10 min-w-0 flex-1 rounded-xl bg-white px-3 text-[16px] text-[var(--nw-ink)] outline-none ring-1 ring-[var(--nw-line)] focus:ring-2 focus:ring-[var(--club)] sm:text-[14px]"
+                    className="m-in min-w-0 flex-1 bg-[var(--m-surface)] text-[16px] sm:text-[14px]"
                   />
                   <div className="flex items-center gap-2">
                     <ScopeSelect value={d.scope} onChange={(scope) => setDraft(draft.map((x, j) => (j === i ? { ...x, scope } : x)))} />
                     {draft.length > 1 ? (
-                      <button type="button" aria-label="Ta bort" onClick={() => setDraft(draft.filter((_, j) => j !== i))} className="grid h-8 w-8 place-items-center rounded-full text-[var(--nw-muted)] hover:bg-white">
-                        ×
+                      <button type="button" aria-label="Ta bort" onClick={() => setDraft(draft.filter((_, j) => j !== i))} className="m-rund m-kryss h-8 w-8">
+                        <Kryss />
                       </button>
                     ) : null}
                   </div>
                 </li>
               ))}
             </ul>
-            <p className="mt-2.5 text-[12.5px] text-[var(--nw-muted)]">Följs av: {[...new Set(draft.map((d) => SCOPE[d.scope].who))].join(" · ")}</p>
+            <p className="m-dam mt-3">Följs av: {[...new Set(draft.map((d) => SCOPE[d.scope].who))].join(" · ")}</p>
             {conflict ? (
-              <p className="mt-3 rounded-xl bg-[#FFF4E5] p-3 text-[13px] text-[#8A4B00]">
-                <span className="font-medium">Krockar kanske:</span> {conflict}
+              <p className="mt-3 rounded-[var(--m-r-sm)] bg-[var(--m-orange-bg)] p-3 text-[13.5px] text-[var(--m-orange)]">
+                <span className="font-semibold">Krockar kanske:</span> {conflict}
               </p>
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" className="nw-btn nw-club-btn" disabled={busy !== null} onClick={add}>
+              <button type="button" className="m-knapp m-liten" disabled={busy !== null} onClick={add}>
                 {busy === "save" ? "Sparar…" : "Lägg till i regelboken"}
               </button>
-              <button type="button" className="nw-btn nw-btn-ghost" disabled={busy !== null} onClick={() => setDraft(null)}>
+              <button type="button" className="m-knapp-tyst m-liten" disabled={busy !== null} onClick={() => setDraft(null)}>
                 Avbryt
               </button>
             </div>
           </div>
         ) : (
-          <div className="mt-3">
-            <button type="button" className="nw-btn nw-club-btn" disabled={busy !== null || text.trim().length < 3} onClick={interpret}>
+          <div>
+            <button type="button" className="m-knapp" disabled={busy !== null || text.trim().length < 3} onClick={interpret}>
               {busy === "interpret" ? "Agenten tolkar…" : "Tolka regeln"}
             </button>
           </div>
         )}
-        {error ? <p className="mt-3 text-[13.5px] text-[#B42318]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="m-fel">
+            {error}
+          </p>
+        ) : null}
       </div>
 
       {rules.length ? (
-        <div className="mt-6">
-          <p className="nw-kicker">Era egna regler</p>
-          <ul className="mt-2 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)]">
+        <div>
+          <div className="m-rad m-th grid-cols-[minmax(0,1fr)_auto]">
+            <span>Era egna regler</span>
+            <span>{rules.length}</span>
+          </div>
+          <ul>
             {rules.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
-                <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-                  <p className="text-[14px] text-[var(--nw-ink)] [overflow-wrap:anywhere]">{r.text}</p>
-                  <p className="mt-0.5 text-[12px] text-[var(--nw-faint)]">Följs av: {SCOPE[r.scope].who}</p>
+              <li key={r.id} className="m-rad grid-cols-[minmax(0,1fr)_32px] gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_32px]">
+                <div className="col-start-1 row-start-1 min-w-0">
+                  <p className="text-[14.5px] font-semibold [overflow-wrap:anywhere]">{r.text}</p>
+                  <p className="m-dam mt-0.5">Följs av: {SCOPE[r.scope].who}</p>
                   {r.original && r.original !== r.text ? (
-                    <p className="mt-0.5 truncate text-[12px] text-[var(--nw-faint)]" title={r.original}>
+                    <div className="m-dam mt-0.5 truncate" title={r.original}>
                       Ni skrev: ”{r.original}”
-                    </p>
+                    </div>
                   ) : null}
                 </div>
-                <div className="flex-1 sm:flex-none">
+                <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
                   <ScopeSelect value={r.scope} onChange={(scope) => save(rules.map((x) => (x.id === r.id ? { ...x, scope } : x)))} />
                 </div>
                 <button
@@ -208,9 +218,9 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
                   aria-label={`Ta bort regeln ${r.text}`}
                   disabled={busy !== null}
                   onClick={() => save(rules.filter((x) => x.id !== r.id))}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[18px] text-[var(--nw-muted)] transition-colors hover:bg-[var(--nw-soft)] hover:text-[var(--nw-ink)]"
+                  className="m-rund m-kryss col-start-2 row-start-1 h-8 w-8 justify-self-end sm:col-start-3"
                 >
-                  ×
+                  <Kryss />
                 </button>
               </li>
             ))}
@@ -218,12 +228,12 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
         </div>
       ) : null}
 
-      <details className="group mt-6">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <span className="nw-kicker">Grundregler · {base.length}</span>
-          <span className="text-[var(--nw-muted)] transition-transform group-open:rotate-180">⌄</span>
+      <details className="group border-t border-[var(--m-line)]">
+        <summary className="flex min-h-[58px] cursor-pointer list-none items-center justify-between gap-3 px-6 [&::-webkit-details-marker]:hidden">
+          <span className="m-oga-utan">Grundregler · {base.length}</span>
+          <Pil />
         </summary>
-        <ol className="mt-2 list-decimal space-y-2 pl-5 text-[14px] text-[var(--nw-ink)] marker:text-[var(--nw-faint)]">
+        <ol className="list-decimal space-y-2 px-6 pb-5 pl-11 text-[14.5px] marker:text-[var(--m-muted)]">
           {base.map((r) => (
             <li key={r}>{r}</li>
           ))}
@@ -231,22 +241,23 @@ export function ClubRules({ clubId, base, craft, initial }: { clubId: string; ba
       </details>
 
       {craft.length ? (
-        <details className="group mt-4 border-b border-[var(--nw-line)] pb-5">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-            <span className="nw-kicker">Från Craft · {craft.length}</span>
-            <span className="text-[var(--nw-muted)] transition-transform group-open:rotate-180">⌄</span>
+        <details className="group border-t border-[var(--m-line)]">
+          <summary className="flex min-h-[58px] cursor-pointer list-none items-center justify-between gap-3 px-6 [&::-webkit-details-marker]:hidden">
+            <span className="m-oga-utan">Från Craft · {craft.length}</span>
+            <Pil />
           </summary>
-          <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Gäller alla klubbar i Crafts program och ändras av Craft.</p>
-          <ul className="mt-2 space-y-2 text-[14px] text-[var(--nw-ink)]">
+          <ul className="space-y-2 px-6 pb-5 text-[14.5px]">
             {craft.map((r) => (
-              <li key={r} className="flex gap-2">
-                <span className="text-[var(--nw-faint)]">–</span>
+              <li key={r} className="flex gap-2.5">
+                <span aria-hidden className="text-[var(--m-muted)]">
+                  –
+                </span>
                 {r}
               </li>
             ))}
           </ul>
         </details>
       ) : null}
-    </section>
+    </Kort>
   );
 }

@@ -24,9 +24,9 @@ function Restart() {
   };
 
   return (
-    <div className="px-2 pb-1">
+    <div className="pt-1">
       {step === "idle" ? (
-        <button type="button" onClick={() => setStep("confirm")} className="flex min-h-9 w-full items-center gap-2 rounded-full px-1 text-left text-[13px] text-[#6F6B63] transition hover:text-[#111]">
+        <button type="button" onClick={() => setStep("confirm")} className="flex min-h-9 w-full items-center gap-2 rounded-[var(--m-r-sm)] px-2 text-left text-[13.5px] font-semibold text-[var(--m-muted)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)]">
           <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 shrink-0 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
             <path d="M3 3v5h5" />
@@ -34,13 +34,13 @@ function Restart() {
           Börja om demon
         </button>
       ) : (
-        <div role="group" aria-label="Börja om demon">
-          <p className="px-1 text-[12.5px] leading-snug text-[#6F6B63]">Allt du har skapat och ändrat försvinner. Ingen annan påverkas.</p>
-          <div className="mt-2 flex gap-1.5">
-            <button type="button" disabled={step === "busy"} onClick={restart} className="min-h-9 flex-1 rounded-full bg-[#111] px-3 text-[13px] font-semibold text-white transition disabled:opacity-60">
+        <div role="group" aria-label="Börja om demon" className="grid gap-2 px-2 pb-1 pt-1">
+          <p className="m-dam">Allt du har skapat och ändrat försvinner.</p>
+          <div className="flex gap-1.5">
+            <button type="button" disabled={step === "busy"} onClick={restart} className="m-knapp m-liten flex-1">
               {step === "busy" ? "Börjar om…" : "Ja, börja om"}
             </button>
-            <button type="button" disabled={step === "busy"} onClick={() => setStep("idle")} className="min-h-9 rounded-full px-3 text-[13px] text-[#6F6B63] transition hover:bg-[#F2F2EF] hover:text-[#111]">
+            <button type="button" disabled={step === "busy"} onClick={() => setStep("idle")} className="m-knapp-tyst m-liten">
               Avbryt
             </button>
           </div>
@@ -88,8 +88,8 @@ export function HubSwitch({ active, bar }: { active: HubTarget; bar?: boolean })
         aria-label={bar ? `${current?.title ?? "Byt yta"} – byt till designmotorn eller en dashboard` : open ? "Dölj dashboards" : "Visa designmotorn och dashboards"}
         className={
           bar
-            ? "flex min-h-9 min-w-0 max-w-full items-center gap-1 rounded-full py-1 pl-2 pr-1.5 text-[14px] text-[#6F6B63] transition hover:bg-[#F2F2EF] hover:text-[#111]"
-            : "group grid w-5 place-items-center rounded-full text-[#A6A39B] transition hover:bg-[#F2F2EF] hover:text-[#111]"
+            ? "flex min-h-9 min-w-0 max-w-full items-center gap-1 rounded-full py-1 pl-2.5 pr-2 text-[14px] font-semibold text-[var(--m-muted)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)]"
+            : "group grid w-5 place-items-center rounded-full text-[var(--m-muted)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)]"
         }
       >
         {bar ? <span className="hidden truncate min-[380px]:block">{targetShort(active)}</span> : null}
@@ -107,23 +107,20 @@ export function HubSwitch({ active, bar }: { active: HubTarget; bar?: boolean })
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: bar ? 0 : -10, y: bar ? -6 : 0, scale: 0.98 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute z-[100] grid w-[260px] gap-0.5 rounded-[22px] bg-white p-2 shadow-[0_0_0_1px_rgba(17,17,17,0.06),0_24px_60px_-20px_rgba(17,17,17,0.45)] ${bar ? "left-0 top-[calc(100%+8px)] origin-top-left" : "left-[calc(100%+6px)] top-0 origin-left"}`}
+            className={`absolute z-[100] grid w-[260px] gap-0.5 rounded-[var(--m-r)] bg-[var(--m-surface)] p-2 text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line),0_30px_70px_-24px_var(--m-djup)] ${bar ? "left-0 top-[calc(100%+8px)] origin-top-left" : "left-[calc(100%+6px)] top-0 origin-left"}`}
           >
             {HUB_TARGETS.map((t) => {
               const on = t.id === active;
               return (
-                <Link key={t.id} href={t.href} onClick={() => setOpen(false)} aria-current={on ? "page" : undefined} className={`flex items-center gap-3 rounded-[16px] p-2 transition ${on ? "bg-[#F1F1EE]" : "hover:bg-[#F6F6F3]"}`}>
-                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[13px] ${on ? "bg-white text-[#111] shadow-[0_1px_2px_rgba(17,17,17,0.08),0_6px_14px_-8px_rgba(17,17,17,0.35)]" : "bg-[#F1F1EE] text-[#55524B]"}`}>
-                    <Icon name={t.icon} />
+                <Link key={t.id} href={t.href} onClick={() => setOpen(false)} aria-current={on ? "page" : undefined} className={`flex items-center gap-3 rounded-[var(--m-r-sm)] p-1.5 transition-colors ${on ? "bg-[var(--m-hov)]" : "hover:bg-[var(--m-hov)]"}`}>
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] ${on ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "bg-[var(--m-tint)] text-[var(--m-ink)]"}`}>
+                    <Icon name={t.icon} className="h-[18px] w-[18px]" />
                   </span>
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-[14px] font-semibold text-[#111]">{t.title}</span>
-                    <span className="block truncate text-[12px] text-[#6F6B63]">{t.who}</span>
-                  </span>
+                  <span className="min-w-0 truncate text-[14px] font-semibold">{t.title}</span>
                 </Link>
               );
             })}
-            <div className="mt-1 border-t border-[rgba(17,17,17,0.07)] px-2 pt-2">
+            <div className="mt-1 grid gap-0.5 border-t border-[var(--m-line)] pt-2">
               {active !== "studio" ? (
                 <button
                   type="button"
@@ -131,7 +128,7 @@ export function HubSwitch({ active, bar }: { active: HubTarget; bar?: boolean })
                     setOpen(false);
                     openHelp();
                   }}
-                  className="flex min-h-9 w-full items-center gap-2 rounded-full px-1 text-left text-[13px] text-[#6F6B63] transition hover:text-[#111]"
+                  className="flex min-h-9 w-full items-center gap-2 rounded-[var(--m-r-sm)] px-2 text-left text-[13.5px] font-semibold text-[var(--m-muted)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)]"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 shrink-0 fill-none stroke-current" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="9" />
@@ -140,7 +137,9 @@ export function HubSwitch({ active, bar }: { active: HubTarget; bar?: boolean })
                   Visa guiden
                 </button>
               ) : null}
-              <ShareDemo variant="menu" />
+              <div className="px-1">
+                <ShareDemo variant="menu" />
+              </div>
             </div>
             <Restart />
           </motion.nav>

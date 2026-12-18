@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type CalendarMonth, CampaignForm, type Draft } from "@/components/newwave/craft/CampaignForm";
 import { CraftStudio, type StudioClub } from "@/components/newwave/craft/CraftStudio";
-import { Info } from "@/components/poc/craft/Info";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { CLUBS } from "@/lib/club";
 import { copyFor } from "@/lib/copy";
 import { CRAFT_CLUBS, craftData, similarClubs } from "@/lib/newwave/craft";
@@ -98,45 +98,37 @@ export default async function CraftCreate({ searchParams }: { searchParams: Prom
       : [];
 
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-2.5">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Skapa och tilldela</h1>
-        <Info label="Om skapa och tilldela">Skicka en kampanj som varje klubbs agent anpassar, eller designa färdigt material åt en enskild klubb.</Info>
+    <div className="m-sida">
+      <Sidhuvud oga="Skapa" titel="Kampanj" />
+
+      <div className="m-verktyg">
+        <nav className="m-filter max-w-full" aria-label="Läge">
+          {MODES.map((m) => (
+            <Link key={m.id} href={qs(m.id)} aria-current={mode === m.id ? "page" : undefined} className="truncate">
+              <span className="sm:hidden">{m.short}</span>
+              <span className="hidden sm:inline">{m.label}</span>
+            </Link>
+          ))}
+        </nav>
       </div>
 
-      <nav className="mt-5 inline-flex max-w-full rounded-full bg-[var(--nw-soft)] p-1" aria-label="Läge">
-        {MODES.map((m) => (
-          <Link
-            key={m.id}
-            href={qs(m.id)}
-            aria-current={mode === m.id ? "page" : undefined}
-            className={`truncate rounded-full px-4 py-2 text-[13.5px] font-medium transition-colors ${mode === m.id ? "bg-white text-[var(--nw-ink)] shadow-sm" : "text-[var(--nw-muted)] hover:text-[var(--nw-ink)]"}`}
-          >
-            <span className="sm:hidden">{m.short}</span>
-            <span className="hidden sm:inline">{m.label}</span>
-          </Link>
-        ))}
-      </nav>
-
-      <div className="mt-6">
-        {mode === "design" ? (
-          <CraftStudio clubs={studio} preselect={p.klubb} />
-        ) : (
-          <CampaignForm
-              key={JSON.stringify(p)}
-              clubs={CRAFT_CLUBS.map((c) => ({ id: c.id, name: c.name, city: c.city, region: c.region, sports: c.sports, colors: c.colors, logo: c.logo, live: c.live }))}
-              allowed={allowed}
-              templates={TEMPLATES}
-              calendar={months}
-              today={now.toISOString().slice(0, 10)}
-              initial={initial}
-              plan={plan}
-              approveAt={Object.fromEntries(CRAFT_CLUBS.flatMap((c) => (c.dashboard ? [[c.id, `${c.dashboard}/godkann`]] : [])))}
-              autoBrief={p.brief}
-              suggestions={createSuggestions(data, items, now.getTime())}
-            />
-        )}
-      </div>
+      {mode === "design" ? (
+        <CraftStudio clubs={studio} preselect={p.klubb} />
+      ) : (
+        <CampaignForm
+          key={JSON.stringify(p)}
+          clubs={CRAFT_CLUBS.map((c) => ({ id: c.id, name: c.name, city: c.city, region: c.region, sports: c.sports, colors: c.colors, logo: c.logo, live: c.live }))}
+          allowed={allowed}
+          templates={TEMPLATES}
+          calendar={months}
+          today={now.toISOString().slice(0, 10)}
+          initial={initial}
+          plan={plan}
+          approveAt={Object.fromEntries(CRAFT_CLUBS.flatMap((c) => (c.dashboard ? [[c.id, `${c.dashboard}/godkann`]] : [])))}
+          autoBrief={p.brief}
+          suggestions={createSuggestions(data, items, now.getTime())}
+        />
+      )}
     </div>
   );
 }

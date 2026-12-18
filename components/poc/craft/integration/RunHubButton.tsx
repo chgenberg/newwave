@@ -9,12 +9,12 @@ export function RunHubButton({ disabled }: { disabled?: boolean }) {
   return (
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
       <form action={action}>
-        <button type="submit" disabled={running || disabled} className="nw-btn disabled:opacity-50">
+        <button type="submit" disabled={running || disabled} className="m-knapp-tyst m-liten">
           {running ? "Kör…" : "Kör nu"}
         </button>
       </form>
       {state.error || state.done ? (
-        <p role="status" className={`max-w-[46ch] text-[12.5px] sm:text-right ${state.error ? "text-[#9B1C1C]" : "text-[#1E6B34]"}`}>
+        <p role="status" className={`max-w-[46ch] sm:text-right ${state.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}`}>
           {state.error ?? state.done}
         </p>
       ) : null}

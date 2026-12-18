@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Kort } from "@/components/newwave/mall/Sidhuvud";
 
 type Color = { name: string; hex: string };
 
@@ -33,7 +34,7 @@ function Swatch({ color, on, onPick }: { color: Color; on: boolean; onPick: () =
       title={`${color.name} ${color.hex}`}
       aria-label={`${color.name} ${color.hex}`}
       aria-pressed={on}
-      className={`h-8 w-8 shrink-0 rounded-lg border border-black/10 transition-transform hover:scale-110 ${on ? "ring-2 ring-[var(--club)] ring-offset-2" : ""}`}
+      className={`h-8 w-8 shrink-0 rounded-[9px] shadow-[inset_0_0_0_1px_var(--m-line-2)] transition-transform duration-200 hover:scale-110 ${on ? "ring-2 ring-[var(--m-ink)] ring-offset-2" : ""}`}
       style={{ background: color.hex }}
     />
   );
@@ -86,28 +87,28 @@ export function BrandColors({ clubId, original, saved }: { clubId: string; origi
   };
 
   return (
-    <div>
-      <ul className="mt-3 flex flex-col gap-2">
+    <Kort rubrik="Färger" className="self-start">
+      <ul>
         {colors.map((c, i) => {
           const isOpen = open === i;
           return (
-            <li key={i} className={`rounded-2xl bg-[var(--nw-soft)] transition-shadow ${isOpen ? "ring-1 ring-[var(--nw-line)]" : ""}`}>
-              <button type="button" onClick={() => toggle(i)} aria-expanded={isOpen} className="flex w-full items-center gap-3 p-2.5 pr-4 text-left">
-                <span className="h-10 w-10 shrink-0 rounded-xl border border-black/10" style={{ background: c.hex }} />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-[var(--nw-ink)]">{c.name}</span>
-                <span className="shrink-0 font-mono text-[12.5px] text-[var(--nw-muted)]">{c.hex}</span>
-                <span className={`shrink-0 text-[var(--nw-muted)] transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden>
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            <li key={i} className="border-t border-[var(--m-line)]">
+              <button type="button" onClick={() => toggle(i)} aria-expanded={isOpen} className="flex min-h-[66px] w-full items-center gap-3.5 px-6 py-3 text-left transition-colors duration-200 hover:bg-[var(--m-hov)]">
+                <span className="h-10 w-10 shrink-0 rounded-[12px] shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: c.hex }} />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{c.name}</span>
+                <span className="shrink-0 font-[family-name:var(--m-mono)] text-[12.5px] text-[var(--m-muted)]">{c.hex}</span>
+                <span aria-hidden className={`m-rund h-8 w-8 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6 9 6 6 6-6" />
                   </svg>
                 </span>
               </button>
               {isOpen ? (
-                <div className="space-y-4 border-t border-[var(--nw-line)] p-4">
+                <div className="grid gap-4 px-6 pb-5 pt-1">
                   {clubColors.length ? (
                     <div>
-                      <p className="text-[12px] text-[var(--nw-muted)]">Klubbens färger</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
+                      <p className="m-oga-utan">Klubbens färger</p>
+                      <div className="mt-2.5 flex flex-wrap gap-2">
                         {clubColors.map((o) => (
                           <Swatch key={o.hex} color={o} on={c.hex === o.hex} onPick={() => pick(i, o)} />
                         ))}
@@ -115,15 +116,15 @@ export function BrandColors({ clubId, original, saved }: { clubId: string; origi
                     </div>
                   ) : null}
                   <div>
-                    <p className="text-[12px] text-[var(--nw-muted)]">New Waves produktfärger</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <p className="m-oga-utan">New Waves produktfärger</p>
+                    <div className="mt-2.5 flex flex-wrap gap-2">
                       {PRODUCT_COLORS.map((o) => (
                         <Swatch key={o.hex} color={o} on={c.hex === o.hex} onPick={() => pick(i, o)} />
                       ))}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-black/10" style={{ background: c.hex }} title="Välj fritt">
+                    <label className="relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-[12px] shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: c.hex }} title="Välj fritt">
                       <input type="color" value={c.hex} onChange={(e) => setHex(i, e.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Välj färg fritt" />
                     </label>
                     <input
@@ -135,16 +136,11 @@ export function BrandColors({ clubId, original, saved }: { clubId: string; origi
                       }}
                       placeholder="#FDEF04"
                       aria-label="Hexkod"
+                      aria-invalid={!normalise(draft)}
                       spellCheck={false}
-                      className={`h-10 w-[110px] rounded-full bg-white px-4 font-mono text-[16px] uppercase outline-none ring-1 focus:ring-2 focus:ring-[var(--club)] sm:text-[13px] ${normalise(draft) ? "ring-[var(--nw-line)]" : "ring-[#B42318]"}`}
+                      className={`m-in w-[118px] font-[family-name:var(--m-mono)] text-[16px] uppercase sm:text-[13px] ${normalise(draft) ? "" : "shadow-[inset_0_0_0_2px_var(--m-danger)]"}`}
                     />
-                    <input
-                      value={c.name}
-                      onChange={(e) => set(i, { name: e.target.value })}
-                      aria-label="Färgens namn"
-                      maxLength={40}
-                      className="h-10 min-w-0 flex-1 rounded-full bg-white px-4 text-[16px] outline-none ring-1 ring-[var(--nw-line)] focus:ring-2 focus:ring-[var(--club)] sm:text-[13px]"
-                    />
+                    <input value={c.name} onChange={(e) => set(i, { name: e.target.value })} aria-label="Färgens namn" maxLength={40} className="m-in min-w-0 flex-1 text-[16px] sm:text-[14px]" />
                   </div>
                 </div>
               ) : null}
@@ -153,28 +149,34 @@ export function BrandColors({ clubId, original, saved }: { clubId: string; origi
         })}
       </ul>
 
-      {error ? <p className="mt-3 text-[13px] text-[#B42318]">{error}</p> : null}
-      {dirty || custom ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {dirty ? (
-            <button type="button" className="nw-btn nw-club-btn" disabled={busy || colors.some((c) => !c.name.trim())} onClick={() => save(colors)}>
-              {busy ? "Sparar…" : "Spara färger"}
-            </button>
+      {error || dirty || custom ? (
+        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-4">
+          {error ? (
+            <p role="alert" className="m-fel">
+              {error}
+            </p>
           ) : null}
-          {dirty ? (
-            <button type="button" className="nw-btn nw-btn-ghost" disabled={busy} onClick={() => setColors(saved ?? original)}>
-              Ångra
-            </button>
-          ) : null}
-          {custom && !dirty ? (
-            <button type="button" className="text-[13px] text-[var(--nw-muted)] underline underline-offset-4" disabled={busy} onClick={() => save(null)}>
-              Återställ klubbens färger
-            </button>
+          {dirty || custom ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {dirty ? (
+                <button type="button" className="m-knapp m-liten" disabled={busy || colors.some((c) => !c.name.trim())} onClick={() => save(colors)}>
+                  {busy ? "Sparar…" : "Spara färger"}
+                </button>
+              ) : null}
+              {dirty ? (
+                <button type="button" className="m-knapp-tyst m-liten" disabled={busy} onClick={() => setColors(saved ?? original)}>
+                  Ångra
+                </button>
+              ) : null}
+              {custom && !dirty ? (
+                <button type="button" className="m-lank text-[var(--m-muted)]" disabled={busy} onClick={() => save(null)}>
+                  Återställ klubbens färger
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : (
-        <p className="mt-3 text-[12.5px] text-[var(--nw-faint)]">Klicka på en färg för att ändra den. Agenterna, tryckfilerna och dashboarden följer med.</p>
-      )}
-    </div>
+      ) : null}
+    </Kort>
   );
 }

@@ -1,3 +1,5 @@
+import { type Sprak, texter } from "@/lib/sprak";
+
 export type NewsletterInput = {
   /** Läggs före relativa bildadresser så att mallen fungerar i klubbens e-postverktyg. */
   origin: string;
@@ -10,6 +12,8 @@ export type NewsletterInput = {
   bannerAlt?: string;
   products: { name: string; priceSek: number; mockupUrl: string }[];
   shopUrl: string;
+  /** Mottagarnas språk (lib/sprak.ts); saknas = svenska. */
+  sprak?: Sprak;
 };
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -21,6 +25,7 @@ const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-s
 
 /** Klubbens nyhetsbrev som e-postmall: tabeller och inline-stilar, max 600 px bred. */
 export function newsletterHtml(n: NewsletterInput) {
+  const t = texter(n.sprak);
   const abs = (url: string) => (url.startsWith("/") ? `${n.origin}${url}` : url);
   const link = `color:${n.colors.primary};font-weight:600;text-decoration:underline`;
   const paragraphs = n.body
@@ -38,7 +43,7 @@ export function newsletterHtml(n: NewsletterInput) {
   <a href="${esc(n.shopUrl)}" style="text-decoration:none;color:#1D1D1F">
     <img src="${esc(abs(p.mockupUrl))}" alt="${esc(p.name)}" width="270" style="display:block;width:100%;height:auto;border-radius:12px;background:#F5F5F7">
     <p style="margin:10px 0 0;font:600 14px/1.3 ${SANS}">${esc(p.name)}</p>
-    <p style="margin:2px 0 0;font:14px/1.3 ${SANS};color:#6E6E73">${p.priceSek} kr</p>
+    <p style="margin:2px 0 0;font:14px/1.3 ${SANS};color:#6E6E73">${t.kr(p.priceSek)}</p>
   </a>
 </td>`,
   );
@@ -47,7 +52,7 @@ export function newsletterHtml(n: NewsletterInput) {
   const host = n.club.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
   return `<!DOCTYPE html>
-<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.subject)}</title></head>
+<html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.subject)}</title></head>
 <body style="margin:0;padding:0;background:#F2F2F4">
 <div style="display:none;max-height:0;overflow:hidden">${esc(n.slogan)} – nytt i ${esc(genitive(n.club.name))} butik</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F2F4"><tr><td align="center" style="padding:24px 12px">
@@ -61,12 +66,12 @@ export function newsletterHtml(n: NewsletterInput) {
   </td></tr>
   ${rows.length ? `<tr><td style="padding:0 22px 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table></td></tr>` : ""}
   <tr><td align="center" style="padding:20px 28px 32px">
-    <a href="${esc(n.shopUrl)}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:${n.colors.accent};color:${n.colors.onAccent};font:600 16px/1 ${SANS};text-decoration:none">Till klubbens butik</a>
+    <a href="${esc(n.shopUrl)}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:${n.colors.accent};color:${n.colors.onAccent};font:600 16px/1 ${SANS};text-decoration:none">${t.nyhetsbrevKnapp}</a>
     <p style="margin:12px 0 0;font:13px/1.4 ${SANS};color:#6E6E73">Trycks när du beställer – varje köp stöttar ${esc(n.club.name)}.</p>
   </td></tr>
   <tr><td style="padding:20px 28px;background:${n.colors.primary}">
     <p style="margin:0;font:600 14px/1.4 ${SANS};color:#FFFFFF">${esc(n.club.name)}</p>
-    <p style="margin:4px 0 0;font:12px/1.5 ${SANS};color:rgba(255,255,255,.7)">Du får det här mejlet för att du står på ${esc(genitive(n.club.name))} utskickslista. <a href="${esc(n.club.website)}" style="color:#FFFFFF">${esc(host)}</a> · <a href="{{unsubscribe}}" style="color:#FFFFFF">Avregistrera</a></p>
+    <p style="margin:4px 0 0;font:12px/1.5 ${SANS};color:rgba(255,255,255,.7)">${esc(t.nyhetsbrevFot(t.lang === "sv" ? genitive(n.club.name) : n.club.name))} <a href="${esc(n.club.website)}" style="color:#FFFFFF">${esc(host)}</a> · <a href="{{unsubscribe}}" style="color:#FFFFFF">${t.avregistrera}</a></p>
   </td></tr>
 </table>
 </td></tr></table>

@@ -29,6 +29,7 @@ import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { type Bolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
+import { type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
 
 /**
  * Innehållet till klubbarna när Craft publicerat en design (del E i steg 3, se docs/poc-flode.md):
@@ -679,6 +680,65 @@ export function contentTexts(input: { club: string; sport: string; products: Dra
   return { instagram, facebook, newsletter: { subject, body } };
 }
 
+// ── Tyska (krav 2.4) ───────────────────────────────────────────────────────
+
+/** Produktens namn i tysk löptext: New Waves blankplagg och halsduken med vardagsnamn, annars namnet som det står. */
+const VARDAGSNAMN_DE: [RegExp, string][] = [
+  [/halsduk/i, "Strickschal"],
+  [/full zip hoodie/i, "Zip-Hoodie"],
+  [/hoodie/i, "Hoodie"],
+  [/polo/i, "Poloshirt"],
+  [/crewneck|sweatshirt/i, "Sweatshirt"],
+  [/junior/i, "Kinder-T-Shirt"],
+  [/t-shirt|\btee\b/i, "T-Shirt"],
+];
+export const inTextDe = (title: string) => VARDAGSNAMN_DE.find(([re]) => re.test(title))?.[1] ?? title.replace(/^Craft\s+/i, "").trim();
+const undDe = (items: string[]) => {
+  const list = [...new Set(items)];
+  return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} und ${list.at(-1)}`;
+};
+const pricedDe = (products: DraftProduct[]) => undDe(products.map((p) => (p.priceSek > 0 ? `${inTextDe(p.title)} (${texter("de").kr(p.priceSek)})` : inTextDe(p.title))));
+
+/** Texterna till klubbens kanaler på tyska, ur mallar som de svenska. Säsongerna är svenska och används inte här. */
+export function contentTextsDe(input: { club: string; sport: string; products: DraftProduct[]; shopUrl: string }): ContentTexts {
+  const { club, products, shopUrl } = input;
+  const names = undDe(products.map((p) => inTextDe(p.title)));
+  const line = "Gemacht für die Tribüne, das Training und den Alltag.";
+  const sport = tag(input.sport.split(/[\s,/]+/)[0] ?? "");
+  const tags = [`#${tag(club)}`, ...(sport ? [`#${sport}`] : []), "#vereinskollektion", "#vereinsliebe", "#intersport"].join(" ");
+  return {
+    instagram: [`Die Vereinskollektion von ${club} ist da!`, `${names} in Vereinsfarben und mit unserem Wappen. ${line}`, `Alles wird auf Bestellung gefertigt, und jeder Kauf unterstützt ${club}. Jetzt im Vereinsshop – der Link ist in der Bio.`, tags].join("\n\n"),
+    facebook: [`Die eigene Kollektion von ${club} gibt es jetzt in unserem Vereinsshop bei Intersport: ${names}.`, `${line} Alles wird auf Bestellung in Vereinsfarben und mit Vereinswappen gefertigt, und jeder Kauf unterstützt den Verein.`, `Hier bestellen: ${shopUrl}`].join("\n\n"),
+    newsletter: {
+      subject: `Die Vereinskollektion von ${club} ist im Vereinsshop`,
+      body: ["Hallo!", `Die eigene Kollektion von ${club} gibt es jetzt im Vereinsshop bei Intersport: ${pricedDe(products)}.`, `${line} Alles wird bedruckt oder gestrickt, wenn du bestellst, in Vereinsfarben und mit Vereinswappen – und jeder Kauf unterstützt ${club}.`, `Hier bestellen: ${shopUrl}`, `Viele Grüße\n${club}`].join("\n\n"),
+    },
+  };
+}
+
+/** Mejlet från Craft till en tysk klubb. */
+export function contentMailDe(input: { club: string; to: string[]; products: DraftProduct[]; shopUrl: string }): ContentMail {
+  const { club, products, shopUrl } = input;
+  return {
+    to: input.to,
+    subject: `${club}: Ihre Vereinskollektion ist jetzt im Vereinsshop bei Intersport`,
+    body: [
+      `Hallo ${club}!`,
+      `Ihre Vereinskollektion ist jetzt in Ihrem Vereinsshop bei Intersport: ${pricedDe(products)}. Alles trägt Ihren Namen, Ihre Farben und Ihr Wappen und wird erst gefertigt, wenn jemand bestellt – Sie brauchen kein Lager.`,
+      `Ihr Vereinsshop: ${shopUrl}`,
+      "Wir haben fertiges Material vorbereitet, das Sie gerne nutzen können: Produktbilder, Texte für Instagram und Facebook, eine Story im richtigen Format und ein Plakat mit QR-Code zum Shop für das Vereinsheim.",
+      "Melden Sie sich, wenn Sie etwas ändern möchten.",
+      "Viele Grüße\nCraft",
+    ].join("\n\n"),
+  };
+}
+
+/** Texterna och mejlet på klubbens språk. */
+export function textsFor(sprak: Sprak, input: { club: string; sport: string; to: string[]; products: DraftProduct[]; shopUrl: string; season: ContentSeason | null; design: string }): { texts: ContentTexts; mail: ContentMail } {
+  if (sprak === "de") return { texts: contentTextsDe(input), mail: contentMailDe(input) };
+  return { texts: contentTexts(input), mail: contentMail(input) };
+}
+
 /** Mejlet från Craft till klubben. Det skickas aldrig härifrån – Craft kopierar det och bifogar innehållspaketet. */
 export function contentMail(input: { club: string; to: string[]; products: DraftProduct[]; shopUrl: string; season: ContentSeason | null; design: string }): ContentMail {
   const { club, products, shopUrl, season } = input;
@@ -749,13 +809,9 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
           .map((p) => ({ id: p.id, sku: p.sku, title: p.title, name: inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: p.priceSek, mockupUrl: p.mockupUrl }));
         const shopUrl = `${opts.origin}${intersportPath(clubId)}`;
         const to = await clubEmails(club);
-        return {
-          club,
-          products,
-          shopUrl,
-          texts: contentTexts({ club: club.name, sport: club.sport, products, shopUrl, season }),
-          mail: contentMail({ club: club.name, to, products, shopUrl, season, design: design.name }),
-        };
+        // På klubbens språk (lib/sprak.ts): tyska för klubbar i Tyskland, annars svenska som förut.
+        const { texts, mail } = textsFor(sprakFor(club.land), { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
+        return { club, products, shopUrl, texts, mail };
       }),
     );
     rows.push(...part.filter((r): r is NonNullable<typeof r> => !!r));
@@ -1076,7 +1132,7 @@ const toJpg = (svg: string) => sharp(Buffer.from(svg), { unlimited: true }).flat
 /** Adressen som den skrivs ut: utan protokoll och www. */
 const linkLabel = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
-type MediaAssets = { club: PocClub; crest: Buffer | null; mockups: Buffer[]; scenes: Buffer[]; head: Font; label: Font };
+type MediaAssets = { club: PocClub; crest: Buffer | null; mockups: Buffer[]; scenes: Buffer[]; head: Font; label: Font; t: Texter };
 
 async function mediaAssets(draft: ContentDraft, ctx: FetchCtx): Promise<MediaAssets> {
   const club = (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
@@ -1088,14 +1144,10 @@ async function mediaAssets(draft: ContentDraft, ctx: FetchCtx): Promise<MediaAss
     loadFontFile(HEAD_FONT),
     loadFontFile(LABEL_FONT),
   ]);
-  return { club, crest, mockups: mockups.filter((m): m is Buffer => !!m), scenes: photos.filter((m): m is Buffer => !!m), head, label };
+  return { club, crest, mockups: mockups.filter((m): m is Buffer => !!m), scenes: photos.filter((m): m is Buffer => !!m), head, label, t: texter(sprakFor(club.land)) };
 }
 
-/**
- * Kollektionens namn i bilderna. Plaggen har inget varumärke, så Craft står aldrig i kollektionens namn – Craft är
- * avsändaren av mejlet till klubben, inget mer.
- */
-const KOLLEKTION = "Klubbkollektionen";
+// Kollektionens namn och de andra fasta texterna i bilderna står i lib/sprak.ts, på klubbens språk.
 
 const STORY = { w: 1080, h: 1920, p: 80, top: 250, bottom: 340 };
 
@@ -1103,9 +1155,9 @@ const STORY = { w: 1080, h: 1920, p: 80, top: 250, bottom: 340 };
 async function storyImage(draft: ContentDraft, a: MediaAssets) {
   const { w: W, h: H, p: P, top, bottom } = STORY;
   const look = lookOf(a.club.colors);
-  const head = fit(a.head, up(KOLLEKTION), { width: W - P * 2, max: 132, min: 64, lines: 2 });
-  const sub = fit(a.label, draft.season?.hook ?? "Nytt i klubbshoppen hos Intersport", { width: W - P * 2, max: 46, min: 30, lines: 2, leading: 1.45 });
-  const cta = fit(a.label, up("Handla i klubbshoppen"), { width: W - P * 2 - 80, max: 34, min: 24, lines: 1, spacing: 0.06 });
+  const head = fit(a.head, up(a.t.kollektion), { width: W - P * 2, max: 132, min: 64, lines: 2 });
+  const sub = fit(a.label, (a.t.lang === "sv" ? draft.season?.hook : undefined) ?? a.t.nyttIShoppen, { width: W - P * 2, max: 46, min: 30, lines: 2, leading: 1.45 });
+  const cta = fit(a.label, up(a.t.handlaIShoppen), { width: W - P * 2 - 80, max: 34, min: 24, lines: 1, spacing: 0.06 });
   const ctaH = 34 * 1.9;
   const ctaY = H - bottom - ctaH;
   let svg = open(W, H) + `<rect width="${W}" height="${H}" fill="${look.stage}"/>`;
@@ -1141,8 +1193,8 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
   const width = W - P * 2;
   let svg = open(W, H, 2) + `<rect width="${W}" height="${H}" fill="#FFFFFF"/>`;
   svg += await mark(a.crest, draft.clubName, a.label, P, 72, 84, INK);
-  const head = fit(a.head, up(KOLLEKTION), { width, max: 132, min: 64, lines: 2 });
-  const sub = fit(a.label, draft.season?.line ?? "Klubbens egna kläder – i klubbens färger och med klubbens märke.", { width, max: 40, min: 28, lines: 2, leading: 1.45 });
+  const head = fit(a.head, up(a.t.kollektion), { width, max: 132, min: 64, lines: 2 });
+  const sub = fit(a.label, (a.t.lang === "sv" ? draft.season?.line : undefined) ?? a.t.pastaende, { width, max: 40, min: 28, lines: 2, leading: 1.45 });
   const headY = 72 + 84 + 56;
   svg += draw(head, P, headY, INK) + draw(sub, P, headY + head.h + 26, "#55555A");
   const textEnd = headY + head.h + 26 + sub.h;
@@ -1152,16 +1204,16 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
   const zoneY = H - P - zoneH;
   const side = 332;
   const left = width - side - 40;
-  const call = fit(a.head, up("Handla i klubbshoppen"), { width: left, max: 84, min: 44, lines: 2 });
+  const call = fit(a.head, up(a.t.handlaIShoppen), { width: left, max: 84, min: 44, lines: 2 });
   const address = linkLabel(draft.shopUrl);
-  const where = fit(a.label, address.length <= 44 ? address : "Klubbshoppen hos Intersport", { width: left, max: 34, min: 22, lines: 1 });
-  const note = fit(a.label, `Trycks på beställning – varje köp stöttar ${draft.clubName}.`, { width: left, max: 28, min: 20, lines: 2, leading: 1.45 });
+  const where = fit(a.label, address.length <= 44 ? address : a.t.klubbshoppen, { width: left, max: 34, min: 22, lines: 1 });
+  const note = fit(a.label, a.t.stottar(draft.clubName), { width: left, max: 28, min: 20, lines: 2, leading: 1.45 });
   const textH = call.h + 22 + where.h + 18 + note.h;
   const ty = zoneY + (zoneH - textH) / 2;
   svg += draw(call, P, ty, INK) + draw(where, P, ty + call.h + 22, look.stage === "#111111" ? INK : look.stage) + draw(note, P, ty + call.h + 22 + where.h + 18, "#6E6E73");
   const x = W - P - side;
   const box = side - 72;
-  const scan = fit(a.label, up("Skanna koden"), { width: box, max: 36, min: 24, lines: 1, spacing: 0.06 });
+  const scan = fit(a.label, up(a.t.skannaKoden), { width: box, max: 36, min: 24, lines: 1, spacing: 0.06 });
   svg += `<rect x="${x}" y="${zoneY}" width="${side}" height="${zoneH}" rx="40" fill="${look.stage}"/><rect x="${x + 36}" y="${zoneY + 36}" width="${box}" height="${box}" rx="18" fill="#FFFFFF"/>`;
   svg += qr(draft.shopUrl, x + 36 + 14, zoneY + 36 + 14, box - 28);
   svg += draw(scan, x + side / 2, zoneY + 36 + box + (zoneH - 36 - box - scan.cap) / 2, look.onStage, "center");
@@ -1186,6 +1238,117 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
   return toJpg(`${svg}</svg>`);
 }
 
+/**
+ * Inlägget i flödet: 1080 × 1350 (4:5, Instagram) eller 1080 × 1080 (1:1, Facebook och Instagram). Miljöbilden i hela
+ * bilden med rubriken nederst, om den finns; annars märket, rubriken och produkterna på klubbens färg.
+ */
+async function feedImage(draft: ContentDraft, a: MediaAssets, W: number, H: number) {
+  const P = 72;
+  const look = lookOf(a.club.colors);
+  const head = fit(a.head, up(a.t.kollektion), { width: W - P * 2, max: H > W ? 112 : 96, min: 56, lines: 2 });
+  const sub = fit(a.label, (a.t.lang === "sv" ? draft.season?.hook : undefined) ?? a.t.nyttIShoppen, { width: W - P * 2, max: 40, min: 26, lines: 2, leading: 1.45 });
+  let svg = open(W, H) + `<rect width="${W}" height="${H}" fill="${look.stage}"/>`;
+  if (a.scenes[0]) {
+    const subY = H - P - sub.h;
+    const headY = subY - 22 - head.h;
+    svg += `<image xlink:href="${await cover(a.scenes[0], W, H, 0.4)}" width="${W}" height="${H}"/>`;
+    svg += `<defs><linearGradient id="fner" x1="0" y1="0" x2="0" y2="1"><stop offset="${n1(Math.max(0.2, (headY - 260) / H))}" stop-color="${look.stage}" stop-opacity="0"/><stop offset="${n1((headY - 20) / H)}" stop-color="${look.stage}" stop-opacity="0.9"/><stop offset="1" stop-color="${look.stage}"/></linearGradient><linearGradient id="fupp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0.45"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></linearGradient></defs>`;
+    svg += `<rect width="${W}" height="300" fill="url(#fupp)"/><rect width="${W}" height="${H}" fill="url(#fner)"/>`;
+    svg += await mark(a.crest, draft.clubName, a.label, P, P, 84, "#FFFFFF");
+    svg += draw(head, P, headY, look.onStage) + draw(sub, P, subY, look.onStage, "left", 0.9);
+  } else {
+    svg += await mark(a.crest, draft.clubName, a.label, P, P, 84, look.onStage);
+    const headY = P + 84 + 44;
+    svg += draw(head, P, headY, look.onStage);
+    const subY = headY + head.h + 22;
+    svg += draw(sub, P, subY, look.onStage, "left", 0.9);
+    const gridY = subY + sub.h + 44;
+    svg += await cards(a.mockups, { x: P, y: gridY, w: W - P * 2, h: H - P - gridY }, 28, 1.5, "f");
+  }
+  return toJpg(`${svg}</svg>`);
+}
+
+/**
+ * Webbannern, 1920 × 640 (3:1) till klubbens webbplats: märket, rubriken och knappen till vänster på klubbens färg,
+ * miljöbilden eller produkterna till höger.
+ */
+async function bannerImage(draft: ContentDraft, a: MediaAssets) {
+  const [W, H, P] = [1920, 640, 72];
+  const look = lookOf(a.club.colors);
+  const textW = 820;
+  let svg = open(W, H) + `<rect width="${W}" height="${H}" fill="${look.stage}"/>`;
+  const right = { x: P + textW + 60, y: P, w: W - P * 2 - textW - 60, h: H - P * 2 };
+  if (a.scenes[0]) {
+    const x = W - Math.round(W * 0.5);
+    svg += `<image xlink:href="${await cover(a.scenes[0], W * 0.5, H, 0.35)}" x="${x}" y="0" width="${Math.round(W * 0.5)}" height="${H}"/>`;
+    svg += `<defs><linearGradient id="bsida" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${look.stage}"/><stop offset="1" stop-color="${look.stage}" stop-opacity="0"/></linearGradient></defs><rect x="${x}" y="0" width="260" height="${H}" fill="url(#bsida)"/>`;
+  } else {
+    svg += await cards(a.mockups, right, 28, 1.5, "b");
+  }
+  svg += await mark(a.crest, draft.clubName, a.label, P, P, 76, look.onStage);
+  const head = fit(a.head, up(a.t.kollektion), { width: textW, max: 104, min: 56, lines: 2 });
+  const sub = fit(a.label, (a.t.lang === "sv" ? draft.season?.hook : undefined) ?? a.t.nyttIShoppen, { width: textW, max: 34, min: 24, lines: 1 });
+  const cta = fit(a.label, up(a.t.tillShoppen), { width: textW - 80, max: 28, min: 20, lines: 1, spacing: 0.06 });
+  const ctaH = 28 * 1.9;
+  const ctaY = H - P - ctaH;
+  const subY = ctaY - 36 - sub.h;
+  const headY = subY - 22 - head.h;
+  svg += draw(head, P, headY, look.onStage) + draw(sub, P, subY, look.onStage, "left", 0.9);
+  const pillW = cta.w + 80;
+  svg += `<rect x="${P}" y="${ctaY}" width="${n1(pillW)}" height="${n1(ctaH)}" rx="${n1(ctaH / 2)}" fill="${look.accent}"/>` + draw(cta, P + pillW / 2, ctaY + (ctaH - cta.cap) / 2, look.onAccent, "center");
+  return toJpg(`${svg}</svg>`);
+}
+
+/**
+ * Säljbladet i A4 till Intersports klubbsäljare (krav 8.1): märket, kollektionen, varje produkt med bild och pris, och
+ * en QR-kod till klubbshoppen. Vit botten för en vanlig skrivare; ritas i halv storlek och görs dubbelt så stort.
+ */
+async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
+  const [W, H, P] = [1240, 1754, 84];
+  const look = lookOf(a.club.colors);
+  const width = W - P * 2;
+  let svg = open(W, H, 2) + `<rect width="${W}" height="${H}" fill="#FFFFFF"/>`;
+  svg += await mark(a.crest, draft.clubName, a.label, P, 72, 84, INK);
+  const head = fit(a.head, up(a.t.kollektion), { width, max: 96, min: 52, lines: 2 });
+  const sub = fit(a.label, `${draft.designName} · ${a.t.produkter(draft.products.length)}`, { width, max: 32, min: 22, lines: 1 });
+  const headY = 72 + 84 + 48;
+  svg += draw(head, P, headY, INK) + draw(sub, P, headY + head.h + 22, "#55555A");
+  const top = headY + head.h + 22 + sub.h + 48;
+  // Produkterna två i bredd: bilden, namnet och priset.
+  const zoneH = 300;
+  const zoneY = H - P - zoneH;
+  const list = draft.products.slice(0, 6);
+  const cols = 2;
+  const rows = Math.max(1, Math.ceil(list.length / cols));
+  const gap = 28;
+  const cellW = (width - gap) / cols;
+  const cellH = (zoneY - 40 - top - gap * (rows - 1)) / rows;
+  const labelH = 96;
+  const imgSize = Math.min(cellW, cellH - labelH);
+  for (const [i, p] of list.entries()) {
+    const cx = P + (i % cols) * (cellW + gap);
+    const cy = top + Math.floor(i / cols) * (cellH + gap);
+    const img = a.mockups[draft.products.indexOf(p)];
+    const ix = cx + (cellW - imgSize) / 2;
+    svg += `<clipPath id="s${i}"><rect x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" rx="22"/></clipPath><rect x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" rx="22" fill="${SOFT}"/>`;
+    if (img) svg += `<image xlink:href="${await cover(img, imgSize * 2, imgSize * 2)}" x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" clip-path="url(#s${i})"/>`;
+    const namn = fit(a.label, p.title, { width: cellW, max: 26, min: 18, lines: 1 });
+    const pris = fit(a.head, a.t.kr(p.priceSek), { width: cellW, max: 34, min: 24, lines: 1 });
+    svg += draw(namn, cx + cellW / 2, cy + imgSize + 18, INK, "center") + draw(pris, cx + cellW / 2, cy + imgSize + 18 + namn.h + 14, look.stage === "#111111" ? INK : look.stage, "center");
+  }
+  // Nederst: adressen och QR-koden.
+  const side = 260;
+  const call = fit(a.head, up(a.t.bestallIShoppen), { width: width - side - 40, max: 64, min: 36, lines: 2 });
+  const address = linkLabel(draft.shopUrl);
+  const where = fit(a.label, address.length <= 44 ? address : a.t.klubbshoppen, { width: width - side - 40, max: 28, min: 20, lines: 1 });
+  const ty = zoneY + (zoneH - call.h - 18 - where.h) / 2;
+  svg += draw(call, P, ty, INK) + draw(where, P, ty + call.h + 18, "#55555A");
+  const x = W - P - side;
+  svg += `<rect x="${x}" y="${zoneY}" width="${side}" height="${zoneH}" rx="32" fill="${look.stage}"/><rect x="${x + 30}" y="${zoneY + 30}" width="${side - 60}" height="${side - 60}" rx="14" fill="#FFFFFF"/>`;
+  svg += qr(draft.shopUrl, x + 30 + 10, zoneY + 30 + 10, side - 80);
+  return toJpg(`${svg}</svg>`);
+}
+
 /** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". */
 const MEDIA_VERSION = 3;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
@@ -1207,14 +1370,31 @@ async function cached(kind: string, draft: ContentDraft, scenes: string[], make:
   return made;
 }
 
-export type MediaKind = "story" | "affisch";
+export type MediaKind = "story" | "affisch" | "inlagg" | "kvadrat" | "banner" | "saljblad";
+
+/** Materialets bildformat: namnet, måtten och filnamnet vid nedladdning (krav 8.2). */
+export const MEDIA_FORMAT: Record<MediaKind, { namn: string; matt: string; fil: string }> = {
+  story: { namn: "Story", matt: "1080 × 1920", fil: "story-1080x1920.jpg" },
+  inlagg: { namn: "Inlägg 4:5", matt: "1080 × 1350", fil: "inlagg-1080x1350.jpg" },
+  kvadrat: { namn: "Inlägg 1:1", matt: "1080 × 1080", fil: "inlagg-1080x1080.jpg" },
+  banner: { namn: "Webbanner", matt: "1920 × 640", fil: "webbanner-1920x640.jpg" },
+  affisch: { namn: "Affisch", matt: "A4", fil: "affisch-A4.jpg" },
+  saljblad: { namn: "Säljblad", matt: "A4", fil: "saljblad-A4.jpg" },
+};
+export const MEDIA_KINDS = Object.keys(MEDIA_FORMAT) as MediaKind[];
+export const isMediaKind = (v: unknown): v is MediaKind => typeof v === "string" && v in MEDIA_FORMAT;
 
 /** Storyn eller affischen för utkastet, som JPG. */
 export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: FetchCtx): Promise<Buffer> {
   const scenes = [...(await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>())).values()];
   return cached(kind, draft, scenes, async () => {
     const a = await mediaAssets(draft, ctx);
-    return kind === "story" ? storyImage(draft, a) : posterImage(draft, a);
+    if (kind === "story") return storyImage(draft, a);
+    if (kind === "affisch") return posterImage(draft, a);
+    if (kind === "inlagg") return feedImage(draft, a, 1080, 1350);
+    if (kind === "kvadrat") return feedImage(draft, a, 1080, 1080);
+    if (kind === "banner") return bannerImage(draft, a);
+    return saljbladImage(draft, a);
   });
 }
 
@@ -1231,6 +1411,7 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
     slogan: draft.season?.hook ?? `${genitive(draft.clubName)} klubbkollektion`,
     products: draft.products.map((p) => ({ name: p.title, priceSek: p.priceSek, mockupUrl: p.mockupUrl })),
     shopUrl: draft.shopUrl,
+    sprak: sprakFor(club?.land),
   });
 }
 
@@ -1249,13 +1430,17 @@ const slug = (s: string) =>
 
 export const zipName = (draft: ContentDraft) => `${slug(draft.clubName)}-klubbkollektion-${slug(draft.designName)}.zip`;
 
-/** Innehållspaketet som zip: texterna, mejlet, nyhetsbrevet, storyn, affischen och produkternas bilder. */
+/** Innehållspaketet som zip: texterna, mejlet, nyhetsbrevet, bildformaten (MEDIA_FORMAT) och produkternas bilder. */
 export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buffer> {
   const zip = new JSZip();
   const scenes = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
-  const [story, poster, newsletter, mockups, photos] = await Promise.all([
+  const [story, poster, inlagg, kvadrat, banner, saljblad, newsletter, mockups, photos] = await Promise.all([
     draftImage(draft, "story", ctx),
     draftImage(draft, "affisch", ctx),
+    draftImage(draft, "inlagg", ctx),
+    draftImage(draft, "kvadrat", ctx),
+    draftImage(draft, "banner", ctx),
+    draftImage(draft, "saljblad", ctx),
     draftNewsletter(draft),
     Promise.all(draft.products.map((p) => fetchImage(p.mockupUrl, ctx))),
     Promise.all(draft.products.map((p) => (scenes.get(p.id) ? fetchImage(scenes.get(p.id)!, ctx) : null))),
@@ -1281,7 +1466,10 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
       "facebook.txt – inlägget, med länken till klubbshoppen.",
       "nyhetsbrev.txt och nyhetsbrev.html – ämnesrad och text, och samma brev som e-postmall.",
       "bilder/story-1080x1920.jpg – till Instagram och Facebook som story. Lägg till en länk till klubbshoppen.",
+      "bilder/inlagg-1080x1350.jpg och bilder/inlagg-1080x1080.jpg – inlägg i flödet på Instagram och Facebook.",
+      "bilder/webbanner-1920x640.jpg – överst på klubbens webbplats, med en länk till klubbshoppen.",
       "bilder/affisch-A4.jpg – skriv ut i A4 och sätt upp i klubbstugan. QR-koden går till klubbshoppen.",
+      "bilder/saljblad-A4.jpg – produkterna med priser, till klubbsäljarna och klubbens försäljning.",
       "bilder/produkter – produkterna i klubbens färger.",
       ...(photos.some(Boolean) ? ["bilder/miljobilder – produkterna på en person i klubbens miljö."] : []),
       ...(tre.length ? ["bilder/3d – plaggen i 3D, lätt vridna."] : []),
@@ -1297,6 +1485,10 @@ export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buff
   zip.file("mejl-till-klubben.txt", mailText(draft.mail));
   zip.file("bilder/story-1080x1920.jpg", story);
   zip.file("bilder/affisch-A4.jpg", poster);
+  zip.file(`bilder/${MEDIA_FORMAT.inlagg.fil}`, inlagg);
+  zip.file(`bilder/${MEDIA_FORMAT.kvadrat.fil}`, kvadrat);
+  zip.file(`bilder/${MEDIA_FORMAT.banner.fil}`, banner);
+  zip.file(`bilder/${MEDIA_FORMAT.saljblad.fil}`, saljblad);
   mockups.forEach((m, i) => m && zip.file(`bilder/produkter/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
   photos.forEach((m, i) => m && zip.file(`bilder/miljobilder/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
   tre.forEach((x, i) => zip.file(`bilder/3d/${String(i + 1).padStart(2, "0")}-${slug(x.p.title)}.jpg`, x.data!));

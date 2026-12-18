@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 import { colorFrom, hexToRgb, rgbText, type Rgb } from "@/lib/newwave/clubColor";
 
 /**
@@ -82,16 +83,15 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
   const badAt = typed.findIndex((t) => !colorFrom(t));
 
   return (
-    <section className="mt-6" data-shot="klubbregistret-profil">
-      <h3 className="nw-mono mb-2.5 text-[11px] uppercase tracking-[0.08em] text-[#6F6B63]">För agenterna</h3>
-      <p className="mb-3 text-[12.5px] leading-relaxed text-[#6F6B63]">Halsduksagenten, klubbagenten och klubbflödets bilder följer det som står här.</p>
+    <section className="mt-7" data-shot="klubbregistret-profil">
+      <h3 className="m-oga-utan mb-3">För agenterna</h3>
 
       {/* Färgerna */}
-      <div className="rounded-2xl bg-[#F7F6F3] p-3">
+      <div className="rounded-[var(--m-r-sm)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-medium">{own ? "Klubbens färger" : "Färgerna från webbplatsen"}</p>
+          <p className="text-[14px] font-bold tracking-[-0.01em]">{own ? "Klubbens färger" : "Färgerna från webbplatsen"}</p>
           {open !== "colors" && (
-            <button type="button" onClick={startColors} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
+            <button type="button" onClick={startColors} className="m-knapp-tyst m-liten min-h-8 px-3.5 text-[12.5px]">
               Ändra färger
             </button>
           )}
@@ -100,19 +100,19 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
           <div className="mt-2.5 flex flex-wrap gap-2">
             {shown.map((hex) => (
               <div key={hex} className="text-left">
-                <span className="block h-10 w-10 rounded-xl shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)]" style={{ background: hex }} />
-                <span className="nw-mono mt-1 block text-[10.5px]">{hex}</span>
-                <span className="nw-mono block text-[10px] text-[#8A867E]">{rgbText(hexToRgb(hex)).replace("rgb", "")}</span>
+                <span className="block h-10 w-10 rounded-[10px] shadow-[inset_0_0_0_1px_var(--m-line)]" style={{ background: hex }} />
+                <span className="mt-1.5 block font-[family-name:var(--m-mono)] text-[10.5px]">{hex}</span>
+                <span className="block font-[family-name:var(--m-mono)] text-[10px] text-[var(--m-muted)]">{rgbText(hexToRgb(hex)).replace("rgb", "")}</span>
               </div>
             ))}
-            {shown.length === 0 && <p className="text-[12.5px] text-[#8A867E]">Inga färger hittades.</p>}
+            {shown.length === 0 && <p className="m-dam">Inga färger hittades.</p>}
           </div>
         ) : (
           <div className="mt-3 grid gap-2.5">
             {colors.map((hex, i) => (
               <div key={i} className="flex items-center gap-2.5">
                 {/* Färgskalan: webbläsarens egen väljare, öppnas med ett klick på rutan. */}
-                <label className="relative block h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_rgba(17,17,17,0.15)]" style={{ background: colorFrom(typed[i] ?? "") ?? hex }} title="Välj färg på skalan">
+                <label className="relative block h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-[10px] shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: colorFrom(typed[i] ?? "") ?? hex }} title="Välj färg på skalan">
                   <input type="color" value={colorFrom(typed[i] ?? "")?.toLowerCase() ?? hex.toLowerCase()} onChange={(e) => setAt(i, e.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label={`Färg ${i + 1} på skalan`} />
                 </label>
                 <div className="min-w-0 flex-1">
@@ -126,31 +126,31 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
                     }}
                     aria-label={`Färg ${i + 1}, hex eller RGB`}
                     placeholder="#1A2B3C eller 26, 43, 60"
-                    className={`nw-mono h-9 w-full rounded-lg bg-white px-2.5 text-[12.5px] outline-none shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] focus:shadow-[inset_0_0_0_1.5px_#111] ${colorFrom(typed[i] ?? "") ? "" : "text-[#B3261E]"}`}
+                    className={`m-in min-h-9 px-3 font-[family-name:var(--m-mono)] text-[12.5px] ${colorFrom(typed[i] ?? "") ? "" : "text-[var(--m-danger)]"}`}
                   />
-                  <span className="nw-mono mt-0.5 block text-[10.5px] text-[#8A867E]">{colorFrom(typed[i] ?? "") ? rgbText(hexToRgb(colorFrom(typed[i] ?? "")!)) : "Ingen färg än"}</span>
+                  <span className="mt-1 block font-[family-name:var(--m-mono)] text-[10.5px] text-[var(--m-muted)]">{colorFrom(typed[i] ?? "") ? rgbText(hexToRgb(colorFrom(typed[i] ?? "")!)) : "Ingen färg än"}</span>
                 </div>
-                <button type="button" onClick={() => { setColors((cs) => cs.filter((_, j) => j !== i)); setTyped((ts) => ts.filter((_, j) => j !== i)); }} disabled={colors.length <= 1} aria-label={`Ta bort färg ${i + 1}`} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[16px] text-[#6F6B63] transition hover:bg-white disabled:opacity-30">
-                  ×
+                <button type="button" onClick={() => { setColors((cs) => cs.filter((_, j) => j !== i)); setTyped((ts) => ts.filter((_, j) => j !== i)); }} disabled={colors.length <= 1} aria-label={`Ta bort färg ${i + 1}`} className="m-rund m-kryss disabled:opacity-30">
+                  <Kryss />
                 </button>
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {colors.length < MAX && (
-                <button type="button" onClick={() => { setColors((cs) => [...cs, "#FFFFFF"]); setTyped((ts) => [...ts, "#FFFFFF"]); }} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
+                <button type="button" onClick={() => { setColors((cs) => [...cs, "#FFFFFF"]); setTyped((ts) => [...ts, "#FFFFFF"]); }} className="m-knapp-tyst m-liten min-h-8 px-3.5 text-[12.5px]">
                   + Färg
                 </button>
               )}
               <span className="flex-1" />
-              <button type="button" onClick={() => setOpen("")} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium text-[#6F6B63] transition hover:text-[#111]">
+              <button type="button" onClick={() => setOpen("")} className="m-lank px-2 text-[12.5px] text-[var(--m-muted)] hover:text-[var(--m-ink)]">
                 Avbryt
               </button>
-              <button type="button" disabled={busy || badAt >= 0} onClick={() => void save({ colors }, "Färgerna är sparade. Agenterna använder dem från nästa körning.")} className="inline-flex h-8 items-center rounded-full bg-[#111] px-3.5 text-[12.5px] font-medium text-white transition hover:bg-[#333] disabled:opacity-40" data-shot="klubbregistret-profil-spara-farger">
+              <button type="button" disabled={busy || badAt >= 0} onClick={() => void save({ colors }, "Färgerna är sparade. Agenterna använder dem från nästa körning.")} className="m-knapp m-liten min-h-8 px-4 text-[12.5px]" data-shot="klubbregistret-profil-spara-farger">
                 {busy ? "Sparar …" : "Spara färgerna"}
               </button>
             </div>
             {own && (
-              <button type="button" disabled={busy} onClick={() => void save({ colors: null }, "Agenterna använder färgerna från webbplatsen igen.")} className="justify-self-start text-[12px] text-[#6F6B63] underline underline-offset-2 hover:text-[#111]">
+              <button type="button" disabled={busy} onClick={() => void save({ colors: null }, "Agenterna använder färgerna från webbplatsen igen.")} className="m-lank justify-self-start text-[12.5px] text-[var(--m-muted)] underline underline-offset-2 hover:text-[var(--m-ink)]">
                 Gå tillbaka till färgerna från webbplatsen
               </button>
             )}
@@ -159,17 +159,17 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
       </div>
 
       {/* Instruktionen */}
-      <div className="mt-2.5 rounded-2xl bg-[#F7F6F3] p-3">
+      <div className="mt-2.5 rounded-[var(--m-r-sm)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-medium">{profile?.prompt ? "Klubbens egen ton" : "Standardtonen"}</p>
+          <p className="text-[14px] font-bold tracking-[-0.01em]">{profile?.prompt ? "Klubbens egen ton" : "Standardtonen"}</p>
           {open !== "prompt" && (
-            <button type="button" onClick={startPrompt} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
+            <button type="button" onClick={startPrompt} className="m-knapp-tyst m-liten min-h-8 px-3.5 text-[12.5px]">
               {profile?.prompt ? "Ändra" : "Skriv egen"}
             </button>
           )}
         </div>
         {open !== "prompt" ? (
-          <p className="mt-1.5 whitespace-pre-line text-[12.5px] leading-relaxed text-[#4A4740]">{profile?.prompt ?? STANDARD}</p>
+          <p className="m-dam mt-2 whitespace-pre-line">{profile?.prompt ?? STANDARD}</p>
         ) : (
           <div className="mt-2.5 grid gap-2">
             <textarea
@@ -178,23 +178,23 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
               rows={5}
               aria-label="Klubbens egen instruktion till agenterna"
               placeholder={`Till exempel hur klubben låter i sina sociala medier. Standard: ${STANDARD}`}
-              className="w-full resize-y rounded-xl bg-white p-2.5 text-[13px] leading-relaxed outline-none shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] focus:shadow-[inset_0_0_0_1.5px_#111]"
+              className="m-in resize-y py-3 text-[13.5px] leading-relaxed"
               data-shot="klubbregistret-profil-prompt"
             />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="nw-mono text-[10.5px] text-[#8A867E]">
+              <span className="m-num font-[family-name:var(--m-mono)] text-[10.5px] text-[var(--m-muted)]">
                 {prompt.length} / {PROMPT_MAX}
               </span>
               <span className="flex-1" />
-              <button type="button" onClick={() => setOpen("")} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium text-[#6F6B63] transition hover:text-[#111]">
+              <button type="button" onClick={() => setOpen("")} className="m-lank px-2 text-[12.5px] text-[var(--m-muted)] hover:text-[var(--m-ink)]">
                 Avbryt
               </button>
-              <button type="button" disabled={busy} onClick={() => void save({ prompt: prompt.trim() || null }, prompt.trim() ? "Instruktionen är sparad. Agenterna följer den från nästa körning." : "Agenterna använder standardtonen igen.")} className="inline-flex h-8 items-center rounded-full bg-[#111] px-3.5 text-[12.5px] font-medium text-white transition hover:bg-[#333] disabled:opacity-40" data-shot="klubbregistret-profil-spara-prompt">
+              <button type="button" disabled={busy} onClick={() => void save({ prompt: prompt.trim() || null }, prompt.trim() ? "Instruktionen är sparad. Agenterna följer den från nästa körning." : "Agenterna använder standardtonen igen.")} className="m-knapp m-liten min-h-8 px-4 text-[12.5px]" data-shot="klubbregistret-profil-spara-prompt">
                 {busy ? "Sparar …" : "Spara"}
               </button>
             </div>
             {profile?.prompt && (
-              <button type="button" disabled={busy} onClick={() => void save({ prompt: null }, "Agenterna använder standardtonen igen.")} className="justify-self-start text-[12px] text-[#6F6B63] underline underline-offset-2 hover:text-[#111]">
+              <button type="button" disabled={busy} onClick={() => void save({ prompt: null }, "Agenterna använder standardtonen igen.")} className="m-lank justify-self-start text-[12.5px] text-[var(--m-muted)] underline underline-offset-2 hover:text-[var(--m-ink)]">
                 Använd standardtonen igen
               </button>
             )}
@@ -203,45 +203,45 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
       </div>
 
       {/* Bildstilen i klubbflödets foton */}
-      <div className="mt-2.5 rounded-2xl bg-[#F7F6F3] p-3" data-shot="klubbregistret-profil-bildstil">
+      <div className="mt-2.5 rounded-[var(--m-r-sm)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]" data-shot="klubbregistret-profil-bildstil">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[13px] font-medium">{profile?.bildstil ? "Klubbens egen bildstil" : "Bildstil från webbplatsen"}</p>
+          <p className="text-[14px] font-bold tracking-[-0.01em]">{profile?.bildstil ? "Klubbens egen bildstil" : "Bildstil från webbplatsen"}</p>
           {open !== "bildstil" && profile && (
-            <button type="button" onClick={startBildstil} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] transition hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
+            <button type="button" onClick={startBildstil} className="m-knapp-tyst m-liten min-h-8 px-3.5 text-[12.5px]">
               {profile.bildstil ? "Ändra" : "Skriv egen"}
             </button>
           )}
         </div>
         {profile?.plats && (
-          <p className="mt-1.5 text-[12.5px] text-[#4A4740]">
-            <span className="text-[#8A867E]">Miljö i bilderna:</span> {profile.plats}
+          <p className="mt-2 text-[13px]">
+            <span className="text-[var(--m-muted)]">Miljö i bilderna:</span> {profile.plats}
           </p>
         )}
         {open !== "bildstil" ? (
           profile?.bildstil ? (
-            <p className="mt-1.5 whitespace-pre-line text-[12.5px] leading-relaxed text-[#4A4740]">{profile.bildstil}</p>
+            <p className="m-dam mt-2 whitespace-pre-line">{profile.bildstil}</p>
           ) : profile?.analys ? (
             <>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#4A4740]">{profile.analys.beskrivning}</p>
+              <p className="m-dam mt-2">{profile.analys.beskrivning}</p>
               {profile.analys.farger.length > 0 && (
                 <div className="mt-2 flex gap-1.5">
                   {profile.analys.farger.map((hex) => (
-                    <span key={hex} title={hex} className="block h-5 w-5 rounded-md shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)]" style={{ background: hex }} />
+                    <span key={hex} title={hex} className="block h-5 w-5 rounded-md shadow-[inset_0_0_0_1px_var(--m-line)]" style={{ background: hex }} />
                   ))}
                 </div>
               )}
               <details className="mt-2">
-                <summary className="cursor-pointer text-[12px] text-[#6F6B63] hover:text-[#111]">Prompten till bildmodellen</summary>
-                <p className="nw-mono mt-1.5 text-[11px] leading-relaxed text-[#4A4740]">{profile.analys.stil}</p>
+                <summary className="cursor-pointer text-[12.5px] font-semibold text-[var(--m-muted)] hover:text-[var(--m-ink)]">Prompten till bildmodellen</summary>
+                <p className="mt-1.5 font-[family-name:var(--m-mono)] text-[11px] leading-relaxed text-[var(--m-muted)]">{profile.analys.stil}</p>
               </details>
-              <p className="nw-mono mt-1.5 text-[10.5px] text-[#8A867E]">
+              <p className="mt-2 font-[family-name:var(--m-mono)] text-[10.5px] leading-relaxed text-[var(--m-muted)]">
                 {profile.analys.bilder ? `Ur ${profile.analys.bilder} ${profile.analys.bilder === 1 ? "bild" : "bilder"} från klubbens webbplats` : "Ur klubbens färger (inga bilder hittades)"}
                 {profile.analys.metod === "beraknad" ? " · uträknad ur bilderna" : " · skriven av bildmodellen"}
                 {profile.analys.kvalitet === "svag" ? " · bilderna säger lite om klubben – läs igenom" : ""}
               </p>
             </>
           ) : (
-            <p className="mt-1.5 text-[12.5px] text-[#8A867E]">Ingen bildstil än. Bilderna tas i sportens miljö med klubbens färger.</p>
+            <p className="m-dam mt-2">Ingen bildstil än.</p>
           )
         ) : (
           <div className="mt-2.5 grid gap-2">
@@ -251,22 +251,22 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
               rows={5}
               aria-label="Klubbens egen bildstil"
               placeholder="Ljuset, färgerna och stämningen i klubbens bilder – inte platsen, den följer sporten."
-              className="w-full resize-y rounded-xl bg-white p-2.5 text-[13px] leading-relaxed outline-none shadow-[inset_0_0_0_1px_rgba(17,17,17,0.14)] focus:shadow-[inset_0_0_0_1.5px_#111]"
+              className="m-in resize-y py-3 text-[13.5px] leading-relaxed"
             />
             <div className="flex flex-wrap items-center gap-2">
-              <span className="nw-mono text-[10.5px] text-[#8A867E]">
+              <span className="m-num font-[family-name:var(--m-mono)] text-[10.5px] text-[var(--m-muted)]">
                 {bildstil.length} / {BILDSTIL_MAX}
               </span>
               <span className="flex-1" />
-              <button type="button" onClick={() => setOpen("")} className="inline-flex h-8 items-center rounded-full px-3 text-[12.5px] font-medium text-[#6F6B63] transition hover:text-[#111]">
+              <button type="button" onClick={() => setOpen("")} className="m-lank px-2 text-[12.5px] text-[var(--m-muted)] hover:text-[var(--m-ink)]">
                 Avbryt
               </button>
-              <button type="button" disabled={busy} onClick={() => void save({ bildstil: bildstil.trim() && bildstil.trim() !== profile?.analys?.stil ? bildstil.trim() : null }, bildstil.trim() && bildstil.trim() !== profile?.analys?.stil ? "Bildstilen är sparad. Klubbflödets nya bilder följer den." : "Bilderna följer bildstilen från webbplatsen igen.")} className="inline-flex h-8 items-center rounded-full bg-[#111] px-3.5 text-[12.5px] font-medium text-white transition hover:bg-[#333] disabled:opacity-40">
+              <button type="button" disabled={busy} onClick={() => void save({ bildstil: bildstil.trim() && bildstil.trim() !== profile?.analys?.stil ? bildstil.trim() : null }, bildstil.trim() && bildstil.trim() !== profile?.analys?.stil ? "Bildstilen är sparad. Klubbflödets nya bilder följer den." : "Bilderna följer bildstilen från webbplatsen igen.")} className="m-knapp m-liten min-h-8 px-4 text-[12.5px]">
                 {busy ? "Sparar …" : "Spara"}
               </button>
             </div>
             {profile?.bildstil && (
-              <button type="button" disabled={busy} onClick={() => void save({ bildstil: null }, "Bilderna följer bildstilen från webbplatsen igen.")} className="justify-self-start text-[12px] text-[#6F6B63] underline underline-offset-2 hover:text-[#111]">
+              <button type="button" disabled={busy} onClick={() => void save({ bildstil: null }, "Bilderna följer bildstilen från webbplatsen igen.")} className="m-lank justify-self-start text-[12.5px] text-[var(--m-muted)] underline underline-offset-2 hover:text-[var(--m-ink)]">
                 Använd bildstilen från webbplatsen igen
               </button>
             )}
@@ -275,7 +275,7 @@ export function ClubProfileEditor({ id, scraped }: { id: string; scraped: string
       </div>
 
       {note && (
-        <p role={note.ok ? "status" : "alert"} className={`mt-2 text-[12.5px] ${note.ok ? "text-[#4A4740]" : "text-[#B3261E]"}`}>
+        <p role={note.ok ? "status" : "alert"} className={`mt-2.5 ${note.ok ? "m-dam" : "m-fel"}`}>
           {note.text}
         </p>
       )}

@@ -1,11 +1,12 @@
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { draftImage, draftNewsletter, draftZip, fetchCtx, getDraft, mailText, zipName } from "@/lib/poc/content";
+import { draftImage, draftNewsletter, draftZip, fetchCtx, getDraft, isMediaKind, MEDIA_FORMAT, mailText, zipName } from "@/lib/poc/content";
 
 export const maxDuration = 120;
 
 /**
- * Innehållspaketets filer: `story.jpg` (1080 × 1920), `affisch.jpg` (A4 med QR-kod), `nyhetsbrev.html`, `mejl.txt`
+ * Innehållspaketets filer: bildformaten som `<format>.jpg` (story, inlagg, kvadrat, banner, affisch, saljblad – se
+ * MEDIA_FORMAT i lib/poc/content.ts), `nyhetsbrev.html`, `mejl.txt`
  * och hela paketet som `paket.zip`. Bilderna ritas första gången de hämtas och sparas. Kräver Crafts inloggning.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string; fil: string }> }) {
@@ -17,14 +18,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string; fil
   if (!draft) return new Response("Hittades inte", { status: 404 });
   try {
     const at = fetchCtx(req);
-    if (fil === "story.jpg" || fil === "affisch.jpg") {
-      const jpg = await draftImage(draft, fil === "story.jpg" ? "story" : "affisch", at);
+    const kind = fil.endsWith(".jpg") ? fil.slice(0, -4) : "";
+    if (isMediaKind(kind)) {
+      const jpg = await draftImage(draft, kind, at);
       const download = new URL(req.url).searchParams.has("ladda");
       return new Response(new Uint8Array(jpg), {
         headers: {
           "Content-Type": "image/jpeg",
           "Cache-Control": "private, max-age=300",
-          ...(download ? { "Content-Disposition": `attachment; filename="${fil === "story.jpg" ? "story-1080x1920.jpg" : "affisch-A4.jpg"}"` } : {}),
+          ...(download ? { "Content-Disposition": `attachment; filename="${MEDIA_FORMAT[kind].fil}"` } : {}),
         },
       });
     }

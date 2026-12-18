@@ -1,6 +1,9 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Ruta } from "@/components/newwave/mall/Ruta";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { Nyckeltal, RundPil } from "@/components/newwave/shop/MallDelar";
 import { deliveryStats, fileUrl, listDeliveries } from "@/lib/newwave/hubDelivery";
 import { fmtBytes, FORMATS } from "@/lib/newwave/hubFormats";
 import { fmtWhen } from "@/lib/newwave/reseller";
@@ -11,12 +14,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 export const metadata: Metadata = { title: "Tryckfiler från hubben" };
 
-const STEPS = [
-  { title: "Klubben godkänner", text: "Kansliet säger ja till materialet i sin dashboard." },
-  { title: "Hubben gör filerna", text: "Rätt format per metod, i exakt tryckstorlek, med färger och specifikation." },
-  { title: "API-anrop till New Wave", text: "Ett jobb per tryckposition med filer, kontrollsummor och SKU." },
-  { title: "New Wave fördelar", text: "Till tryck, brodyr, laser, sublimering och stickeri." },
-];
+const KOLUMNER = "lg:grid-cols-[minmax(0,1fr)_260px_170px_36px]";
 
 export default async function HubFilesPage() {
   const [deliveries, cup] = await Promise.all([listDeliveries(), getApproval(ASA_IF.id, "a3")]);
@@ -27,110 +25,99 @@ export default async function HubFilesPage() {
     files: all.reduce((n, x) => n + x.s.files, 0),
     bytes: all.reduce((n, x) => n + x.s.bytes, 0),
   };
-  const stats = [
-    { label: "Leveranser", value: String(totals.deliveries) },
-    { label: "Tryckjobb", value: String(totals.jobs) },
-    { label: "Produktionsfiler", value: String(totals.files) },
-    { label: "Totalt", value: fmtBytes(totals.bytes) },
-  ];
 
   return (
-    <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Tryckfiler från hubben</h1>
-      <p className="mt-1 max-w-[680px] text-[14.5px] text-[var(--nw-muted)]">
-        När en klubb godkänner nytt material gör Next Wave-hubben produktionsfilerna – i det format varje tryckeri, brodyr, laser och stickeri läser – och skickar dem till er hubb via API. Här är allt som kommit in.
-      </p>
+    <div className="m-sida">
+      <Sidhuvud oga="Produktion" titel="Tryckfiler">
+        <Ruta knapp={{ label: "Filformat", className: "m-knapp-tyst" }} titel="Filformat per metod" bred>
+          <ul className="grid gap-[14px]">
+            {FORMATS.map((f) => (
+              <li key={f.method} className="m-kort p-5">
+                <p className="font-semibold">{f.label}</p>
+                <p className="mt-1 font-mono text-[12.5px] text-[var(--m-muted)]">{f.files}</p>
+                <ul className="m-dam mt-3 grid gap-1">
+                  {f.rules.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </Ruta>
+      </Sidhuvud>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="min-w-0 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] px-4 py-4 sm:px-5">
-            <p className="truncate text-[12.5px] text-[var(--nw-muted)]">{s.label}</p>
-            <p className="nw-club-heading mt-1.5 truncate text-[22px] leading-none text-[var(--club)] sm:text-[26px]">{s.value}</p>
-          </div>
-        ))}
+      <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
+        <Nyckeltal oga="Leveranser" varde={String(totals.deliveries)} />
+        <Nyckeltal oga="Tryckjobb" varde={String(totals.jobs)} />
+        <Nyckeltal oga="Filer" varde={String(totals.files)} />
+        <Nyckeltal oga="Totalt" varde={fmtBytes(totals.bytes)} />
       </div>
 
-      <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className="flex gap-3 rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[var(--club)] text-[11.5px] font-semibold text-[var(--club)]">{i + 1}</span>
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-semibold leading-tight text-[var(--nw-ink)]">{s.title}</p>
-              <p className="mt-1 text-[12.5px] text-[var(--nw-muted)]">{s.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-
       {cup?.status === "väntar" ? (
-        <div className="mt-6 flex flex-col gap-3 rounded-[var(--nw-radius)] bg-[var(--club)] p-5 text-white sm:flex-row sm:items-center">
+        <section className="m-kort flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <p className="nw-club-heading text-[17px]">{cup.title} väntar hos {ASA_IF.name}</p>
-            <p className="mt-1 text-[13.5px] text-white/70">Godkänn den i klubbens dashboard, så landar tryckfiler, brodyrfil och stickfil här.</p>
+            <span className="m-marke m-orange">Väntar</span>
+            <p className="mt-2 font-semibold">
+              {cup.title} väntar hos {ASA_IF.name}
+            </p>
           </div>
-          <Link href={`/newwave/klubb/godkann/${cup.id}`} className="nw-btn nw-club-btn shrink-0">
+          <Link href={`/newwave/klubb/godkann/${cup.id}`} className="m-knapp shrink-0 self-start sm:self-auto">
             Öppna hos klubben
           </Link>
-        </div>
+        </section>
       ) : null}
 
-      <section className="mt-10">
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Leveranser</h2>
-        <ul className="mt-4 flex flex-col gap-3">
-          {all.map(({ d, s }) => (
-            <li key={d.id}>
-              <Link href={`/newwave/new-wave/tryckfiler/${d.id}`} className="group block rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 transition-colors hover:border-[var(--club)] sm:p-5">
-                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      <Kort rubrik="Leveranser" slut={<span className="m-antal">{all.length}</span>}>
+        <div className={`m-rad m-th hidden lg:grid ${KOLUMNER}`}>
+          <span>Leverans</span>
+          <span>Produkter</span>
+          <span>Skickad</span>
+          <span />
+        </div>
+        {all.length ? (
+          <ul>
+            {all.map(({ d, s }) => (
+              <li key={d.id}>
+                <Link href={`/newwave/new-wave/tryckfiler/${d.id}`} className={`m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px] gap-y-3 py-4 ${KOLUMNER}`}>
                   <div className="min-w-0">
-                    <p className="text-[12.5px] text-[var(--nw-muted)]">
+                    <p className="font-semibold [overflow-wrap:anywhere]">{d.title}</p>
+                    <div className="m-dam truncate">
                       {d.club} · {d.occasion}
                       {d.from ? ` · från ${d.from}` : ""}
+                    </div>
+                    <p className="mt-2 flex flex-wrap gap-1.5">
+                      {s.methods.map((m) => (
+                        <span key={m} className="m-marke">
+                          {m}
+                        </span>
+                      ))}
+                      <span className="m-marke m-gul">Byggt av demot</span>
                     </p>
-                    <p className="nw-club-heading mt-0.5 text-[18px] leading-tight text-[var(--club)] [overflow-wrap:anywhere]">{d.title}</p>
                   </div>
-                  <p className="nw-mono shrink-0 text-[12px] text-[var(--nw-muted)]">Byggt av demot · skickas i produktion</p>
-                </div>
-                <div className="mt-4 flex gap-2 overflow-hidden">
-                  {d.jobs.map((j) => (
-                    <img key={j.key} src={j.mockup || fileUrl(j.key, j.preview)} alt={j.product} loading="lazy" className={`h-16 w-16 shrink-0 rounded-xl bg-[var(--nw-soft)] sm:h-20 sm:w-20 ${j.method === "stickning" ? "object-contain p-1" : "object-cover"}`} />
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[var(--nw-muted)]">
-                  <span>Skickad {fmtWhen(d.sentAt)}</span>
-                  <span>
-                    {s.products} produkter · {s.files} filer · {fmtBytes(s.bytes)}
+                  <span className="col-start-2 row-start-1 self-start lg:col-start-4 lg:self-center">
+                    <RundPil />
                   </span>
-                  <span className="flex flex-wrap gap-1.5">
-                    {s.methods.map((m) => (
-                      <span key={m} className="rounded-full bg-[var(--nw-soft)] px-2.5 py-0.5 text-[12px] text-[var(--nw-ink)]">
-                        {m}
+                  <div className="col-span-2 flex min-w-0 gap-1.5 overflow-hidden lg:col-span-1 lg:col-start-2 lg:row-start-1">
+                    {d.jobs.slice(0, 5).map((j) => (
+                      <span key={j.key} className="m-bild h-12 w-12 shrink-0 p-0.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                        <img src={j.mockup || fileUrl(j.key, j.preview)} alt={j.product} loading="lazy" />
                       </span>
                     ))}
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="mt-10">
-        <h2 className="nw-club-heading text-[19px] text-[var(--club)]">Filformat per metod</h2>
-        <p className="mt-0.5 text-[13.5px] text-[var(--nw-muted)]">Det varje mottagare får – samma krav som tryckerierna ställer på inskickade original.</p>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {FORMATS.map((f) => (
-            <li key={f.method} className="min-w-0 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4">
-              <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">{f.label}</p>
-              <p className="nw-mono mt-1 text-[12px] text-[var(--club)]">{f.files}</p>
-              <ul className="mt-2 flex flex-col gap-1 text-[12.5px] text-[var(--nw-muted)]">
-                {f.rules.map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      </section>
+                  </div>
+                  <div className="col-span-2 text-[13.5px] lg:col-span-1 lg:col-start-3 lg:row-start-1">
+                    <p>{fmtWhen(d.sentAt)}</p>
+                    <p className="m-dam text-[13px]">
+                      {s.products} produkter · {s.files} filer · {fmtBytes(s.bytes)}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-tomt">Inga leveranser än.</p>
+        )}
+      </Kort>
     </div>
   );
 }

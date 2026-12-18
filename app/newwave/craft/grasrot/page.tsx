@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Info } from "@/components/poc/craft/Info";
+import { Pil, Tal } from "@/components/newwave/craft/mall";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { GRASROT_CLUBS } from "@/lib/newwave/grasrot/clubs";
 import { emblemSet } from "@/lib/newwave/grasrot/emblem";
 import { FONT_CHECK, fileHref, printChecks } from "@/lib/newwave/grasrot/files";
@@ -12,11 +13,11 @@ export const maxDuration = 120;
 export const metadata: Metadata = { title: "Craft · Gräsrot 360" };
 
 const STATUS = {
-  ok: { label: "Klar för tryck", className: "bg-[#E7F6EC] text-[#1E6B3A]" },
-  varning: { label: "Granska", className: "bg-[#FFF4DB] text-[#8A5A00]" },
-  original: { label: "Original behövs", className: "bg-[#FDECEC] text-[#B42318]" },
-  stopp: { label: "Åtgärda", className: "bg-[#FDECEC] text-[#B42318]" },
-  fel: { label: "Kunde inte byggas", className: "bg-[#FDECEC] text-[#B42318]" },
+  ok: { label: "Klar för tryck", className: "m-gron" },
+  varning: { label: "Granska", className: "m-gul" },
+  original: { label: "Original behövs", className: "m-rod" },
+  stopp: { label: "Åtgärda", className: "m-rod" },
+  fel: { label: "Kunde inte byggas", className: "m-rod" },
 } as const;
 
 export default async function GrasrotPage() {
@@ -40,42 +41,45 @@ export default async function GrasrotPage() {
   const review = count("varning");
 
   return (
-    <div className="nw-page">
-      <div className="flex items-center gap-2.5">
-        <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Gräsrot 360</h1>
-        <Info label="Om Gräsrot 360">
-          Tio föreningar är med i betan. Varje förening har klubbmärket och wordmarket i original, solid och negativ – som PDF och EPS med Pantone-dekorfärger, CMYK eller RGB, och som SVG. Till det kommer
-          produkterna i Bilaga 2 i 3D, en herobild från klubbstugan, inlägg för sociala medier och produktionsunderlag till leverantörerna.
-          {waiting ? <span className="mt-2 block">Originalmärket behövs som AI, EPS, PDF eller SVG. Till dess används ett märke vektoriserat från webben.</span> : null}
-        </Info>
-      </div>
-      <p className="mt-3 text-[13.5px] text-[var(--nw-muted)]">
-        {count("ok")} av {rows.length} är klara för tryck.
-        {review ? ` ${review} har en detalj att granska.` : ""}
-        {waiting ? ` ${waiting} väntar på föreningens originalmärke.` : ""}
-      </p>
+    <div className="m-sida">
+      <Sidhuvud oga="Skapa" titel="Gräsrot 360" />
 
-      <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-        {rows.map(({ club, set, level }) => (
-          <li key={club.id} className="min-w-0">
-            <Link href={`/newwave/craft/grasrot/${club.id}`} className="group flex h-full flex-col rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-4 transition-colors hover:border-[var(--club)]">
-              <div className="grid h-[180px] grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-3">
-                <div className="relative min-h-0 overflow-hidden rounded-xl bg-[var(--nw-soft)]">
-                  <img src={fileHref(club.id, "klubbmarke-original.svg")} alt={`${club.name} klubbmärke`} loading="lazy" className="absolute inset-0 h-full w-full object-contain p-4" />
+      <div className="grid gap-[14px] min-[560px]:grid-cols-3">
+        <Tal oga="Klara för tryck" i={0}>
+          {count("ok")} <span className="text-[18px] text-[var(--m-muted)]">av {rows.length}</span>
+        </Tal>
+        <Tal oga="Att granska" i={1}>
+          {review}
+        </Tal>
+        <Tal oga="Väntar på original" i={2}>
+          {waiting}
+        </Tal>
+      </div>
+
+      <ul className="grid gap-[14px] sm:grid-cols-2">
+        {rows.map(({ club, set, level }, i) => (
+          <li key={club.id} className="m-upp min-w-0" style={{ "--i": i } as React.CSSProperties}>
+            <Link href={`/newwave/craft/grasrot/${club.id}`} className="m-kort m-kort-lyft group flex h-full flex-col p-3 no-underline">
+              <div className="grid h-[170px] grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2.5">
+                <div className="m-bild min-h-0 bg-[var(--m-bg)]">
+                  <img src={fileHref(club.id, "klubbmarke-original.svg")} alt={`${club.name} klubbmärke`} loading="lazy" className="absolute inset-0 p-4" />
                 </div>
-                <div className="relative min-h-0 overflow-hidden rounded-xl bg-[var(--nw-soft)]">
-                  <img src={fileHref(club.id, "ordmarke-original.svg")} alt={`${club.name} wordmark`} loading="lazy" className="absolute inset-0 h-full w-full object-contain p-3" />
+                <div className="m-bild min-h-0 bg-[var(--m-bg)]">
+                  <img src={fileHref(club.id, "ordmarke-original.svg")} alt={`${club.name} wordmark`} loading="lazy" className="absolute inset-0 p-3" />
                 </div>
               </div>
-              <div className="mt-3 flex items-start justify-between gap-3">
+              <div className="mt-3 grid grid-cols-[minmax(0,1fr)_36px] items-center gap-x-3 gap-y-2 px-2 pb-1">
                 <div className="min-w-0">
-                  <p className="nw-club-heading truncate text-[17px] leading-tight text-[var(--club)]">{club.name}</p>
-                  <p className="truncate text-[12.5px] text-[var(--nw-muted)]">
+                  <p className="m-rubrik2 truncate">{club.name}</p>
+                  <p className="m-dam truncate">
                     {club.city} · {club.sport}
                     {set ? ` · ${set.quality.kind === "vektor" ? "vektorfil" : `vektoriserad från ${set.quality.px} px`}` : ""}
                   </p>
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-medium ${STATUS[level].className}`}>{STATUS[level].label}</span>
+                <span className="group-hover:[&>.m-rund]:bg-[var(--m-ink)] group-hover:[&>.m-rund]:text-[var(--m-on-ink)]">
+                  <Pil />
+                </span>
+                <span className={`m-marke col-span-2 ${STATUS[level].className}`}>{STATUS[level].label}</span>
               </div>
             </Link>
           </li>

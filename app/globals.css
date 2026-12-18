@@ -129,3 +129,327 @@ html[data-protect] img {
     display: none;
   }
 }
+
+/* =====================================================================================================================
+ * Mallen: Next Waves utseende på alla sidor (samma form som Merchins återförsäljardashboard, "mallen", med New Waves
+ * färger). Allt nytt byggs med de här variablerna och klasserna, så att varje sida har samma kort, knappar, märken,
+ * listor och rörelser. Regler:
+ *   – Förklarande text tas bort: inga ingresser, hjälprader eller "så här fungerar det". Kvar står etiketter, värden,
+ *     lägen, felbesked, varningar och frågor före något som inte går att ångra.
+ *   – En väg per funktion. Det som behövs sällan ligger bakom ett klick (tre punkter, Fler val), inte framme.
+ *   – En huvudknapp (m-pill) per vy. Rörelser bara med transform och opacity, 0,1–0,5 s.
+ *   – Accenten är portalens färg (--club): svart för Craft, klubbens färg i klubbens dashboard.
+ * ================================================================================================================== */
+
+:root {
+  --m-bg: #F4F4F2;
+  --m-surface: #FFFFFF;
+  --m-tint: #EDECE8;
+  --m-ink: #111111;
+  --m-on-ink: #FFFFFF;
+  --m-muted: #6F6B63;
+  --m-danger: #B42318;
+  --m-danger-bg: #FDECEC;
+  --m-line: rgba(17, 17, 17, 0.09);
+  --m-line-2: rgba(17, 17, 17, 0.22);
+  --m-hov: rgba(17, 17, 17, 0.05);
+  --m-falt: rgba(17, 17, 17, 0.035);
+  --m-aktiv: var(--m-surface);
+  --m-aktiv-ring: var(--m-line);
+  --m-stor-bg: #111111;
+  --m-stor-ink: #FFFFFF;
+  --m-stor-dam: rgba(255, 255, 255, 0.56);
+  --m-stor-line: rgba(255, 255, 255, 0.12);
+  --m-ljus-stor: rgba(255, 255, 255, 0.08);
+  --m-skugga: rgba(17, 17, 17, 0.3);
+  --m-djup: rgba(17, 17, 17, 0.28);
+  --m-bild: #FFFFFF;
+  /* Märkena (status): botten och text. */
+  --m-gron-bg: #D5EDDC; --m-gron: #246B3E;
+  --m-orange-bg: #F8E2D0; --m-orange: #8A4A12;
+  --m-rosa-bg: #F9DDE9; --m-rosa: #8E3554;
+  --m-bla-bg: #D4E9FC; --m-bla: #2F5F8A;
+  --m-gra-bg: #E8E6E2; --m-gra: #4E4A45;
+  --m-lila-bg: #E9E2FA; --m-lila: #5F4589;
+  --m-gul-bg: #F0E5CD; --m-gul: #7A5C14;
+  --m-rod-bg: #FDECEC; --m-rod: #B42318;
+  /* Formerna och rörelsen. */
+  --m-r: 20px;
+  --m-r-sm: 12px;
+  --m-r-xl: 28px;
+  --m-r-pill: 100px;
+  --m-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Typsnitten (app/layout.tsx). */
+  --m-sans: var(--font-nw), -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --m-mono: var(--font-mall-mono), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* Accenten följer portalens färg: räknas om där --club sätts (.nw-club), så att varje dashboard får sin egen. */
+:root, .nw-club {
+  --m-accent: var(--club, #111111);
+  --m-on-accent: #FFFFFF;
+  --m-ljus: color-mix(in srgb, var(--club, #111111) 7%, transparent);
+}
+
+@layer components {
+  /* ---------- Sidan ---------- */
+  .m-sida { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; min-width: 0; font: 400 15px/1.45 var(--m-sans); color: var(--m-ink); }
+  /* Sidhuvudet: den lilla raden och rubriken, och knapparna nere till höger. Lika högt med och utan knappar. */
+  .m-huvud { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; min-height: 76px; margin-bottom: 16px; }
+  .m-huvud > :first-child { flex: 1 1 auto; min-width: min-content; }
+  .m-knappar { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+
+  /* ---------- Text ---------- */
+  .m-oga { display: inline-flex; align-items: center; gap: 12px; margin: 0; font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--m-muted); }
+  .m-oga::before { content: ""; flex: none; width: 24px; height: 3px; background: var(--m-accent); }
+  .m-oga-utan { margin: 0; font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+  .m-rubrik { margin: 14px 0 0; font-family: var(--m-sans); font-weight: 800; font-size: clamp(32px, 3.4vw, 46px); line-height: 1.02; letter-spacing: -0.052em; color: var(--m-ink); text-wrap: balance; overflow-wrap: break-word; }
+  .m-rubrik em { font-style: normal; color: var(--m-accent); }
+  .m-rubrik2 { margin: 0; font-family: var(--m-sans); font-weight: 700; font-size: 17px; line-height: 1.25; letter-spacing: -0.02em; color: var(--m-ink); }
+  .m-dam { font-size: 13.5px; line-height: 1.4; color: var(--m-muted); }
+  .m-varde { margin: 0; font-family: var(--m-sans); font-weight: 800; font-size: clamp(40px, 4.6vw, 62px); line-height: 1; letter-spacing: -0.055em; }
+  .m-tal { margin: 0; font-family: var(--m-sans); font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -0.045em; color: var(--m-ink); }
+  .m-fel { margin: 0; font-size: 13.5px; line-height: 1.45; font-weight: 600; color: var(--m-danger); text-wrap: pretty; }
+  .m-lank { display: inline; padding: 0; border: 0; background: none; font: 600 13.5px/1.4 var(--m-sans); color: var(--m-ink); text-decoration: none; cursor: pointer; }
+  .m-lank:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .m-lank:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
+
+  /* ---------- Kort ---------- */
+  .m-kort { background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), var(--m-ljus), transparent 65%), var(--m-surface); border-radius: var(--m-r); box-shadow: inset 0 0 0 1px var(--m-line); color: var(--m-ink); }
+  .m-kort-lyft { transition: transform 0.4s var(--m-ease), box-shadow 0.4s; }
+  .m-kort-lyft:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--m-line-2), 0 24px 44px -28px var(--m-djup); }
+  .m-stor { background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), var(--m-ljus-stor), transparent 65%), var(--m-stor-bg); border-radius: var(--m-r); box-shadow: inset 0 0 0 1px var(--m-line); color: var(--m-stor-ink); }
+  .m-stor .m-oga, .m-stor .m-oga-utan, .m-stor .m-dam { color: var(--m-stor-dam); }
+  /* Strecket på det mörka kortet: i textens färg, eftersom portalens färg kan vara lika mörk som kortet (Craft). */
+  .m-stor .m-oga::before { background: var(--m-stor-ink); }
+  .m-bild { position: relative; display: grid; place-items: center; background: var(--m-bild); border-radius: var(--m-r-sm); overflow: hidden; }
+  .m-bild img, .m-bild canvas { width: 100%; height: 100%; object-fit: contain; }
+  .m-etikett { display: inline-flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: var(--m-r-pill); background: var(--m-tint); color: var(--m-muted); font: 600 11px/1 var(--m-mono); letter-spacing: 0.08em; }
+
+  /* ---------- Knappar ---------- */
+  .m-pill, .m-knapp, .m-knapp-tyst { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--m-r-pill); font: 700 14px/1 var(--m-sans); white-space: nowrap; text-decoration: none; cursor: pointer; transition: transform 0.35s var(--m-ease), box-shadow 0.35s, background-color 0.25s, color 0.25s; }
+  .m-pill svg, .m-knapp svg, .m-knapp-tyst svg { flex: none; width: 16px; height: 16px; }
+  /* Huvudknappen, i portalens färg. En per vy. */
+  .m-pill { background: var(--m-accent); color: var(--m-on-accent); }
+  .m-pill:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -12px var(--m-accent); }
+  .m-knapp { background: var(--m-ink); color: var(--m-on-ink); }
+  .m-knapp:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -14px var(--m-ink); }
+  .m-knapp-tyst { background: none; color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); }
+  .m-knapp-tyst:hover { background: var(--m-hov); }
+  .m-liten { min-height: 36px; padding: 0 16px; font-size: 13px; }
+  .m-bred { width: 100%; min-height: 52px; font-size: 15px; }
+  .m-pill:active, .m-knapp:active, .m-knapp-tyst:active { transform: scale(0.985); transition-duration: 0.08s; }
+  .m-pill:disabled, .m-knapp:disabled, .m-knapp-tyst:disabled, .m-pill[aria-disabled="true"], .m-knapp[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+  .m-knapp-tyst:disabled { box-shadow: inset 0 0 0 1px var(--m-line-2); }
+  .m-pill:focus-visible, .m-knapp:focus-visible, .m-knapp-tyst:focus-visible, .m-rund:focus-visible { outline: 2px solid var(--m-ink); outline-offset: 2px; }
+  .m-fara { color: var(--m-danger); }
+  /* Rund knapp med en symbol: pilen på en rad, krysset i en ruta, tre punkter för Fler val. */
+  .m-rund { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line-2); cursor: pointer; transition: background-color 0.25s, color 0.25s, transform 0.35s var(--m-ease), box-shadow 0.25s; }
+  .m-rund svg { width: 15px; height: 15px; }
+  .m-rund:hover { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; }
+  .m-kryss { box-shadow: none; background: var(--m-hov); }
+  .m-kryss:hover { background: var(--m-hov); color: var(--m-ink); transform: rotate(90deg); }
+
+  /* ---------- Märken (status) ---------- */
+  .m-marke { justify-self: start; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--m-r-pill); background: var(--m-gra-bg); color: var(--m-gra); font: 700 12px/1 var(--m-sans); white-space: nowrap; transition: background-color 0.3s, color 0.3s; }
+  .m-gron { background: var(--m-gron-bg); color: var(--m-gron); }
+  .m-orange { background: var(--m-orange-bg); color: var(--m-orange); }
+  .m-rosa { background: var(--m-rosa-bg); color: var(--m-rosa); }
+  .m-bla { background: var(--m-bla-bg); color: var(--m-bla); }
+  .m-gra { background: var(--m-gra-bg); color: var(--m-gra); }
+  .m-lila { background: var(--m-lila-bg); color: var(--m-lila); }
+  .m-gul { background: var(--m-gul-bg); color: var(--m-gul); }
+  .m-rod { background: var(--m-rod-bg); color: var(--m-rod); }
+  .m-antal { display: inline-block; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--m-accent); color: var(--m-on-accent); font: 700 11.5px/20px var(--m-sans); text-align: center; font-variant-numeric: tabular-nums; }
+  .m-prick { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--m-accent); animation: m-puls 2.6s ease-out infinite; }
+
+  /* ---------- Listor: rader i ett kort, och riktiga tabeller ---------- */
+  .m-lista { overflow: hidden; }
+  .m-list-huvud { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 22px 24px 14px; }
+  .m-rad { position: relative; display: grid; align-items: center; gap: 14px; width: 100%; min-height: 66px; padding: 10px 22px 10px 24px; border: 0; border-top: 1px solid var(--m-line); background: none; color: var(--m-ink); font: inherit; text-align: left; text-decoration: none; transition: background-color 0.25s; }
+  .m-rad-klick { cursor: pointer; }
+  .m-rad-klick:hover { background: var(--m-hov); }
+  .m-rad-klick:hover .m-rund { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; transform: translateX(3px); }
+  .m-rad-klick:focus-visible { outline: 2px solid var(--m-ink); outline-offset: -2px; }
+  .m-rad[aria-current], .m-rad[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--m-accent); }
+  .m-th { min-height: 42px; padding-top: 0; padding-bottom: 0; border-top: 0; font: 600 10.5px/1 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+  .m-tomt { margin: 0; padding: 26px 24px; border-top: 1px solid var(--m-line); color: var(--m-muted); }
+  .m-tabell { width: 100%; border-collapse: collapse; font: 400 14.5px/1.35 var(--m-sans); color: var(--m-ink); }
+  .m-tabell th { height: 42px; padding: 0 12px; text-align: left; font: 600 10.5px/1 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); white-space: nowrap; }
+  .m-tabell td { height: 66px; padding: 8px 12px; border-top: 1px solid var(--m-line); font-variant-numeric: normal; }
+  .m-tabell :is(th, td):first-child { padding-left: 24px; }
+  .m-tabell :is(th, td):last-child { padding-right: 22px; }
+  .m-tabell tr[data-klick] { cursor: pointer; transition: background-color 0.25s; }
+  .m-tabell tr[data-klick]:hover { background: var(--m-hov); }
+  .m-tabell tr[data-klick]:hover .m-rund { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; transform: translateX(3px); }
+  .m-num { font-variant-numeric: tabular-nums; }
+  /* Uppgifter: etiketten i mono till vänster, värdet till höger. */
+  .m-uppgifter { display: grid; margin: 0; }
+  .m-uppgifter > div { display: grid; grid-template-columns: minmax(120px, 0.42fr) minmax(0, 1fr); align-items: baseline; gap: 14px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+  .m-uppgifter dt { font: 600 10.5px/1.6 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+  .m-uppgifter dd { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+
+  /* ---------- Filter, sök, val ---------- */
+  .m-verktyg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .m-filter { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 22px; background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); }
+  .m-filter :is(button, a) { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: var(--m-r-pill); background: none; color: var(--m-muted); font: 600 13.5px/1 var(--m-sans); text-decoration: none; cursor: pointer; transition: background-color 0.25s, color 0.25s; }
+  .m-filter :is(button, a):hover { color: var(--m-ink); }
+  .m-filter :is(button[aria-pressed="true"], button[aria-selected="true"], button[aria-current]:not([aria-current="false"]), a[aria-current]) { background: var(--m-ink); color: var(--m-on-ink); }
+  .m-filter small { font-size: 12px; font-weight: 600; opacity: 0.6; }
+  .m-sok { display: flex; align-items: center; gap: 10px; width: 260px; max-width: 100%; height: 42px; padding: 0 16px; border-radius: var(--m-r-pill); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); transition: box-shadow 0.2s, width 0.4s var(--m-ease); }
+  .m-sok:focus-within { box-shadow: inset 0 0 0 2px var(--m-accent); width: 320px; }
+  .m-sok svg { flex: none; width: 15px; height: 15px; color: var(--m-muted); }
+  .m-sok input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--m-ink); font: 400 14px/1 var(--m-sans); }
+  .m-sok input::placeholder { color: var(--m-muted); }
+  .m-val { display: flex; flex-wrap: wrap; gap: 6px; }
+  .m-val :is(button, a) { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 0; border-radius: var(--m-r-pill); background: none; box-shadow: inset 0 0 0 1px var(--m-line-2); color: var(--m-ink); font: 600 13.5px/1 var(--m-sans); text-decoration: none; cursor: pointer; transition: background-color 0.25s, color 0.25s, box-shadow 0.25s; }
+  .m-val :is(button, a):hover { background: var(--m-hov); }
+  .m-val :is(button[aria-pressed="true"], button[aria-checked="true"], a[aria-current]) { background: var(--m-ink); color: var(--m-on-ink); box-shadow: none; }
+
+  /* ---------- Fält ---------- */
+  .m-falt { display: grid; gap: 8px; }
+  .m-falt > label, .m-falt > .m-falt-namn { font: 600 10.5px/1.4 var(--m-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-muted); }
+  .m-falt :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select), .m-in { width: 100%; min-height: 44px; padding: 0 16px; border: 0; outline: 0; border-radius: var(--m-r-sm); background: var(--m-falt); box-shadow: inset 0 0 0 1px var(--m-line); color: var(--m-ink); font: 400 14.5px/1.3 var(--m-sans); transition: box-shadow 0.2s; }
+  .m-falt textarea, textarea.m-in { padding: 12px 16px; line-height: 1.45; }
+  .m-falt :is(input, textarea, select):focus, .m-in:focus { box-shadow: inset 0 0 0 2px var(--m-accent); }
+  .m-falt :is(input, textarea)::placeholder, .m-in::placeholder { color: var(--m-muted); }
+  .m-brytare { flex: none; position: relative; width: 46px; height: 28px; padding: 0; border: 0; border-radius: var(--m-r-pill); background: var(--m-line-2); cursor: pointer; transition: background-color 0.3s; }
+  .m-brytare::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 2px 6px var(--m-djup); transition: transform 0.4s var(--m-ease), width 0.2s; }
+  .m-brytare[aria-checked="true"] { background: var(--m-accent); }
+  .m-brytare[aria-checked="true"]::after { transform: translateX(18px); }
+  .m-brytare:focus-visible { outline: 2px solid var(--m-ink); outline-offset: 2px; }
+  .m-brytare:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ---------- Rutan från höger ---------- */
+  .m-skugga { position: fixed; inset: 0; z-index: 60; background: var(--m-skugga); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: m-tona 0.3s both; }
+  .m-ruta { position: fixed; z-index: 61; top: 12px; right: 12px; bottom: 12px; width: min(430px, calc(100vw - 24px)); padding: 28px; border-radius: 24px; background: var(--m-surface); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 90px -20px var(--m-djup); overflow-y: auto; animation: m-in-hoger 0.45s var(--m-ease) both; }
+  .m-ruta-bred { width: min(620px, calc(100vw - 24px)); }
+  .m-rut-huvud { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 26px; }
+  .m-rut-titel { margin: 0; font-family: var(--m-sans); font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.045em; }
+
+  /* ---------- Väntan, besked, rörelse ---------- */
+  .m-vanta { position: relative; overflow: hidden; }
+  .m-vanta::after { content: ""; position: absolute; left: 0; bottom: 0; width: 34%; height: 3px; background: var(--m-accent); animation: m-glid 1.4s var(--m-ease) infinite; }
+  .m-besked { position: fixed; z-index: 90; left: 50%; bottom: 26px; display: flex; align-items: center; gap: 14px; min-height: 50px; max-width: calc(100vw - 24px); padding: 0 20px; border-radius: var(--m-r-pill); background: var(--m-ink); color: var(--m-on-ink); box-shadow: 0 20px 50px -18px var(--m-djup); font: 600 14px/1.3 var(--m-sans); transform: translate(-50%, 0); animation: m-besked 0.45s var(--m-ease) both; }
+  .m-besked:has(button) { padding-right: 8px; }
+  .m-besked button { flex: none; height: 36px; padding: 0 16px; border: 0; border-radius: var(--m-r-pill); background: var(--m-on-ink); color: var(--m-ink); font: 700 13px/1 var(--m-sans); cursor: pointer; }
+  .m-upp { animation: m-upp 0.5s var(--m-ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+}
+
+@keyframes m-puls { 0% { box-shadow: 0 0 0 0 var(--m-ljus); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes m-tona { from { opacity: 0; } }
+@keyframes m-in-hoger { from { opacity: 0; transform: translateX(24px); } }
+@keyframes m-glid { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@keyframes m-besked { from { opacity: 0; transform: translate(-50%, 24px); } }
+@keyframes m-upp { from { opacity: 0; transform: translateY(12px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-upp, .m-prick, .m-skugga, .m-ruta, .m-besked, .m-vanta::after { animation: none; }
+  .m-pill, .m-knapp, .m-knapp-tyst, .m-rund, .m-kort-lyft, .m-brytare::after, .m-sok { transition: none; }
+  .m-pill:hover, .m-knapp:hover, .m-kort-lyft:hover, .m-kryss:hover { transform: none; }
+}
+
+/* ---------- Dashboardens ram (components/newwave/mall/DashRam.tsx) ---------- */
+@layer components {
+  .m-ram { --m-topp: 0px; min-height: 100dvh; background: var(--m-bg); color: var(--m-ink); font-family: var(--m-sans); letter-spacing: 0; }
+  html:has(.m-ram) { scrollbar-gutter: stable; background: var(--m-bg); }
+  .m-ram-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; }
+  .m-ram-yta { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; width: 100%; min-width: 0; margin-inline: auto; padding: 22px clamp(24px, 4vw, 56px) 80px; }
+  .m-ram-yta-bred { max-width: none; padding: 0 0 24px; }
+  .m-ram-yta-bred > .m-ram-topp { padding: 22px clamp(24px, 4vw, 56px) 0; }
+  /* Raden överst: Sök och hoppa, och huvudknappen till höger. */
+  .m-ram-topp { display: flex; align-items: center; gap: 14px; min-height: 44px; margin-bottom: 20px; }
+  .m-ram-sok { flex: 1 1 auto; display: flex; align-items: center; gap: 12px; max-width: 460px; height: 44px; padding: 0 14px 0 16px; border: 0; border-radius: var(--m-r-pill); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); font: 400 14px/1 var(--m-sans); color: var(--m-muted); text-align: left; cursor: pointer; transition: box-shadow 0.2s; }
+  .m-ram-sok:hover { box-shadow: inset 0 0 0 1px var(--m-line-2); }
+  .m-ram-sok svg { flex: none; width: 16px; height: 16px; }
+  .m-ram-sok span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .m-ram-kbd { flex: none; margin-left: auto; padding: 3px 7px; border-radius: 6px; background: var(--m-hov); font: 600 11px/1.3 var(--m-mono); color: var(--m-muted); }
+  .m-ram-topp-hoger { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+  /* Märket: bolagets bokstav eller logga och namnet. */
+  .m-ram-marke { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font: 700 14.5px/1.2 var(--m-sans); color: var(--m-ink); text-decoration: none; }
+  .m-ram-bokstav { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--m-accent); color: var(--m-on-accent); font: 800 13px/1 var(--m-sans); }
+  .m-ram-logga { display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 3px; border-radius: 8px; background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); overflow: hidden; }
+
+  /* Menyn: en spalt till vänster som står still när sidan rullas. */
+  .m-meny-yta { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; min-width: 0; height: 100dvh; padding: 22px 14px 16px; overflow-y: auto; border-right: 1px solid var(--m-line); }
+  .m-meny-topp { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 6px 10px 28px; }
+  .m-meny-stang { display: none; }
+  .m-meny { display: grid; gap: 2px; }
+  .m-meny-grupp { display: grid; }
+  .m-meny-val { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: none; font: 600 14.5px/1.2 var(--m-sans); color: var(--m-ink); text-align: left; text-decoration: none; cursor: pointer; opacity: 0.84; transition: background-color 0.2s, opacity 0.2s; }
+  .m-meny-val:hover { background: var(--m-hov); opacity: 1; }
+  .m-meny-val[aria-current="page"] { background: var(--m-aktiv); box-shadow: 0 0 0 1px var(--m-aktiv-ring); opacity: 1; }
+  .m-meny-grupp[data-aktiv] > .m-meny-val { opacity: 1; }
+  .m-meny-val:focus-visible, .m-meny-barn:focus-visible { outline: 2px solid var(--m-ink); outline-offset: -2px; }
+  .m-meny-namn { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
+  .m-meny-ikon { flex: none; width: 18px; height: 18px; }
+  .m-meny-val[aria-current="page"] .m-meny-ikon, .m-meny-grupp[data-aktiv] > .m-meny-val .m-meny-ikon { color: var(--m-accent); }
+  .m-meny-slut { display: inline-flex; align-items: center; gap: 10px; }
+  .m-meny-pil { flex: none; width: 14px; height: 14px; opacity: 0.45; transition: transform 0.35s var(--m-ease); }
+  .m-meny-val[aria-expanded="true"] .m-meny-pil { transform: rotate(90deg); }
+  .m-meny-barnen { display: grid; padding-bottom: 4px; animation: m-barn-in 0.3s var(--m-ease) backwards; }
+  .m-meny-barn { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 36px; margin-left: 28px; padding: 0 12px; border-radius: 10px; font: 500 14px/1.2 var(--m-sans); color: var(--m-muted); white-space: nowrap; text-decoration: none; transition: background-color 0.2s, color 0.2s; }
+  .m-meny-barn:hover { background: var(--m-hov); color: var(--m-ink); }
+  .m-meny-barn[aria-current="page"] { font-weight: 700; color: var(--m-ink); }
+  .m-meny-barn[aria-current="page"] .m-meny-namn::before { content: ""; flex: none; width: 5px; height: 5px; margin-right: -3px; border-radius: 50%; background: var(--m-accent); box-shadow: 0 0 0 4px var(--m-ljus); }
+  .m-meny-prick { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--m-accent); }
+  .m-meny-tal { font: 600 12px/1 var(--m-sans); font-variant-numeric: tabular-nums; color: var(--m-muted); }
+  .m-meny-fot { position: relative; display: flex; align-items: center; gap: 6px; margin: auto 0 0; padding-top: 18px; }
+
+  /* Kontot nederst i menyn, och rutan över det. */
+  .m-konto { position: relative; flex: 1; min-width: 0; }
+  .m-konto-knapp { display: flex; align-items: center; gap: 11px; width: 100%; min-width: 0; padding: 8px 10px; border: 0; border-radius: 12px; background: none; font: 600 13.5px/1.2 var(--m-sans); color: var(--m-ink); text-align: left; cursor: pointer; transition: background-color 0.2s; }
+  .m-konto-knapp:hover, .m-konto-knapp[aria-expanded="true"] { background: var(--m-hov); }
+  .m-konto-bokstav { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--m-tint); font: 700 12px/1 var(--m-sans); color: var(--m-ink); }
+  .m-konto-ruta { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 40; display: grid; gap: 4px; padding: 18px; border-radius: var(--m-r); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 70px -24px var(--m-djup); animation: m-upp 0.3s var(--m-ease) backwards; }
+  .m-konto-vem { margin: 0; font: 700 15px/1.3 var(--m-sans); overflow-wrap: anywhere; }
+  .m-konto-val { display: grid; gap: 8px; margin-top: 12px; }
+
+  /* Sök och hoppa. */
+  .m-palett { position: fixed; z-index: 70; top: 14vh; left: 50%; width: min(600px, calc(100vw - 24px)); max-height: 66vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line), 0 40px 100px -30px var(--m-djup); transform: translateX(-50%); animation: m-palett-in 0.3s var(--m-ease) both; }
+  .m-palett-falt { flex: none; height: 60px; padding: 0 22px; border: 0; border-bottom: 1px solid var(--m-line); outline: 0; background: none; font: 500 17px/1 var(--m-sans); color: var(--m-ink); }
+  .m-palett-falt::placeholder { color: var(--m-muted); }
+  .m-palett-lista { margin: 0; padding: 8px; overflow-y: auto; list-style: none; }
+  .m-palett-lista button { display: flex; align-items: center; width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: none; font: 600 14.5px/1 var(--m-sans); color: var(--m-ink); text-align: left; cursor: pointer; }
+  .m-palett-lista [aria-selected="true"] button { background: var(--m-hov); }
+  .m-palett-tomt { padding: 14px; color: var(--m-muted); }
+
+  /* Huvudet finns bara på telefon. */
+  .m-ram-huvud { display: none; }
+  .m-ram-huvud-slut { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .m-ram-sokknapp { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--m-ink); cursor: pointer; }
+  .m-ram-sokknapp svg { width: 18px; height: 18px; }
+  .m-ram-menyknapp { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px 0 8px; border: 0; background: none; font: 600 14px/1 var(--m-sans); color: var(--m-ink); cursor: pointer; }
+  .m-ram-streck { display: grid; gap: 4px; }
+  .m-ram-huvud-cta { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--m-accent); color: var(--m-on-accent); }
+  .m-meny-tysta { display: none; }
+  .m-ram-streck::before, .m-ram-streck::after { content: ""; display: block; width: 16px; height: 1.5px; background: currentColor; }
+
+  @media (max-width: 900px) {
+    .m-ram { --m-topp: 58px; }
+    .m-ram-huvud { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 14px; height: var(--m-topp); padding: 0 18px; border-bottom: 1px solid var(--m-line); background: var(--m-bg); }
+    .m-ram-layout { grid-template-columns: minmax(0, 1fr); }
+    .m-ram-yta { padding: 16px 18px 72px; }
+    .m-ram-yta-bred > .m-ram-topp { padding: 16px 18px 0; }
+    .m-ram-topp { display: none; }
+    .m-meny-tysta { display: grid; gap: 8px; margin-top: 18px; }
+    .m-meny-yta { display: none; }
+    .m-meny-yta[data-oppen] { position: fixed; inset: 0; z-index: 80; display: flex; align-self: stretch; height: auto; padding: 0 14px 16px; border: 0; background: var(--m-bg); overscroll-behavior: contain; animation: m-upp 0.3s var(--m-ease) backwards; }
+    .m-meny-topp { position: sticky; top: 0; z-index: 1; flex: none; height: var(--m-topp); margin: 0 -14px 14px; padding: 0 18px; border-bottom: 1px solid var(--m-line); background: var(--m-bg); }
+    .m-meny-stang { display: block; min-height: 40px; padding: 0; border: 0; background: none; font: 600 14px/1 var(--m-sans); color: var(--m-ink); cursor: pointer; }
+    .m-meny-val { height: 48px; font-size: 16px; }
+    .m-meny-barn { height: 42px; font-size: 15.5px; }
+  }
+  @media (min-width: 901px) {
+    .m-ram-cta-text { display: inline; }
+  }
+}
+
+@keyframes m-barn-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes m-palett-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-meny-barnen, .m-konto-ruta, .m-palett, .m-meny-yta[data-oppen] { animation: none; }
+  .m-meny-pil { transition: none; }
+}

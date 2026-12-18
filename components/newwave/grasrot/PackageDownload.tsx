@@ -20,12 +20,12 @@ export function PackageDownload({ href, name }: { href: string; name: string }) 
     }
   };
   return (
-    <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
-      <button type="button" onClick={download} disabled={state === "busy"} aria-busy={state === "busy"} className="nw-btn nw-club-btn inline-flex items-center gap-2 disabled:opacity-80">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button type="button" onClick={download} disabled={state === "busy"} aria-busy={state === "busy"} className="m-knapp bg-[var(--m-stor-ink)] text-[var(--m-stor-bg)] disabled:opacity-80">
         {state === "busy" ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> : null}
-        {state === "busy" ? "Bygger paketet …" : "Ladda ner (zip)"}
+        {state === "busy" ? "Bygger paketet …" : "Ladda ner · zip"}
       </button>
-      <p role="status" className="text-[12px] text-white/70">
+      <p role="status" className="text-[13px] text-[var(--m-stor-dam)]">
         {state === "busy" ? "Tar upp till en halv minut första gången" : state === "error" ? "Det gick inte – försök igen" : ""}
       </p>
     </div>
@@ -43,7 +43,7 @@ export function CopyButton({ text, label = "Kopiera" }: { text: string; label?: 
           setTimeout(() => setDone(false), 1600);
         })
       }
-      className="nw-hit shrink-0 text-[12.5px] font-medium text-[var(--nw-ink)] underline decoration-[var(--nw-line)] underline-offset-4 hover:decoration-[var(--nw-ink)]"
+      className="m-knapp-tyst m-liten shrink-0"
     >
       {done ? "Kopierat ✓" : label}
     </button>

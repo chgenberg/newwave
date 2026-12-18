@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { OrderStep } from "@/components/newwave/shop/QuoteActions";
+import { Punkter, Ruta } from "@/components/newwave/mall/Ruta";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { LineMock } from "@/components/newwave/shop/ProductMock";
+import { OrderStep } from "@/components/newwave/shop/QuoteActions";
+import { StatusPill } from "@/components/newwave/shop/QuoteParts";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { colorName } from "@/lib/newwave/colors";
 import { METHOD_INFO, placementRows } from "@/lib/newwave/marking";
@@ -11,88 +14,123 @@ import { fmtDay, sek, type QuoteStatus } from "@/lib/newwave/reseller";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ordrar · New Waves dashboard" };
 
-const COLUMNS: { status: QuoteStatus; title: string; text: string; action?: { action: "produce" | "deliver"; label: string } }[] = [
-  { status: "godkänd", title: "Att starta", text: "Godkända av kunden", action: { action: "produce", label: "Starta produktion" } },
-  { status: "produktion", title: "I produktion", text: "Tryck och packning", action: { action: "deliver", label: "Markera levererad" } },
-  { status: "levererad", title: "Levererat", text: "Klart att fakturera" },
+const COLUMNS: { status: QuoteStatus; id: string; title: string; action?: { action: "produce" | "deliver"; label: string } }[] = [
+  { status: "godkänd", id: "att-starta", title: "Att starta", action: { action: "produce", label: "Starta produktion" } },
+  { status: "produktion", id: "produktion", title: "I produktion", action: { action: "deliver", label: "Markera levererad" } },
+  { status: "levererad", id: "levererat", title: "Levererat" },
 ];
 
-export default async function NwOrdrar() {
-  const live = await hubLive();
-  const clubUnits = live.clubs.reduce((s, r) => s + r.stats.sold, 0);
+const KOLUMNER = "lg:grid-cols-[minmax(0,1fr)_220px_140px_120px_200px]";
+
+export default async function NwOrdrar({ searchParams }: { searchParams: Promise<{ visa?: string }> }) {
+  const [{ visa }, live] = await Promise.all([searchParams, hubLive()]);
+  const vald = COLUMNS.find((c) => c.id === visa);
+  const orders = live.orders.filter((q) => COLUMNS.some((c) => c.status === q.status) && (!vald || q.status === vald.status));
+  // Samma ordning som tavlan hade: att starta först, sedan i produktion och levererat.
+  orders.sort((a, b) => COLUMNS.findIndex((c) => c.status === a.status) - COLUMNS.findIndex((c) => c.status === b.status));
 
   return (
-    <div className="nw-page">
-      <h1 className="nw-club-heading text-[26px] leading-tight text-[var(--club)] sm:text-[30px]">Ordrar</h1>
-      <p className="mt-1 text-[14.5px] text-[var(--nw-muted)]">Allt som ska tryckas, från återförsäljarnas webbshoppar och klubbarnas butiker. Tryckfiler och storlekar följer med varje order.</p>
+    <div className="m-sida">
+      <Sidhuvud oga="Produktion" titel="Ordrar" />
 
-      <Link href="/newwave/new-wave/klubbar" className="mt-6 flex items-center gap-4 rounded-[var(--nw-radius)] bg-[var(--nw-soft)] p-4 transition-colors hover:bg-[var(--nw-soft-2)] sm:p-5">
-        <span className="nw-club-heading grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--club)] text-[14px] text-white">K</span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-semibold text-[var(--nw-ink)]">Klubbmerch via Intersport</p>
-          <p className="text-[13px] text-[var(--nw-muted)]">Trycks styckvis när någon köper. {clubUnits} sålda plagg från {live.stats.clubsLive} klubbutiker hittills.</p>
+      <div className="m-verktyg">
+        <nav className="m-filter max-w-full flex-nowrap overflow-x-auto" aria-label="Filtrera ordrar">
+          <Link href="/newwave/new-wave/ordrar" aria-current={vald ? undefined : "page"} className="whitespace-nowrap">
+            Alla <small>{live.orders.filter((q) => COLUMNS.some((c) => c.status === q.status)).length}</small>
+          </Link>
+          {COLUMNS.map((c) => (
+            <Link key={c.id} href={`/newwave/new-wave/ordrar?visa=${c.id}`} aria-current={vald?.id === c.id ? "page" : undefined} className="whitespace-nowrap">
+              {c.title} <small>{live.orders.filter((q) => q.status === c.status).length}</small>
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <Kort>
+        <div className={`m-rad m-th hidden lg:grid ${KOLUMNER}`}>
+          <span>Kund</span>
+          <span>Produkter</span>
+          <span>Belopp</span>
+          <span>Status</span>
+          <span />
         </div>
-        <span className="shrink-0 text-[var(--nw-muted)]">→</span>
-      </Link>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        {COLUMNS.map((col) => {
-          const orders = live.orders.filter((q) => q.status === col.status);
-          return (
-            <section key={col.status} className="min-w-0 rounded-[var(--nw-radius)] border border-[var(--nw-line)] bg-white p-3">
-              <div className="flex items-baseline justify-between px-1.5 pb-3 pt-1">
-                <div>
-                  <h2 className="text-[15px] font-semibold text-[var(--nw-ink)]">{col.title}</h2>
-                  <p className="text-[12px] text-[var(--nw-muted)]">{col.text}</p>
-                </div>
-                <span className="grid h-6 min-w-6 place-items-center rounded-full bg-[var(--nw-soft)] px-2 text-[12px] font-semibold">{orders.length}</span>
-              </div>
-              <ul className="grid gap-2 md:grid-cols-2 lg:grid-cols-1">
-                {orders.map((q) => (
-                  <li key={q.id} className="rounded-2xl bg-[var(--nw-soft)] p-3">
-                    <div className="flex items-start gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={q.lines[0]?.logo} alt="" className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-1" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-semibold text-[var(--nw-ink)]">{q.company.name}</p>
-                        <p className="truncate text-[12px] text-[var(--nw-muted)]">
-                          {q.id} · via {q.reseller}
-                        </p>
+        {orders.length ? (
+          <ul>
+            {orders.map((q, i) => {
+              const col = COLUMNS.find((c) => c.status === q.status)!;
+              const st = q.lines.reduce((s, l) => s + l.qty, 0);
+              const metoder = [...new Set(q.lines.flatMap((l) => [l.design, ...(l.design.extra ?? [])].map((d) => METHOD_INFO[d.method].label)))].join(", ");
+              return (
+                <li key={q.id} className={`m-rad grid-cols-[minmax(0,1fr)] gap-y-3 py-4 ${i === 0 ? "max-lg:border-t-0" : ""} ${KOLUMNER}`}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {q.lines[0]?.logo ? (
+                      <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={q.lines[0].logo} alt="" />
+                      </span>
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-semibold">{q.company.name}</div>
+                      <div className="m-dam truncate">
+                        {q.id} · via {q.reseller}
                       </div>
                     </div>
-                    <div className="mt-3 flex gap-1.5">
-                      {q.lines.slice(0, 4).map((l, i) => (
-                        <LineMock key={i} line={l} className="h-14 w-14 rounded-lg" />
+                    <span className="lg:hidden">
+                      <StatusPill status={q.status} label={col.title} />
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex gap-1.5">
+                      {q.lines.slice(0, 4).map((l, j) => (
+                        <LineMock key={j} line={l} className="h-12 w-12 rounded-[var(--m-r-sm)]" />
                       ))}
                     </div>
-                    <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">
-                      {q.lines.reduce((s, l) => s + l.qty, 0)} st ·{" "}
-                      {[...new Set(q.lines.flatMap((l) => [l.design, ...(l.design.extra ?? [])].map((d) => METHOD_INFO[d.method].label)))].join(", ")}
-                    </p>
-                    <details className="group mt-2">
-                      <summary className="nw-hit cursor-pointer list-none text-[12.5px] font-medium text-[var(--nw-ink)] underline decoration-[var(--nw-line)] underline-offset-4 [&::-webkit-details-marker]:hidden">Tryckunderlag</summary>
-                      <ul className="mt-2 flex flex-col gap-3">
-                        {q.lines.map((l, i) => {
+                    <div className="m-dam mt-1.5 truncate text-[12.5px]">
+                      {st} st · {metoder}
+                    </div>
+                  </div>
+                  <div className="text-[13.5px]">
+                    <div className="m-num whitespace-nowrap font-semibold">{sek(q.costSek)}</div>
+                    {q.needBy ? (
+                      <div className="m-dam whitespace-nowrap">
+                        {q.status === "levererad" ? "önskat" : "leverans"} {fmtDay(q.needBy)}
+                      </div>
+                    ) : null}
+                  </div>
+                  <span className="hidden lg:block">
+                    <StatusPill status={q.status} label={col.title} />
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                    {col.action ? <OrderStep id={q.id} action={col.action.action} label={col.action.label} dark={q.status === "godkänd"} /> : null}
+                    <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Tryckunderlag för ${q.company.name}` }} titel="Tryckunderlag" bred>
+                      <p className="m-dam -mt-4 mb-5">
+                        {q.company.name} · {q.id}
+                      </p>
+                      <ul className="grid gap-[14px]">
+                        {q.lines.map((l, j) => {
                           const p = nwProduct(l.productId);
                           if (!p) return null;
                           return (
-                            <li key={i} className="rounded-xl bg-white p-2.5 text-[12px]">
-                              <p className="font-semibold text-[var(--nw-ink)]">
+                            <li key={j} className="m-kort p-5">
+                              <p className="font-semibold">
                                 {l.name} · {colorName(l.color)} · {l.qty} st
                               </p>
-                              <ul className="mt-1 text-[var(--nw-muted)]">
+                              <dl className="m-uppgifter mt-3">
                                 {placementRows(p, l.design).map((r) => (
-                                  <li key={r.label}>
-                                    {r.label}: {r.zone}, {r.method.toLowerCase()}, {r.colors}, {r.size}
-                                  </li>
+                                  <div key={r.label}>
+                                    <dt>{r.label}</dt>
+                                    <dd className="text-[14px]">
+                                      {r.zone}, {r.method.toLowerCase()}, {r.colors}, {r.size}
+                                    </dd>
+                                  </div>
                                 ))}
-                              </ul>
+                              </dl>
                               {l.proofs?.length ? (
-                                <div className="mt-2 flex gap-1.5">
+                                <div className="mt-3 flex flex-wrap gap-2">
                                   {l.proofs.map((pr) => (
-                                    <a key={pr.image} href={pr.image} target="_blank" rel="noreferrer" title={pr.label}>
+                                    <a key={pr.image} href={pr.image} target="_blank" rel="noreferrer" title={pr.label} className="m-bild h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
                                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                                      <img src={pr.image} alt={pr.label} className="h-12 w-12 rounded-md bg-[var(--nw-soft)] object-cover" />
+                                      <img src={pr.image} alt={pr.label} />
                                     </a>
                                   ))}
                                 </div>
@@ -101,22 +139,16 @@ export default async function NwOrdrar() {
                           );
                         })}
                       </ul>
-                    </details>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                      <div className="text-[12.5px]">
-                        <p className="whitespace-nowrap font-semibold text-[var(--nw-ink)]">{sek(q.costSek)}</p>
-                        {q.needBy ? <p className="whitespace-nowrap text-[var(--nw-muted)]">{col.status === "levererad" ? "önskat" : "leverans"} {fmtDay(q.needBy)}</p> : null}
-                      </div>
-                      {col.action ? <OrderStep id={q.id} action={col.action.action} label={col.action.label} dark={col.status === "godkänd"} /> : null}
-                    </div>
-                  </li>
-                ))}
-                {!orders.length ? <li className="rounded-2xl border border-dashed border-[var(--nw-line)] p-5 text-center md:col-span-2 lg:col-span-1 text-[13px] text-[var(--nw-muted)]">Inget här</li> : null}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+                    </Ruta>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="m-tomt">Inget här.</p>
+        )}
+      </Kort>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { listProducts } from "@/lib/intersport";
 import { ASA_IF } from "@/lib/newwave/club";
 import { NW_CATALOG, seasonLabel } from "@/lib/newwave/catalog";
 import { splitTitle } from "@/lib/newwave/clubCollection";
+import { Pil } from "../../mall";
 
 export const dynamic = "force-dynamic";
 
@@ -48,71 +49,69 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   ];
 
   return (
-    <div className="nw-page">
-      <Link href="/newwave/klubb/webshop" className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
-        ← Webshop
-      </Link>
-
-      <div className="mt-4">
-        <ProductDetail
-          studio={
-            cid
-              ? {
-                  productId: cid,
-                  art: { light: localPath(p.printFileUrl), label: "klubbens motiv" },
-                  initial: p.custom?.design,
-                  color: p.custom?.color,
-                  brandColor: CLUB.palette[0]?.hex,
-                  target: { kind: "shop", clubId: ASA_IF.id, shopProductId: p.id },
-                  wordmarkClub: ASA_IF,
-                }
-              : undefined
-          }
-          title={`${slogan} · ${product}`}
-          images={p.images}
-          printUrl={localPath(p.printFileUrl)}
-          sizes={p.sizes}
-          shopUrl={`${CLUB.intersportShopUrl}?drop=${p.dropId}`}
-          header={
-            <>
-              <p className="text-[12.5px] text-[var(--nw-muted)]">
-                {product} · {p.signal}
-              </p>
-              <h1 className="nw-club-heading mt-1 text-[28px] leading-[1.05] text-[var(--club)] [overflow-wrap:anywhere] sm:text-[34px]">{slogan}</h1>
-              <p className="mt-2 text-[20px] font-semibold text-[var(--nw-ink)]">{p.priceSek} kr</p>
-              <p className="mt-3 text-[14.5px] leading-relaxed text-[var(--nw-muted)]">{p.description}</p>
-              <p className="mt-2 text-[13px] font-medium text-[var(--nw-ink)]">Varje köp stöttar {ASA_IF.name}.</p>
-            </>
-          }
-          details={
-            <dl className="mt-6 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)] text-[13.5px]">
-              {facts.map(([k, v]) => (
-                <div key={k} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 py-2.5">
-                  <dt className="text-[var(--nw-muted)]">{k}</dt>
-                  <dd className="text-[var(--nw-ink)] [overflow-wrap:anywhere]">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          }
-        />
-      </div>
+    <div className="m-sida">
+      <ProductDetail
+        studio={
+          cid
+            ? {
+                productId: cid,
+                art: { light: localPath(p.printFileUrl), label: "klubbens motiv" },
+                initial: p.custom?.design,
+                color: p.custom?.color,
+                brandColor: CLUB.palette[0]?.hex,
+                target: { kind: "shop", clubId: ASA_IF.id, shopProductId: p.id },
+                wordmarkClub: ASA_IF,
+              }
+            : undefined
+        }
+        title={`${slogan} · ${product}`}
+        images={p.images}
+        printUrl={localPath(p.printFileUrl)}
+        sizes={p.sizes}
+        shopUrl={`${CLUB.intersportShopUrl}?drop=${p.dropId}`}
+        header={
+          <>
+            <p className="m-oga">
+              {product} · {p.signal}
+            </p>
+            <h1 className="m-rubrik [overflow-wrap:anywhere]">{slogan}</h1>
+            <p className="m-tal mt-5">{p.priceSek} kr</p>
+            <p className="m-dam mt-4 text-[14.5px] leading-relaxed">{p.description}</p>
+          </>
+        }
+        details={
+          <dl className="m-uppgifter mt-6">
+            {facts.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd className="text-[14px]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        }
+      />
 
       {more.length ? (
-        <section className="mt-12">
-          <h2 className="nw-club-heading text-[18px] text-[var(--club)]">{same.length ? "Fler i samma kollektion" : "Mer i butiken"}</h2>
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <section className="mt-6 grid gap-[14px]">
+          <h2 className="m-rubrik2">{same.length ? "Fler i samma kollektion" : "Mer i butiken"}</h2>
+          <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-4">
             {more.map((x) => {
               const n = splitTitle(x.title);
               const img = x.images.find((i) => i.kind === "foto") ?? x.images[0];
               return (
                 <li key={x.id} className="min-w-0">
-                  <Link href={`/newwave/klubb/webshop/${x.id}`} className="group block">
-                    <div className="aspect-[3/4] overflow-hidden rounded-2xl bg-white ring-1 ring-[var(--nw-line)]">
+                  <Link href={`/newwave/klubb/webshop/${x.id}`} className="m-kort m-kort-lyft group flex h-full flex-col p-3">
+                    <span className="m-bild aspect-[3/4] w-full">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img.url} alt={img.alt} className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]" />
-                    </div>
-                    <p className="mt-2 truncate text-[12px] text-[var(--nw-muted)]">{n.name}</p>
-                    <p className="truncate text-[13.5px] font-medium text-[var(--nw-ink)]">{x.priceSek} kr</p>
+                      <img src={img.url} alt={img.alt} className="p-2" />
+                    </span>
+                    <span className="mt-3 flex items-end justify-between gap-2 px-1 pb-1">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[14px] font-semibold">{n.name}</span>
+                        <span className="m-dam block">{x.priceSek} kr</span>
+                      </span>
+                      <Pil className="group-hover:bg-[var(--m-ink)] group-hover:text-[var(--m-on-ink)] group-hover:shadow-none" />
+                    </span>
                   </Link>
                 </li>
               );

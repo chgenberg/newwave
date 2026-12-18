@@ -33,6 +33,12 @@ const OPEN = [
   "/api/v1/craft/sasong/kor",
   "/api/v1/hub/",
   "/api/v1/poc/rensa",
+  // Det delade klubbmaterialet: länken är signerad och visar bara det som är godkänt (lib/poc/material.ts).
+  "/material/",
+  "/api/v1/material/",
+  // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
+  "/forslag/",
+  "/api/v1/forslag/",
 ];
 
 /** Bilderna i public: bildoptimeringen hämtar dem internt utan besökarens cookie, och delningsbilden ska synas i chattar. Filmerna kräver lösenordet. */

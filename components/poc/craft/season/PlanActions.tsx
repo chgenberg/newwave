@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Kryss } from "@/components/newwave/mall/Ruta";
 
 /** "Publicera nu" och "Ta bort" för en plan som inte publicerats. */
 export function PlanActions({ id, canRun, canDelete }: { id: string; canRun: boolean; canDelete: boolean }) {
@@ -27,20 +28,20 @@ export function PlanActions({ id, canRun, canDelete }: { id: string; canRun: boo
   };
 
   return (
-    <div className="flex flex-col items-start gap-1 sm:items-end">
-      <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex items-center gap-2">
         {canRun ? (
-          <button type="button" disabled={!!busy} onClick={() => call("run")} className="nw-btn h-9 px-3.5 text-[13px] disabled:opacity-50">
+          <button type="button" disabled={!!busy} onClick={() => call("run")} className="m-knapp-tyst m-liten">
             {busy === "run" ? "Publicerar…" : "Publicera nu"}
           </button>
         ) : null}
         {canDelete ? (
-          <button type="button" disabled={!!busy} onClick={() => call("delete")} className="nw-btn nw-btn-ghost h-9 px-3.5 text-[13px] disabled:opacity-50">
-            {busy === "delete" ? "Tar bort…" : "Ta bort"}
+          <button type="button" disabled={!!busy} onClick={() => call("delete")} className="m-rund m-kryss disabled:opacity-50" aria-label={busy === "delete" ? "Tar bort…" : "Ta bort planen"} title="Ta bort planen">
+            <Kryss />
           </button>
         ) : null}
       </div>
-      {error ? <p className="text-[12.5px] text-[#9B1C1C]">{error}</p> : null}
+      {error ? <p className="m-fel max-w-[36ch] text-right">{error}</p> : null}
     </div>
   );
 }

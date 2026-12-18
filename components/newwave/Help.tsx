@@ -35,7 +35,8 @@ export function openHelp() {
  * Frågetecknet längst ner till höger. Öppnar hjälpen i nederkanten: tre saker att prova i ingången, som bockas av när
  * man varit där, nästa led i kedjan och förklaringen till sidan man står på.
  */
-export function HelpButton({ portal }: { portal: PortalId }) {
+/** `knapp={false}`: utan frågetecknet i hörnet; hjälpen öppnas då med `openHelp()` (kontots ruta i menyn). */
+export function HelpButton({ portal, knapp = true }: { portal: PortalId; knapp?: boolean }) {
   const pathname = usePathname();
   const guide = GUIDES[portal];
   const page = PAGE_HELP.find((h) => h.path === pathname);
@@ -74,7 +75,7 @@ export function HelpButton({ portal }: { portal: PortalId }) {
   const done = seen ? guide.steps.filter((s) => seen.includes(s.href)).length : guide.steps.length;
   const all = done === guide.steps.length;
   // Designstudion fyller skärmen och har egna knappar i hörnet; hjälpen nås där från menyn.
-  const hidden = pathname.endsWith("/designa");
+  const hidden = !knapp || pathname.endsWith("/designa");
 
   return (
     <>

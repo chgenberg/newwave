@@ -16,8 +16,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-const chip =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--nw-line)] bg-white px-3.5 text-[13px] font-medium text-[var(--nw-ink)] transition-colors hover:border-[var(--nw-ink)]";
+const chip = "m-knapp-tyst m-liten shrink-0";
 
 function Copy({ text, label = "Kopiera text" }: { text: string | (() => string); label?: string }) {
   const [done, setDone] = useState(false);
@@ -47,12 +46,12 @@ function Download({ href, name, label = "Ladda ner" }: { href?: string | null; n
 }
 
 const Wait = ({ className, text }: { className: string; text: string }) => (
-  <div className={`grid animate-pulse place-items-center bg-[var(--nw-soft)] px-4 text-center text-[12.5px] text-[var(--nw-muted)] ${className}`}>{text}</div>
+  <div className={`m-vanta grid place-items-center bg-[var(--m-tint)] px-4 text-center text-[12.5px] text-[var(--m-muted)] ${className}`}>{text}</div>
 );
 
 function Avatar({ club, size = 32 }: { club: PackClub; size?: number }) {
   return (
-    <span className="grid shrink-0 place-items-center overflow-hidden rounded-full border border-[var(--nw-line)] bg-white" style={{ width: size, height: size }}>
+    <span className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--m-surface)] shadow-[inset_0_0_0_1px_var(--m-line)]" style={{ width: size, height: size }}>
       <img src={club.logo} alt="" className="h-[70%] w-[70%] object-contain" />
     </span>
   );
@@ -65,7 +64,7 @@ function More({ text, lines = 4 }: { text: string; lines?: number }) {
     <>
       <span className={`whitespace-pre-line [overflow-wrap:anywhere] ${open || !long ? "" : lines === 3 ? "line-clamp-3" : "line-clamp-4"}`}>{text}</span>
       {long && !open ? (
-        <button type="button" className="nw-hit text-[var(--nw-muted)]" onClick={() => setOpen(true)}>
+        <button type="button" className="nw-hit text-[var(--m-muted)]" onClick={() => setOpen(true)}>
           mer
         </button>
       ) : null}
@@ -80,14 +79,14 @@ function Social({ club, slogan, content, assets, photos }: { club: PackClub; slo
   return (
     <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_200px]">
       <div className="min-w-0">
-        <article className="overflow-hidden rounded-2xl border border-[var(--nw-line)] bg-white">
+        <article className="m-kort overflow-hidden">
           <header className="flex items-center gap-2.5 px-3 py-2.5">
             <Avatar club={club} />
-            <p className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[var(--nw-ink)]">{club.handle}</p>
-            <span className="text-[12px] text-[var(--nw-faint)]">Instagram</span>
+            <div className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{club.handle}</div>
+            <span className="m-oga-utan">Instagram</span>
           </header>
           {assets ? <img src={assets.feed} alt={slogan} className="aspect-[4/5] w-full object-cover" /> : <Wait className="aspect-[4/5] w-full" text="Inlägget byggs…" />}
-          <p className="px-3 pb-3 pt-2.5 text-[13.5px] leading-snug text-[var(--nw-ink)]">
+          <p className="px-3 pb-3 pt-2.5 text-[13.5px] leading-snug">
             <span className="font-semibold">{club.handle}</span> <More text={content.instagram.caption} />
             <span className="mt-1 block text-[13px] text-[#00376B] [overflow-wrap:anywhere]">{tags}</span>
           </p>
@@ -99,15 +98,15 @@ function Social({ club, slogan, content, assets, photos }: { club: PackClub; slo
       </div>
 
       <div className="min-w-0">
-        <article className="overflow-hidden rounded-2xl border border-[var(--nw-line)] bg-white">
+        <article className="m-kort overflow-hidden">
           <header className="flex items-center gap-2.5 px-3 pt-3">
             <Avatar club={club} size={36} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13.5px] font-semibold text-[var(--nw-ink)]">{club.name}</p>
-              <p className="text-[12px] text-[var(--nw-faint)]">Facebook · Nu</p>
+              <div className="truncate text-[13.5px] font-semibold">{club.name}</div>
+              <p className="m-oga-utan">Facebook · Nu</p>
             </div>
           </header>
-          <p className="px-3 py-2.5 text-[13.5px] leading-snug text-[var(--nw-ink)]">
+          <p className="px-3 py-2.5 text-[13.5px] leading-snug">
             <More text={content.facebook.post} lines={3} />
           </p>
           <div className="relative">
@@ -122,7 +121,7 @@ function Social({ club, slogan, content, assets, photos }: { club: PackClub; slo
       </div>
 
       <div className="mx-auto w-[200px] md:mx-0">
-        <div className="relative aspect-[9/16] overflow-hidden rounded-[26px] border border-[var(--nw-line)] bg-black">
+        <div className="relative aspect-[9/16] overflow-hidden rounded-[26px] bg-[var(--m-stor-bg)] shadow-[inset_0_0_0_1px_var(--m-line)]">
           {assets ? <img src={assets.story} alt={`Story ${slogan}`} className="h-full w-full object-cover" /> : <Wait className="h-full w-full" text="Storyn byggs…" />}
           <div className="absolute inset-x-3 top-2.5 h-[3px] overflow-hidden rounded-full bg-white/35">
             <div className="h-full w-1/3 bg-white" />
@@ -132,25 +131,25 @@ function Social({ club, slogan, content, assets, photos }: { club: PackClub; slo
             <span className="text-[11.5px] font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,.5)]">{club.handle}</span>
           </div>
         </div>
-        <p className="mt-2 text-[12.5px] text-[var(--nw-muted)]">Story · Reels · TikTok</p>
+        <p className="m-oga-utan mt-2.5">Story · Reels · TikTok</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Download href={assets?.story} name="story-9x16.png" label="Bild 9:16" />
         </div>
       </div>
 
       {content.tiktok ? (
-        <section className="rounded-2xl bg-[var(--nw-soft)] p-4 md:col-span-3">
-          <p className="nw-kicker">Kort film · Reels och TikTok</p>
-          <p className="mt-1.5 text-[14px] font-medium text-[var(--nw-ink)]">{content.tiktok.hook}</p>
-          <ol className="mt-2 grid gap-1.5 text-[13px] text-[var(--nw-muted)] sm:grid-cols-2">
+        <section className="m-kort p-5 md:col-span-3">
+          <p className="m-oga">Kort film · Reels och TikTok</p>
+          <p className="mt-3 text-[15px] font-semibold">{content.tiktok.hook}</p>
+          <ol className="m-dam mt-2 grid gap-1.5 sm:grid-cols-2">
             {content.tiktok.script.map((s, i) => (
               <li key={i} className="flex gap-2">
-                <span className="font-medium text-[var(--nw-ink)]">{i + 1}.</span>
+                <span className="font-semibold text-[var(--m-ink)]">{i + 1}.</span>
                 <span className="[overflow-wrap:anywhere]">{s}</span>
               </li>
             ))}
           </ol>
-          <div className="mt-3">
+          <div className="mt-4">
             <Copy text={`${content.tiktok.hook}\n\n${content.tiktok.script.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\n${content.tiktok.caption}`} label="Kopiera manus" />
           </div>
         </section>
@@ -165,31 +164,31 @@ function Site({ club, slogan, content, assets, shopUrl }: { club: PackClub; slog
   const host = club.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
   return (
     <div>
-      <div className="overflow-hidden rounded-2xl border border-[var(--nw-line)] bg-white">
-        <div className="flex items-center gap-3 border-b border-[var(--nw-line)] bg-[var(--nw-soft)] px-3 py-2">
+      <div className="m-kort overflow-hidden">
+        <div className="flex items-center gap-3 border-b border-[var(--m-line)] bg-[var(--m-tint)] px-3 py-2">
           <span className="flex gap-1.5" aria-hidden>
             {["#FF5F57", "#FEBC2E", "#28C840"].map((c) => (
               <span key={c} className="h-2.5 w-2.5 rounded-full" style={{ background: c }} />
             ))}
           </span>
-          <span className="min-w-0 flex-1 truncate rounded-full bg-white px-3 py-1 text-center text-[12px] text-[var(--nw-muted)]">{host}</span>
+          <span className="min-w-0 flex-1 truncate rounded-full bg-[var(--m-surface)] px-3 py-1 text-center text-[12px] text-[var(--m-muted)]">{host}</span>
         </div>
         <div className="flex items-center gap-4 px-4 py-3">
           <img src={club.logo} alt="" className="h-8 w-auto" />
-          <p className="nw-club-heading min-w-0 flex-1 truncate text-[15px] text-[var(--club)]">{club.name}</p>
-          <nav className="hidden gap-4 text-[12.5px] text-[var(--nw-muted)] sm:flex" aria-hidden>
+          <div className="nw-club-heading min-w-0 flex-1 truncate text-[15px] text-[var(--club)]">{club.name}</div>
+          <nav className="hidden gap-4 text-[12.5px] text-[var(--m-muted)] sm:flex" aria-hidden>
             <span>Fotboll</span>
             <span>Pingis</span>
             <span>Innebandy</span>
-            <span className="font-medium text-[var(--nw-ink)]">Butik</span>
+            <span className="font-medium text-[var(--m-ink)]">Butik</span>
           </nav>
         </div>
         {assets ? <img src={assets.banner} alt={banner.altText} className="aspect-[1920/600] w-full object-cover" /> : <Wait className="aspect-[1920/600] w-full" text="Bannern byggs…" />}
         <div className="px-4 py-5 sm:px-6">
-          <p className="text-[12px] text-[var(--nw-faint)]">Nyhet · Idag</p>
+          <p className="m-oga-utan">Nyhet · Idag</p>
           <h3 className="nw-club-heading mt-1 text-[20px] leading-tight text-[var(--club)] [overflow-wrap:anywhere]">{banner.headline}</h3>
-          {banner.subline ? <p className="mt-1 text-[14px] font-medium text-[var(--nw-ink)]">{banner.subline}</p> : null}
-          <p className="mt-2 whitespace-pre-line text-[13.5px] leading-relaxed text-[var(--nw-muted)] [overflow-wrap:anywhere]">{notice}</p>
+          {banner.subline ? <p className="mt-1 text-[14px] font-medium">{banner.subline}</p> : null}
+          <p className="m-dam mt-2 whitespace-pre-line leading-relaxed [overflow-wrap:anywhere]">{notice}</p>
           {shopUrl ? (
             <a href={shopUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13.5px] font-medium text-[var(--club)] underline underline-offset-4">
               Till klubbens butik →
@@ -197,7 +196,7 @@ function Site({ club, slogan, content, assets, shopUrl }: { club: PackClub; slog
           ) : null}
         </div>
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Download href={assets?.banner} name="hemsidebanner-1920x600.png" label="Banner 1920×600" />
         <Copy text={`${banner.headline}\n${banner.subline}\n\n${notice}`} label="Kopiera nyhetsnotisen" />
         <Copy text={banner.altText} label="Kopiera alt-text" />
@@ -232,14 +231,14 @@ function Mail({ club, slogan, content, assets, products, shopUrl }: { club: Pack
   };
   return (
     <div>
-      <div className="overflow-hidden rounded-2xl border border-[var(--nw-line)] bg-white">
-        <dl className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-[var(--nw-line)] px-4 py-3 text-[13px]">
-          <dt className="text-[var(--nw-faint)]">Från</dt>
-          <dd className="truncate text-[var(--nw-ink)]">{club.name}</dd>
-          <dt className="text-[var(--nw-faint)]">Till</dt>
-          <dd className="truncate text-[var(--nw-ink)]">Utskickslistan – medlemmar, föräldrar och supportrar</dd>
-          <dt className="text-[var(--nw-faint)]">Ämne</dt>
-          <dd className="font-medium text-[var(--nw-ink)] [overflow-wrap:anywhere]">{content.newsletter.subject}</dd>
+      <div className="m-kort overflow-hidden">
+        <dl className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 border-b border-[var(--m-line)] px-5 py-4 text-[13.5px]">
+          <dt className="m-oga-utan">Från</dt>
+          <dd className="truncate">{club.name}</dd>
+          <dt className="m-oga-utan">Till</dt>
+          <dd className="truncate">Utskickslistan – medlemmar, föräldrar och supportrar</dd>
+          <dt className="m-oga-utan">Ämne</dt>
+          <dd className="font-semibold [overflow-wrap:anywhere]">{content.newsletter.subject}</dd>
         </dl>
         <iframe
           title={`Nyhetsbrevet ${content.newsletter.subject}`}
@@ -252,27 +251,26 @@ function Mail({ club, slogan, content, assets, products, shopUrl }: { club: Pack
           }}
         />
       </div>
-      <div className="mt-2.5 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Copy text={full} label="Kopiera HTML-mallen" />
         <button type="button" className={chip} onClick={save}>
           Ladda ner .html
         </button>
         <Copy text={`${content.newsletter.subject}\n\n${content.newsletter.body}`} label="Kopiera ämnesrad och text" />
       </div>
-      <p className="mt-2 text-[12.5px] text-[var(--nw-faint)]">Mallen fungerar i Mailchimp, Brevo och de flesta e-postverktyg. Klistra in som HTML.</p>
     </div>
   );
 }
 
 function Files({ slogan, assets, photos, printUrl }: { slogan: string; assets: PackAssets | null; photos: PackPhoto[] | null; printUrl?: string }) {
   const figure = "min-w-0";
-  const img = "w-full rounded-xl bg-[var(--nw-soft)] object-cover";
+  const img = "w-full rounded-[var(--m-r-sm)] bg-[var(--m-tint)] object-cover";
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {photos === null ? (
         <>
-          <Wait className="aspect-[2/3] rounded-xl" text="Fotografen tar bilderna…" />
-          <Wait className="aspect-[2/3] rounded-xl" text="Hemmiljön fotas…" />
+          <Wait className="aspect-[2/3] rounded-[var(--m-r-sm)]" text="Fotografen tar bilderna…" />
+          <Wait className="aspect-[2/3] rounded-[var(--m-r-sm)]" text="Hemmiljön fotas…" />
         </>
       ) : (
         photos.map((p) => (
@@ -281,9 +279,9 @@ function Files({ slogan, assets, photos, printUrl }: { slogan: string; assets: P
               <img src={p.url} alt={`${slogan} – ${p.label}`} className={`${img} aspect-[2/3]`} />
               <span className="absolute bottom-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">AI-genererad</span>
             </div>
-            <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px] text-[var(--nw-muted)]">
+            <figcaption className="mt-2 flex items-center justify-between gap-2 text-[12.5px] text-[var(--m-muted)]">
               <span className="truncate">Foto · {p.label}</span>
-              <a href={p.url} download={`foto-${p.id}.jpg`} className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-2">
+              <a href={p.url} download={`foto-${p.id}.jpg`} className="m-lank shrink-0 text-[12.5px]">
                 Ladda ner
               </a>
             </figcaption>
@@ -291,11 +289,11 @@ function Files({ slogan, assets, photos, printUrl }: { slogan: string; assets: P
         ))
       )}
       <figure className={figure}>
-        {assets ? <img src={assets.poster} alt={`Affisch ${slogan}`} className={`${img} aspect-[1240/1754]`} /> : <Wait className="aspect-[1240/1754] rounded-xl" text="Affischen byggs…" />}
-        <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px] text-[var(--nw-muted)]">
+        {assets ? <img src={assets.poster} alt={`Affisch ${slogan}`} className={`${img} aspect-[1240/1754]`} /> : <Wait className="aspect-[1240/1754] rounded-[var(--m-r-sm)]" text="Affischen byggs…" />}
+        <figcaption className="mt-2 flex items-center justify-between gap-2 text-[12.5px] text-[var(--m-muted)]">
           <span className="truncate">Affisch A4 med QR</span>
           {assets ? (
-            <a href={assets.poster} download="affisch-a4.png" className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-2">
+            <a href={assets.poster} download="affisch-a4.png" className="m-lank shrink-0 text-[12.5px]">
               Ladda ner
             </a>
           ) : null}
@@ -303,16 +301,18 @@ function Files({ slogan, assets, photos, printUrl }: { slogan: string; assets: P
       </figure>
       {printUrl ? (
         <figure className={figure}>
-          <img src={printUrl} alt={`Tryckfil ${slogan}`} className="aspect-[3/4] w-full rounded-xl bg-white object-contain ring-1 ring-[var(--nw-line)]" />
-          <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-[12.5px] text-[var(--nw-muted)]">
+          <span className="m-bild aspect-[3/4] w-full shadow-[inset_0_0_0_1px_var(--m-line)]">
+            <img src={printUrl} alt={`Tryckfil ${slogan}`} />
+          </span>
+          <figcaption className="mt-2 flex items-center justify-between gap-2 text-[12.5px] text-[var(--m-muted)]">
             <span className="truncate">Tryckfil 300 dpi</span>
-            <a href={printUrl} download="tryckfil.png" className="shrink-0 font-medium text-[var(--nw-ink)] underline underline-offset-2">
+            <a href={printUrl} download="tryckfil.png" className="m-lank shrink-0 text-[12.5px]">
               Ladda ner
             </a>
           </figcaption>
         </figure>
       ) : null}
-      {photos?.length === 0 ? <p className="col-span-2 self-center text-[13px] text-[var(--nw-muted)]">Inga AI-foton den här gången – produktbilderna används i inläggen.</p> : null}
+      {photos?.length === 0 ? <p className="m-dam col-span-2 self-center">Inga AI-foton den här gången.</p> : null}
     </div>
   );
 }
@@ -331,8 +331,8 @@ export function PackView(props: {
   const [tab, setTab] = useState<Tab>("social");
   const shopUrl = props.shopUrl ?? props.club.website;
   return (
-    <section className="mt-6">
-      <div role="tablist" aria-label="Kanaler" className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+    <section className="min-w-0">
+      <div role="tablist" aria-label="Kanaler" className="m-filter max-w-full">
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -340,13 +340,13 @@ export function PackView(props: {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`h-9 shrink-0 rounded-full px-4 text-[13.5px] font-medium transition-colors ${tab === id ? "bg-[var(--club)] text-white" : "bg-[var(--nw-soft)] text-[var(--nw-ink)] hover:bg-[var(--nw-soft-2)]"}`}
+            className="shrink-0"
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="mt-4" role="tabpanel">
+      <div className="mt-[14px]" role="tabpanel">
         {tab === "social" ? <Social club={props.club} slogan={props.slogan} content={props.content} assets={props.assets} photos={props.photos} /> : null}
         {tab === "site" ? <Site club={props.club} slogan={props.slogan} content={props.content} assets={props.assets} shopUrl={props.shopUrl} /> : null}
         {tab === "mail" ? <Mail club={props.club} slogan={props.slogan} content={props.content} assets={props.assets} products={props.products} shopUrl={shopUrl} /> : null}

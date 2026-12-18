@@ -16,7 +16,7 @@ import { SHOP_PREFIX } from "@/lib/newwave/grasrot/urls";
  */
 type ClubShop = NonNullable<Awaited<ReturnType<typeof loadClubShop>>>;
 
-const CARD = "rounded-[24px] bg-[#F7F6F3] p-4 min-[900px]:p-6";
+const CARD = "m-kort p-5 min-[900px]:p-7";
 
 export async function StatsSections({ shop }: { shop: ClubShop }) {
   const id = shop.club.id;
@@ -26,13 +26,13 @@ export async function StatsSections({ shop }: { shop: ClubShop }) {
     <>
       <Section id="nyckeltal" title="Så går butiken">
         <KpiTiles stats={stats} />
-        <div className="mt-3">
+        <div className="mt-[14px]">
           <VisitsChart stats={stats} />
         </div>
       </Section>
 
       <Section id="varor" title="Varor och beställningar">
-        <div className="grid gap-3 min-[1000px]:grid-cols-2">
+        <div className="grid items-start gap-[14px] min-[1000px]:grid-cols-2">
           <TopItems stats={stats} items={items.map((s) => ({ ...s, href: `${home}/${s.id}` }))} />
           <RecentOrders stats={stats} />
         </div>
@@ -65,9 +65,9 @@ export async function WebshopSections({ shop, lead }: { shop: ClubShop; lead?: {
 
   return (
     <>
-      <nav aria-label="På sidan" className="mt-5 flex flex-wrap gap-2">
+      <nav aria-label="På sidan" className="m-filter mt-5 max-w-full flex-nowrap overflow-x-auto [scrollbar-width:none] [&>a]:shrink-0">
         {chips.map(([href, label]) => (
-          <a key={href} href={`#${href}`} className="inline-flex h-9 items-center rounded-full border border-[rgba(17,17,17,0.12)] px-3.5 text-[13.5px] font-medium transition hover:border-[#111]">
+          <a key={href} href={`#${href}`}>
             {label}
           </a>
         ))}
@@ -77,7 +77,7 @@ export async function WebshopSections({ shop, lead }: { shop: ClubShop; lead?: {
         {lead?.node}
 
         {g360 ? (
-          <Section id={G360_SECTION.id} title={G360_SECTION.name} text="Gräsrot 360 med New Wave Group: klubbmärket eller wordmarket på produkterna i Bilaga 2. Ligger överst i butiken, i 3D och i alla leverantörens färger.">
+          <Section id={G360_SECTION.id} title={G360_SECTION.name}>
             <ul className="grid grid-cols-2 gap-x-3 gap-y-6 min-[700px]:grid-cols-3 min-[1000px]:grid-cols-5">
               {g360.products.map((p) => (
                 <li key={p.id} className="min-w-0">
@@ -85,36 +85,36 @@ export async function WebshopSections({ shop, lead }: { shop: ClubShop; lead?: {
                 </li>
               ))}
             </ul>
-            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px] font-medium">
-              <a href={`${home}#${G360_SECTION.id}`} className="underline underline-offset-4">
-                Se kollektionen i butiken →
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href={`${home}#${G360_SECTION.id}`} className="m-knapp-tyst m-liten">
+                Se kollektionen i butiken
               </a>
-              <a href={`/newwave/craft/grasrot/${id}`} className="underline underline-offset-4">
-                Tryckfiler, herobild och produktionsunderlag →
+              <a href={`/newwave/craft/grasrot/${id}`} className="m-knapp-tyst m-liten">
+                Tryckfiler, herobild och produktionsunderlag
               </a>
             </div>
           </Section>
         ) : null}
 
-        <Section id="texter" title="Texterna överst" text="Det supportrarna läser först i butiken och hos Intersport.">
+        <Section id="texter" title="Texterna överst">
           <div className={CARD}>
             <TextsEditor clubId={id} shop={home} fields={top} current={values(top)} submit="Spara texterna" saved="Texterna är sparade." />
           </div>
         </Section>
 
-        <Section id="kontakt" title="Om oss och Kontakta oss" text="Butikens sidor Om oss och Kontakta oss. E-post och telefon syns också längst ner på varje sida. Frågor om en beställning går alltid till Intersports kundservice.">
+        <Section id="kontakt" title="Om oss och Kontakta oss">
           <div className={CARD}>
             <TextsEditor clubId={id} shop={home} fields={contact} current={values(contact)} submit="Spara kontaktuppgifterna" saved="Kontaktuppgifterna är sparade." />
           </div>
         </Section>
 
-        <Section id="foto" title="Fotot i butiken" text="Bakom rubriken överst i butiken.">
+        <Section id="foto" title="Fotot i butiken">
           <div className={CARD}>
             <PhotoEditor clubId={id} shop={home} photo={photo} own={Boolean(content.photo)} standard={standard?.label} color={club.colors[0] ?? "#111111"} />
           </div>
         </Section>
 
-        <Section id="sortiment" title="Sortimentet" text="Tryck på en vara för att dölja den eller visa den igen. Dolda varor syns varken i butiken eller hos Intersport.">
+        <Section id="sortiment" title="Sortimentet">
           <AssortmentEditor clubId={id} shop={home} hidden={content.hidden} items={items.map((s) => ({ id: s.id, name: s.name, group: s.group, image: s.image, price: kr(s.priceSek) }))} />
         </Section>
       </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Info } from "@/components/poc/craft/Info";
 import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 
 type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string };
@@ -116,9 +115,9 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
   // New Waves sortiment är inte hämtat: demon har inga plagg, och säger det i stället för att visa tomma steg.
   if (!skus.length)
     return (
-      <p className="mt-8 max-w-[640px] rounded-2xl bg-[#F7F6F3] px-4 py-3 text-[14px] text-[#4A4740]">
+      <p className="m-kort m-0 px-5 py-4 text-[14px]">
         New Waves sortiment är inte hämtat, så demon har inga plagg att visa.{" "}
-        <a href="/newwave/craft/integration" className="font-medium text-[#111] underline underline-offset-4">
+        <a href="/newwave/craft/integration" className="m-lank underline underline-offset-4">
           Hämta sortimentet
         </a>
       </p>
@@ -134,16 +133,20 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
             setAuthed(true);
           });
         }}
-        className="mt-8 flex max-w-[520px] flex-col gap-2.5 sm:flex-row"
+        className="m-kort grid max-w-[520px] gap-3.5 p-5 sm:p-6"
       >
-        <label className="flex-1">
-          <span className="sr-only">Crafts lösenord</span>
-          <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Crafts lösenord" className="h-12 w-full rounded-full bg-[#F2F1EE] px-5 text-[15px] outline-none ring-[#111] focus:ring-2" />
-        </label>
-        <button type="submit" disabled={busy === "start"} className="h-12 rounded-full bg-[#111] px-6 text-[15px] font-semibold text-white transition hover:bg-[#333] disabled:opacity-60">
+        <div className="m-falt">
+          <label htmlFor="demo-losenord">Crafts lösenord</label>
+          <input id="demo-losenord" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        {error && (
+          <p role="alert" className="m-fel">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy === "start"} className="m-knapp m-bred">
           {busy === "start" ? "Startar …" : "Starta demon"}
         </button>
-        {error && <p className="self-center text-[13.5px] text-[#9B1C1C]">{error}</p>}
       </form>
     );
 
@@ -156,12 +159,18 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
   const unpriced = order?.lines.some((l) => !(l.unitSek > 0)) ?? false;
   /** Klubbarna som fick produkter i shoppen: bara där går provordern att lägga. */
   const shops = published?.clubs.filter((p) => p.products.length) ?? [];
+  /** Det valda i en grupp av kort: en ring i bläck; det övriga en tunn ring. */
+  const vald = (on: boolean) => (on ? "shadow-[inset_0_0_0_2px_var(--m-ink)]" : "shadow-[inset_0_0_0_1px_var(--m-line)] hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]");
 
   return (
-    <div className="mt-10 flex flex-col gap-4">
-      {error && <p className="sticky top-3 z-10 rounded-2xl bg-[#FDF2F2] px-4 py-3 text-[14px] text-[#9B1C1C] shadow">{error}</p>}
+    <div className="grid gap-3.5">
+      {error && (
+        <p role="alert" className="m-fel sticky top-3 z-10 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-4 py-3 shadow-[0_14px_30px_-18px_var(--m-djup)]">
+          {error}
+        </p>
+      )}
 
-      <Step n={1} title="Välj klubbar" text="Tre föreningar i Linköping. Designen görs till varje klubbs egen – med klubbens namn, färger och märke.">
+      <Step n={1} title="Välj klubbar" text="Tre föreningar i Linköping.">
         <div className="grid gap-2.5 sm:grid-cols-3">
           {clubs.map((c) => {
             const on = picked.includes(c.id);
@@ -177,16 +186,18 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                   setPicked(next);
                   if (!next.includes(buyer)) setBuyer(next[0]);
                 }}
-                className={`flex items-center gap-3 rounded-2xl p-3 text-left transition ${on ? "bg-white shadow-[0_0_0_2px_#111]" : "bg-[#F7F6F3] opacity-60 hover:opacity-100"}`}
+                className={`flex items-center gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-3 text-left transition-[box-shadow,opacity] ${vald(on)} ${on ? "" : "opacity-60 hover:opacity-100"}`}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={c.logo} alt="" className="h-14 w-14 shrink-0 object-contain" />
+                <span className="m-bild h-14 w-14 shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={c.logo} alt="" />
+                </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[14.5px] font-semibold">{c.name}</span>
-                  <span className="block truncate text-[12.5px] text-[#6F6B63]">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
+                  <span className="block truncate font-semibold">{c.name}</span>
+                  <span className="m-dam block truncate">{[c.municipality, c.sport].filter(Boolean).join(" · ")}</span>
                   <span className="mt-1 flex gap-1">
                     {c.colors.slice(0, 3).map((hex) => (
-                      <span key={hex} className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" style={{ background: hex }} />
+                      <span key={hex} className="h-3 w-3 rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: hex }} />
                     ))}
                   </span>
                 </span>
@@ -196,7 +207,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         </div>
       </Step>
 
-      <Step n={2} title="Välj en design – eller ladda upp en egen" text={`Craft gör designen en gång. Visas här med ${chosen[0]?.name ?? "den första klubben"}.`}>
+      <Step n={2} title="Välj en design – eller ladda upp en egen" text={`Visas här med ${chosen[0]?.name ?? "den första klubben"}.`}>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {templates.map((t) => {
             const on = design?.kind === "mall" && design.template === t.id;
@@ -209,26 +220,26 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                   reset();
                   setDesign({ kind: "mall", template: t.id, name: t.name });
                 }}
-                className={`overflow-hidden rounded-2xl text-left transition ${on ? "shadow-[0_0_0_2px_#111]" : "shadow-[0_0_0_1px_rgba(17,17,17,0.1)] hover:shadow-[0_0_0_1px_rgba(17,17,17,0.35)]"}`}
+                className={`overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-surface)] text-left transition-shadow ${vald(on)}`}
               >
-                <span className="relative block aspect-[4/3] bg-[#F2F1EE]">
+                <span className="relative block aspect-[4/3] bg-[var(--m-tint)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={wordmarkUrl({ template: t.id, icon: true, ornament: true }, chosen[0]?.id ?? clubs[0].id, "light", 480)} alt="" className="absolute inset-0 h-full w-full object-contain p-[10%]" />
                 </span>
-                <span className="block px-3 py-2 text-[13.5px] font-semibold">{t.name}</span>
+                <span className="block px-3 py-2.5 text-[13.5px] font-semibold">{t.name}</span>
               </button>
             );
           })}
-          <label className={`flex cursor-pointer flex-col overflow-hidden rounded-2xl transition ${design?.kind === "fil" ? "shadow-[0_0_0_2px_#111]" : "shadow-[0_0_0_1px_rgba(17,17,17,0.1)] hover:shadow-[0_0_0_1px_rgba(17,17,17,0.35)]"}`}>
-            <span className="relative grid aspect-[4/3] place-items-center bg-[#F2F1EE]">
+          <label className={`flex cursor-pointer flex-col overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-surface)] transition-shadow has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--m-ink)] ${vald(design?.kind === "fil")}`}>
+            <span className="relative grid aspect-[4/3] place-items-center bg-[var(--m-tint)]">
               {design?.kind === "fil" ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={design.art} alt="" className="absolute inset-0 h-full w-full object-contain p-[10%]" />
               ) : (
-                <span className="text-center text-[13px] text-[#6F6B63]">{busy === "upload" ? "Laddar upp …" : "+ PNG, JPG eller SVG"}</span>
+                <span className="m-dam text-center">{busy === "upload" ? "Laddar upp …" : "+ PNG, JPG eller SVG"}</span>
               )}
             </span>
-            <span className="block px-3 py-2 text-[13.5px] font-semibold">Egen design</span>
+            <span className="block px-3 py-2.5 text-[13.5px] font-semibold">Egen design</span>
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp,image/svg+xml"
@@ -243,38 +254,38 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         </div>
       </Step>
 
-      <Step n={3} title="Samma design – för varje klubb" text={`Plattformen gör designen till varje klubbs egen och ritar den på ${scarf && garments ? "plaggen och halsduken, i den plaggfärg där trycket syns bäst" : scarf ? "halsduken, i klubbens garner" : "plaggen, i den plaggfärg där trycket syns bäst"}.`} disabled={!design}>
+      <Step n={3} title="Samma design – för varje klubb" text={`Ritad på ${scarf && garments ? "plaggen och halsduken" : scarf ? "halsduken, i klubbens garner" : "plaggen"}.`} disabled={!design}>
         {design && (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-3.5 lg:grid-cols-3">
             {chosen.map((c) => (
-              <div key={c.id} className="rounded-2xl bg-[#F7F6F3] p-3">
+              <div key={c.id} className="rounded-[var(--m-r-sm)] bg-[var(--m-bg)] p-3">
                 <div className="flex items-center gap-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={c.logo} alt="" className="h-7 w-7 object-contain" />
                   <span className="truncate text-[14px] font-semibold">{c.name}</span>
                 </div>
-                <div className="relative mt-2 aspect-[4/3] rounded-xl bg-white">
+                <div className="m-bild mt-2 aspect-[4/3]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={artFor(design, c.id)} alt={`${design.name} för ${c.name}`} className="absolute inset-0 h-full w-full object-contain p-[8%]" />
+                  <img src={artFor(design, c.id)} alt={`${design.name} för ${c.name}`} className="p-[8%]" />
                 </div>
                 <div className={`mt-2 grid gap-2 ${skus.length % 2 ? "grid-cols-3" : "grid-cols-2"}`}>
                   {skus.map((s) => {
                     const item = items?.find((i) => i.clubId === c.id && i.sku === s.sku);
                     return (
-                      <div key={s.sku} className="overflow-hidden rounded-xl bg-white">
+                      <div key={s.sku} className="overflow-hidden rounded-[var(--m-r-sm)] bg-[var(--m-bild)]">
                         <div className="relative aspect-square">
                           {item ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={item.mockupUrl} alt={item.title} loading="lazy" className="absolute inset-0 h-full w-full object-contain" />
                           ) : (
-                            <div className="absolute inset-0 animate-pulse bg-[#EFEDE8]" />
+                            <div className="m-vanta absolute inset-0 bg-[var(--m-tint)]" />
                           )}
                         </div>
-                        <p className="truncate px-2 pb-1.5 text-[11.5px] text-[#4A4740]">
+                        <span className="block truncate px-2 pb-1.5 text-[11.5px] text-[var(--m-muted)]">
                           {s.name}
                           {item && item.priceSek > 0 ? ` · ${item.priceSek} kr` : ""}
-                          {stopped(item?.review) ? <span className="block text-[#9B1C1C]">Stoppad</span> : null}
-                        </p>
+                          {stopped(item?.review) ? <span className="block font-semibold text-[var(--m-danger)]">Stoppad</span> : null}
+                        </span>
                       </div>
                     );
                   })}
@@ -285,35 +296,37 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         )}
       </Step>
 
-      <Step n={4} title="Publicera i klubbarnas shoppar" text="Ett klick lägger ut produkterna i varje klubbs Intersport-shop. Bildgranskaren ser varje tryckyta först." disabled={!design}>
+      <Step n={4} title="Publicera i klubbarnas shoppar" text="Bildgranskaren ser varje tryckyta först." disabled={!design}>
         {published ? (
           <>
-            <ul className="grid gap-2 sm:grid-cols-3">
-              {published.clubs.map((p) => (
-                <li key={p.clubId} className="flex items-center justify-between gap-2 rounded-2xl bg-[#F7F6F3] px-4 py-3">
+            <ul className="m-kort m-lista">
+              {published.clubs.map((p, i) => (
+                <li key={p.clubId} className={`m-rad grid-cols-[minmax(0,1fr)_auto] py-3 ${i ? "" : "border-t-0"}`}>
                   <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-semibold">{byId.get(p.clubId)?.name}</span>
-                    <span className="block text-[12.5px] text-[#6F6B63]">
+                    <span className="block truncate font-semibold">{byId.get(p.clubId)?.name}</span>
+                    <span className="m-dam block">
                       {p.products.length} {p.products.length === 1 ? "produkt" : "produkter"} i shoppen
                     </span>
                   </span>
-                  <a href={`/intersport/${p.clubId}`} target="_blank" rel="noreferrer" className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium shadow-[inset_0_0_0_1px_rgba(17,17,17,0.2)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.5)]">
+                  <a href={`/intersport/${p.clubId}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
                     Öppna shoppen ↗
                   </a>
                 </li>
               ))}
             </ul>
             {published.stoppade.length ? (
-              <p className="mt-3 flex items-center gap-2 text-[13.5px] text-[#9B1C1C]">
-                Bildgranskaren stoppade {published.stoppade.length} {published.stoppade.length === 1 ? "produkt" : "produkter"} – {published.stoppade.length === 1 ? "den" : "de"} skapades inte.
-                <Info label="Om de stoppade produkterna">
+              <div role="alert" className="mt-3 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-4 py-3">
+                <p className="m-fel">
+                  Bildgranskaren stoppade {published.stoppade.length} {published.stoppade.length === 1 ? "produkt" : "produkter"} – {published.stoppade.length === 1 ? "den" : "de"} skapades inte.
+                </p>
+                <ul className="mt-1.5 grid gap-0.5 text-[13px] text-[var(--m-danger)]">
                   {published.stoppade.map((x) => (
-                    <span key={`${x.clubId}-${x.sku}`} className="block">
+                    <li key={`${x.clubId}-${x.sku}`}>
                       {byId.get(x.clubId)?.name} · {x.name}, {x.farg.toLowerCase()}: {x.skal ?? (x.besked === "ogranskad" ? "bildgranskaren gick inte att nå" : `ytan ${x.yta.toLowerCase()} är stoppad`)}
-                    </span>
+                    </li>
                   ))}
-                </Info>
-              </p>
+                </ul>
+              </div>
             ) : null}
           </>
         ) : (
@@ -332,15 +345,15 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         )}
       </Step>
 
-      <Step n={5} title="En kund handlar" text={`I shoppen väljer kunden storlek och betalar. Provordern: ${listed(skus.map((s) => s.name.toLowerCase()))}, hämtas i butik. Ordern går till Crafts affärssystem, som bekräftar den.`} disabled={!published}>
+      <Step n={5} title="En kund handlar" text={`Provordern: ${listed(skus.map((s) => s.name.toLowerCase()))}, hämtas i butik.`} disabled={!published}>
         {order ? (
-          <div className="rounded-2xl bg-[#F7F6F3] p-4">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="font-mono text-[16px] font-semibold">{order.number}</span>
+          <div className="rounded-[var(--m-r-sm)] bg-[var(--m-bg)] p-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-[family-name:var(--m-mono)] text-[15px] font-semibold">{order.number}</span>
               <Pill status={order.status} />
-              {order.erpRef && <span className="text-[13px] text-[#6F6B63]">Affärssystemets nummer {order.erpRef}</span>}
+              {order.erpRef && <span className="m-dam">Affärssystemets nummer {order.erpRef}</span>}
             </div>
-            <ul className="mt-2 text-[13.5px] text-[#4A4740]">
+            <ul className="mt-2 text-[13.5px]">
               {order.lines.map((l) => (
                 <li key={l.title}>
                   {l.qty} × {l.title}
@@ -349,12 +362,12 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-[13.5px] font-semibold">{order.totalSek > 0 ? `Totalt ${order.totalSek} kr${unpriced ? " · plaggens pris sätts av New Wave" : ""}` : NO_PRICE}</p>
+            <p className="m-0 mt-1 text-[13.5px] font-semibold">{order.totalSek > 0 ? `Totalt ${order.totalSek} kr${unpriced ? " · plaggens pris sätts av New Wave" : ""}` : NO_PRICE}</p>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             {shops.length > 1 && (
-              <select value={shops.some((p) => p.clubId === buyer) ? buyer : shops[0].clubId} onChange={(e) => setBuyer(e.target.value)} aria-label="Klubbens shop" className="h-11 rounded-full bg-[#F2F1EE] px-4 text-[14px]">
+              <select value={shops.some((p) => p.clubId === buyer) ? buyer : shops[0].clubId} onChange={(e) => setBuyer(e.target.value)} aria-label="Klubbens shop" className="m-in w-auto rounded-full">
                 {shops.map((p) => (
                   <option key={p.clubId} value={p.clubId}>
                     {byId.get(p.clubId)?.name}
@@ -382,42 +395,38 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
       <Step
         n={6}
         title={producers.length > 1 ? "Tryckeriet och stickeriet" : PRODUCER[producers[0] ?? "tryckeri"].name}
-        text={
-          producers.length > 1
-            ? "Ordern delas: plaggen till tryckeriet och halsduken till stickeriet, var och en med sina filer. Producenten för jobbet framåt – här med knappen."
-            : `Ordern går till ${PRODUCER[producers[0] ?? "tryckeri"].name.toLowerCase()} med sina filer, som för jobbet framåt – här med knappen.`
-        }
+        text={producers.length > 1 ? "Plaggen till tryckeriet, halsduken till stickeriet." : `Ordern går till ${PRODUCER[producers[0] ?? "tryckeri"].name.toLowerCase()} med filerna.`}
         disabled={!order}
       >
-        <div className={`grid gap-3 ${producers.length > 1 ? "md:grid-cols-2" : "max-w-[560px]"}`}>
+        <div className={`grid gap-3.5 ${producers.length > 1 ? "md:grid-cols-2" : "max-w-[560px]"}`}>
           {producers.map((p) => {
             const job = jobs.find((j) => j.producer === p);
             const proof = job?.files.find((f) => /korrektur/i.test(f.name) && /\.png$/i.test(f.name));
             const next = job ? NEXT[job.status] : null;
             return (
-              <div key={p} className="rounded-2xl bg-[#F7F6F3] p-4">
+              <div key={p} className="rounded-[var(--m-r-sm)] bg-[var(--m-bg)] p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[15px] font-semibold">{PRODUCER[p].name}</span>
+                  <span className="m-rubrik2 text-[15px]">{PRODUCER[p].name}</span>
                   {job && <Pill status={job.status} />}
                 </div>
-                <p className="mt-0.5 text-[12.5px] text-[#6F6B63]">{PRODUCER[p].text}</p>
+                <span className="m-dam mt-0.5 block">{PRODUCER[p].text}</span>
                 {job ? (
                   <>
                     {proof && (
-                      <a href={proof.url} target="_blank" rel="noreferrer" className="relative mt-3 block aspect-[16/10] overflow-hidden rounded-xl bg-white">
+                      <a href={proof.url} target="_blank" rel="noreferrer" className="m-bild mt-3 aspect-[16/10]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={proof.url} alt={proof.label} className="absolute inset-0 h-full w-full object-contain" />
+                        <img src={proof.url} alt={proof.label} />
                       </a>
                     )}
                     <ul className="mt-3 flex flex-wrap gap-1.5">
                       {job.files.slice(0, 6).map((f) => (
                         <li key={f.name}>
-                          <a href={f.url} target="_blank" rel="noreferrer" className="inline-block max-w-[240px] truncate rounded-full bg-white px-2.5 py-1 text-[12px] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)] hover:shadow-[inset_0_0_0_1px_rgba(17,17,17,0.4)]">
-                            ↓ {f.label}
+                          <a href={f.url} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten inline-flex max-w-[240px] min-h-8 bg-[var(--m-surface)] px-3 text-[12px]">
+                            <span className="truncate">↓ {f.label}</span>
                           </a>
                         </li>
                       ))}
-                      {job.files.length > 6 && <li className="px-1 py-1 text-[12px] text-[#6F6B63]">+ {job.files.length - 6} filer till</li>}
+                      {job.files.length > 6 && <li className="m-dam px-1 py-1.5 text-[12px]">+ {job.files.length - 6} filer till</li>}
                     </ul>
                     <div className="mt-3 flex items-center gap-3">
                       {next ? (
@@ -434,12 +443,12 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
                           {next}
                         </Primary>
                       ) : (
-                        <span className="text-[13.5px] text-[#166534]">Skickad{job.tracking ? ` · spårning ${job.tracking}` : ""}</span>
+                        <span className="text-[13.5px] font-semibold text-[var(--m-gron)]">Skickad{job.tracking ? ` · spårning ${job.tracking}` : ""}</span>
                       )}
                     </div>
                   </>
                 ) : (
-                  <p className="mt-3 text-[13px] text-[#6F6B63]">{order ? "Väntar på affärssystemet …" : "Inget jobb än."}</p>
+                  <span className="m-dam mt-3 block">{order ? "Väntar på affärssystemet …" : "Inget jobb än."}</span>
                 )}
               </div>
             );
@@ -447,13 +456,13 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
         </div>
       </Step>
 
-      <Step n={7} title="Kunden ser sin order" text="Kundens statussida följer ordern: bekräftad, i produktion och skickad med spårningsnummer." disabled={!order}>
+      <Step n={7} title="Kunden ser sin order" text="Bekräftad, i produktion och skickad med spårningsnummer." disabled={!order}>
         {order && (
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[14.5px]">
               {allShipped ? "Ordern är skickad – kunden ser spårningsnumren." : `Ordern är ${(STATUS[order.status] ?? order.status).toLowerCase()}.`}
             </span>
-            <a href={order.statusPath} target="_blank" rel="noreferrer" className="rounded-full bg-[#111] px-4 py-2 text-[13.5px] font-semibold text-white hover:bg-[#333]">
+            <a href={order.statusPath} target="_blank" rel="noreferrer" className="m-knapp m-liten">
               Kundens statussida ↗
             </a>
           </div>
@@ -469,7 +478,7 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
             setPicked(clubs.map((c) => c.id));
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
-          className="self-start rounded-full px-4 py-2 text-[13.5px] font-medium text-[#6F6B63] hover:text-[#111]"
+          className="m-knapp-tyst m-liten justify-self-start"
         >
           Börja om
         </button>
@@ -480,12 +489,12 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
 
 function Step({ n, title, text, disabled, children }: { n: number; title: string; text: string; disabled?: boolean; children: React.ReactNode }) {
   return (
-    <section className={`rounded-[24px] p-5 shadow-[0_0_0_1px_rgba(17,17,17,0.08)] transition sm:p-6 ${disabled ? "opacity-40" : ""}`}>
+    <section className={`m-kort p-5 transition-opacity sm:p-6 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex gap-4">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#111] text-[14px] font-semibold text-white">{n}</span>
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[13px] font-bold ${disabled ? "bg-[var(--m-tint)] text-[var(--m-muted)]" : "bg-[var(--m-ink)] text-[var(--m-on-ink)]"}`}>{n}</span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.01em]">{title}</h2>
-          <p className="mt-1 max-w-[720px] text-[13.5px] leading-relaxed text-[#6F6B63]">{text}</p>
+          <h2 className="m-rubrik2 pt-1">{title}</h2>
+          <p className="m-dam m-0 mt-1 max-w-[720px]">{text}</p>
           {!disabled && <div className="mt-4">{children}</div>}
         </div>
       </div>
@@ -495,7 +504,7 @@ function Step({ n, title, text, disabled, children }: { n: number; title: string
 
 function Primary({ busy, onClick, children }: { busy?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} disabled={busy} className="h-11 rounded-full bg-[#111] px-5 text-[14px] font-semibold text-white transition hover:bg-[#333] disabled:opacity-60">
+    <button type="button" onClick={onClick} disabled={busy} className="m-knapp">
       {busy ? "Arbetar …" : children}
     </button>
   );
@@ -503,5 +512,5 @@ function Primary({ busy, onClick, children }: { busy?: boolean; onClick: () => v
 
 function Pill({ status }: { status: string }) {
   const done = status === "skickad";
-  return <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${done ? "bg-[#DCFCE7] text-[#166534]" : "bg-white text-[#4A4740] shadow-[inset_0_0_0_1px_rgba(17,17,17,0.1)]"}`}>{STATUS[status] ?? status}</span>;
+  return <span className={`m-marke ${done ? "m-gron" : "bg-[var(--m-surface)] shadow-[inset_0_0_0_1px_var(--m-line)]"}`}>{STATUS[status] ?? status}</span>;
 }

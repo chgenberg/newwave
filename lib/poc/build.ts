@@ -8,6 +8,7 @@ import { readAsset } from "@/lib/newwave/asset";
 import { isSoft, type NwProduct, printOf } from "@/lib/newwave/catalog";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import { type ClubItem, CLUBS_DIR, queryClubs } from "@/lib/newwave/clubRegistry";
+import { godkandaProfiler, loggaAdress } from "@/lib/register/profil";
 import { wordmarkSpec } from "@/lib/newwave/clubShop";
 import { colorName } from "@/lib/newwave/colors";
 import { fitPlacement, METHOD_INFO, type Method, zoneLabel, zonesFor } from "@/lib/newwave/marking";
@@ -55,7 +56,8 @@ import type { CatalogProduct, ClubProduct, Design, OrderLine, ProductionJob } fr
 // ── Klubbarna ───────────────────────────────────────────────────────────────
 
 /** En klubb som designen görs för: ur klubbregistret, annars ur Crafts egna klubbar. */
-export type PocClub = { id: string; name: string; colors: string[]; logo: string; county: string; municipality: string; sport: string; founded?: number; registry: boolean };
+/** `land`: klubbens land ur klubbregistret (SE, DE …), när klubben har en godkänd profil där; annars Sverige. */
+export type PocClub = { id: string; name: string; colors: string[]; logo: string; county: string; municipality: string; sport: string; founded?: number; registry: boolean; land?: string };
 
 const HEX = /^#[0-9A-F]{6}$/;
 const lum = (hex: string) => {
@@ -101,11 +103,20 @@ export async function registryClubs(): Promise<RegistryRow[]> {
 }
 
 export async function pocClub(id: string): Promise<PocClub | null> {
+  // Klubbregistrets godkända profiler (lib/register/profil.ts): granskade namn och färger för registrets klubbar, och
+  // klubbar som lagts till för hand eller importerats. Utan godkänd profil är allt som förut.
+  const profil = (await godkandaProfiler()).get(id);
   const r = (await registry()).get(id);
-  if (r) return { id, name: r.name, colors: clubColors(r.colors), logo: registryAsset(id, r.at, "logo.png"), county: r.county, municipality: r.municipality, sport: r.sport, founded: Number(r.founded) || undefined, registry: true };
+  if (r) {
+    const name = profil?.namn ?? r.name;
+    const colors = clubColors(profil?.farger.length ? profil.farger : r.colors);
+    return { id, name, colors, logo: profil?.logga ? loggaAdress(id) : registryAsset(id, r.at, "logo.png"), county: r.county, municipality: r.municipality, sport: r.sport, founded: Number(r.founded) || undefined, registry: true, ...(profil ? { land: profil.land } : {}) };
+  }
   const w = await wordmarkClub(id).catch(() => null);
-  if (!w?.logo) return null;
-  return { id, name: w.name, colors: clubColors(w.colors), logo: w.logo, county: "", municipality: CLUBS[id]?.city ?? "", sport: w.sports?.[0] ?? "", founded: w.founded, registry: false };
+  if (w?.logo) return { id, name: w.name, colors: clubColors(w.colors), logo: w.logo, county: "", municipality: CLUBS[id]?.city ?? "", sport: w.sports?.[0] ?? "", founded: w.founded, registry: false };
+  if (profil && profil.source !== "register" && profil.namn)
+    return { id, name: profil.namn, colors: clubColors(profil.farger), logo: profil.logga ? loggaAdress(id) : "", county: "", municipality: profil.ort ?? "", sport: profil.sport ?? "", registry: false, land: profil.land };
+  return null;
 }
 
 /** Klubben som wordmarken ritas med: namndelningen och färgerna klubben själv godkänt, annars registrets. */

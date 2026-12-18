@@ -28,7 +28,7 @@ export const BEHORIGHETER = [
 ] as const;
 export type Behorighet = (typeof BEHORIGHETER)[number];
 
-export const ROLLER = ["admin", "designer", "granskare", "saljare", "lasare"] as const;
+export const ROLLER = ["admin", "designer", "granskare", "saljare", "partner", "klubb", "lasare"] as const;
 export type Roll = (typeof ROLLER)[number];
 
 export const ROLL_NAMN: Record<Roll, string> = {
@@ -36,6 +36,8 @@ export const ROLL_NAMN: Record<Roll, string> = {
   designer: "Designer",
   granskare: "Granskare",
   saljare: "Säljare",
+  partner: "Partner",
+  klubb: "Klubb",
   lasare: "Läsare",
 };
 
@@ -44,6 +46,8 @@ export const ROLL_BESKRIVNING: Record<Roll, string> = {
   designer: "Skapar designer, material och sköter klubbregistret.",
   granskare: "Godkänner och publicerar designer och material.",
   saljare: "Arbetar med sina klubbar: förslag, material och beställningar.",
+  partner: "Extern säljare eller partner: förslag, material och beställningar för sina klubbar.",
+  klubb: "Klubbens beställare: klubbens godkända sortiment och beställningar.",
   lasare: "Ser översikter och rapporter.",
 };
 
@@ -52,6 +56,8 @@ const MATRIS: Record<Roll, readonly Behorighet[]> = {
   designer: ["design", "register", "order", "rapporter"],
   granskare: ["design", "godkanna", "publicera", "order", "rapporter"],
   saljare: ["salj", "bestalla", "rapporter"],
+  partner: ["salj", "bestalla"],
+  klubb: ["bestalla"],
   lasare: ["rapporter"],
 };
 
@@ -67,3 +73,10 @@ export const kan = (roll: Roll | null | undefined, b: Behorighet) => Boolean(rol
  */
 export const PERSONAL: readonly Behorighet[] = ["design", "godkanna", "publicera", "order"];
 export const arPersonal = (roll: Roll | null | undefined) => Boolean(roll && PERSONAL.some((b) => kan(roll, b)));
+
+/**
+ * Roller som bara når sina egna klubbar (krav 14.2, 14.5): säljaren, partnern och klubben. Klubbarna står i
+ * `user_clubs` (lib/konto/repo.ts mittKlubbar); utan någon klubb når de ingen.
+ */
+export const KLUBBSPARR: readonly Roll[] = ["saljare", "partner", "klubb"];
+export const arKlubbsparr = (roll: Roll | null | undefined) => Boolean(roll && KLUBBSPARR.includes(roll));

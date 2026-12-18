@@ -8,9 +8,9 @@ import { Icon } from "../DashNav";
 import { Chevron } from "./Fold";
 
 const TONE = {
-  warn: "bg-[#E0A800]",
-  tip: "bg-[#3B82F6]",
-  good: "bg-[#22A35A]",
+  warn: "bg-[var(--m-orange)]",
+  tip: "bg-[var(--m-bla)]",
+  good: "bg-[var(--m-gron)]",
 } as const;
 
 const DONE: Record<Exclude<AgentAction["kind"], "href">, string> = {
@@ -32,7 +32,7 @@ export async function runAction(action: AgentAction) {
 export function AgentStrip({
   suggestions,
   summary,
-  calm = "Allt ser bra ut – inget som behöver göras just nu.",
+  calm = "Inget som behöver göras just nu.",
   children,
   collapsible,
 }: {
@@ -83,73 +83,68 @@ export function AgentStrip({
     });
   }
 
+  const huvud = (
+    <>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--m-ink)] text-[var(--m-on-ink)]">
+        <Icon name="spark" className="h-[15px] w-[15px]" />
+      </span>
+      <span className="m-rubrik2 shrink-0">Craft-agenten</span>
+      {shown.length ? <span className="m-antal shrink-0">{shown.length}</span> : null}
+    </>
+  );
+
   return (
-    <section aria-label="Craft-agentens förslag" className={`rounded-[26px] bg-[var(--nw-soft)] ${folded ? "p-1.5" : "p-4 sm:p-5"}`}>
+    <section aria-label="Craft-agentens förslag" className="m-kort m-lista">
       {collapsible && !empty ? (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          className={`flex w-full min-w-0 items-center gap-2.5 text-left ${folded ? "rounded-[20px] px-2.5 py-1.5 transition-colors hover:bg-white/70" : ""}`}
-        >
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--nw-ink)] text-white">
-            <Icon name="spark" className="h-[15px] w-[15px]" />
-          </span>
-          <span className="shrink-0 text-[13.5px] font-semibold text-[var(--nw-ink)]">Craft-agenten</span>
-          {folded ? (
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-[var(--nw-muted)]">
-              <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-[var(--nw-ink)]">{shown.length} förslag</span>
-              {lead ? (
-                <span className="hidden min-w-0 items-center gap-1.5 sm:flex">
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE[lead.tone]}`} aria-hidden />
-                  <span className="truncate">{lead.title}</span>
-                </span>
-              ) : null}
+        <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="m-list-huvud m-rad-klick w-full min-w-0 justify-start text-left [padding-bottom:22px]">
+          {huvud}
+          {folded && lead ? (
+            <span className="m-dam hidden min-w-0 flex-1 items-center gap-2 sm:flex">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${TONE[lead.tone]}`} aria-hidden />
+              <span className="truncate">{lead.title}</span>
             </span>
           ) : (
             <span className="flex-1" />
           )}
-          <span className="flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-[var(--nw-muted)]">
-            {open ? "Dölj" : "Visa"}
+          <span className="m-rund" aria-hidden>
             <Chevron open={open} />
           </span>
         </button>
       ) : (
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--nw-ink)] text-white">
-            <Icon name="spark" className="h-[15px] w-[15px]" />
-          </span>
-          <p className="text-[13.5px] font-semibold text-[var(--nw-ink)]">Craft-agenten</p>
-          {empty ? <p className="truncate text-[13px] text-[var(--nw-muted)]">· {calm}</p> : null}
+        <div className="m-list-huvud justify-start">
+          {huvud}
+          {empty ? <span className="m-dam min-w-0 truncate">{calm}</span> : null}
         </div>
       )}
       {folded ? null : (
         <>
-          {summary ? <p className="mt-2.5 max-w-[760px] text-[14px] leading-relaxed text-[var(--nw-ink)]">{summary}</p> : null}
-          {children}
+          {summary ? <p className="max-w-[760px] px-6 pb-5 text-[15px] leading-relaxed">{summary}</p> : null}
+          {children ? <div className="px-6 pb-5">{children}</div> : null}
           {shown.length ? (
-            <ul className={`mt-3 grid gap-2 ${shown.length > 1 ? "sm:grid-cols-2" : ""} ${shown.length > 2 ? "lg:grid-cols-3" : ""}`}>
+            <ul>
               {shown.map((s, i) => (
-                <li key={s.key} className={`nw-fade min-w-0 flex-col rounded-2xl bg-white p-4 ${i > 0 && !more ? "hidden sm:flex" : "flex"}`}>
-                  <p className="flex items-start gap-2 text-[14px] font-semibold leading-snug text-[var(--nw-ink)]">
-                    <span className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${TONE[s.tone]}`} aria-hidden />
-                    {s.title}
-                  </p>
-                  <p className="mt-1 pl-3.5 text-[13px] leading-snug text-[var(--nw-muted)]">{s.detail}</p>
-                  <div className="mt-auto flex items-center gap-3 pl-3.5 pt-3">
+                <li key={s.key} className={`m-rad m-upp grid-cols-[minmax(0,1fr)] gap-y-2.5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] ${i > 0 && !more ? "hidden sm:grid" : ""}`} style={{ "--i": i } as React.CSSProperties}>
+                  <div className="min-w-0">
+                    <p className="flex items-start gap-2.5 font-semibold leading-snug">
+                      <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${TONE[s.tone]}`} aria-hidden />
+                      {s.title}
+                    </p>
+                    <p className="m-dam mt-0.5 pl-[18px]">{s.detail}</p>
+                  </div>
+                  <div className="flex items-center gap-4 pl-[18px] sm:pl-0">
                     {done[s.key] ? (
-                      <span className="text-[13px] font-medium text-[#1E6B34]">✓ {done[s.key]}</span>
+                      <span className="m-marke m-gron">✓ {done[s.key]}</span>
                     ) : s.action?.kind === "href" ? (
-                      <Link href={s.action.href!} className="nw-btn h-9 px-4 text-[13px]">
+                      <Link href={s.action.href!} className="m-knapp m-liten">
                         {s.action.label}
                       </Link>
                     ) : s.action ? (
-                      <button type="button" disabled={busy === s.key} onClick={() => act(s)} className="nw-btn h-9 px-4 text-[13px] disabled:opacity-50">
+                      <button type="button" disabled={busy === s.key} onClick={() => act(s)} className="m-knapp m-liten">
                         {busy === s.key ? "Skickar…" : s.action.label}
                       </button>
                     ) : null}
                     {!done[s.key] ? (
-                      <button type="button" onClick={() => dismiss(s.key)} className="nw-hit text-[12.5px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
+                      <button type="button" onClick={() => dismiss(s.key)} className="m-lank text-[var(--m-muted)]">
                         Inte nu
                       </button>
                     ) : null}
@@ -159,7 +154,7 @@ export function AgentStrip({
             </ul>
           ) : null}
           {shown.length > 1 && !more ? (
-            <button type="button" onClick={() => setMore(true)} className="nw-hit mt-2 text-[13px] font-medium text-[var(--nw-ink)] underline underline-offset-4 sm:hidden">
+            <button type="button" onClick={() => setMore(true)} className="m-lank w-full border-t border-[var(--m-line)] px-6 py-4 text-left sm:hidden">
               Visa {shown.length - 1} förslag till
             </button>
           ) : null}

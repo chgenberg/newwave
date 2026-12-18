@@ -2,10 +2,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { INFO_ON_DARK } from "@/components/newwave/craft/parts";
 import { GrasrotShop } from "@/components/newwave/grasrot/GrasrotShop";
 import { CopyButton, PackageDownload } from "@/components/newwave/grasrot/PackageDownload";
-import { Info } from "@/components/poc/craft/Info";
+import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { GRASROT_CLUBS, grasrotClub, inkSource } from "@/lib/newwave/grasrot/clubs";
 import { clubInks } from "@/lib/newwave/grasrot/colors";
 import { emblemSet, VARIANTS, type Variant } from "@/lib/newwave/grasrot/emblem";
@@ -26,7 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 const LABEL: Record<Variant, string> = { original: "Original", solid: "Solid", negativ: "Negativ" };
 const MODE: Record<ColorMode, string> = { spot: "Pantone", cmyk: "CMYK", rgb: "RGB" };
-const DOT: Record<Check["level"], string> = { ok: "bg-[#2E9E5B]", varning: "bg-[#E0A100]", stopp: "bg-[#D92D20]" };
+const DOT: Record<Check["level"], string> = { ok: "bg-[var(--m-gron)]", varning: "bg-[var(--m-orange)]", stopp: "bg-[var(--m-danger)]" };
+const NIVA: Record<Check["level"], string> = { ok: "m-gron", varning: "m-orange", stopp: "m-rod" };
 /** Leveransen i samma ordning som uppdraget: märke, kulörer, wordmark, webbshop, herobild, sociala medier, produktion. */
 const SECTIONS = [
   ["klubbmarke", "Klubbmärke"],
@@ -37,16 +37,28 @@ const SECTIONS = [
   ["sociala-medier", "Sociala medier"],
   ["produktion", "Produktion"],
 ] as const;
-const section = "mt-10 scroll-mt-20";
-const link = "nw-hit font-medium text-[var(--nw-ink)] underline decoration-[var(--nw-line)] underline-offset-4 hover:decoration-[var(--nw-ink)]";
+const link = "m-lank underline decoration-[var(--m-line-2)] underline-offset-4 hover:decoration-[var(--m-ink)]";
 
-/** Delrubriken med förklaringen bakom ett frågetecken. */
-function Heading({ title, label, children }: { title: string; label: string; children: React.ReactNode }) {
+/** En del av leveransen: ett kort med rubriken, något till höger om den och innehållet under. */
+function Del({ id, title, slut, children }: { id: string; title: string; slut?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
-      <h2 className="nw-club-heading text-[19px] text-[var(--club)]">{title}</h2>
-      <Info label={label}>{children}</Info>
-    </div>
+    <section id={id} className="m-kort scroll-mt-20 px-6 pb-6 pt-[22px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="m-rubrik2">{title}</h2>
+        {slut}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** En varning inför tryck, med den orange pricken. */
+function Varning({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mt-2 flex max-w-[760px] gap-2.5 text-[14px] leading-snug">
+      <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-[var(--m-orange)]" aria-hidden />
+      <span>{children}</span>
+    </p>
   );
 }
 
@@ -59,59 +71,61 @@ function Tile({ id, name, artwork, variant, checks }: { id: string; name: string
       </a>
     );
   };
-  const preview = (
-    <img src={fileHref(id, fileName(artwork, variant, "svg"))} alt={`${name} ${artwork === "ordmarke" ? "wordmark" : "klubbmärke"}, ${LABEL[variant].toLowerCase()}`} loading="lazy" className="absolute inset-0 h-full w-full object-contain p-4" />
-  );
+  const preview = <img src={fileHref(id, fileName(artwork, variant, "svg"))} alt={`${name} ${artwork === "ordmarke" ? "wordmark" : "klubbmärke"}, ${LABEL[variant].toLowerCase()}`} loading="lazy" className="absolute inset-0 p-4" />;
   return (
-    <li className="flex min-w-0 flex-col rounded-[var(--nw-radius)] border border-[var(--nw-line)] p-3">
+    <li className="flex min-w-0 flex-col rounded-[var(--m-r-sm)] p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
       {/* Negativet är vitt på transparent och ser tomt ut öppnat för sig; det visas bara här, på klubbfärgen. */}
       {variant === "negativ" ? (
-        <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[var(--club)]">{preview}</div>
+        <div className="m-bild aspect-[4/3] bg-[var(--club)]">{preview}</div>
       ) : (
-        <a href={fileHref(id, fileName(artwork, variant, "svg"))} target="_blank" rel="noreferrer" className="relative block aspect-[4/3] overflow-hidden rounded-xl bg-[var(--nw-soft)]">
+        <a href={fileHref(id, fileName(artwork, variant, "svg"))} target="_blank" rel="noreferrer" className="m-bild aspect-[4/3] bg-[var(--m-bg)]">
           {preview}
         </a>
       )}
-      <p className="mt-3 text-[14px] font-semibold text-[var(--nw-ink)]">{LABEL[variant]}</p>
-      <p className="text-[12.5px] text-[var(--nw-muted)]">{VARIANT_TEXT[variant].split(" – ")[1]}</p>
+      <div className="px-1.5 pt-3">
+        <p className="font-semibold">{LABEL[variant]}</p>
+        <p className="m-dam">{VARIANT_TEXT[variant].split(" – ")[1]}</p>
+      </div>
 
-      <table className="mt-3 w-full text-[12.5px]">
+      <table className="mt-3 w-full text-[13px]">
         <tbody>
           {(["spot", "cmyk", "rgb"] as const).map((mode) => (
-            <tr key={mode} className="border-t border-[var(--nw-line)]">
-              <th scope="row" className="py-1.5 text-left font-normal text-[var(--nw-muted)]">
+            <tr key={mode} className="border-t border-[var(--m-line)]">
+              <th scope="row" className="m-oga-utan py-2 pl-1.5 text-left">
                 {MODE[mode]}
               </th>
               {variant === "negativ" && mode === "cmyk" ? (
-                <td colSpan={2} className="py-1.5 text-right text-[var(--nw-faint)]">
+                <td colSpan={2} className="py-2 pr-1.5 text-right text-[12.5px] text-[var(--m-muted)]">
                   Vitt trycks inte i CMYK
                 </td>
               ) : (
                 <>
-                  <td className="py-1.5 text-right">{dl("pdf", mode)}</td>
-                  <td className="py-1.5 text-right">{dl("eps", mode)}</td>
+                  <td className="py-2 text-right">{dl("pdf", mode)}</td>
+                  <td className="py-2 pr-1.5 text-right">{dl("eps", mode)}</td>
                 </>
               )}
             </tr>
           ))}
-          <tr className="border-t border-[var(--nw-line)]">
-            <th scope="row" className="py-1.5 text-left font-normal text-[var(--nw-muted)]">
+          <tr className="border-t border-[var(--m-line)]">
+            <th scope="row" className="m-oga-utan py-2 pl-1.5 text-left">
               Skärm
             </th>
-            <td className="py-1.5 text-right">{dl("svg")}</td>
-            <td className="py-1.5 text-right">{dl("png")}</td>
+            <td className="py-2 text-right">{dl("svg")}</td>
+            <td className="py-2 pr-1.5 text-right">{dl("png")}</td>
           </tr>
         </tbody>
       </table>
 
-      <ul className="mt-2 flex flex-col gap-1.5 border-t border-[var(--nw-line)] pt-2.5">
-        {checks.map((c) => (
-          <li key={c.text} className="flex gap-2 text-[12.5px] leading-snug text-[var(--nw-ink)]">
-            <span className={`mt-[5px] h-2 w-2 shrink-0 rounded-full ${DOT[c.level]}`} aria-label={c.level} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{c.text}</span>
-          </li>
-        ))}
-      </ul>
+      {checks.length ? (
+        <ul className="flex flex-col gap-1.5 border-t border-[var(--m-line)] px-1.5 pb-1 pt-2.5">
+          {checks.map((c) => (
+            <li key={c.text} className="flex gap-2 text-[13px] leading-snug">
+              <span className={`mt-[6px] h-2 w-2 shrink-0 rounded-full ${DOT[c.level]}`} aria-label={c.level} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{c.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
@@ -145,154 +159,164 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
   const at = GRASROT_CLUBS.findIndex((c) => c.id === id);
   const [prev, next] = [GRASROT_CLUBS[(at + GRASROT_CLUBS.length - 1) % GRASROT_CLUBS.length], GRASROT_CLUBS[(at + 1) % GRASROT_CLUBS.length]];
 
-  return (
-    <div className="nw-page">
-      <Link href="/newwave/craft/grasrot" className="text-[13px] text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
-        ← Gräsrot 360
-      </Link>
-      <p className="mt-4 text-[12.5px] text-[var(--nw-muted)]">
-        {club.city} · {club.sport}
-      </p>
-      <h1 className="nw-club-heading mt-1 text-[28px] leading-tight text-[var(--club)] sm:text-[32px]">{club.name}</h1>
-      <p className="mt-2 flex gap-2 text-[14px] text-[var(--nw-ink)]">
-        <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${DOT[quality]}`} aria-hidden />
-        <span>
-          {set.quality.note}. <span className="text-[var(--nw-muted)]">Källa: {club.source.from}.</span>
-        </span>
-      </p>
+  const marken = (list: typeof artworks) =>
+    list.map(({ artwork, title, note }) => (
+      <Del key={artwork} id={artwork} title={title}>
+        {note ? <Varning>{note}</Varning> : null}
+        <ul className="mt-4 grid gap-2.5 md:grid-cols-3">
+          {VARIANTS.map((v) => (
+            <Tile key={v} id={id} name={club.name} artwork={artwork} variant={v} checks={checks[`${artwork}-${v}`]} />
+          ))}
+        </ul>
+      </Del>
+    ));
 
-      <div className="mt-6 flex flex-col gap-3 rounded-[var(--nw-radius)] bg-[var(--club)] p-5 text-white sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <p className="nw-club-heading text-[17px]">Hela leveransen i ett paket</p>
-          <Info label="Om paketet" className={INFO_ON_DARK}>
-            Paketet innehåller klubbmärke och wordmark ({FILE_SET.length} filer i Pantone, CMYK och RGB), kulörer som färgprover, webbshopens produktbilder i alla färger, herobilden, inlägg för sociala medier och
-            produktionsunderlag per leverantör – med en läs mig-fil.
-          </Info>
+  return (
+    <div className="m-sida">
+      <Sidhuvud oga="Gräsrot 360" titel={club.name} />
+
+      <div className="grid gap-[14px] md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="m-stor flex flex-col justify-between gap-6 p-6">
+          <div>
+            <p className="m-oga-utan">Hela leveransen</p>
+            <p className="mt-4 text-[22px] font-extrabold leading-tight tracking-[-0.03em]">Ett paket med allt</p>
+            <p className="m-dam mt-1">{FILE_SET.length} tryckfiler · kulörer · webbshop · herobild · sociala medier · produktion</p>
+          </div>
+          <PackageDownload href={fileHref(id, "paket.zip")} name={`${id}-grasrot-360.zip`} />
         </div>
-        <PackageDownload href={fileHref(id, "paket.zip")} name={`${id}-grasrot-360.zip`} />
+        <section className="m-kort px-6 pb-3 pt-[22px]" aria-label="Föreningen">
+          <dl className="m-uppgifter">
+            <div className="border-t-0 pt-0">
+              <dt>Ort</dt>
+              <dd>
+                {club.city} · {club.sport}
+              </dd>
+            </div>
+            <div>
+              <dt>Märket</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <span className={`m-marke ${NIVA[quality]}`}>{quality === "ok" ? "Vektorfil" : quality === "varning" ? "Granska" : "Original behövs"}</span>
+                <span>{set.quality.note}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Källa</dt>
+              <dd>{club.source.from}</dd>
+            </div>
+          </dl>
+        </section>
       </div>
 
-      <nav aria-label="Leveransen" className="mt-4 flex flex-wrap gap-2">
+      <nav aria-label="Leveransen" className="m-val">
         {SECTIONS.map(([anchor, label]) => (
-          <a key={anchor} href={`#${anchor}`} className="rounded-full border border-[var(--nw-line)] px-3 py-1 text-[13px] font-medium text-[var(--nw-ink)] hover:border-[var(--club)] hover:text-[var(--club)]">
+          <a key={anchor} href={`#${anchor}`}>
             {label}
           </a>
         ))}
       </nav>
 
-      {artworks.slice(0, 1).map(({ artwork, title, label, text, note }) => (
-        <section key={artwork} id={artwork} className={section}>
-          <Heading title={title} label={label}>
-            {text}
-          </Heading>
-          {note ? <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{note}</p> : null}
-          <ul className="mt-4 grid gap-3 md:grid-cols-3">
-            {VARIANTS.map((v) => (
-              <Tile key={v} id={id} name={club.name} artwork={artwork} variant={v} checks={checks[`${artwork}-${v}`]} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {marken(artworks.slice(0, 1))}
 
-      <section id="kulorer" className={section}>
-        <Heading title="Kulörer" label="Om kulörerna">
-          Här står färgerna i märket, så som tryckeriet behöver dem. Förslag bekräftas av föreningen innan serieproduktion.
-        </Heading>
-        <ul className="mt-4 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)]">
+      <Del id="kulorer" title="Kulörer" slut={<span className="m-antal">{inks.length}</span>}>
+        <ul className="-mx-6 -mb-6 mt-3">
           {inks.map((i) => (
-            <li key={i.hex} className="flex items-start gap-3 py-3">
-              <span className="h-9 w-9 shrink-0 rounded-lg border border-[var(--nw-line)]" style={{ background: i.hex }} aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-medium text-[var(--nw-ink)]">
-                  {i.pantone} <span className="nw-mono text-[12px] font-normal text-[var(--nw-muted)]">· {i.hex} · CMYK {i.cmyk.join("/")}</span>
+            <li key={i.hex} className="m-rad grid-cols-[36px_minmax(0,1fr)] gap-y-1 py-3 sm:grid-cols-[36px_minmax(0,1fr)_auto]">
+              <span className="h-9 w-9 rounded-[10px] shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: i.hex }} aria-hidden />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {i.pantone} <span className="font-[family-name:var(--m-mono)] text-[12px] font-normal text-[var(--m-muted)]">· {i.hex} · CMYK {i.cmyk.join("/")}</span>
                 </p>
-                {i.note ? <p className="mt-0.5 text-[12.5px] text-[#8A5A00]">{i.note}</p> : null}
+                {i.note ? <p className="mt-0.5 text-[13px] text-[var(--m-orange)]">{i.note}</p> : null}
               </div>
-              <span className="shrink-0 rounded-full bg-[var(--nw-soft)] px-2.5 py-0.5 text-[12px] text-[var(--nw-ink)]">{inkSource(club, i.source)}</span>
+              <span className="m-marke col-start-2 sm:col-start-3">{inkSource(club, i.source)}</span>
             </li>
           ))}
         </ul>
-      </section>
+      </Del>
 
-      {artworks.slice(1).map(({ artwork, title, label, text, note }) => (
-        <section key={artwork} id={artwork} className={section}>
-          <Heading title={title} label={label}>
-            {text}
-          </Heading>
-          {note ? <p className="mt-0.5 max-w-[720px] text-[13.5px] text-[var(--nw-muted)]">{note}</p> : null}
-          <ul className="mt-4 grid gap-3 md:grid-cols-3">
-            {VARIANTS.map((v) => (
-              <Tile key={v} id={id} name={club.name} artwork={artwork} variant={v} checks={checks[`${artwork}-${v}`]} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {marken(artworks.slice(1))}
 
-      <section id="webbshop" className={section}>
-        <Heading title="Webbshop – produkterna i Bilaga 2" label="Om webbshopen">
-          Varje produkt har ett ensamstående klubbmärke eller wordmark, i leverantörens färger. T-shirtens wordmark är i klubbens färger på ljusa plagg och vitt på mörka. Hoodien och kepsen har märket i original på alla färger. Flaskan
-          trycks på ljusa och graveras på mörka. Vrid produkten i 3D eller se fotot.
-        </Heading>
+      <Del id="webbshop" title="Webbshop" slut={<span className="m-etikett">BILAGA 2</span>}>
         <GrasrotShop id={id} products={products} featured={featured} />
-      </section>
+      </Del>
 
-      <section id="herobild" className={section}>
-        <Heading title="Herobild" label="Om herobilden">
-          Produkterna står på klubbstugans veranda under sommarfesten, i de färger ur sortimentet som ligger närmast föreningens
-          {hero ? `: ${GRASROT_PRODUCTS.filter((p) => p.id !== "halsduk" && hero.info.colors[p.id]).map((p) => `${p.short.toLowerCase()} i ${colorSv(hero.info.colors[p.id]).toLowerCase()}`).join(", ")}` : ""}. Miljön är skapad av bildmodellen med webbshopens produktbilder som förlaga. Klubbmärkena på produkterna är lagda från tryckfilerna.
-        </Heading>
-        <a href={`${base}/herobild.jpg`} target="_blank" rel="noreferrer" className="mt-4 block overflow-hidden rounded-[var(--nw-radius)] ring-1 ring-[var(--nw-line)]">
-          <img src={`${base}/herobild.jpg`} alt={`${club.name}s produkter på klubbstugans veranda`} className="aspect-video w-full object-cover" />
+      <Del
+        id="herobild"
+        title="Herobild"
+        slut={
+          <a href={`${base}/herobild.jpg?dl=1`} className="m-knapp-tyst m-liten">
+            Ladda ner · 1920 × 1080
+          </a>
+        }
+      >
+        <a href={`${base}/herobild.jpg`} target="_blank" rel="noreferrer" className="m-bild relative mt-4 aspect-video">
+          <img src={`${base}/herobild.jpg`} alt={`${club.name}s produkter på klubbstugans veranda`} className="absolute inset-0" />
+          <span className="absolute bottom-3 left-3 rounded-[var(--m-r-pill)] bg-[var(--m-ink)]/70 px-2.5 py-1 text-[11.5px] font-semibold text-[var(--m-on-ink)]">AI-genererad bild</span>
         </a>
-        <a href={`${base}/herobild.jpg?dl=1`} className={`${link} mt-2 inline-block text-[13px]`}>
-          Ladda ner herobilden (1920 × 1080)
-        </a>
-      </section>
+        {hero ? (
+          <p className="m-dam mt-3">
+            {GRASROT_PRODUCTS.filter((p) => p.id !== "halsduk" && hero.info.colors[p.id])
+              .map((p) => `${p.short} i ${colorSv(hero.info.colors[p.id]).toLowerCase()}`)
+              .join(" · ")}
+          </p>
+        ) : null}
+      </Del>
 
-      <section id="sociala-medier" className={section}>
-        <Heading title="Sociala medier" label="Om inläggen för sociala medier">
-          Herobilden följs av varje produkt, för flödet och för stories – med en färdig bildtext till varje inlägg. Klicka på en bild för full storlek.
-        </Heading>
+      <Del
+        id="sociala-medier"
+        title="Sociala medier"
+        slut={
+          <a href={`${base}/bildtexter.txt?dl=1`} className="m-knapp-tyst m-liten">
+            Bildtexterna · TXT
+          </a>
+        }
+      >
         {(Object.keys(SOCIAL_FORMATS) as SocialFormat[]).map((f) => (
-          <div key={f} className="mt-4">
-            <p className="text-[12.5px] font-medium text-[var(--nw-muted)]">
+          <div key={f} className="mt-5">
+            <p className="m-oga-utan">
               {SOCIAL_FORMATS[f].label} · {SOCIAL_FORMATS[f].w} × {SOCIAL_FORMATS[f].h}
             </p>
-            <ul className={`mt-2 grid gap-2 ${f === "feed" ? "grid-cols-3 md:grid-cols-6" : "grid-cols-3 sm:grid-cols-6"}`}>
-              {SOCIAL_SLIDES.map((name) => (
+            <ul className={`mt-2.5 grid gap-2 ${f === "feed" ? "grid-cols-3 md:grid-cols-6" : "grid-cols-3 sm:grid-cols-6"}`}>
+              {SOCIAL_SLIDES.map((name, n) => (
                 <li key={name} className="min-w-0">
-                  <a href={`${base}/social-${f}-${name}.jpg`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-[var(--nw-line)]" aria-label={`Öppna ${name} (${SOCIAL_FORMATS[f].label})`}>
-                    <img src={`${base}/social-${f}-${name}.jpg`} alt="" loading="lazy" className={`w-full object-cover ${f === "feed" ? "aspect-[4/5]" : "aspect-[9/16]"}`} />
+                  <a href={`${base}/social-${f}-${name}.jpg`} target="_blank" rel="noreferrer" className={`m-bild relative shadow-[inset_0_0_0_1px_var(--m-line)] ${f === "feed" ? "aspect-[4/5]" : "aspect-[9/16]"}`} aria-label={`Öppna ${name} (${SOCIAL_FORMATS[f].label})`}>
+                    <img src={`${base}/social-${f}-${name}.jpg`} alt="" loading="lazy" className="absolute inset-0" />
+                    {n === 0 ? <span className="absolute bottom-1.5 left-1.5 rounded-[var(--m-r-pill)] bg-[var(--m-ink)]/70 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--m-on-ink)]">AI-genererad</span> : null}
                   </a>
                 </li>
               ))}
             </ul>
           </div>
         ))}
-        <p className="mt-6 text-[12.5px] font-medium text-[var(--nw-muted)]">Bildtexter</p>
-        <ol className="mt-2 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)]">
+        <p className="m-oga-utan mt-6">Bildtexter</p>
+        <ol className="-mx-6 -mb-6 mt-2.5">
           {captions(club).map((c, i) => (
-            <li key={c.slide} className="flex items-start gap-3 py-2.5">
-              <span className="nw-mono w-6 shrink-0 pt-px text-[12px] text-[var(--nw-muted)]">{String(i + 1).padStart(2, "0")}</span>
-              <p className="min-w-0 flex-1 text-[13.5px] leading-relaxed text-[var(--nw-ink)]">{c.text}</p>
+            <li key={c.slide} className="m-rad grid-cols-[28px_minmax(0,1fr)_auto] items-start py-3.5">
+              <span className="m-oga-utan pt-1">{String(i + 1).padStart(2, "0")}</span>
+              <p className="min-w-0 text-[14px] leading-relaxed">{c.text}</p>
               <CopyButton text={c.text} />
             </li>
           ))}
         </ol>
-        <a href={`${base}/bildtexter.txt?dl=1`} className={`${link} mt-2 inline-block text-[13px]`}>
-          Ladda ner bildtexterna (TXT)
-        </a>
-      </section>
+      </Del>
 
-      <section id="produktion" className={section}>
-        <Heading title="Produktionsunderlag" label="Om produktionsunderlaget">
-          Varje produkt har ett produktionsblad och filerna i det format metoden kräver, i exakt storlek: vektor med Pantone för screentryck, brodyr och gravyr, och PNG i 300 dpi för transfer och digitaltryck.
-        </Heading>
-        <ul className="mt-4 divide-y divide-[var(--nw-line)] border-y border-[var(--nw-line)] text-[13.5px]">
+      <Del
+        id="produktion"
+        title="Produktionsunderlag"
+        slut={
+          <a href={`${base}/produktionsorder.csv?dl=1`} className="m-knapp-tyst m-liten">
+            Produktionsorder · CSV
+          </a>
+        }
+      >
+        <ul className="-mx-6 -mb-6 mt-3">
           {products.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
-              <span className="min-w-0 flex-1 font-medium text-[var(--nw-ink)]">
-                {p.short} <span className="font-normal text-[var(--nw-muted)]">· {p.supplier} · {p.files.length} filer</span>
+            <li key={p.id} className="m-rad grid-cols-[minmax(0,1fr)_auto]">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold">{p.short}</span>
+                <span className="m-dam block truncate">
+                  {p.supplier} · {p.files.length} filer
+                </span>
               </span>
               <a href={`${base}/produktionsblad-${p.id}.pdf?dl=1`} className={link}>
                 Produktionsblad
@@ -300,20 +324,17 @@ export default async function GrasrotClubPage({ params }: { params: Promise<{ id
             </li>
           ))}
         </ul>
-        <a href={`${base}/produktionsorder.csv?dl=1`} className={`${link} mt-2 inline-block text-[13px]`}>
-          Produktionsorder för alla produkter (CSV)
-        </a>
-      </section>
+      </Del>
 
-      <nav aria-label="Föreningarna" className="mt-12 flex items-center justify-between gap-3 border-t border-[var(--nw-line)] pt-5 text-[14px]">
-        <Link href={`/newwave/craft/grasrot/${prev.id}`} className="min-w-0 truncate text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
-          ← {prev.name}
+      <nav aria-label="Föreningarna" className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+        <Link href={`/newwave/craft/grasrot/${prev.id}`} className="m-knapp-tyst m-liten min-w-0 justify-self-start">
+          <span className="truncate">← {prev.name}</span>
         </Link>
-        <Link href="/newwave/craft/grasrot" className="shrink-0 text-[var(--nw-muted)] hover:text-[var(--nw-ink)]">
+        <Link href="/newwave/craft/grasrot" className="m-lank text-[var(--m-muted)]">
           Alla föreningar
         </Link>
-        <Link href={`/newwave/craft/grasrot/${next.id}`} className="min-w-0 truncate text-right font-medium text-[var(--nw-ink)] hover:underline">
-          {next.name} →
+        <Link href={`/newwave/craft/grasrot/${next.id}`} className="m-knapp m-liten min-w-0 justify-self-end">
+          <span className="truncate">{next.name} →</span>
         </Link>
       </nav>
     </div>

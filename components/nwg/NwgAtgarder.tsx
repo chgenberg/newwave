@@ -82,25 +82,25 @@ export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, up
     ...(tillatet.skickar && summor.avstangda > 0 ? (["pa"] as const) : []),
   ];
   if (!visas.length && !arbetar && !fel) return null;
-  const knapp = liten ? "rounded-full border border-[var(--nw-line)] px-2.5 py-1 text-[12px] font-medium text-[var(--nw-ink)] hover:border-[var(--nw-ink)] disabled:opacity-50" : "nw-btn nw-btn-ghost disabled:opacity-50";
+  const knapp = liten ? "m-knapp-tyst m-liten min-h-8 px-3 text-[12.5px]" : "m-knapp-tyst m-liten";
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${liten ? "items-end" : "items-start"}`}>
       {arbetar ? (
-        <p className="flex items-center gap-2 text-[13px] text-[var(--nw-ink)]" role="status">
+        <p className="flex items-center gap-2 text-[13.5px] font-semibold" role="status">
           <span>
             {KNAPP[arbetar].arbetar}…{summor.begarda ? ` ${summor.begarda.toLocaleString("sv-SE")} kvar` : ""}
           </span>
-          <button type="button" className="text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]" onClick={() => void anropa("avbryt").catch(() => null)}>
+          <button type="button" className="m-lank m-dam font-normal underline underline-offset-4" onClick={() => void anropa("avbryt").catch(() => null)}>
             Avbryt
           </button>
         </p>
       ) : fraga ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-[var(--nw-ink)]">
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13.5px]">
           <span>{KNAPP[fraga].fraga}</span>
-          <button type="button" className={liten ? knapp : "nw-btn"} onClick={() => void kor(fraga)}>
+          <button type="button" className={liten ? "m-knapp m-liten min-h-8 px-3 text-[12.5px]" : "m-knapp m-liten"} onClick={() => void kor(fraga)}>
             {KNAPP[fraga].ja}
           </button>
-          <button type="button" className="text-[12.5px] text-[var(--nw-muted)] underline underline-offset-4 hover:text-[var(--nw-ink)]" onClick={() => setFraga(null)}>
+          <button type="button" className="m-lank m-dam font-normal underline underline-offset-4" onClick={() => setFraga(null)}>
             Avbryt
           </button>
         </p>
@@ -114,7 +114,7 @@ export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, up
         </div>
       )}
       {fel ? (
-        <p role="alert" className="text-[12.5px] text-[#9B1C1C]">
+        <p role="alert" className="m-fel text-[12.5px]">
           {fel}
         </p>
       ) : null}

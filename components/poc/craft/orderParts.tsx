@@ -5,14 +5,15 @@ import type { EventActor, JobStatus, OrderStatus, Producer } from "@/lib/poc/typ
 
 export const ORDER_STATUSES: OrderStatus[] = ["mottagen", "bekräftad", "i produktion", "delvis skickad", "skickad", "avbruten"];
 
-const GREY = "bg-[var(--nw-soft)] text-[var(--nw-muted)]";
-const BLUE = "bg-[#EAF1FE] text-[#1D4ED8]";
-const AMBER = "bg-[#FFF4D6] text-[#7A5A00]";
-const GREEN = "bg-[#E6F4EA] text-[#1E6B34]";
-const RED = "bg-[#FDECEC] text-[#9B1C1C]";
+// Mallens märken (app/globals.css): grått, blått, gult, grönt och rött.
+const GREY = "m-gra";
+const BLUE = "m-bla";
+const AMBER = "m-gul";
+const GREEN = "m-gron";
+const RED = "m-rod";
 
-const ORDER_PILL: Record<OrderStatus, string> = { mottagen: GREY, bekräftad: BLUE, "i produktion": AMBER, "delvis skickad": AMBER, skickad: GREEN, avbruten: RED };
-const JOB_PILL: Record<JobStatus, string> = { ny: GREY, accepterad: BLUE, "i produktion": AMBER, skickad: GREEN, fel: RED };
+const ORDER_PILL: Record<OrderStatus, string> = { mottagen: GREY, bekräftad: BLUE, "i produktion": "m-orange", "delvis skickad": AMBER, skickad: GREEN, avbruten: RED };
+const JOB_PILL: Record<JobStatus, string> = { ny: GREY, accepterad: BLUE, "i produktion": "m-orange", skickad: GREEN, fel: RED };
 
 export const PRODUCER_NAME: Record<Producer, string> = { tryckeri: "Tryckeriet", stickeri: "Stickeriet" };
 
@@ -21,18 +22,18 @@ export const ACTOR_NAME: Record<EventActor, string> = { butik: "Intersport", aff
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function OrderPill({ status }: { status: OrderStatus }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${ORDER_PILL[status] ?? GREY}`}>{cap(status)}</span>;
+  return <span className={`m-marke ${ORDER_PILL[status] ?? GREY}`}>{cap(status)}</span>;
 }
 
 export function JobPill({ status }: { status: JobStatus }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${JOB_PILL[status] ?? GREY}`}>{cap(status)}</span>;
+  return <span className={`m-marke ${JOB_PILL[status] ?? GREY}`}>{cap(status)}</span>;
 }
 
 const HUB_PILL: Record<OutboxStatus, string> = { väntar: AMBER, skickad: GREEN, misslyckad: RED, stoppad: GREY };
 
 /** Läget för en post i utkorgen mot New Waves hubb. */
 export function HubPill({ item }: { item: Pick<OutboxItem, "status" | "sending"> }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11.5px] font-medium ${HUB_PILL[item.status] ?? GREY}`}>{item.sending ? "Skickas" : cap(item.status)}</span>;
+  return <span className={`m-marke ${item.sending ? BLUE : (HUB_PILL[item.status] ?? GREY)}`}>{item.sending ? "Skickas" : cap(item.status)}</span>;
 }
 
 /**
