@@ -422,6 +422,34 @@ JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/omvarld.ts kor
 … scripts/omvarld.ts sokord | traffar [--antal 30]
 ```
 
+### Beställningarna (B2B) till och från New Waves orderflöde
+
+| Variabel | Vad |
+| --- | --- |
+| `NWG_B2B_URL`, `NWG_B2B_KEY` | Adressen och nyckeln dit bekräftade beställningar skickas (`lib/b2b/flode.ts`), som `POST` med JSON, `Authorization: Bearer` och `Idempotency-Key`. Utan båda skickas ingenting: ordrarna står kvar som Bekräftad, och personalen sätter läget för hand på orderns sida |
+| `NWG_B2B_STATUS_KEY` | Nyckeln som New Wave använder för att lämna besked om en order till `POST /api/v1/b2b/status`. Utan den är adressen stängd (401) |
+
+Besked om en order, med nyckeln i `x-api-key` eller som `Authorization: Bearer`:
+
+```sh
+curl -fsS -A "NextWave-schema/1.0" -X POST -H "x-api-key: $NWG_B2B_STATUS_KEY" -H "Content-Type: application/json" \
+  -d '{"order":"B-100001","status":"shipped","eventId":"unikt-id","occurredAt":"2027-01-18T08:00:00Z","reference":"ert ordernummer","message":"","tracking":{"carrier":"PostNord","number":"123","url":"https://…"}}' \
+  https://www.nextwaveproduction.se/api/v1/b2b/status
+```
+
+`status` är `received`, `in_production`, `shipped`, `delivered`, `rejected` eller `cancelled`; bara `order` och `status`
+krävs. Samma `eventId` två gånger räknas en gång, och ett äldre besked som kommer sent flyttar inte ordern bakåt.
+Svaret är `{"order","status","changed"}`. Okänd order ger 404, och ett läge som inte går att sätta ger 409.
+
+En order som orderflödet nekat (4xx) blir Avvikelse. När den skickas igen får den ett nytt revisionsnummer, och
+`Idempotency-Key` blir `B-100001-r2`.
+
+Beskeden inne i appen (menyn, översikten och portalen) syns alltid. Är mejl inställt (`RESEND_API_KEY`, `NW_MAIL_FROM`)
+får de som får godkänna i bolaget ett mejl när en order väntar, och adresserna under Beställningar → Priser och villkor →
+Villkor. Mejl till beställaren är av tills administratören slår på det på samma sida.
+
+Klubbarna och produkterna ett bolag arbetar med väljs under Bolaget. Utan val gäller alla.
+
 ### New Waves miljö, AI och spårbarhet (18 december 2026)
 
 | Variabel | Vad |
