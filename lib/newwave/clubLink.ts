@@ -60,7 +60,7 @@ export async function clubLink(id: string, scope: LinkScope = "club") {
 }
 
 /** Bilderna båda sidorna visar: wordmarks och mockups för klubben, klubbens märke, fotot i butiken och 3D-modellerna. */
-function images(id: string, p: string, q: URLSearchParams) {
+export function klubbensBilder(id: string, p: string, q: URLSearchParams) {
   if (p === `/api/v1/newwave/registry/${id}/logo.png` || p === `/api/v1/newwave/registry/${id}/bild.jpg` || MODEL.test(p) || NWG_BILD.test(p)) return true;
   if (CRAFT_MOCKUP.test(p)) return q.get("c") === id;
   if (p.startsWith(`/api/v1/newwave/grasrot/${id}/`)) return GRASROT_SHOP.test(p.slice(`/api/v1/newwave/grasrot/${id}/`.length));
@@ -82,7 +82,7 @@ function inScope(scope: LinkScope, id: string, url: URL, method: string) {
   if (scope === "club" && p === `/api/v1/newwave/clubshop/${id}/foto`) return method === "POST";
   if (p === `/api/v1/newwave/clubshop/${id}/event`) return method === "POST";
   if (method !== "GET" && method !== "HEAD") return false;
-  if (PAGE.shop.exec(p)?.[1] === id || INTERSPORT.exec(p)?.[1] === id || images(id, p, q)) return true;
+  if (PAGE.shop.exec(p)?.[1] === id || INTERSPORT.exec(p)?.[1] === id || klubbensBilder(id, p, q)) return true;
   return scope === "club" && (PAGE.club.exec(p)?.[1] === id || ((p === "/api/v1/newwave/wordmark/social" || p === "/api/v1/newwave/wordmark/templates") && q.get("c") === id));
 }
 

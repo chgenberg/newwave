@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
 import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
 import { behorig } from "@/lib/konto/atkomst";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { registryClubs } from "@/lib/poc/build";
 
 const SIDA = "/newwave/craft/bildmallar";
@@ -55,6 +56,8 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
   if (urval === "produkter") klubbar = await klubbarMedProdukter(vem.companyId);
   else if (urval === "alla") klubbar = (await registryClubs()).map((r) => r[0]);
   else klubbar = form.getAll("klubb").map(String);
+  // Bara klubbarna som bolaget arbetar med (utan inställning alla).
+  klubbar = await tillatnaKlubbar(vem.companyId, klubbar);
   let id: string;
   try {
     id = await skapaKorning(vem.companyId, mall, /^[a-z0-9-]{1,60}$/.test(wordmark) ? { wordmark } : {}, klubbar, vem.userId);

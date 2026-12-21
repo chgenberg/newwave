@@ -2,16 +2,26 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ACCESS_COOKIE, hasAccess, isOpen, LOGIN_PATH } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
-import { giltigKaka, KAKA } from "@/lib/konto/kaka";
+import { KAKA, kontonKravs } from "@/lib/konto/kaka";
+import { iPortalen, kontoLage } from "@/lib/konto/sparr";
 import { iNwgMiljo, nwgMiljo } from "@/lib/miljo";
 import { CLUB_MAX_AGE, clubAccess } from "@/lib/newwave/clubLink";
 import { ALIAS_HOSTS, SITE } from "@/lib/newwave/site";
 import { DEMO_PARAM, isWorkspaceId, WS_COOKIE, WS_MAX_AGE } from "@/lib/newwave/workspaceId";
 import { isVisitorId, newVisitorId, VISITOR_COOKIE, VISITOR_MAX_AGE } from "@/lib/visits";
 
-/** In släpps öppna sidor, den som har demots lösenord och den som är inloggad med ett personligt konto (lib/konto). */
-async function authorized(request: NextRequest) {
-  return isOpen(request.nextUrl.pathname) || (await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value)) || giltigKaka(request.cookies.get(KAKA)?.value);
+/**
+ * In släpps öppna sidor, den som har demots lösenord och den som är inloggad med ett personligt konto (lib/konto).
+ * "portal": ett konto med klubbspärr på väg till något som bara personalen når (lib/konto/sparr.ts). Den som också
+ * har demots lösenord når demot som vanligt.
+ */
+async function atkomst(request: NextRequest): Promise<"ja" | "portal" | "nej"> {
+  if (isOpen(request.nextUrl.pathname)) return "ja";
+  const oppen = await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value);
+  if (oppen && process.env.DEMO_PASSWORD) return "ja";
+  const konto = await kontoLage(request.cookies.get(KAKA)?.value);
+  if (konto) return !konto.sparr || iPortalen(request.nextUrl.pathname, request.nextUrl.searchParams, konto.sparr) ? "ja" : "portal";
+  return oppen ? "ja" : "nej";
 }
 
 export async function proxy(request: NextRequest) {
@@ -31,12 +41,19 @@ export async function proxy(request: NextRequest) {
   if (process.env.NODE_ENV === "production" && isBlockedBot(request.nextUrl.pathname, request.headers.get("user-agent"))) {
     return new NextResponse("Inte tillgänglig.", { status: 403, headers: { "X-Robots-Tag": "noindex, nofollow" } });
   }
-  const insider = await authorized(request);
+  const far = await atkomst(request);
+  const insider = far === "ja";
   /** Klubbar och deras supportrar med en personlig länk når bara klubbens sidor, utan egen demomiljö – svaren ska Craft se. */
   const club = insider ? null : await clubAccess(request.nextUrl, request.method, (name) => request.cookies.get(name)?.value);
+  if (far === "portal" && !club) {
+    if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Ditt konto når bara dina egna klubbar." }, { status: 403 });
+    return NextResponse.redirect(new URL("/portal", request.url));
+  }
   if (!insider && !club) {
     if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Logga in med lösenordet först." }, { status: 401 });
-    const login = new URL(LOGIN_PATH, request.url);
+    // Sidorna för den med konto leder till kontots inloggning när konton krävs, och alltid i New Waves egen miljö.
+    const medKonto = nwgMiljo() || (kontonKravs() && /^\/(?:newwave\/craft|portal|konto)(?:\/|$)/.test(request.nextUrl.pathname));
+    const login = new URL(medKonto ? "/konto/logga-in" : LOGIN_PATH, request.url);
     const next = request.nextUrl.pathname + request.nextUrl.search;
     if (next !== "/" && next !== "/newwave") login.searchParams.set("till", next);
     return NextResponse.redirect(login);

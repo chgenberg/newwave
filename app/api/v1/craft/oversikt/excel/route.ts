@@ -1,4 +1,5 @@
 import { behorigFran } from "@/lib/konto/atkomst";
+import { arKlubbsparr } from "@/lib/konto/roller";
 import { dashboard } from "@/lib/oversikt/dashboard";
 import { dashboardExcel } from "@/lib/oversikt/excel";
 import { isKategori, KATEGORI_NAMN } from "@/lib/oversikt/kategori";
@@ -8,10 +9,14 @@ export const maxDuration = 120;
 
 const CLUB = /^[a-z0-9-]{1,80}$/;
 
-/** Dashboarden som Excel (krav 13.5), med samma period och filter som sidan. Kräver behörigheten att se rapporter. */
+/**
+ * Dashboarden som Excel (krav 13.5), med samma period och filter som sidan. Kräver behörigheten att se rapporter.
+ * Filen gäller hela bolagets försäljning, så den är spärrad för den som bara når sina egna klubbar (säljaren).
+ */
 export async function GET(req: Request) {
   const vem = await behorigFran(req, "rapporter");
   if (!vem) return new Response("Logga in med behörighet att se rapporter.", { status: 401 });
+  if (arKlubbsparr(vem.roll)) return new Response("Översikten gäller hela bolaget. Ditt konto når bara dina klubbar.", { status: 403 });
   const q = new URL(req.url).searchParams;
   const val = isPeriodVal(q.get("period")) ? q.get("period")! : "30";
   const kategori = isKategori(q.get("kategori")) ? q.get("kategori")! : undefined;

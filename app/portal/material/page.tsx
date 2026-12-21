@@ -11,8 +11,7 @@ export const metadata: Metadata = { title: "Material · Next Wave" };
 /** Det godkända materialet för klubbarna man når (krav 14.4): bilderna, texterna och paketet, via delningslänken. */
 export default async function PortalMaterial() {
   const { inne, sparr } = await portalen("/portal/material");
-  const egna = sparr ? new Set(sparr) : null;
-  const utkast = (await listDrafts({ bolag: inne.company.id, limit: 1000 })).filter((d) => !egna || egna.has(d.clubId));
+  const utkast = await listDrafts({ bolag: inne.company.id, klubbar: sparr, limit: 5000 });
   const godkant = await godkantMaterial(utkast.map((d) => d.id));
   const med = utkast.filter((d) => godkant.get(d.id)?.size);
   return (

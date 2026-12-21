@@ -870,13 +870,14 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
 /** Utkastet hör till bolaget i parametern med numret `n`, via sin design. */
 const utkastIBolag = (n: number) => `($${n}::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
 
-export async function listDrafts(f: { bolag: Bolag; designId?: string; status?: DraftStatus; limit?: number; ids?: string[] }): Promise<ContentDraft[]> {
-  if (f.ids && !f.ids.length) return [];
+/** `klubbar`: bara de här klubbarnas utkast (säljarens, partnerns eller klubbens), valda i frågan och alltså före gränsen. */
+export async function listDrafts(f: { bolag: Bolag; designId?: string; status?: DraftStatus; limit?: number; ids?: string[]; klubbar?: string[] }): Promise<ContentDraft[]> {
+  if ((f.ids && !f.ids.length) || (f.klubbar && !f.klubbar.length)) return [];
   const rows = await q(
     `SELECT * FROM poc_content_drafts WHERE ($1::text IS NULL OR design_id = $1) AND ($2::text IS NULL OR status = $2)
-       AND ($4::text[] IS NULL OR id = ANY($4)) AND ${utkastIBolag(5)}
+       AND ($4::text[] IS NULL OR id = ANY($4)) AND ${utkastIBolag(5)} AND ($6::text[] IS NULL OR club_id = ANY($6))
      ORDER BY updated_at DESC, club_name LIMIT $3`,
-    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000), f.ids ?? null, f.bolag],
+    [f.designId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 500, 1), 5000), f.ids ?? null, f.bolag, f.klubbar ?? null],
   );
   return rows.map(toDraft);
 }
