@@ -17,5 +17,8 @@ CREATE TABLE IF NOT EXISTS proposals (
   visningar int NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Priserna kan utelämnas, och förslaget hör till företaget den som gjorde det tillhör (lib/konto/kund.ts).
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS visa_priser boolean NOT NULL DEFAULT true;
+ALTER TABLE proposals ADD COLUMN IF NOT EXISTS kund_id text;
 CREATE INDEX IF NOT EXISTS proposals_company ON proposals (company_id, created_at DESC);
 `;

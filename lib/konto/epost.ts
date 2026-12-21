@@ -33,6 +33,12 @@ export function inbjudan(to: string, url: string, bolag: string, avsandare: stri
   return { from: FRAN(), to, subject: rubrik, text: `${text}\n\n${url}\n\n${efter}`, html: html(rubrik, text, "Gå med", url, efter) };
 }
 
+/** Ett besked om en order, till personalen eller beställaren. */
+export function orderbesked(to: string | string[], rubrik: string, text: string, url: string) {
+  const efter = "Beskedet kommer från Next Wave.";
+  return { from: FRAN(), to, subject: rubrik, text: `${text}\n\n${url}\n\n${efter}`, html: html(rubrik, text, "Öppna ordern", url, efter) };
+}
+
 /** Skickar mejlet. Utanför produktion utan mejltjänst skrivs länken i serverns logg i stället. */
 export async function skicka(m: ReturnType<typeof inloggningsmejl>): Promise<MailResult> {
   const res = await sendMail(m);

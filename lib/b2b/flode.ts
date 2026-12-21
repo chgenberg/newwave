@@ -1,24 +1,43 @@
-import { query } from "@/lib/poc/db";
+import { query, tx } from "@/lib/poc/db";
+import { releaseStock, reserveStock } from "@/lib/poc/hub/stock";
+import { mejlaBestallaren } from "./besked";
+import { loggaOrder } from "./handelser";
 import { type B2bOrder, hamtaOrder } from "./order";
 
 /**
  * Bekräftade bulk- och B2B-ordrar till New Waves orderflöde (krav 11.4, 15.5). Adressen och nyckeln sätts i miljön
  * (`NWG_B2B_URL`, `NWG_B2B_KEY`) när New Wave har lämnat sitt gränssnitt; tills dess står ordrarna kvar som
- * "bekraftad" och syns för personalen. Ordernumret skickas som Idempotency-Key, så att en order aldrig blir två.
+ * "bekraftad" och syns för personalen, som också kan sätta läget för hand. Ordernumret skickas som Idempotency-Key, så
+ * att en order aldrig blir två; en order som nekats och rättats får sin revision på slutet ("B-100001-r2").
  *
  * Svaret: 2xx = mottagen ("skickad", med orderflödets referens om den finns); 4xx = nekad ("avvikelse", med texten);
- * nät- och serverfel = nytt försök vid nästa körning.
+ * nät- och serverfel = nytt försök vid nästa körning. Lägena efter det kommer till /api/v1/b2b/status (lib/b2b/status.ts).
  */
 
 export type FlodeOrder = {
   number: string;
+  revision: number;
   company: string;
   club: { id: string; name: string };
+  customer: { id: string; name: string | null } | null;
   channel: string;
   recipient: B2bOrder["leverans"];
   reference: string | null;
   note: string | null;
-  lines: { sku: string; title: string; size: string | null; qty: number; unitPriceSek: number | null; clubProductId: string }[];
+  lines: {
+    /** `sku` är artikeln hos oss; `product.sku` New Waves artikelnummer med färg och storlek. */
+    sku: string;
+    title: string;
+    size: string | null;
+    qty: number;
+    /** Så många som inte fanns i lager när ordern bekräftades, och som beställaren har godtagit att vänta på. */
+    backorderQty: number;
+    unitPriceSek: number | null;
+    clubProductId: string;
+    product: { number: string | null; sku: string | null; styleReference: string | null; styleId: string | null };
+    color: { code: string | null; name: string; hex: string | null } | null;
+    print: { designId: string; design: string; version: number | null; texts: string | null; area: string | null; method: string | null; widthCm: number | null; heightCm: number | null; file: string | null; fileSha256: string | null } | null;
+  }[];
   totals: { netSek: number; currency: "SEK"; pricesPending: boolean };
   createdAt: string;
 };
@@ -26,23 +45,53 @@ export type FlodeOrder = {
 /** Ordern i det format vi föreslår New Wave (tills deras format är bestämt). */
 export const tillFlodet = (o: B2bOrder): FlodeOrder => ({
   number: o.number,
+  revision: o.revision,
   company: o.companyId,
   club: { id: o.clubId, name: o.clubName },
+  customer: o.kundId ? { id: o.kundId, name: o.kund ?? null } : null,
   channel: o.kanal,
   recipient: o.leverans,
   reference: o.referens ?? null,
   note: o.notering ?? null,
-  lines: o.rader.map((r) => ({ sku: r.sku, title: r.title, size: r.size, qty: r.qty, unitPriceSek: r.pris, clubProductId: r.clubProductId })),
+  lines: o.rader.map((r) => {
+    const { farg, nw, tryck } = r.plagg;
+    return {
+      sku: r.sku,
+      title: r.title,
+      size: r.size,
+      qty: r.qty,
+      backorderQty: r.saknas,
+      unitPriceSek: r.pris,
+      clubProductId: r.clubProductId,
+      product: { number: nw?.nr ?? null, sku: nw?.sku ?? null, styleReference: nw?.referens ?? null, styleId: nw?.stil ?? null },
+      color: farg ? { code: farg.kod ?? null, name: farg.namn, hex: farg.hex ?? null } : null,
+      print: tryck
+        ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }
+        : null,
+    };
+  }),
   totals: { netSek: o.netto, currency: "SEK", pricesPending: o.prisSaknas },
   createdAt: o.createdAt,
 });
 
 export const flodetInstallt = () => Boolean(process.env.NWG_B2B_URL && process.env.NWG_B2B_KEY);
+export const sandningsnyckel = (o: Pick<B2bOrder, "number" | "revision">) => (o.revision > 1 ? `${o.number}-r${o.revision}` : o.number);
 
 export type Skickat = { status: "skickad" | "avvikelse" | "vantar"; text?: string };
 
+/** Räknar av ordern i lagret, eller lämnar tillbaka den. Ett fel här stoppar aldrig ordern. */
+export async function raknaLagret(o: B2bOrder, av: boolean) {
+  const ref = `b2b-${o.number}`;
+  try {
+    if (!av) await releaseStock(ref);
+    else await reserveStock(o.rader.map((r) => ({ sku: r.sku, size: r.size ?? undefined, qty: r.qty, ...(r.plagg.farg ? { color: { hex: r.plagg.farg.hex, name: r.plagg.farg.namn } } : {}) })), ref);
+  } catch (e) {
+    console.error("b2b/lager", o.number, e instanceof Error ? e.message : e);
+  }
+}
+
 /** Skickar en bekräftad order. Utan inställt orderflöde väntar den. */
-export async function skickaOrder(id: string, companyId: string, fetcher: typeof fetch = fetch): Promise<Skickat> {
+export async function skickaOrder(id: string, companyId: string, fetcher: typeof fetch = fetch, av?: string): Promise<Skickat> {
   const o = await hamtaOrder(id, companyId);
   if (!o || o.status !== "bekraftad") return { status: "vantar", text: "Ordern är inte bekräftad." };
   if (!flodetInstallt()) return { status: "vantar", text: "Orderflödet är inte kopplat än." };
@@ -50,7 +99,7 @@ export async function skickaOrder(id: string, companyId: string, fetcher: typeof
   try {
     const res = await fetcher(process.env.NWG_B2B_URL!, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.NWG_B2B_KEY}`, "Idempotency-Key": o.number },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.NWG_B2B_KEY}`, "Idempotency-Key": sandningsnyckel(o) },
       body: JSON.stringify(tillFlodet(o)),
       signal: AbortSignal.timeout(15_000),
     });
@@ -64,12 +113,24 @@ export async function skickaOrder(id: string, companyId: string, fetcher: typeof
           return null;
         }
       })();
-      await query("UPDATE b2b_orders SET status = 'skickad', skickad_at = now(), extern_ref = $2, avvikelse = NULL, updated_at = now() WHERE id = $1", [id, ref]);
+      // Bara om ordern fortfarande väntar: den kan ha avbrutits, eller redan fått ett besked, medan anropet pågick.
+      const andrad = await tx(async (db) => {
+        const r = await query("UPDATE b2b_orders SET status = 'skickad', skickad_at = now(), extern_ref = $2, avvikelse = NULL, updated_at = now() WHERE id = $1 AND status = 'bekraftad' RETURNING id", [id, ref], db);
+        if (r.length) await loggaOrder({ orderId: id, status: "skickad", text: ref ?? "", kalla: av ? "person" : "system", av }, db);
+        return r.length === 1;
+      });
+      if (andrad) {
+        await raknaLagret(o, true);
+        await mejlaBestallaren({ ...o, status: "skickad" });
+      }
       return { status: "skickad" };
     }
     if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
       const varfor = `Orderflödet sa nej (${res.status}): ${text.slice(0, 300)}`;
-      await query("UPDATE b2b_orders SET status = 'avvikelse', avvikelse = $2, updated_at = now() WHERE id = $1", [id, varfor]);
+      await tx(async (db) => {
+        const r = await query("UPDATE b2b_orders SET status = 'avvikelse', avvikelse = $2, updated_at = now() WHERE id = $1 AND status = 'bekraftad' RETURNING id", [id, varfor], db);
+        if (r.length) await loggaOrder({ orderId: id, status: "avvikelse", text: varfor, kalla: "flode" }, db);
+      });
       return { status: "avvikelse", text: varfor };
     }
     return { status: "vantar", text: `Orderflödet svarade ${res.status}; nytt försök vid nästa körning.` };

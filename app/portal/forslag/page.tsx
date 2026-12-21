@@ -4,7 +4,8 @@ import { NyttForslag } from "@/components/forslag/NyttForslag";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { sortiment } from "@/lib/b2b/order";
 import { forslagslank, listaForslag } from "@/lib/forslag/forslag";
-import { kravBehorighet } from "@/lib/konto/session";
+import { far } from "@/lib/konto/atkomst";
+import { inloggad, kravBehorighet } from "@/lib/konto/session";
 import { portalen } from "../klubbar";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,12 @@ const dag = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { day: "n
 export default async function Forslag({ searchParams }: { searchParams: Promise<{ klubb?: string }> }) {
   const p = await searchParams;
   await kravBehorighet("salj", "/portal/forslag");
-  const { inne, sparr, klubbar } = await portalen("/portal/forslag");
+  const { v, insyn, klubbar } = await portalen("/portal/forslag");
   const klubb = klubbar.find((k) => k.id === p.klubb);
-  if (klubb)
+  const inne = await inloggad();
+  if (klubb) {
+    // Bolagets prislista, som kunden ser den; inte partnerns egna priser.
+    const rader = await sortiment(v.companyId, klubb.id);
     return (
       <div className="m-sida">
         <Sidhuvud
@@ -29,13 +33,14 @@ export default async function Forslag({ searchParams }: { searchParams: Promise<
           }
           titel={klubb.namn}
         />
-        <NyttForslag klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={await sortiment(inne.company.id, klubb.id)} />
+        <NyttForslag klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={far(v, "priser") ? rader : rader.map((r) => ({ ...r, pris: null }))} priser={far(v, "priser")} />
       </div>
     );
-  const forslag = await listaForslag({ companyId: inne.company.id, klubbar: sparr });
+  }
+  const forslag = await listaForslag({ companyId: v.companyId, insyn });
   return (
     <div className="m-sida">
-      <Sidhuvud oga={inne.company.name} titel="Förslag" />
+      <Sidhuvud oga={inne?.company?.name} titel="Förslag" />
       <Kort rubrik="Nytt förslag">
         {klubbar.length ? (
           <ul>

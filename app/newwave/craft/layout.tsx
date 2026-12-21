@@ -1,3 +1,4 @@
+import { antalPerLage } from "@/lib/b2b/order";
 import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
@@ -31,7 +32,9 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const flodet = !inne || personal(inne);
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
   // Bulk- och B2B-beställningarna, för den som får beställa, godkänna eller hantera order (och för Crafts lösenord).
-  const bestallningar: MenyDel[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [v("bestallningar", "Beställningar", "truck")] : [];
+  // Ordrarna som väntar på godkännande står som ett antal, för den som får godkänna dem.
+  const attGodkanna = !inne || har(inne, "godkanna") ? await antalPerLage(inne?.company?.id ?? "craft").then((a) => a.att_godkanna || undefined, () => undefined) : undefined;
+  const bestallningar: MenyVal[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [{ ...v("bestallningar", "Beställningar", "truck"), antal: attGodkanna }] : [];
   const register: MenyDel[] = !inne || har(inne, "register") ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
   const bildmallar: MenyDel[] = !inne || har(inne, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
@@ -58,7 +61,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     v("", "Klubbar", "shield"),
     ...register,
     { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || har(inne, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
-    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...(bestallningar.length ? [v("bestallningar", "Beställningar")] : [])] },
+    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...bestallningar.map((b) => ({ ...b, icon: undefined }))] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
     { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(!inne || admin ? [v("produkter", "Produkter")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
   ];

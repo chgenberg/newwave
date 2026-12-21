@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { beloppen, kr } from "@/lib/b2b/belopp";
+import { beloppen, kr, krPris } from "@/lib/b2b/belopp";
 import { type LeveransFel, leveransFel } from "@/lib/b2b/leverans";
-import type { B2bOrder, Leverans, SortimentRad } from "@/lib/b2b/order";
+import type { B2bOrder, Brist, Leverans, SortimentRad } from "@/lib/b2b/order";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
 import { GruppKort } from "@/components/newwave/mall/Grupp";
 import { perKollektion, sok } from "@/components/newwave/mall/grupper";
+import { Ruta } from "@/components/newwave/mall/Ruta";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { sparaBestallning } from "./actions";
 
@@ -26,11 +27,35 @@ const LEVERANSFALT: [keyof Leverans, string, string?][] = [
 ];
 
 /**
- * Beställningen (krav 11.2–11.3, 15.2–15.3): klubbens godkända sortiment med antal per storlek, och sammanställningen
- * med priser, minsta antal, lager och villkor före bekräftelsen. Servern räknar om allt när ordern sparas.
+ * Raderna där lagret inte räcker. Två tryck på samma plagg i samma färg och storlek delar på samma lager, precis som på
+ * servern (lib/b2b/order.ts sammanstall).
  */
-export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[]; villkor: string; utkast?: B2bOrder; sida: string; ordrarBas: string }) {
+function bristerna(sortiment: SortimentRad[], antal: Record<string, number>): Brist[] {
+  const kvar = new Map<string, number>();
+  return sortiment.flatMap((p) =>
+    p.storlekar.flatMap((s) => {
+      const vill = antal[nyckel(p.clubProductId, s.size)] ?? 0;
+      if (!vill || s.available === null) return [];
+      const k = `${p.sku}\n${p.farg?.hex ?? p.farg?.namn ?? ""}\n${s.size}`;
+      const finns = kvar.get(k) ?? s.available;
+      kvar.set(k, Math.max(0, finns - vill));
+      return vill > finns ? [{ clubProductId: p.clubProductId, title: p.title, size: s.size, antal: vill, finns, ...(s.eta ? { eta: s.eta } : {}) }] : [];
+    }),
+  );
+}
+
+const bristText = (b: Brist) => (b.finns ? `${b.finns} av ${b.antal} st i lager` : "Slut i lager");
+
+/**
+ * Beställningen (krav 11.2–11.3, 15.2–15.3): klubbens godkända sortiment med antal per storlek, och sammanställningen
+ * med priser, minsta antal, lager och villkor före bekräftelsen. Servern räknar om allt när ordern sparas, och räcker
+ * inte lagret får den som beställer välja före bekräftelsen. `priser`: får se priser. `kunder`: företagen ordern kan
+ * läggas för (personalen och säljaren); valet laddar om sidan med kundens priser.
+ */
+export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, priser = true, kunder = [], kundId = null }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[]; villkor: string; utkast?: B2bOrder; sida: string; ordrarBas: string; priser?: boolean; kunder?: { id: string; namn: string }[]; kundId?: string | null }) {
   const router = useRouter();
+  const sokvag = usePathname();
+  const parametrar = useSearchParams();
   const [antal, setAntal] = useState<Record<string, number>>(() => Object.fromEntries((utkast?.rader ?? []).map((r) => [nyckel(r.clubProductId, r.size ?? "One size"), r.qty])));
   const [leverans, setLeverans] = useState<Partial<Leverans>>(utkast?.leverans ?? {});
   const [referens, setReferens] = useState(utkast?.referens ?? "");
@@ -46,6 +71,9 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
   /** Öppnade kollektioner och produkter. Produkterna i ett utkast står öppna från början. */
   const [oppna, setOppna] = useState<Record<string, boolean>>(() => Object.fromEntries((utkast?.rader ?? []).map((r) => [r.clubProductId, true])));
   const [vantar, start] = useTransition();
+  /** Servern sa att lagret inte räcker: raderna i rutan före bekräftelsen. */
+  const [brister, setBrister] = useState<Brist[] | null>(null);
+  const saknas = useMemo(() => bristerna(sortiment, antal), [sortiment, antal]);
 
   const sam = useMemo(() => {
     const per = sortiment.map((p) => {
@@ -72,7 +100,14 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
         return { clubProductId, size, qty };
       });
 
-  const skicka = (bekrafta: boolean) => {
+  const bytKund = (id: string) => {
+    const q = new URLSearchParams(parametrar);
+    if (id) q.set("kund", id);
+    else q.set("kund", "ingen");
+    router.replace(`${sokvag}?${q}`, { scroll: false });
+  };
+
+  const skicka = (bekrafta: boolean, godtaBrist = false) => {
     setFel(null);
     if (bekrafta) {
       setProvad(true);
@@ -80,9 +115,11 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
       if (forsta) return document.getElementById(`lev-${forsta[0]}`)?.focus();
     }
     start(async () => {
-      const r = await sparaBestallning({ id: sparadId, clubId: klubb.id, rader: rader(), leverans, referens, notering, bekrafta, sida });
+      const r = await sparaBestallning({ id: sparadId, clubId: klubb.id, rader: rader(), leverans, referens, notering, kundId, bekrafta, godtaBrist, sida });
       if ("fel" in r) {
         if (r.id) setSparadId(r.id);
+        if (r.brister?.length) return setBrister(r.brister);
+        setBrister(null);
         return setFel(r.fel);
       }
       router.push(`${ordrarBas}/${r.id}`);
@@ -114,7 +151,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
                 <GruppKort key={g.id} namn={g.namn} antal={`${g.rader.length} ${g.rader.length === 1 ? "produkt" : "produkter"}`} slut={valda ? <span className="m-antal">{valda} st</span> : null} oppen={arOppen(g.id)} onVaxla={() => setOppna((o) => ({ ...o, [g.id]: !arOppen(g.id) }))}>
                   <ul>
                     {g.rader.map((p) => (
-                      <Produkt key={p.clubProductId} p={p} antal={antal} styck={styck.get(p.clubProductId) ?? 0} oppen={oppna[p.clubProductId] ?? false} onVaxla={() => setOppna((o) => ({ ...o, [p.clubProductId]: !o[p.clubProductId] }))} onAntal={(k, n) => setAntal((x) => ({ ...x, [k]: n }))} />
+                      <Produkt key={p.clubProductId} p={p} priser={priser} antal={antal} styck={styck.get(p.clubProductId) ?? 0} oppen={oppna[p.clubProductId] ?? false} onVaxla={() => setOppna((o) => ({ ...o, [p.clubProductId]: !o[p.clubProductId] }))} onAntal={(k, n) => setAntal((x) => ({ ...x, [k]: n }))} />
                     ))}
                   </ul>
                 </GruppKort>
@@ -140,16 +177,25 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{x.p.title}</span>
                     <span className={x.underMin ? "text-[13px] font-semibold text-[var(--m-danger)]" : "m-dam"}>
-                      {x.antal} st{x.underMin ? ` · minst ${x.p.minQty}` : ""}
+                      {x.antal} st{x.p.farg ? ` · ${x.p.farg.namn}` : ""}
+                      {x.underMin ? ` · minst ${x.p.minQty}` : ""}
                     </span>
+                    {saknas
+                      .filter((b) => b.clubProductId === x.p.clubProductId)
+                      .map((b) => (
+                        <span key={b.size} className="m-fel block text-[13px]">
+                          {b.size}: {bristText(b).toLowerCase()}
+                        </span>
+                      ))}
                   </span>
-                  <span className="font-semibold">{x.summa === null ? "–" : kr(x.summa)}</span>
+                  {priser ? <span className="font-semibold">{x.summa === null ? "–" : kr(x.summa)}</span> : <span />}
                 </li>
               ))}
             </ul>
           ) : (
             <p className="m-tomt">Ange antal per storlek.</p>
           )}
+          {priser ? (
           <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
             <div className="border-t-0">
               <dt>Netto</dt>
@@ -164,7 +210,24 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
               <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
             </div>
           </dl>
+          ) : null}
         </section>
+
+        {kunder.length ? (
+          <section className="m-kort p-5">
+            <div className="m-falt">
+              <label htmlFor="b2b-kund">Kund</label>
+              <select id="b2b-kund" value={kundId ?? ""} onChange={(e) => bytKund(e.target.value)} className="m-in">
+                <option value="">{klubb.namn}</option>
+                {kunder.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.namn}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </section>
+        ) : null}
 
         <section className="m-kort grid gap-4 p-5">
           <h2 className="m-rubrik2">Leverans</h2>
@@ -189,7 +252,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
               <textarea id="b2b-not" rows={2} value={notering} onChange={(e) => setNotering(e.target.value)} />
             </div>
           </div>
-          <p className="m-dam text-[12.5px] leading-[1.5]">{villkor}</p>
+          <p className="m-dam whitespace-pre-line text-[12.5px] leading-[1.5]">{villkor}</p>
           {fel ? (
             <p role="alert" className="m-fel">
               {fel}
@@ -205,12 +268,38 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
           </div>
         </section>
       </aside>
+
+      <Ruta oppen={Boolean(brister)} onStang={() => setBrister(null)} titel="Lagret räcker inte" last={vantar}>
+        <div className="grid gap-5">
+          <ul className="m-kort m-lista">
+            {(brister ?? []).map((b) => (
+              <li key={`${b.clubProductId}-${b.size}`} className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto]">
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">
+                    {b.title} · {b.size}
+                  </span>
+                  <span className="m-dam">{b.eta ? `Fler väntas ${new Date(`${b.eta.slice(0, 10)}T12:00:00`).toLocaleDateString("sv-SE", { day: "numeric", month: "long" })}` : `${b.antal - b.finns} st restnoteras`}</span>
+                </span>
+                <span className="m-fel">{bristText(b)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="grid gap-2">
+            <button type="button" className="m-knapp m-bred" disabled={vantar} onClick={() => skicka(true, true)}>
+              {vantar ? "Skickar…" : "Beställ ändå"}
+            </button>
+            <button type="button" className="m-knapp-tyst m-bred" disabled={vantar} onClick={() => setBrister(null)}>
+              Ändra antalet
+            </button>
+          </div>
+        </div>
+      </Ruta>
     </div>
   );
 }
 
 /** En produkt: raden med priset och antalet, och storlekarna när den är öppen. */
-function Produkt({ p, antal, styck, oppen, onVaxla, onAntal }: { p: SortimentRad; antal: Record<string, number>; styck: number; oppen: boolean; onVaxla: () => void; onAntal: (nyckel: string, n: number) => void }) {
+function Produkt({ p, priser, antal, styck, oppen, onVaxla, onAntal }: { p: SortimentRad; priser: boolean; antal: Record<string, number>; styck: number; oppen: boolean; onVaxla: () => void; onAntal: (nyckel: string, n: number) => void }) {
   const under = styck > 0 && styck < p.minQty;
   const slut = p.storlekar.length > 0 && p.storlekar.every((s) => s.state === "slut");
   return (
@@ -223,7 +312,9 @@ function Produkt({ p, antal, styck, oppen, onVaxla, onAntal }: { p: SortimentRad
         <span className="min-w-0">
           <span className="line-clamp-2 font-semibold sm:line-clamp-1">{p.title}</span>
           <span className={under ? "text-[13px] font-semibold text-[var(--m-danger)]" : "m-dam block"}>
-            {under ? `Minst ${p.minQty} st av den här produkten` : `${p.pris === null ? "Pris sätts av New Wave" : `${kr(p.pris)} / st exkl. moms`} · minst ${p.minQty} st${slut ? " · slut, restnoteras" : ""}`}
+            {under
+              ? `Minst ${p.minQty} st av den här produkten`
+              : [p.farg?.namn, p.nwNr ?? p.sku, priser ? (p.pris === null ? "pris sätts av New Wave" : `${krPris(p.pris)} / st exkl. moms`) : null, `minst ${p.minQty} st`, slut ? "slut, restnoteras" : null].filter(Boolean).join(" · ")}
           </span>
         </span>
         {styck ? <span className="m-antal">{styck} st</span> : <span className="m-dam text-[13px] font-semibold text-[var(--m-ink)]">{oppen ? "Stäng" : "Välj antal"}</span>}

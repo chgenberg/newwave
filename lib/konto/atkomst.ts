@@ -12,7 +12,8 @@ import { behorighetFran, type IBolag, inloggad, inloggningFran, kravBehorighet, 
 /** `roll` är null utan konto (Crafts gemensamma lösenord), som räknas som Crafts personal med alla behörigheter. */
 export type Behorig = { userId: string; companyId: string; namn: string; roll: Roll | null; behorigheter: readonly Behorighet[] };
 
-const fran = (inne: IBolag): Behorig => ({ userId: inne.user.id, companyId: inne.company.id, namn: inne.user.name || inne.user.email, roll: inne.role, behorigheter: inne.behorigheter });
+/** Den behörige ur en inloggning i ett valt bolag. */
+export const behorigUr = (inne: IBolag): Behorig => ({ userId: inne.user.id, companyId: inne.company.id, namn: inne.user.name || inne.user.email, roll: inne.role, behorigheter: inne.behorigheter });
 const GEMENSAM: Behorig = { userId: "craft", companyId: CRAFT, namn: "Craft", roll: null, behorigheter: BEHORIGHETER };
 
 /** Får den behörige också det här? För knappar och fält på en sida som kräver något annat. */
@@ -20,7 +21,7 @@ export const far = (v: Pick<Behorig, "behorigheter">, b: Behorighet) => v.behori
 
 /** För serversidor och serveråtgärder: den behörige, annars till inloggningen eller sidan om behörighet. */
 export async function behorig(b: Krav, till: string): Promise<Behorig> {
-  if (await inloggad()) return fran(await kravBehorighet(b, till));
+  if (await inloggad()) return behorigUr(await kravBehorighet(b, till));
   await requireRole("craft", till);
   return GEMENSAM;
 }
@@ -38,7 +39,7 @@ export async function behorigPersonal(b: Krav, till: string): Promise<Behorig> {
 export async function behorigFran(req: Request, b: Krav): Promise<Behorig | null> {
   if (await inloggningFran(req)) {
     const inne = await behorighetFran(req, b);
-    return inne ? fran(inne) : null;
+    return inne ? behorigUr(inne) : null;
   }
   return (await roleFromRequest(req, "craft")) ? GEMENSAM : null;
 }

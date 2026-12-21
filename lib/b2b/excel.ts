@@ -1,0 +1,83 @@
+import ExcelJS from "exceljs";
+import { B2B_STATUS_NAMN, type B2bOrder, KANAL_NAMN, MOMS } from "./order";
+
+/**
+ * Ordrarna som Excel (krav 11.4, 15.5): en order med sina rader, eller hela listan med ett blad för ordrarna och ett
+ * för raderna. Färgen, New Waves artikelnummer och trycket följer med. Utan rätt att se priser finns inga
+ * priskolumner i filen. Samma stil som översiktens Excel (lib/oversikt/excel.ts).
+ */
+const MORK = "FF1D1D1F";
+const KR = '#,##0.00 "kr"';
+type Kolumn<T> = { rubrik: string; bredd: number; format?: string; pris?: boolean; varde: (r: T) => ExcelJS.CellValue };
+
+function flik<T>(bok: ExcelJS.Workbook, namn: string, kolumner: Kolumn<T>[], rader: T[], priser: boolean) {
+  const kol = kolumner.filter((k) => priser || !k.pris);
+  const ark = bok.addWorksheet(namn, { views: [{ state: "frozen", ySplit: 1, xSplit: 0 }] });
+  ark.columns = kol.map((k) => ({ header: k.rubrik, width: k.bredd, style: k.format ? { numFmt: k.format } : {} }));
+  const r = ark.getRow(1);
+  r.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  r.fill = { type: "pattern", pattern: "solid", fgColor: { argb: MORK } };
+  r.alignment = { vertical: "middle", wrapText: true };
+  r.height = 28;
+  for (const rad of rader) ark.addRow(kol.map((k) => k.varde(rad) ?? null));
+  ark.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, rader.length + 1), column: kol.length } };
+  return ark;
+}
+
+const dag = (s?: string) => (s ? new Date(s) : null);
+const LEVERANS = (o: B2bOrder) => [o.leverans.namn, o.leverans.foretag, o.leverans.adress, [o.leverans.postnr, o.leverans.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+
+type Orderrad = { o: B2bOrder; r: B2bOrder["rader"][number] };
+const RADER: Kolumn<Orderrad>[] = [
+  { rubrik: "Order", bredd: 12, varde: ({ o }) => o.number },
+  { rubrik: "Klubb", bredd: 28, varde: ({ o }) => o.clubName },
+  { rubrik: "Produkt", bredd: 40, varde: ({ r }) => r.title },
+  { rubrik: "Artikel", bredd: 16, varde: ({ r }) => r.sku },
+  { rubrik: "New Waves artikelnummer", bredd: 20, varde: ({ r }) => r.plagg.nw?.sku ?? r.plagg.nw?.nr ?? null },
+  { rubrik: "Färg", bredd: 18, varde: ({ r }) => r.plagg.farg?.namn ?? null },
+  { rubrik: "Färgkod", bredd: 10, varde: ({ r }) => r.plagg.farg?.kod ?? null },
+  { rubrik: "Storlek", bredd: 10, varde: ({ r }) => r.size },
+  { rubrik: "Antal", bredd: 8, varde: ({ r }) => r.qty },
+  { rubrik: "Restnoteras", bredd: 12, varde: ({ r }) => r.saknas || null },
+  { rubrik: "À-pris exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => r.pris },
+  { rubrik: "Summa exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => (r.pris === null ? null : Math.round(r.pris * r.qty * 100) / 100) },
+  { rubrik: "Design", bredd: 24, varde: ({ r }) => r.plagg.tryck?.design ?? null },
+  { rubrik: "Texter", bredd: 22, varde: ({ r }) => r.plagg.tryck?.texter ?? null },
+  { rubrik: "Tryckyta", bredd: 18, varde: ({ r }) => r.plagg.tryck?.yta ?? null },
+  { rubrik: "Metod", bredd: 14, varde: ({ r }) => r.plagg.tryck?.metod ?? null },
+  { rubrik: "Bredd cm", bredd: 10, varde: ({ r }) => r.plagg.tryck?.breddCm ?? null },
+  { rubrik: "Höjd cm", bredd: 10, varde: ({ r }) => r.plagg.tryck?.hojdCm ?? null },
+  { rubrik: "Tryckfil", bredd: 38, varde: ({ r }) => r.plagg.tryck?.fil ?? null },
+  { rubrik: "Referens hos New Wave", bredd: 34, varde: ({ r }) => r.plagg.nw?.referens ?? null },
+];
+
+const ORDRAR: Kolumn<B2bOrder>[] = [
+  { rubrik: "Order", bredd: 12, varde: (o) => o.number },
+  { rubrik: "Läge", bredd: 16, varde: (o) => B2B_STATUS_NAMN[o.status] },
+  { rubrik: "Klubb", bredd: 28, varde: (o) => o.clubName },
+  { rubrik: "Kund", bredd: 24, varde: (o) => o.kund ?? null },
+  { rubrik: "Kanal", bredd: 14, varde: (o) => KANAL_NAMN[o.kanal] ?? o.kanal },
+  { rubrik: "Skapad", bredd: 12, format: "yyyy-mm-dd", varde: (o) => dag(o.createdAt) },
+  { rubrik: "Bekräftad", bredd: 12, format: "yyyy-mm-dd", varde: (o) => dag(o.bekraftadAt) },
+  { rubrik: "Skickad", bredd: 12, format: "yyyy-mm-dd", varde: (o) => dag(o.skickadAt) },
+  { rubrik: "Antal", bredd: 8, varde: (o) => o.rader.reduce((s, r) => s + r.qty, 0) },
+  { rubrik: "Netto", bredd: 14, format: KR, pris: true, varde: (o) => (o.prisSaknas ? null : o.netto) },
+  { rubrik: "Moms", bredd: 14, format: KR, pris: true, varde: (o) => (o.prisSaknas ? null : Math.round(o.netto * MOMS * 100) / 100) },
+  { rubrik: "Totalt", bredd: 14, format: KR, pris: true, varde: (o) => (o.prisSaknas ? null : Math.round(o.netto * (1 + MOMS) * 100) / 100) },
+  { rubrik: "Referens", bredd: 20, varde: (o) => o.referens ?? null },
+  { rubrik: "Leverans", bredd: 44, varde: LEVERANS },
+  { rubrik: "Kontakt", bredd: 34, varde: (o) => [o.leverans.kontakt, o.leverans.telefon, o.leverans.epost].filter(Boolean).join(" · ") || null },
+  { rubrik: "Meddelande", bredd: 34, varde: (o) => o.notering ?? null },
+  { rubrik: "Referens hos New Wave", bredd: 22, varde: (o) => o.externRef ?? null },
+  { rubrik: "Spårning", bredd: 30, varde: (o) => [o.sparning.transportor, o.sparning.nummer].filter(Boolean).join(" ") || null },
+];
+
+/** En order, eller flera: bladen Ordrar och Rader. */
+export async function orderExcel(ordrar: B2bOrder[], opt: { priser: boolean }): Promise<Buffer> {
+  const bok = new ExcelJS.Workbook();
+  bok.creator = "Next Wave";
+  bok.created = new Date();
+  flik(bok, "Ordrar", ORDRAR, ordrar, opt.priser);
+  flik(bok, "Rader", RADER, ordrar.flatMap((o) => o.rader.map((r) => ({ o, r }))), opt.priser);
+  return Buffer.from(await bok.xlsx.writeBuffer());
+}

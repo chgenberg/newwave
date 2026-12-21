@@ -3,6 +3,7 @@ import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { listDrafts } from "@/lib/poc/content";
 import { delningslank, godkantMaterial } from "@/lib/poc/material";
 import { deladeFiler } from "@/lib/poc/materialPaket";
+import { inloggad } from "@/lib/konto/session";
 import { portalen } from "../klubbar";
 
 export const dynamic = "force-dynamic";
@@ -10,13 +11,13 @@ export const metadata: Metadata = { title: "Material · Next Wave" };
 
 /** Det godkända materialet för klubbarna man når (krav 14.4): bilderna, texterna och paketet, via delningslänken. */
 export default async function PortalMaterial() {
-  const { inne, sparr } = await portalen("/portal/material");
-  const utkast = await listDrafts({ bolag: inne.company.id, klubbar: sparr, limit: 5000 });
+  const { v, sparr } = await portalen("/portal/material");
+  const [utkast, inne] = await Promise.all([listDrafts({ bolag: v.companyId, klubbar: sparr, limit: 5000 }), inloggad()]);
   const godkant = await godkantMaterial(utkast.map((d) => d.id));
   const med = utkast.filter((d) => godkant.get(d.id)?.size);
   return (
     <div className="m-sida">
-      <Sidhuvud oga={inne.company.name} titel="Material" />
+      <Sidhuvud oga={inne?.company?.name} titel="Material" />
       <Kort>
         {med.length ? (
           <ul>

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bestall } from "@/components/b2b/Bestall";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { hamtaOrder, klubbarMedSortiment, sortiment, villkor } from "@/lib/b2b/order";
-import { behorig } from "@/lib/konto/atkomst";
+import { farAndra, hamtaOrder, klubbarMedSortiment, sortiment, villkor } from "@/lib/b2b/order";
+import { behorigPersonal, far } from "@/lib/konto/atkomst";
+import { kunder } from "@/lib/konto/kund";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ny beställning · Next Wave" };
@@ -13,11 +14,11 @@ const SIDA = "/newwave/craft/bestallningar";
 const CLUB = /^[a-z0-9-]{1,80}$/;
 
 /** En ny beställning, eller ett utkast som ändras (`?order=`): först klubben, sedan sortimentet och sammanställningen. */
-export default async function NyBestallning({ searchParams }: { searchParams: Promise<{ klubb?: string; order?: string }> }) {
+export default async function NyBestallning({ searchParams }: { searchParams: Promise<{ klubb?: string; order?: string; kund?: string }> }) {
   const p = await searchParams;
-  const v = await behorig("bestalla", `${SIDA}/ny`);
+  const v = await behorigPersonal("bestalla", `${SIDA}/ny`);
   const utkast = p.order ? await hamtaOrder(p.order, v.companyId) : null;
-  if (p.order && (!utkast || utkast.status !== "utkast")) notFound();
+  if (p.order && (!utkast || !farAndra(utkast))) notFound();
   const klubbId = utkast?.clubId ?? (CLUB.test(p.klubb ?? "") ? p.klubb : undefined);
   const klubbar = await klubbarMedSortiment(v.companyId);
   const klubb = klubbar.find((k) => k.id === klubbId);
@@ -52,7 +53,12 @@ export default async function NyBestallning({ searchParams }: { searchParams: Pr
         </section>
       </div>
     );
-  const [s, vill] = await Promise.all([sortiment(v.companyId, klubb.id), villkor(v.companyId)]);
+  // Ordern kan läggas för ett företag som har klubben: då gäller företagets priser, och de ser ordern i sin portal.
+  const valbara = (await kunder(v.companyId)).filter((k) => k.klubbar.includes(klubb.id));
+  const kundId = (p.kund === undefined ? utkast?.kundId : valbara.find((k) => k.id === p.kund)?.id) ?? null;
+  const priser = far(v, "priser");
+  const [rader, vill] = await Promise.all([sortiment(v.companyId, klubb.id, { kundId, partner: utkast?.kanal === "partner" }), villkor(v.companyId)]);
+  const s = priser ? rader : rader.map((r) => ({ ...r, pris: null }));
   return (
     <div className="m-sida">
       <Sidhuvud
@@ -63,7 +69,7 @@ export default async function NyBestallning({ searchParams }: { searchParams: Pr
         }
         titel={utkast ? `Ändra ${utkast.number}` : klubb.namn}
       />
-      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ?? undefined} sida={SIDA} ordrarBas={SIDA} />
+      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ?? undefined} sida={SIDA} ordrarBas={SIDA} priser={priser} kunder={valbara.map((k) => ({ id: k.id, namn: k.namn }))} kundId={kundId} />
     </div>
   );
 }

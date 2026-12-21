@@ -14,7 +14,7 @@ export async function forslagPdf(f: Forslag): Promise<Buffer> {
     .map((r, i) => {
       const b = bilder[i];
       const src = b ? `data:${b[0] === 0x89 ? "image/png" : "image/jpeg"};base64,${b.toString("base64")}` : "";
-      return `<div class="kort"><div class="bild">${src ? `<img src="${src}">` : ""}</div><p class="namn">${esc(r.title)}</p><p class="pris">${r.pris === null ? "Pris från New Wave" : `${kr(r.pris)} / st`}</p><p class="dam">Minst ${r.minQty} st · exkl. moms</p></div>`;
+      return `<div class="kort"><div class="bild">${src ? `<img src="${src}">` : ""}</div><p class="namn">${esc(r.title)}</p>${f.visaPriser ? `<p class="pris">${r.pris === null ? "Pris från New Wave" : `${kr(r.pris)} / st`}</p>` : ""}<p class="dam">Minst ${r.minQty} st${f.visaPriser ? " · exkl. moms" : ""}</p></div>`;
     })
     .join("");
   const datum = new Date().toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Stockholm" });

@@ -54,8 +54,8 @@ export default async function ForslagSida({ params }: { params: Promise<{ token:
                     <span className="font-semibold">{r.title}</span>
                     <span className="m-dam">{KATEGORI_NAMN[r.kategori]}</span>
                     <span className="mt-1 flex items-baseline justify-between gap-3">
-                      <span className="font-semibold">{r.pris === null ? "Pris från New Wave" : `${kr(r.pris)} / st`}</span>
-                      <span className="m-dam">minst {r.minQty} st · exkl. moms</span>
+                      {f.visaPriser ? <span className="font-semibold">{r.pris === null ? "Pris från New Wave" : `${kr(r.pris)} / st`}</span> : null}
+                      <span className="m-dam">minst {r.minQty} st{f.visaPriser ? " · exkl. moms" : ""}</span>
                     </span>
                   </figcaption>
                 </figure>

@@ -1,8 +1,10 @@
 import "./hjalp";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { sparaKundprislista } from "@/lib/b2b/kundpris";
 import { sattPris } from "@/lib/b2b/order";
 import { forslagetsRader, forslagslank, hamtaForslag, lasForslag, listaForslag, markeraVisat, skapaForslag } from "@/lib/forslag/forslag";
+import { sparaKund } from "@/lib/konto/kund";
 import { query } from "@/lib/poc/db";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
 import { stang, testdatabas } from "./hjalp";
@@ -11,7 +13,7 @@ import { stang, testdatabas } from "./hjalp";
 
 before(testdatabas);
 beforeEach(async () => {
-  await query("TRUNCATE designs, club_products, proposals, b2b_prices, b2b_settings CASCADE");
+  await query("TRUNCATE designs, club_products, proposals, b2b_prices, b2b_settings, b2b_price_lists, kunder CASCADE");
 });
 after(stang);
 
@@ -28,7 +30,7 @@ test("förslaget tar bara med klubbens sortiment, och priserna räknas när det 
   const f = await skapaForslag({ companyId: "craft", clubId: "aik", skapadAv: "s1", saljare: "Sara Säljare", rubrik: "Till AIK", meddelande: "Hej!", produkter: [a.id, b.id, m.id, a.id] });
   assert.deepEqual(f.produkter, [a.id]);
   assert.equal(f.clubName, "AIK");
-  assert.equal((await forslagetsRader(f))[0].pris, 195);
+  assert.equal((await forslagetsRader(f))[0].pris, 156);
   await sattPris("craft", "A", 150, 24);
   assert.deepEqual((await forslagetsRader(f)).map((r) => [r.pris, r.minQty]), [[150, 24]]);
   await assert.rejects(skapaForslag({ companyId: "craft", clubId: "aik", skapadAv: "s1", saljare: "S", rubrik: "", produkter: [b.id] }), /minst en produkt/);
@@ -43,7 +45,23 @@ test("länken, visningarna och listan med klubbspärren", async () => {
   assert.equal(lasForslag(token, Date.now() + 31 * 86_400_000), null);
   await markeraVisat(f.id);
   assert.equal((await hamtaForslag(f.id))?.visningar, 1);
-  assert.equal((await listaForslag({ companyId: "craft", klubbar: ["bik"] })).length, 0);
-  assert.equal((await listaForslag({ companyId: "craft", klubbar: ["aik"] })).length, 1);
+  const antal = async (roll: "saljare" | "partner", userId: string, klubb: string, kundId: string | null = null) => (await listaForslag({ companyId: "craft", insyn: { roll, userId, klubbar: [klubb], kundId } })).length;
+  assert.equal(await antal("saljare", "s1", "bik"), 0);
+  assert.equal(await antal("saljare", "s2", "aik"), 1, "säljaren ser klubbens förslag");
+  assert.equal(await antal("partner", "s2", "aik"), 0, "en annan partner ser dem inte");
+  assert.equal(await antal("partner", "s1", "aik"), 1);
+  assert.equal((await listaForslag({ companyId: "craft" })).length, 1);
   assert.equal((await listaForslag({ companyId: "merch-mechanics" })).length, 0);
+});
+
+test("ett förslag utan priser visar inga, och partnerns egna priser läcker aldrig", async () => {
+  const a = await produkt("craft", "aik", "A");
+  const { id: kundId } = (await sparaKund({ companyId: "craft", typ: "partner", namn: "Partner AB", klubbar: ["aik"], av: "u1" }))!;
+  await sparaKundprislista({ companyId: "craft", namn: "Partner", rabatt: 0.5, priser: [], mottagare: [{ typ: "kund", id: kundId }], av: "u1" });
+  const grund = { companyId: "craft", clubId: "aik", skapadAv: "p1", saljare: "P", rubrik: "R", produkter: [a.id], kundId };
+  assert.equal((await forslagetsRader(await skapaForslag(grund)))[0].pris, 156, "bolagets pris, inte partnerns");
+  const utan = await skapaForslag({ ...grund, visaPriser: false });
+  assert.equal(utan.visaPriser, false);
+  assert.equal((await forslagetsRader((await hamtaForslag(utan.id))!))[0].pris, null);
+  assert.equal((await listaForslag({ companyId: "craft", insyn: { roll: "partner", userId: "p2", klubbar: ["aik"], kundId } })).length, 2, "kollegan i samma företag ser dem");
 });

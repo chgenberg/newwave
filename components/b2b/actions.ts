@@ -1,59 +1,76 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { catalogProduct } from "@/lib/poc/catalog";
-import { avbrytOrder, B2bError, type B2bStatus, bekrafta, godkannOrder, hamtaOrder, sattPris, type Kanal, type Leverans, type OrderRad, type Sammanstallning, sparaUtkast } from "@/lib/b2b/order";
+import { mejlaBestallaren, mejlaVantar } from "@/lib/b2b/besked";
 import { skickaOrder } from "@/lib/b2b/flode";
-import { type Behorig, behorig } from "@/lib/konto/atkomst";
-import { anvandarensKlubbar, anvandarensTillatna } from "@/lib/konto/repo";
-import { arKlubbsparr, kan, type Roll } from "@/lib/konto/roller";
+import { type Insyn, insynFor, kanalFor } from "@/lib/b2b/insyn";
+import { type Mottagare, PrislistaFel, sparaKundprislista, taBortKundprislista } from "@/lib/b2b/kundpris";
+import { avbrytOrder, B2bError, type B2bStatus, bekrafta, type Brist, BristFel, farAndra, godkannOrder, hamtaOrder, type Leverans, nekaOrder, type OrderRad, sattPris, skickaIgen, sparaUtkast, sparaVillkor } from "@/lib/b2b/order";
+import { isEfterSkickad, rensaSparning, uppdateraStatus } from "@/lib/b2b/status";
+import { type Behorig, behorig, behorigPersonal, far } from "@/lib/konto/atkomst";
+import { anvandarensTillatna, giltigEpost, logga } from "@/lib/konto/repo";
+import { catalogProduct } from "@/lib/poc/catalog";
 
 /**
  * Beställningarnas serveråtgärder, samma för personalen (Crafts dashboard) och portalen (säljare, partner och
- * klubbar). Behörigheten och klubbspärren kontrolleras här, varje gång: den som har klubbspärr når bara sina klubbar.
+ * klubbar). Behörigheten, klubbspärren och insynen (lib/b2b/insyn.ts) kontrolleras här, varje gång.
  */
 
-export type B2bSvar = { ok: true; id: string; status: B2bStatus; sammanstallning?: Sammanstallning } | { fel: string; /** Utkastet som ändå sparades, så att nästa försök fortsätter på det. */ id?: string };
+export type B2bSvar = { ok: true; id: string; status: B2bStatus } | { fel: string; /** Utkastet som ändå sparades, så att nästa försök fortsätter på det. */ id?: string; /** Lagret räcker inte: raderna att godta innan ordern bekräftas. */ brister?: Brist[] };
 
-const kanalFor = (roll: Roll | null): Kanal => (roll === "klubb" ? "klubb" : roll === "partner" || roll === "saljare" ? "partner" : "personal");
+const CRAFTS = "/newwave/craft/bestallningar";
 
 async function klubbOk(v: Behorig, clubId: string) {
   return (await anvandarensTillatna({ userId: v.userId, companyId: v.companyId, roll: v.roll }, [clubId])).length === 1;
 }
 
-/** Klubbspärren som listan för en hämtning: undefined för personalen (alla bolagets klubbar). */
-async function sparr(v: Behorig) {
-  return arKlubbsparr(v.roll) ? anvandarensKlubbar(v.userId, v.companyId) : undefined;
-}
-
-const svar = (e: unknown): B2bSvar => {
+const svar = (e: unknown): { fel: string; brister?: Brist[] } => {
+  if (e instanceof BristFel) return { fel: e.message, brister: e.brister };
   if (e instanceof B2bError) return { fel: e.message };
   console.error("b2b", e instanceof Error ? e.message : e);
   return { fel: "Det gick inte just nu. Försök igen." };
 };
 
-export async function sparaBestallning(p: { id?: string; clubId: string; rader: OrderRad[]; leverans?: Partial<Leverans>; referens?: string; notering?: string; bekrafta?: boolean; sida: string }): Promise<B2bSvar> {
+/**
+ * Sparar ordern, och bekräftar den när `bekrafta` är satt. `godtaBrist`: beställaren har sett att lagret inte räcker och
+ * vill beställa ändå. `kundId`: företaget bakom ordern, som bara personalen och säljaren väljer; en partners eller
+ * klubbs order hör alltid till det egna företaget.
+ */
+export async function sparaBestallning(p: { id?: string; clubId: string; rader: OrderRad[]; leverans?: Partial<Leverans>; referens?: string; notering?: string; kundId?: string | null; bekrafta?: boolean; godtaBrist?: boolean; sida: string }): Promise<B2bSvar> {
   const v = await behorig("bestalla", p.sida);
   if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
   let sparad: string | undefined;
   try {
-    const { order, sammanstallning } = await sparaUtkast({ id: p.id, companyId: v.companyId, clubId: p.clubId, kanal: kanalFor(v.roll), anvandare: v.userId, rader: p.rader, leverans: p.leverans, referens: p.referens, notering: p.notering });
+    const insyn = await insynFor(v);
+    const eget = insyn && insyn.roll !== "saljare";
+    const { order } = await sparaUtkast({ id: p.id, companyId: v.companyId, clubId: p.clubId, kanal: kanalFor(v.roll), anvandare: v.userId, kundId: eget ? (p.id ? undefined : insyn.kundId) : p.kundId, insyn, rader: p.rader, leverans: p.leverans, referens: p.referens, notering: p.notering });
     sparad = order.id;
-    if (!p.bekrafta) return { ok: true, id: order.id, status: order.status, sammanstallning };
-    const b = await bekrafta(order.id, v.companyId, v.userId);
+    if (!p.bekrafta) return { ok: true, id: order.id, status: order.status };
+    // Personalen bekräftar sina egna ordrar direkt, och en kunds order när den får godkänna.
+    const direkt = !insyn && (order.kanal === "personal" || far(v, "godkanna"));
+    const b = await bekrafta(order.id, v.companyId, v.userId, { insyn, godtaBrist: p.godtaBrist === true, direkt });
+    if (b.status === "att_godkanna") {
+      const o = await hamtaOrder(order.id, v.companyId);
+      if (o) await mejlaVantar(o);
+    }
     revalidatePath(p.sida);
-    return { ok: true, id: order.id, status: b.status, sammanstallning: b.sammanstallning };
+    return { ok: true, id: order.id, status: b.status };
   } catch (e) {
-    return { ...svar(e), ...(sparad ? { id: sparad } : {}) } as B2bSvar;
+    return { ...svar(e), ...(sparad ? { id: sparad } : {}) };
   }
+}
+
+async function mejlaKunden(id: string, companyId: string) {
+  const o = await hamtaOrder(id, companyId);
+  if (o) await mejlaBestallaren(o);
 }
 
 /** Personalen godkänner en klubbs eller partners order. */
 export async function godkannBestallning(id: string, sida: string): Promise<B2bSvar> {
-  const v = await behorig("order", sida);
-  if (arKlubbsparr(v.roll)) return { fel: "Bara personalen godkänner ordrar." };
+  const v = await behorigPersonal("godkanna", sida);
   try {
     await godkannOrder(id, v.companyId, v.userId);
+    await mejlaKunden(id, v.companyId);
     revalidatePath(sida);
     return { ok: true, id, status: "bekraftad" };
   } catch (e) {
@@ -61,14 +78,34 @@ export async function godkannBestallning(id: string, sida: string): Promise<B2bS
   }
 }
 
-/** Avbryter en order: personalen alla som inte har skickats, den med klubbspärr bara sina egna innan de är godkända. */
-export async function avbrytBestallning(id: string, skal: string, sida: string): Promise<B2bSvar> {
-  const v = await behorig("bestalla", sida);
-  const o = await hamtaOrder(id, v.companyId, await sparr(v));
-  if (!o) return { fel: "Ordern finns inte." };
-  if (arKlubbsparr(v.roll) && (o.skapadAv !== v.userId || !["utkast", "att_godkanna"].includes(o.status))) return { fel: "Ordern går inte att avbryta härifrån. Kontakta oss." };
+/** Personalen skickar tillbaka en order med det som ska rättas. */
+export async function nekaBestallning(id: string, skal: string, sida: string): Promise<B2bSvar> {
+  const v = await behorigPersonal("godkanna", sida);
   try {
-    await avbrytOrder(id, v.companyId, skal);
+    await nekaOrder(id, v.companyId, v.userId, String(skal));
+    await mejlaKunden(id, v.companyId);
+    revalidatePath(sida);
+    return { ok: true, id, status: "nekad" };
+  } catch (e) {
+    return svar(e);
+  }
+}
+
+/** Får ordern avbrytas härifrån? Personalen innan den skickats, beställaren (och företaget) innan den är godkänd. */
+function farAvbryta(o: { status: B2bStatus; skapadAv: string; kundId?: string }, insyn: Insyn | undefined) {
+  if (!insyn) return ["utkast", "att_godkanna", "nekad", "bekraftad", "avvikelse"].includes(o.status);
+  return o.status === "att_godkanna" ? farAndra({ ...o, status: "utkast" }, insyn) : farAndra(o, insyn);
+}
+
+export async function avbrytBestallning(id: string, skal: string, sida: string): Promise<B2bSvar> {
+  const v = await behorig(["bestalla", "order", "godkanna"], sida);
+  const insyn = await insynFor(v);
+  const o = await hamtaOrder(id, v.companyId, insyn);
+  if (!o) return { fel: "Ordern finns inte." };
+  if (!farAvbryta(o, insyn)) return { fel: insyn ? "Ordern går inte att avbryta härifrån. Kontakta oss." : "Ordern går inte att avbryta längre." };
+  try {
+    await avbrytOrder(id, v.companyId, skal, v.userId);
+    if (!insyn) await mejlaKunden(id, v.companyId);
     revalidatePath(sida);
     return { ok: true, id, status: "avbruten" };
   } catch (e) {
@@ -78,28 +115,96 @@ export async function avbrytBestallning(id: string, skal: string, sida: string):
 
 /** Skickar en bekräftad order till New Waves orderflöde nu, i stället för vid schemats nästa körning. */
 export async function skickaBestallning(id: string, sida: string): Promise<B2bSvar | { vantar: string }> {
-  const v = await behorig("order", sida);
-  if (arKlubbsparr(v.roll) || (v.roll && !kan(v.roll, "order"))) return { fel: "Bara personalen skickar ordrar." };
-  const r = await skickaOrder(id, v.companyId);
-  revalidatePath(sida);
-  if (r.status === "vantar") return { vantar: r.text ?? "Ordern väntar." };
-  return r.status === "skickad" ? { ok: true, id, status: "skickad" } : { fel: r.text ?? "Orderflödet sa nej." };
+  const v = await behorigPersonal("order", sida);
+  try {
+    // En order som orderflödet nekat och som inte behöver ändras läggs tillbaka i kön.
+    if ((await hamtaOrder(id, v.companyId))?.status === "avvikelse") await skickaIgen(id, v.companyId, v.userId);
+    const r = await skickaOrder(id, v.companyId, fetch, v.userId);
+    revalidatePath(sida);
+    if (r.status === "vantar") return { vantar: r.text ?? "Ordern väntar." };
+    return r.status === "skickad" ? { ok: true, id, status: "skickad" } : { fel: r.text ?? "Orderflödet sa nej." };
+  } catch (e) {
+    return svar(e);
+  }
 }
 
+/** Personalen sätter orderns läge för hand, med spårning: när New Wave inte skickar beskeden själva. */
+export async function sattLage(id: string, p: { status: string; text?: string; referens?: string; transportor?: string; nummer?: string; lank?: string }, sida: string): Promise<B2bSvar> {
+  const v = await behorigPersonal("order", sida);
+  if (!isEfterSkickad(p.status)) return { fel: "Välj ett läge." };
+  const sparning = rensaSparning(p);
+  if (p.lank?.trim() && !sparning.lank) return { fel: "Länken ska börja med https://." };
+  try {
+    const r = await uppdateraStatus({ id, companyId: v.companyId, status: p.status, text: p.text, referens: p.referens, sparning, kalla: "person", av: v.userId });
+    revalidatePath(sida);
+    return { ok: true, id, status: r.status };
+  } catch (e) {
+    return svar(e);
+  }
+}
+
+// ── Priserna och villkoren ──────────────────────────────────────────────────
+
 export type PrisAndring = { sku: string; /** null tar bort priset ur prislistan. */ pris: number | null; minQty: number };
+type Klart = { ok: true } | { fel: string };
+
+const ogiltigt = (a: PrisAndring) => !catalogProduct(a.sku) || (a.pris !== null && !(a.pris > 0 && a.pris <= 100_000)) || !(Number.isInteger(a.minQty) && a.minQty >= 1 && a.minQty <= 10_000);
 
 /** Sparar bolagets prislista (krav 11.2): administratören sätter à-priset och minsta antal per artikel. */
-export async function sparaPriser(andringar: PrisAndring[], sida: string): Promise<{ ok: true } | { fel: string }> {
-  const v = await behorig("anvandare", sida);
+export async function sparaPriser(andringar: PrisAndring[], sida: string): Promise<Klart> {
+  const v = await behorigPersonal("anvandare", sida);
   if (!Array.isArray(andringar) || !andringar.length || andringar.length > 500) return { fel: "Inget att spara." };
-  const ogiltig = andringar.find((a) => !catalogProduct(a.sku) || (a.pris !== null && !(a.pris > 0 && a.pris <= 100_000)) || !(Number.isInteger(a.minQty) && a.minQty >= 1 && a.minQty <= 10_000));
+  const ogiltig = andringar.find(ogiltigt);
   if (ogiltig) return { fel: `Kontrollera priset och minsta antal för ${ogiltig.sku}.` };
   try {
     for (const a of andringar) await sattPris(v.companyId, a.sku, a.pris, a.minQty);
+    await logga({ userId: v.userId, companyId: v.companyId, action: "prislista", detail: { antal: andringar.length } });
     revalidatePath(sida);
     return { ok: true };
   } catch (e) {
-    const r = svar(e);
-    return { fel: "fel" in r ? r.fel : "Det gick inte just nu. Försök igen." };
+    return svar(e);
+  }
+}
+
+/** Sparar en kundprislista med sina priser och mottagare (kunder och klubbar). `rabatt` i procent. */
+export async function sparaKundpriser(p: { id?: string | null; namn: string; rabatt: number; priser: { sku: string; pris: number; minQty: number }[]; mottagare: Mottagare[] }): Promise<{ ok: true; id: string } | { fel: string }> {
+  const v = await behorigPersonal("anvandare", `${CRAFTS}/priser/kunder`);
+  if (!Array.isArray(p.priser) || p.priser.length > 500 || !Array.isArray(p.mottagare) || p.mottagare.length > 2000) return { fel: "Inget att spara." };
+  const ogiltig = p.priser.find(ogiltigt);
+  if (ogiltig) return { fel: `Kontrollera priset och minsta antal för ${ogiltig.sku}.` };
+  try {
+    const id = await sparaKundprislista({ id: p.id, companyId: v.companyId, namn: String(p.namn), rabatt: Number(p.rabatt) / 100, priser: p.priser, mottagare: p.mottagare.filter((m) => /^[A-Za-z0-9_-]{1,80}$/.test(m.id)), av: v.userId });
+    await logga({ userId: v.userId, companyId: v.companyId, action: "kundpriser", target: id, detail: { namn: String(p.namn).slice(0, 120), mottagare: p.mottagare.length } });
+    revalidatePath(`${CRAFTS}/priser/kunder`);
+    return { ok: true, id };
+  } catch (e) {
+    return e instanceof PrislistaFel ? { fel: e.message } : svar(e);
+  }
+}
+
+export async function raderaKundpriser(id: string): Promise<Klart> {
+  const v = await behorigPersonal("anvandare", `${CRAFTS}/priser/kunder`);
+  await taBortKundprislista(String(id), v.companyId);
+  await logga({ userId: v.userId, companyId: v.companyId, action: "kundpriser-borttagna", target: String(id) });
+  revalidatePath(`${CRAFTS}/priser/kunder`);
+  return { ok: true };
+}
+
+/** Bolagets villkor: texten i sammanställningen, minsta antal, rabatten, godkännandet och beskeden. */
+export async function sparaBolagetsVillkor(p: { villkor: string; minQty: number; rabatt: number; godkannOver: number; beskedEpost: string; mejlaKund: boolean }): Promise<Klart> {
+  const v = await behorigPersonal("anvandare", `${CRAFTS}/priser/villkor`);
+  const text = String(p.villkor).trim();
+  const adresser = String(p.beskedEpost).split(/[\s,;]+/).filter(Boolean);
+  if (!text) return { fel: "Skriv villkoren." };
+  const fel = adresser.find((a) => !giltigEpost(a));
+  if (fel) return { fel: `${fel} är ingen e-postadress.` };
+  if (!(p.rabatt >= 0 && p.rabatt < 100)) return { fel: "Rabatten ska vara 0–99 %." };
+  try {
+    await sparaVillkor(v.companyId, { villkor: text, minQty: Number(p.minQty), rabatt: Math.round(Number(p.rabatt) * 100) / 10_000, godkannOver: Number(p.godkannOver), beskedEpost: adresser.join(", "), mejlaKund: p.mejlaKund === true });
+    await logga({ userId: v.userId, companyId: v.companyId, action: "villkor" });
+    revalidatePath(`${CRAFTS}/priser/villkor`);
+    return { ok: true };
+  } catch (e) {
+    return svar(e);
   }
 }

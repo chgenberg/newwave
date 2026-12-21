@@ -36,6 +36,8 @@ const OPEN = [
   // Det delade klubbmaterialet: länken är signerad och visar bara det som är godkänt (lib/poc/material.ts).
   "/material/",
   "/api/v1/material/",
+  // New Waves besked om en beställning efter att den skickats: egen nyckel (app/api/v1/b2b/status).
+  "/api/v1/b2b/status",
   // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
   "/forslag/",
   "/api/v1/forslag/",

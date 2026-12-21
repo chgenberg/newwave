@@ -31,13 +31,13 @@ async function produkt(bolag: string, klubb: string, sku: string, pris: number, 
   return p;
 }
 
-test("priset: prislistan först, annars shoppens pris minus rabatten, annars inget", async () => {
+test("priset: prislistan först, annars shoppens pris utan moms minus rabatten, annars inget", async () => {
   const v = await villkor("craft");
   assert.equal(v.rabatt, 0.35);
   assert.equal(v.minQty, 10);
   const lista = new Map([["A", { pris: 120, minQty: 25 }]]);
   assert.deepEqual(prisFor("A", 299, lista, v), { pris: 120, minQty: 25, kalla: "prislista" });
-  assert.deepEqual(prisFor("B", 300, lista, v), { pris: 195, minQty: 10, kalla: "rabatt" });
+  assert.deepEqual(prisFor("B", 300, lista, v), { pris: 156, minQty: 10, kalla: "rabatt" }, "300 kr med moms är 240 kr utan, och 156 kr med 35 % rabatt");
   assert.deepEqual(prisFor("C", 0, lista, v), { pris: null, minQty: 10, kalla: "saknas" });
 });
 
@@ -62,10 +62,10 @@ test("sammanställningen: ihopslagna rader, storlek, minsta antal, moms och okä
   ]);
   assert.equal(s.rader.length, 1);
   assert.equal(s.rader[0].qty, 10);
-  assert.equal(s.rader[0].pris, 195);
-  assert.equal(s.netto, 1950);
-  assert.equal(s.moms, 487.5);
-  assert.equal(s.brutto, 2437.5);
+  assert.equal(s.rader[0].pris, 156);
+  assert.equal(s.netto, 1560);
+  assert.equal(s.moms, 390);
+  assert.equal(s.brutto, 1950, "300 kr minus 35 %, gånger tio");
   assert.ok(s.fel.some((f) => /minst 12 st \(nu 10\)/.test(f)));
   assert.ok(s.fel.some((f) => /finns inte i klubbens sortiment/.test(f)));
   s = await sammanstall("craft", "aik", [{ clubProductId: p.id, qty: 12 }]);

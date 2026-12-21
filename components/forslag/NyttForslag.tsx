@@ -8,9 +8,8 @@ import { perKollektion, sok } from "@/components/newwave/mall/grupper";
 import { kr } from "@/lib/b2b/belopp";
 import { nyttForslag } from "./actions";
 
-
 /** Ett nytt förslag: produkterna som väljs ur klubbens sortiment, rubriken och meddelandet; sedan länken och PDF:en. */
-export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[] }) {
+export function NyttForslag({ klubb, sortiment, priser }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[]; priser: boolean }) {
   const [val, setVal] = useState<Set<string>>(() => new Set());
   const [q, setQ] = useState("");
   const [oppna, setOppna] = useState<Record<string, boolean>>({});
@@ -19,6 +18,7 @@ export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: s
   const arOppen = (id: string) => (q.trim() ? true : (oppna[id] ?? id === sortiment[0]?.designId));
   const [rubrik, setRubrik] = useState(`Klubbkollektion till ${klubb.namn}`);
   const [meddelande, setMeddelande] = useState("");
+  const [visaPriser, setVisaPriser] = useState(priser);
   const [svar, setSvar] = useState<{ url?: string; fel?: string } | null>(null);
   const [kopierad, setKopierad] = useState(false);
   const [vantar, start] = useTransition();
@@ -64,7 +64,7 @@ export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: s
                       </span>
                       <span className="min-w-0 truncate font-semibold">{s.title}</span>
                       <span className="text-right">
-                        <span className="block font-semibold">{s.pris === null ? "–" : kr(s.pris)}</span>
+                        {priser ? <span className="block font-semibold">{s.pris === null ? "–" : kr(s.pris)}</span> : null}
                         <span className="m-dam">minst {s.minQty}</span>
                       </span>
                     </label>
@@ -85,11 +85,17 @@ export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: s
           <label htmlFor="fs-medd">Meddelande</label>
           <textarea id="fs-medd" rows={6} value={meddelande} onChange={(e) => setMeddelande(e.target.value)} />
         </div>
+        {priser ? (
+          <label className="flex items-center gap-2 text-[14px]">
+            <input type="checkbox" checked={visaPriser} onChange={(e) => setVisaPriser(e.target.checked)} />
+            Visa priser
+          </label>
+        ) : null}
         <button
           type="button"
           className="m-knapp m-bred"
           disabled={vantar || !val.size}
-          onClick={() => start(async () => setSvar(await nyttForslag({ clubId: klubb.id, rubrik, meddelande, produkter: [...val] })))}
+          onClick={() => start(async () => setSvar(await nyttForslag({ clubId: klubb.id, rubrik, meddelande, produkter: [...val], visaPriser })))}
         >
           {vantar ? "Skapar…" : "Skapa förslaget"}
         </button>

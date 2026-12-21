@@ -1,24 +1,38 @@
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { beloppen, kr } from "@/lib/b2b/belopp";
+import { beloppen, kr, krPris } from "@/lib/b2b/belopp";
 import { flodetInstallt } from "@/lib/b2b/flode";
-import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, MOMS } from "@/lib/b2b/order";
+import type { OrderHandelse } from "@/lib/b2b/handelser";
+import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, KANAL_NAMN, MOMS } from "@/lib/b2b/order";
+import { plaggText, tryckText } from "@/lib/b2b/plagg";
 import { OrderKnappar } from "./OrderKnappar";
 
-export const STATUS_MARKE: Record<B2bStatus, string> = { utkast: "m-gra", att_godkanna: "m-gul", bekraftad: "m-bla", skickad: "m-gron", avvikelse: "m-rod", levererad: "m-gron", avbruten: "m-gra" };
+export const STATUS_MARKE: Record<B2bStatus, string> = { utkast: "m-gra", att_godkanna: "m-gul", nekad: "m-orange", bekraftad: "m-bla", skickad: "m-gron", behandlas: "m-gron", pa_vag: "m-gron", avvikelse: "m-rod", levererad: "m-gron", avbruten: "m-gra" };
 
 const tid = (iso?: string) => (iso ? new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" }) : "");
 
-/** En beställning (krav 11, 15): raderna, summorna, leveransen, händelserna och knapparna som passar läget och rollen. */
-export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2bOrder; tillbaka: { href: string; namn: string }; sida: string; personal: boolean; egen: boolean; andraVag: string }) {
+const HANDELSE: Record<OrderHandelse["status"], string> = { ...B2B_STATUS_NAMN, skapad: "Skapad", utkast: "Skapad", att_godkanna: "Bekräftad, väntar på godkännande", nekad: "Tillbaka för rättning", skickad: "Skickad till New Wave", besked: "Besked" };
+
+/** Händelserna, nyast först. Ordrar från före händelseloggen får dem ur orderns tider. */
+function handelserna(o: B2bOrder, loggade: OrderHandelse[]) {
+  const finns = (s: OrderHandelse["status"]) => loggade.some((h) => h.status === s);
+  const ut = loggade.map((h) => ({ at: h.at, text: [h.status === "bekraftad" && h.text === "Godkänd" ? "Godkänd" : HANDELSE[h.status], h.status === "bekraftad" && h.text === "Godkänd" ? null : h.text].filter(Boolean).join(" · "), av: h.kalla === "flode" ? "New Wave" : h.av }));
+  if (!finns("skapad")) ut.push({ at: o.createdAt, text: "Skapad", av: undefined });
+  if (o.bekraftadAt && !finns("bekraftad") && !finns("att_godkanna")) ut.push({ at: o.bekraftadAt, text: "Bekräftad", av: undefined });
+  if (o.godkandAt && !loggade.some((h) => h.text === "Godkänd")) ut.push({ at: o.godkandAt, text: "Godkänd", av: undefined });
+  if (o.skickadAt && !loggade.some((h) => ["skickad", "behandlas", "pa_vag", "levererad"].includes(h.status))) ut.push({ at: o.skickadAt, text: `Skickad till New Wave${o.externRef ? ` · ${o.externRef}` : ""}`, av: undefined });
+  return ut.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Vad den som tittar får göra med ordern. `personal`: i Crafts dashboard; `andra` och `avbryt` avgörs av sidan. */
+export type OrderFar = { personal: boolean; godkanna: boolean; order: boolean; priser: boolean; andra: boolean; avbryt: boolean };
+
+/** En beställning (krav 11, 15): raderna med plagget och trycket, summorna, leveransen, händelserna och knapparna som passar läget och personen. */
+export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2bOrder; handelser: OrderHandelse[]; tillbaka: { href: string; namn: string }; sida: string; far: OrderFar; andraVag: string }) {
   const belopp = beloppen(o.netto, o.netto * MOMS, o.prisSaknas);
-  const handelser = [
-    { at: o.createdAt, text: "Skapad" },
-    ...(o.bekraftadAt ? [{ at: o.bekraftadAt, text: "Bekräftad" }] : []),
-    ...(o.godkandAt ? [{ at: o.godkandAt, text: "Godkänd" }] : []),
-    ...(o.skickadAt ? [{ at: o.skickadAt, text: `Skickad till New Wave${o.externRef ? ` · ${o.externRef}` : ""}` }] : []),
-  ].reverse();
-  const kanAvbryta = personal ? ["utkast", "att_godkanna", "bekraftad", "avvikelse"].includes(o.status) : egen && ["utkast", "att_godkanna"].includes(o.status);
+  const kolumner = far.priser ? "sm:grid-cols-[minmax(0,1fr)_70px_60px_90px_100px]" : "sm:grid-cols-[minmax(0,1fr)_70px_60px]";
+  const { transportor, nummer, lank } = o.sparning;
+  const spar = [transportor, nummer].filter(Boolean).join(" ");
   return (
     <div className="m-sida">
       <Sidhuvud
@@ -30,58 +44,72 @@ export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2
         titel={o.number}
       >
         <span className={`m-marke ${STATUS_MARKE[o.status]}`}>{B2B_STATUS_NAMN[o.status]}</span>
+        <a href={`/api/v1/b2b/ordrar/${o.id}/excel`} className="m-knapp-tyst" download>
+          Excel
+        </a>
       </Sidhuvud>
       <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="grid gap-[14px]">
+        <div className="grid min-w-0 gap-[14px]">
           {o.avvikelse ? <p className="m-kort px-6 py-4 font-semibold text-[var(--m-danger)]">{o.avvikelse}</p> : null}
           <Kort rubrik="Rader" slut={<span className="m-dam">{o.rader.reduce((s, r) => s + r.qty, 0)} st</span>}>
-            <div className="m-rad m-th hidden grid-cols-[minmax(0,1fr)_70px_60px_90px_100px] sm:grid">
+            <div className={`m-rad m-th hidden sm:grid ${kolumner}`}>
               <span>Produkt</span>
               <span>Storlek</span>
               <span>Antal</span>
-              <span>À-pris</span>
-              <span className="text-right">Summa</span>
+              {far.priser ? (
+                <>
+                  <span>À-pris</span>
+                  <span className="text-right">Summa</span>
+                </>
+              ) : null}
             </div>
             <ul>
               {o.rader.map((r, i) => (
-                <li key={i} className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_70px_60px_90px_100px]">
+                <li key={i} className={`m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto] py-3 ${kolumner}`}>
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{r.title}</span>
-                    <span className="m-dam font-[family-name:var(--m-mono)] text-[12px]">{r.sku}</span>
+                    <span className="block font-semibold">{r.title}</span>
+                    <span className="m-dam block font-[family-name:var(--m-mono)] text-[12px]">{plaggText(r.plagg, r.sku)}</span>
+                    {tryckText(r.plagg) ? <span className="m-dam block text-[12.5px]">{tryckText(r.plagg)}</span> : null}
+                    {r.saknas ? <span className="m-fel block text-[12.5px]">{r.saknas} st restnoteras</span> : null}
                   </span>
                   <span className="hidden sm:block">{r.size ?? "–"}</span>
                   <span className="hidden sm:block">{r.qty} st</span>
-                  <span className="hidden sm:block">{r.pris === null ? "–" : kr(r.pris)}</span>
-                  <span className="text-right font-semibold">
-                    <span className="m-dam mr-2 sm:hidden">
+                  {far.priser ? <span className="hidden sm:block">{r.pris === null ? "–" : krPris(r.pris)}</span> : null}
+                  <span className={`text-right font-semibold ${far.priser ? "" : "sm:hidden"}`}>
+                    <span className="m-dam block sm:hidden">
                       {r.size} · {r.qty} st
                     </span>
-                    {r.pris === null ? "–" : kr(r.pris * r.qty)}
+                    {far.priser ? (r.pris === null ? "–" : kr(r.pris * r.qty)) : null}
                   </span>
                 </li>
               ))}
             </ul>
-            <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
-              <div className="border-t-0">
-                <dt>Netto</dt>
-                <dd className="text-right font-semibold">{belopp.netto}</dd>
-              </div>
-              <div>
-                <dt>Moms 25 %</dt>
-                <dd className="text-right">{belopp.moms}</dd>
-              </div>
-              <div>
-                <dt>Totalt</dt>
-                <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
-              </div>
-            </dl>
+            {far.priser ? (
+              <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
+                <div className="border-t-0">
+                  <dt>Netto</dt>
+                  <dd className="text-right font-semibold">{belopp.netto}</dd>
+                </div>
+                <div>
+                  <dt>Moms 25 %</dt>
+                  <dd className="text-right">{belopp.moms}</dd>
+                </div>
+                <div>
+                  <dt>Totalt</dt>
+                  <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
+                </div>
+              </dl>
+            ) : null}
           </Kort>
           <Kort rubrik="Händelser">
             <ul>
-              {handelser.map((h) => (
-                <li key={h.text} className="m-rad min-h-[48px] grid-cols-[130px_minmax(0,1fr)]">
+              {handelserna(o, handelser).map((h, i) => (
+                <li key={i} className="m-rad min-h-[48px] grid-cols-[130px_minmax(0,1fr)]">
                   <span className="m-dam">{tid(h.at)}</span>
-                  <span>{h.text}</span>
+                  <span className="min-w-0">
+                    {h.text}
+                    {h.av ? <span className="m-dam"> · {h.av}</span> : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -90,22 +118,36 @@ export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2
         <aside className="grid gap-[14px]">
           <section className="m-kort grid gap-3 p-5">
             <p className="m-oga-utan">Nästa steg</p>
-            <OrderKnappar
-              id={o.id}
-              sida={sida}
-              godkann={personal && o.status === "att_godkanna"}
-              skicka={personal && o.status === "bekraftad"}
-              avbryt={kanAvbryta}
-              andra={o.status === "utkast" && (personal || egen) ? andraVag : undefined}
-            />
-            {o.status === "bekraftad" ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
+            <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} />
+            {o.status === "bekraftad" && far.personal ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
+            {o.status === "att_godkanna" && !far.godkanna ? <p className="m-dam">Väntar på godkännande.</p> : null}
           </section>
           <section className="m-kort px-5 pb-3 pt-4">
             <dl className="m-uppgifter">
-              <div className="border-t-0">
+              {spar || lank ? (
+                <div className="border-t-0">
+                  <dt>Spårning</dt>
+                  <dd>
+                    {lank ? (
+                      <a href={lank} target="_blank" rel="noopener noreferrer" className="m-lank underline">
+                        {spar || "Följ paketet"}
+                      </a>
+                    ) : (
+                      spar
+                    )}
+                  </dd>
+                </div>
+              ) : null}
+              <div className={spar || lank ? "" : "border-t-0"}>
                 <dt>Klubb</dt>
                 <dd>{o.clubName}</dd>
               </div>
+              {o.kund ? (
+                <div>
+                  <dt>Kund</dt>
+                  <dd>{o.kund}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Leverans</dt>
                 <dd>{[o.leverans.namn, o.leverans.foretag, o.leverans.adress, [o.leverans.postnr, o.leverans.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"}</dd>
@@ -130,7 +172,7 @@ export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2
               ) : null}
               <div>
                 <dt>Kanal</dt>
-                <dd>{o.kanal === "personal" ? "Personal" : o.kanal === "klubb" ? "Klubbportalen" : "Partner"}</dd>
+                <dd>{KANAL_NAMN[o.kanal] ?? o.kanal}</dd>
               </div>
             </dl>
           </section>

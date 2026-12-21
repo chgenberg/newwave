@@ -1,6 +1,9 @@
 /** Beloppen i en beställning som text. En summa där något pris saknas visas aldrig som om den vore hela summan. */
 export const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 
+/** Ett à-pris, med ören när det har sådana. */
+export const krPris = (n: number) => `${n.toLocaleString("sv-SE", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} kr`;
+
 export const PRIS_SAKNAS = "Sätts av New Wave";
 
 export function beloppen(netto: number, moms: number, prisSaknas: boolean): { netto: string; moms: string; totalt: string } {

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Kurva } from "@/components/newwave/mall/Kurva";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { behorig } from "@/lib/konto/atkomst";
+import { antalPerLage } from "@/lib/b2b/order";
+import { behorigPersonal, far } from "@/lib/konto/atkomst";
 import { dashboard, forandring } from "@/lib/oversikt/dashboard";
 import { isKategori, KATEGORI_NAMN, KATEGORIER, type Kategori } from "@/lib/oversikt/kategori";
 import { isPeriodVal, period, PERIOD_NAMN, PERIODER, type PeriodVal } from "@/lib/oversikt/period";
@@ -42,11 +43,12 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const val: PeriodVal = isPeriodVal(en(p.period)) ? (en(p.period) as PeriodVal) : "30";
   const kat = isKategori(en(p.kategori)) ? (en(p.kategori) as Kategori) : undefined;
   const har = fraga({ period: val === "30" ? undefined : val, kategori: kat });
-  const vem = await behorig("rapporter", `${SIDA}${har.size ? `?${har}` : ""}`);
-  const [d, shoppar, register] = await Promise.all([
+  const vem = await behorigPersonal("rapporter", `${SIDA}${har.size ? `?${har}` : ""}`);
+  const [d, shoppar, register, ordrar] = await Promise.all([
     dashboard({ bolag: vem.companyId, period: period(val), kategori: kat }),
     shopOversikt({ bolag: vem.companyId, limit: 1 }),
     listaRegister({ limit: 1 }).catch(() => null),
+    far(vem, "godkanna") ? antalPerLage(vem.companyId) : null,
   ]);
   const med = (andra: Record<string, string | undefined>) => {
     const u = new URLSearchParams(har);
@@ -58,12 +60,13 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   };
 
   const vantar = [
+    { href: "/newwave/craft/bestallningar?status=att_godkanna", namn: "Beställningar", rad: "Att godkänna", n: ordrar?.att_godkanna ?? 0 },
     { href: "/newwave/craft/oversikt/shoppar?lage=%C3%A5tg%C3%A4rd", namn: "Kräver åtgärd", rad: "Produkter som New Wave sagt nej till eller som har ändrats", n: shoppar.perLage["åtgärd"] },
     { href: "/newwave/craft/oversikt/shoppar?lage=godk%C3%A4nd", namn: "Godkända", rad: "Väntar på uppladdning till New Wave", n: shoppar.perLage["godkänd"] },
     { href: "/newwave/craft/register?status=andrad", namn: "Ändrade klubbar", rad: "Klubbregistret", n: register?.perStatus.andrad ?? 0 },
   ].filter((v) => v.n > 0);
   const idag = new Date().toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" });
-  const ord = ["Inget", "En sak", "Två saker", "Tre saker"];
+  const ord = ["Inget", "En sak", "Två saker", "Tre saker", "Fyra saker"];
   const excel = `/api/v1/craft/oversikt/excel?${fraga({ period: val, kategori: kat })}`;
 
   return (
