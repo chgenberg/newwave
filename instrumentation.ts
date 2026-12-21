@@ -118,9 +118,11 @@ export async function register() {
     }
     // Omvärldsbevakningen (lib/omvarld/korning.ts): veckans webbsökning, natten mot måndag. Startas här men går i
     // bakgrunden, så att köerna ovan inte väntar på den.
+    // I New Waves miljö finns den inte (lib/miljo.ts).
     try {
+      const { nwgMiljo } = await import("./lib/miljo");
       const { omvarldTimer } = await import("./lib/omvarld/korning");
-      await omvarldTimer();
+      if (!nwgMiljo()) await omvarldTimer();
       lastOmv = "";
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);

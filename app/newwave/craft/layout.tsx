@@ -1,9 +1,12 @@
+import { ShopadressGivare } from "@/components/koppling/Shoplank";
 import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
-import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
+import { type MenyDel, type MenyVal, sallaMeny } from "@/components/newwave/mall/meny";
 import { redirect } from "next/navigation";
 import { arKlubbsparr, kan } from "@/lib/konto/roller";
 import { inloggad, PORTAL } from "@/lib/konto/session";
+import { shopadresser } from "@/lib/koppling/shoplank";
+import { iNwgMiljo, nwgMiljo } from "@/lib/miljo";
 import { craftOverview } from "@/lib/newwave/craft";
 import { demoKollektionUrl } from "@/lib/poc/demolage";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
@@ -25,8 +28,11 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const craft = !inne?.company || inne.company.id === "craft";
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
   const admin = kan(inne?.role, "anvandare");
+  const shoppar = await shopadresser(inne?.company?.id ?? "craft");
+  // New Waves miljö har inte alla sidor (lib/miljo.ts): menyn visar bara dem som finns.
+  const synlig = (meny: MenyDel[]) => (nwgMiljo() ? sallaMeny(meny, (m) => iNwgMiljo(m.href) === "ja") : meny);
   // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
-  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna") }}>{children}</BehorighetGivare>;
+  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna") }}><ShopadressGivare adress={shoppar}>{children}</ShopadressGivare></BehorighetGivare>;
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
   // Bulk- och B2B-beställningarna, för den som får beställa (och för Crafts lösenord).
   const bestallningar: MenyDel[] = !inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar", "truck")] : [];
@@ -42,7 +48,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), v("klubbkollektion", "Klubbkollektion", "layers"), ...bildmallar, ...bestallningar, ...register, ...bevakning, ...produkter, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
-        <DashShell portal="craft" base={BASE} home={FLODET} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={craft ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
+        <DashShell portal="craft" base={BASE} home={FLODET} items={[]} meny={synlig(meny)} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={craft && !nwgMiljo() ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
           {innehall}
         </DashShell>
       </div>
@@ -60,7 +66,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   ];
   return (
     <div className="nw-club nw-club--plain" style={STIL}>
-      <DashShell portal="craft" base={BASE} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} konto={konto} width={980}>
+      <DashShell portal="craft" base={BASE} items={[]} meny={synlig(meny)} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} konto={konto} width={980}>
         {innehall}
       </DashShell>
     </div>

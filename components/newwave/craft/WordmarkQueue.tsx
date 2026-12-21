@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { LabClub } from "./WordmarkLab";
+import { Konceptlank } from "@/components/koppling/Shoplank";
 
 type Issue = { id: string; level: "fel" | "varning" | "info"; text: string; fix: string };
 type Item = { id: string; name: string; logo?: string; issues: Issue[] };
@@ -86,9 +87,9 @@ export function WordmarkQueue({ onFocus }: { onFocus: (c: LabClub) => void }) {
                 <button type="button" onClick={() => onFocus({ id: c.id, name: c.name })} className="m-knapp-tyst m-liten">
                   Visa wordmarks
                 </button>
-                <a href={`/newwave/klubbar/${c.id}#godkann`} target="_blank" rel="noopener noreferrer" className="m-knapp-tyst m-liten">
+                <Konceptlank href={`/newwave/klubbar/${c.id}#godkann`} className="m-knapp-tyst m-liten">
                   Be klubben rätta ↗
-                </a>
+                </Konceptlank>
               </div>
             </li>
           );

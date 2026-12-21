@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/poc/shop/AutoRefresh";
 import { OrderStatusView } from "@/components/poc/shop/OrderStatus";
-import { intersportClub, intersportPath } from "@/lib/intersport";
+import { intersportClub } from "@/lib/intersport";
+import { orderShop } from "@/lib/koppling/shoplank";
+import { nwgMiljo } from "@/lib/miljo";
 import { orderForCustomer } from "@/lib/poc/orders";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Din order · Intersport" };
+export const generateMetadata = (): Metadata => ({ title: nwgMiljo() ? "Din order" : "Din order · Intersport" });
 
 type Props = { params: Promise<{ clubId: string; id: string }>; searchParams: Promise<{ t?: string | string[] }> };
 
@@ -25,7 +27,7 @@ export default async function CustomerOrder({ params, searchParams }: Props) {
   return (
     <>
       {open ? <AutoRefresh /> : null}
-      <OrderStatusView order={order} clubName={club.name} home={intersportPath(clubId)} />
+      <OrderStatusView order={order} clubName={club.name} home={await orderShop(order.id, clubId)} />
     </>
   );
 }

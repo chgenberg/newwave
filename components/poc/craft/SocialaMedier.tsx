@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
+import { Shoplank } from "@/components/koppling/Shoplank";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import type { Oversikt, OversiktKlubb, OversiktProdukt, OversiktUtkast } from "./socialaOversikt";
@@ -449,9 +450,9 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                 <span className="truncate">{vald.clubName}</span>
               </p>
             )}
-            <a href={`/intersport/${vald.clubId}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
+            <Shoplank clubId={vald.clubId} className="m-knapp-tyst m-liten">
               Öppna klubbens shop
-            </a>
+            </Shoplank>
           </div>
 
           <div key={vald.clubId} className="m-upp grid gap-[14px]">

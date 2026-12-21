@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Konceptlank } from "@/components/koppling/Shoplank";
 import type { TemplateInput } from "@/lib/newwave/wordmark/schema";
 import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { readLogoFile } from "../studio/readLogoFile";
@@ -74,9 +75,9 @@ function FocusInfo({ club, info }: { club: LabClub; info: ClubInfo | null }) {
       ) : (
         <span className="m-dam flex-1">Inga anmärkningar.</span>
       )}
-      <a href={`/newwave/klubbar/${club.id}`} target="_blank" rel="noopener noreferrer" className="m-lank shrink-0">
+      <Konceptlank href={`/newwave/klubbar/${club.id}`} className="m-lank shrink-0">
         Klubbens sida ↗
-      </a>
+      </Konceptlank>
     </div>
   );
 }

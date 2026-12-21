@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopadress } from "@/components/koppling/Shoplank";
 import { INTE_PUBLICERA, useFar } from "@/components/newwave/Behorighet";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -59,6 +60,7 @@ function ReplicateForm({ season, sources, templates, products, today }: Props) {
   const [content, setContent] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const shopadress = useShopadress();
   const [done, setDone] = useState<{ text: string; shop?: string } | null>(null);
 
   const templateName = useMemo(() => new Map(templates.map((t) => [t.id, t.name])), [templates]);
@@ -111,7 +113,7 @@ function ReplicateForm({ season, sources, templates, products, today }: Props) {
           if (content && res.clubIds.length) drafts += (await post<{ drafts: number }>("/api/v1/craft/innehall", { designId, clubIds: res.clubIds, season: season.id })).drafts;
         }
         await post("/api/v1/craft/sasong", { season: season.id, designId, sourceDesignId: source.id, clubIds, skus, runAt: new Date().toISOString(), content, done: { published, clubs: okClubs.length, drafts } });
-        setDone({ text: `”${name}” är publicerad: ${published} produkter i ${okClubs.length} klubbshoppar${content ? `, ${drafts} mejlutkast` : ""}.`, shop: okClubs[0] ? `/intersport/${okClubs[0]}` : undefined });
+        setDone({ text: `”${name}” är publicerad: ${published} produkter i ${okClubs.length} klubbshoppar${content ? `, ${drafts} mejlutkast` : ""}.`, shop: (okClubs[0] && shopadress(okClubs[0])) || undefined });
       }
       router.refresh();
     } catch (e) {

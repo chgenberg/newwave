@@ -187,3 +187,15 @@ test("kanalernas router: personalen läser, bara administratören ändrar, och a
   assert.equal((await en.DELETE(req("DELETE", admin), ctx(kanal.id))).status, 200);
   assert.deepEqual((await query<{ action: string }>("SELECT action FROM audit_events WHERE action LIKE 'kanal%' ORDER BY id")).map((r) => r.action), ["kanal_ny", "kanal_andrad", "kanal_nyckel", "kanal_borttagen"]);
 });
+
+test("API-beskrivningen är öppen och nämner alla fält i flödet", async () => {
+  const { GET } = await import("@/app/api/v1/kanal/openapi/route");
+  const svar = await GET();
+  assert.equal(svar.status, 200);
+  const yaml = await svar.text();
+  const a = await design("A");
+  await produkt("p1", a.id);
+  const { kanal } = await skapaKanal("craft", "flode", { namn: "Shop", alla: true }, "Elin");
+  const [p] = (await kanalensFlode(kanal, BAS)).products;
+  for (const falt of Object.keys(p)) assert.ok(yaml.includes(`\n        ${falt}: `), falt);
+});

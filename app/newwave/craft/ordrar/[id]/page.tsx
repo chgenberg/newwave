@@ -8,6 +8,7 @@ import { FilerIgen } from "@/components/koppling/FilerIgen";
 import { OrderActions } from "@/components/poc/craft/OrderActions";
 import { AutoRefresh } from "@/components/poc/craft/OrderControls";
 import { ACTOR_NAME, fmtWhen, HubPill, hubLine, JobPill, OrderPill, PRODUCER_NAME } from "@/components/poc/craft/orderParts";
+import { Shoplank } from "@/components/koppling/Shoplank";
 import { kanal } from "@/lib/koppling/kanaler";
 import { requireRole } from "@/lib/poc/auth";
 import { pocClub } from "@/lib/poc/build";
@@ -83,9 +84,9 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
             <Crest name={clubName} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={24} />
             <span className="truncate font-semibold">{clubName}</span>
           </span>
-          <a href={`/intersport/${order.clubId}`} target="_blank" rel="noreferrer" className="m-lank justify-self-start text-[13px] underline underline-offset-4">
+          <Shoplank clubId={order.clubId} className="m-lank justify-self-start text-[13px] underline underline-offset-4">
             Klubbens shop ↗
-          </a>
+          </Shoplank>
         </span>
       ),
     },

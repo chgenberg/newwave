@@ -352,6 +352,9 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
               <dd>{kanal.nyckelSlut ? `…${kanal.nyckelSlut}` : "–"}</dd>
             </div>
           </dl>
+          <a className="m-lank justify-self-start text-[14px]" href="/api/v1/kanal/openapi" target="_blank" rel="noreferrer">
+            API-beskrivning
+          </a>
           {nyckel ? <Nyckel nyckel={nyckel} /> : null}
           <button
             type="button"

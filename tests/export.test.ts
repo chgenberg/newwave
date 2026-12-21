@@ -51,7 +51,7 @@ async function trasig(id: string, designId: string, klubb = "aik") {
 }
 
 test("allt i bolaget: motivet som SVG och PNG, tryckfilen, stickfilen, registret och innehållsförteckningen", async (t) => {
-  const plagg = pocCatalog().find((c) => c.kind === "plagg" && c.baseId.startsWith("nwg-"));
+  const plagg = pocCatalog().find((c) => c.kind === "plagg" && c.baseId?.startsWith("nwg-"));
   if (!plagg || !sellable(SCARF_SKU) || !(await pocClub(KLUBB))) return t.skip("plagget, halsduken eller klubben finns inte här");
   const d = await insertDesign({ name: "Kapseln", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
   const utkast = await clubProductDrafts(d, [KLUBB], [plagg.sku, SCARF_SKU]);
