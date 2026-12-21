@@ -39,11 +39,13 @@ const HANDELSE: Record<string, string> = {
   kundpriser: "sparade en kundprislista",
   "kundpriser-borttagna": "tog bort en kundprislista",
   villkor: "ändrade villkoren",
+  "bolagets-klubbar": "ändrade bolagets klubbar",
+  "bolagets-produkter": "ändrade bolagets produkter",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
 };
 
-const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px]";
+const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px] lg:grid-cols-[minmax(0,1fr)_380px_120px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
@@ -80,7 +82,7 @@ export default async function Anvandare() {
                 <span className="block truncate font-semibold">{u.name || u.email}</span>
                 {u.name ? <span className="m-dam block truncate">{u.email}</span> : null}
               </div>
-              <div className="col-start-1 row-start-2 flex max-w-[260px] flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1">
+              <div className="col-start-1 row-start-2 flex max-w-[260px] flex-wrap items-center gap-2 sm:col-start-2 lg:max-w-none sm:row-start-1">
                 <RollVal anvandare={u.id} roll={u.role} lasning={u.source === "entra"} />
                 {u.source === "entra" ? <span className="m-marke m-bla">Microsoft</span> : null}
                 {foretag.has(u.id) ? <span className="m-marke max-w-full truncate">{foretag.get(u.id)!.namn}</span> : null}

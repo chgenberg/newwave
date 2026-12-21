@@ -6,6 +6,7 @@ import { REGISTER_SCHEMA } from "@/lib/register/schema";
 import { MATERIAL_SCHEMA } from "./materialSchema";
 import { B2B_SCHEMA } from "@/lib/b2b/schema";
 import { B2B_TILLAGG_SCHEMA } from "@/lib/b2b/tillaggSchema";
+import { BOLAG_SCHEMA } from "@/lib/bolag/schema";
 import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
 import { BILDMALL_SCHEMA } from "@/lib/bildmallar/schema";
 import { AI_SCHEMA } from "@/lib/ai/schema";
@@ -155,6 +156,7 @@ ${REGISTER_SCHEMA}
 ${MATERIAL_SCHEMA}
 ${B2B_SCHEMA}
 ${B2B_TILLAGG_SCHEMA}
+${BOLAG_SCHEMA}
 ${FORSLAG_SCHEMA}
 ${BILDMALL_SCHEMA}
 ${AI_SCHEMA}

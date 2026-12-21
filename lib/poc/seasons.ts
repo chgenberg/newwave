@@ -1,3 +1,5 @@
+import { valbaraProdukter } from "@/lib/bolag/produkter";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { craftCalendar, SEASON_OF, TEMPLATES } from "@/lib/newwave/craftCalendar";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
 import type { Season } from "@/lib/scarfScene";
@@ -6,7 +8,7 @@ import { medSparadeJusteringar } from "./justering";
 import { baseById, catalogProduct, type GarmentType, garmentType, nwgOfType, pocCatalog, sellable } from "./catalog";
 import { ContentError, type ContentSeason, createDrafts } from "./content";
 import { iso, newId, query, tx } from "./db";
-import { type Bolag, getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
+import { type Bolag, designensBolag, getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { Design } from "./types";
 import { doldIFlodet } from "./urval";
 
@@ -346,6 +348,17 @@ export type NewPlan = {
   done?: Omit<PlanResult, "done">;
 };
 
+/** Klubbarna och produkterna i en plan som designens bolag får använda (lib/konto/repo.ts, lib/bolag/produkter.ts). */
+async function bolagetsDel(designId: string, clubIds: string[], skus: string[]) {
+  const [k, s] = [[...new Set(clubIds)], [...new Set(skus)]];
+  const bolag = await designensBolag(designId);
+  if (!bolag) return { klubbar: k, skus: s };
+  const [klubbar, valbara] = await Promise.all([tillatnaKlubbar(bolag, k), valbaraProdukter(bolag, s)]);
+  if (k.length && !klubbar.length) throw new ContentError("Klubbarna hör inte till bolaget.", 403);
+  if (s.length && !valbara.length) throw new ContentError("Bolaget har valt bort produkterna.", 403);
+  return { klubbar, skus: valbara };
+}
+
 /** Planen hör till bolaget i parametern med numret `n`, via sin design. */
 const planIBolag = (n: number) => `($${n}::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
 
@@ -357,6 +370,7 @@ export async function createPlan(p: NewPlan, bolag: Bolag): Promise<SeasonPlan> 
   const runAt = new Date(p.runAt);
   if (Number.isNaN(runAt.getTime())) throw new ContentError("Ogiltigt datum.", 400);
   const season = p.season ? await seasonById(p.season) : null;
+  const egna = await bolagetsDel(design.id, p.clubIds, p.skus);
   const [r] = await q(
     `INSERT INTO poc_season_plans (id, season, season_label, design_id, design_name, source_design_id, club_ids, skus, run_at, content, status, result, done_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
@@ -367,12 +381,12 @@ export async function createPlan(p: NewPlan, bolag: Bolag): Promise<SeasonPlan> 
       design.id,
       design.name,
       p.sourceDesignId ?? null,
-      [...new Set(p.clubIds)],
-      [...new Set(p.skus)],
+      egna.klubbar,
+      egna.skus,
       runAt,
       p.content,
       p.done ? "publicerad" : "planerad",
-      p.done ? JSON.stringify({ ...p.done, done: p.clubIds.length }) : null,
+      p.done ? JSON.stringify({ ...p.done, done: egna.klubbar.length }) : null,
       p.done ? new Date() : null,
     ],
   );
@@ -434,11 +448,13 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
     if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
     // Det som är dolt i flödet just nu (stickat, lib/poc/urval.ts) skapas inte, också när en äldre plan ber om det –
     // som i klubbkollektionens publiceringsroute. Planen i databasen ändras inte.
-    const skus = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }));
-    if (!skus.length) throw new Error("Planens produkter finns inte med i flödet just nu.");
+    const iFlodet = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }));
+    if (!iFlodet.length) throw new Error("Planens produkter finns inte med i flödet just nu.");
+    // Bolagets val kan ha ändrats sedan planen gjordes.
+    const { klubbar, skus } = await bolagetsDel(design.id, plan.clubIds, iFlodet);
     const season = plan.season ? await seasonById(plan.season) : null;
-    for (let i = 0; i < plan.clubIds.length; i += BATCH) {
-      const part = plan.clubIds.slice(i, i + BATCH);
+    for (let i = 0; i < klubbar.length; i += BATCH) {
+      const part = klubbar.slice(i, i + BATCH);
       // Bara det bildgranskaren godkänt skapas (tryckets yta i plaggets färg, på New Waves blankplagg).
       const { ok: drafts } = godkandaUtkast(await clubProductDrafts(design, part, skus));
       const rows = drafts.length ? await upsertClubProducts((await medSparadeJusteringar(drafts)).utkast.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
@@ -446,7 +462,7 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
       result.published += rows.length;
       result.clubs += clubs.length;
       if (plan.content && clubs.length) result.drafts += (await createDrafts(design.id, clubs, { origin, season: season ? contentSeason(season) : null })).drafts;
-      result.done = Math.min(plan.clubIds.length, i + BATCH);
+      result.done = Math.min(klubbar.length, i + BATCH);
       await q("UPDATE poc_season_plans SET result = $2, updated_at = now() WHERE id = $1", [id, JSON.stringify(result)]);
     }
     if (!result.published) throw new Error("Inga av klubbarna eller produkterna finns.");

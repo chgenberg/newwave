@@ -20,7 +20,7 @@ export default async function CraftShops({ searchParams }: { searchParams: Promi
   await requireRole("craft", `/newwave/craft/shoppar${klubb ? `?klubb=${klubb}` : ""}`);
   const bolag = await aktivtBolag("/newwave/craft/shoppar");
   // Katalogen och lagret från New Waves hubb när hubben skickat dem, annars Crafts produktdata eller platshållarna.
-  const [designs, products] = await Promise.all([listDesigns(bolag).catch(() => []), productOptions()]);
+  const [designs, products] = await Promise.all([listDesigns(bolag).catch(() => []), productOptions({ bolag })]);
   const saved: SavedDesign[] = designs.map((d) => ({
     id: d.id,
     name: d.name,

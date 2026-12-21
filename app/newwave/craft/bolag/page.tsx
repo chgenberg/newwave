@@ -1,0 +1,53 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { productOptions } from "@/components/poc/craft/catalogOptions";
+import { avvaldaProdukter } from "@/lib/bolag/produkter";
+import { behorigPersonal } from "@/lib/konto/atkomst";
+import { klubbarnasNamn } from "@/lib/konto/klubbsok";
+import { bolagen, bolagetsKlubbar } from "@/lib/konto/repo";
+import { registryClubs } from "@/lib/poc/build";
+import { BolagetsKlubbar, BolagetsProdukter } from "./Delar";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Bolaget · Next Wave" };
+
+/** Det som delas av alla bolag på plattformen: en ändring där gäller för alla. */
+const GEMENSAMT = [
+  { namn: "Klubbregistret", rad: "Klubbarnas uppgifter, färger och märken", href: "/newwave/craft/register" },
+  { namn: "Tryckytorna", rad: "Ytorna och hindren på varje plagg", href: "/newwave/craft/produkter" },
+  { namn: "AI", rad: "Modellerna och märkningen av bilderna", href: "/newwave/craft/anvandare" },
+];
+
+/** Bolagets inställningar (krav 14.2, 14.5): klubbarna och produkterna det arbetar med, och vad som är gemensamt. */
+export default async function Bolaget() {
+  const v = await behorigPersonal("anvandare", "/newwave/craft/bolag");
+  const [alla, ids, produkter, bort, register] = await Promise.all([bolagen(), bolagetsKlubbar(v.companyId), productOptions({ bara: "nwg" }), avvaldaProdukter(v.companyId), registryClubs()]);
+  const namn = await klubbarnasNamn(v.companyId, ids);
+  return (
+    <div className="m-sida">
+      <Sidhuvud oga="Inställningar" titel={alla.find((b) => b.id === v.companyId)?.name ?? "Bolaget"} />
+      <BolagetsKlubbar valda={ids.map((id) => namn.get(id) ?? { id, namn: id, ort: "" })} iRegistret={register.length} />
+      <BolagetsProdukter rader={produkter.map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
+      <Kort rubrik="Gemensamt för alla bolag">
+        <ul>
+          {GEMENSAMT.map((g) => (
+            <li key={g.namn}>
+              <Link href={g.href} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px]">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{g.namn}</span>
+                  <span className="m-dam block truncate">{g.rad}</span>
+                </span>
+                <span className="m-rund" aria-hidden>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Kort>
+    </div>
+  );
+}

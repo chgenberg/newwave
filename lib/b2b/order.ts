@@ -524,12 +524,13 @@ export async function avbrytOrder(id: string, companyId: string, skal?: string, 
   });
 }
 
-/** Klubbarna i bolaget som har ett sortiment att beställa ur (publicerade produkter), och (med klubbspärr) bara de egna. */
+/** Klubbarna i bolaget som har ett sortiment att beställa ur (publicerade produkter), bara bolagets utvalda om det har några, och (med klubbspärr) bara de egna. */
 export async function klubbarMedSortiment(companyId: string, klubbar?: string[]): Promise<{ id: string; namn: string; produkter: number }[]> {
   const rader = await query<{ club_id: string; namn: string; n: string }>(
     `SELECT cp.club_id, max(coalesce(cp.spec->'club'->>'name', cp.club_id)) AS namn, count(*) AS n
      FROM club_products cp JOIN designs d ON d.id = cp.design_id
      WHERE cp.status = 'publicerad' AND d.company_id = $1 AND ($2::text[] IS NULL OR cp.club_id = ANY($2))
+       AND (NOT EXISTS (SELECT 1 FROM company_clubs WHERE company_id = $1) OR cp.club_id IN (SELECT club_id FROM company_clubs WHERE company_id = $1))
      GROUP BY cp.club_id ORDER BY lower(max(coalesce(cp.spec->'club'->>'name', cp.club_id)))`,
     [companyId, klubbar ?? null],
   );

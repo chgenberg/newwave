@@ -14,8 +14,11 @@ import { TEMPLATES } from "./templates";
 const FILE = "newwave/wordmarks/templates.json";
 /** Mallar som publicerats i någon klubbs shop. Klubbarnas val delas av alla, så mallarna de pekar på måste också göra det. */
 const PUBLISHED = "newwave/wordmarks/published.json";
-/** Designer som Craft tilldelat alla klubbar: de kommer först i varje shop, efter klubbens egna favoriter. */
-const FEATURED = "newwave/wordmarks/featured.json";
+/**
+ * Designer som ett bolag tilldelat alla klubbar: de kommer först i varje shop, efter klubbens egna favoriter. En lista
+ * per bolag, så att det ena bolagets val inte ändrar det andras; Crafts ligger kvar i den ursprungliga filen.
+ */
+const featuredFil = (bolag: string) => (bolag === CRAFT ? "newwave/wordmarks/featured.json" : `newwave/wordmarks/featured-${bolag.replace(/[^a-z0-9-]/gi, "")}.json`);
 /**
  * Vilket bolag som äger varje publicerad mall (mallens id → bolag). Listan över publicerade mallar delas av alla,
  * eftersom klubbarnas shoppar och tryckeriet ritar med dem, men i dashboarden ser varje bolag bara sina egna. En mall
@@ -111,17 +114,17 @@ const idList = (raw: unknown) => (Array.isArray(raw) ? raw.filter((x): x is stri
 
 export async function featuredTemplates(): Promise<string[]> {
   try {
-    return idList(JSON.parse((await readData(FEATURED, { shared: true })) ?? "[]"));
+    return idList(JSON.parse((await readData(featuredFil(await mittBolag()), { shared: true })) ?? "[]"));
   } catch {
     return [];
   }
 }
 
-/** Tilldelar designen alla klubbar (senast tilldelad först) eller tar bort den därifrån. */
+/** Tilldelar designen alla bolagets klubbar (senast tilldelad först) eller tar bort den därifrån. */
 export async function featureTemplate(id: string, on: boolean): Promise<string[]> {
   if (on) await publishTemplates([id]);
   return updateJson<unknown>(
-    FEATURED,
+    featuredFil(await mittBolag()),
     [],
     (cur) => {
       const ids = idList(cur).filter((x) => x !== id);

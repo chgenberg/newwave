@@ -39,7 +39,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
   const bolag = await aktivtBolag(`/newwave/craft/klubbkollektion${here.size ? `?${here}` : ""}`);
   // New Waves blankplagg ur deras Merch API, och halsduken. Platshållarplaggen går inte att välja här: de har inga
   // tryckytor att följa och ingen bildgranskning.
-  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns(bolag).catch(() => []), designUsage(bolag).catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg" })]);
+  const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns(bolag).catch(() => []), designUsage(bolag).catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg", bolag })]);
   const saved: SavedDesign[] = designs.map((d) => ({
     id: d.id,
     name: d.name,

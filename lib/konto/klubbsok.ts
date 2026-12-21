@@ -28,6 +28,12 @@ export async function sokKlubb(companyId: string, q: string, inomBolaget = true,
     .slice(0, limit);
 }
 
+/** Klubbarna i `ids` som finns: i registret eller med ett sortiment i bolaget. */
+export async function klubbarSomFinns(companyId: string, ids: string[]): Promise<string[]> {
+  const med = new Set((await alla(companyId)).map((k) => k.id));
+  return [...new Set(ids)].filter((id) => med.has(id));
+}
+
 /** Namnen på klubbarna; en klubb som inte finns längre visas med sitt id. */
 export async function klubbarnasNamn(companyId: string, ids: string[]): Promise<Map<string, KlubbTraff>> {
   if (!ids.length) return new Map();

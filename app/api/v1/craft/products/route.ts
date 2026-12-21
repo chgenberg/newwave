@@ -1,5 +1,6 @@
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
+import { valbaraProdukter } from "@/lib/bolag/produkter";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
     if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
     if (!tillaten.length) return Response.json({ error: "Klubben hör inte till bolaget." }, { status: 403 });
+    if (!(await valbaraProdukter(bolag, [sku])).length) return Response.json({ error: `Bolaget har valt bort ${sku}.` }, { status: 403 });
     const [draft] = await clubProductDrafts(design, [clubId], [sku], { colors: colors?.data, variants: variant ? { [clubId]: [variant] } : undefined });
     if (!draft) return Response.json({ error: "Produkten gick inte att göra för klubben." }, { status: 400 });
     // Bildgranskaren har sista ordet om tryckets yta i plaggets färg: är den stoppad skapas produkten inte.

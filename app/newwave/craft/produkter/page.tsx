@@ -19,7 +19,7 @@ export default async function Produkter() {
   const egna = plaggAdmin();
   return (
     <div className="m-sida">
-      <Sidhuvud oga="Inställningar" titel="Produkter" />
+      <Sidhuvud oga="Gemensamt för alla bolag" titel="Produkter" />
       <Kort rubrik="New Waves sortiment" slut={<span className="m-antal">{plagg.length}</span>}>
         {plagg.length ? (
           <ul>

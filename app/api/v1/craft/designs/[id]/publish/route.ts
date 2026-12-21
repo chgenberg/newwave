@@ -2,6 +2,7 @@ import { behorigFran, publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
+import { valbaraProdukter } from "@/lib/bolag/produkter";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
@@ -52,6 +53,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // äldre länk eller plan ber om halsduken.
   const skus = parsed.data.skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
   if (!skus.length) return Response.json({ error: "Produkterna finns inte med i flödet just nu. Välj plagg ur New Waves sortiment." }, { status: 400 });
+  const valbara = await valbaraProdukter(bolag, skus);
+  if (valbara.length < skus.length) return Response.json({ error: `Bolaget har valt bort: ${skus.filter((s) => !valbara.includes(s)).join(", ")}.` }, { status: 403 });
   try {
     const design = await getDesign(id, bolag);
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });

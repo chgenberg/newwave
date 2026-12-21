@@ -1,3 +1,4 @@
+import { avvaldaProdukter } from "@/lib/bolag/produkter";
 import { isNwgBase, kvadratRuta, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import { VALBARA_YTOR, YTANS_ZON } from "@/lib/nwg/val";
@@ -15,10 +16,11 @@ import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
  * New Waves blankplagg får `nwg`, ett foto per färg och ytorna trycket kan ligga i (`zones`), med måtten och var
  * regeln kommer ifrån. `bara: "nwg"` ger bara dem (och halsduken, när stickat inte är dolt – lib/poc/urval.ts): i
  * klubbkollektionen väljs inga platshållarplagg när New Waves sortiment är hämtat – de har inga ytor att följa och
- * ingen bildgranskning.
+ * ingen bildgranskning. `bolag`: bara produkterna bolaget har valt (lib/bolag/produkter.ts).
  */
-export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg" } = {}): Promise<ProductOption[]> {
-  const all = pocCatalog();
+export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; bolag?: string } = {}): Promise<ProductOption[]> {
+  const bort = opts.bolag ? await avvaldaProdukter(opts.bolag) : new Set<string>();
+  const all = pocCatalog().filter((p) => !bort.has(p.sku));
   const nwgFinns = all.some((p) => {
     const b = baseProduct(p);
     return b && isNwgBase(b);
