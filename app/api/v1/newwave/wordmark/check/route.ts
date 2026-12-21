@@ -3,7 +3,8 @@ import { queryClubs } from "@/lib/newwave/clubRegistry";
 import { sanitizeArt } from "@/lib/newwave/wordmark/art";
 import { type ClubCheck, renderWordmark } from "@/lib/newwave/wordmark/render";
 import { TemplateSchema } from "@/lib/newwave/wordmark/schema";
-import { findTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
+import { findTemplate } from "@/lib/newwave/wordmark/store";
+import { NU, ritklubb } from "@/lib/register/ritklubb";
 
 const Body = z.object({
   /** En sparad malls id, eller en mall som ännu inte är sparad – det som just nu ritas i designstudion. */
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       for (let id = queue.shift(); id; id = queue.shift()) {
-        const club = await wordmarkClub(id);
+        const club = await ritklubb(id, NU);
         if (!club) continue;
         const r = await renderWordmark(template, club, { icon: true, ornament: true, variant });
         out.push({ id, name: club.name, notes: r.notes });

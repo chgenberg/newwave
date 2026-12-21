@@ -78,6 +78,8 @@ export type WordmarkQuery = {
   variant: WordmarkVariant;
   size: number;
   format: "png" | "svg";
+  /** Klubben som den gäller nu ("nu") eller som den sparades med en produkt (lib/register/ritklubb.ts). Saknas = som förut. */
+  profil?: string;
 };
 
 /** Med `printCm` får små tryck (till och med SMALL_PRINT_CM) mallens lilla version automatiskt. */
@@ -122,8 +124,12 @@ export function parseWordmarkQuery(params: URLSearchParams): WordmarkQuery | nul
     variant,
     size,
     format: params.get("f") === "svg" ? "svg" : "png",
+    ...(/^(?:nu|[0-9a-f]{16})$/.test(params.get("pf") ?? "") ? { profil: params.get("pf")! } : {}),
   };
 }
+
+/** Samma adress med klubbens uppgifter som de är godkända i klubbregistret just nu, för förhandsbilder. */
+export const wordmarkUrlNu = (...a: Parameters<typeof wordmarkUrl>) => `${wordmarkUrl(...a)}&pf=nu`;
 
 export type SocialKind = "profil" | "banner" | "story" | "anim";
 /** Wordmarket på klubbens huvudfärg i ett format för sociala medier; `anim` är en animerad SVG. */

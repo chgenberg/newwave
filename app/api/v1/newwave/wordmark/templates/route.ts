@@ -2,7 +2,8 @@ import { z } from "zod";
 import { lacksText, textsFor } from "@/lib/newwave/wordmark/render";
 import { fitScore } from "@/lib/newwave/wordmark/schema";
 import { templateStats } from "@/lib/newwave/wordmark/stats";
-import { allTemplates, findTemplate, removeTemplate, saveTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
+import { allTemplates, findTemplate, removeTemplate, saveTemplate } from "@/lib/newwave/wordmark/store";
+import { NU, ritklubb } from "@/lib/register/ritklubb";
 import { roleFromRequest } from "@/lib/poc/auth";
 
 /**
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
     const template = await findTemplate(id);
     return template ? Response.json({ template }) : Response.json({ error: "Mallen finns inte." }, { status: 404 });
   }
-  const [club, stats] = await Promise.all([wordmarkClub(params.get("c") ?? ""), templateStats()]);
+  const [club, stats] = await Promise.all([ritklubb(params.get("c") ?? "", NU), templateStats()]);
   const texts = club ? textsFor(club, {}) : null;
   const names = texts ? { name1: texts.name1, name2: texts.name2 } : null;
   const chars = names ? [...names.name2].length : 8;

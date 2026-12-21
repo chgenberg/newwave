@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { registerIndex } from "@/lib/newwave/clubRegistry";
+import { readPrefs } from "@/lib/newwave/wordmark/clubPrefs";
 import { type Db, query, tx } from "@/lib/poc/db";
-import { glomProfiler } from "./profil";
+import { frysGodkant } from "./marke";
+import { GODKANT_JSON, glomProfiler } from "./profil";
 import { isLand, isTyp, type Land, type RegKlubb, type RegStatus, STATUSAR, type Typ } from "./typer";
 
 /**
@@ -165,6 +167,7 @@ export async function sparaKlubb(id: string, andring: Andring, anvandare: string
   const svar = await tx(async (db) => {
     const [fore] = await query<{ status: RegStatus }>("SELECT status FROM club_registry WHERE club_id = $1 FOR UPDATE", [id], db);
     if (!fore) return null;
+    await frysGodkant(id, db);
     const satt = kol.map((k, i) => `${k} = $${i + 2}${["colors", "fonts"].includes(k) ? "::jsonb" : ""}`).join(", ");
     const status = fore.status === "godkand" ? "andrad" : fore.status;
     await query(`UPDATE club_registry SET ${satt}, status = $${kol.length + 2}, updated_by = $${kol.length + 3}, updated_at = now() WHERE club_id = $1`, [id, ...kol.map((k) => ut[k]), status, anvandare], db);
@@ -175,12 +178,48 @@ export async function sparaKlubb(id: string, andring: Andring, anvandare: string
   return svar;
 }
 
-/** Godkänner klubbens uppgifter som de ser ut nu. */
-export async function godkannKlubb(id: string, anvandare: string): Promise<boolean> {
+/**
+ * Godkänner klubbens uppgifter som de ser ut nu, och märket som hör till dem. Uppgifterna sparas som den godkända
+ * profilen (./profil.ts), som gäller för allt som skapas från och med nu. `sedd` är när uppgifterna senast ändrades när
+ * granskaren öppnade dem: har någon ändrat dem sedan dess godkänns ingenting.
+ */
+export async function godkannKlubb(id: string, anvandare: string, sedd?: string): Promise<boolean> {
+  // Klubbens egna rättelser i klubbportalen sparas med profilen: det senaste av dem och godkännandet gäller.
+  const egna = await readPrefs(id).catch(() => null);
+  const vid = egna?.colors || egna?.names ? { ...(egna.colors ? { colors: egna.colors } : {}), ...(egna.names ? { names: egna.names } : {}) } : null;
   const svar = await tx(async (db) => {
-    const r = await query("UPDATE club_registry SET status = 'godkand', approved_by = $2, approved_at = now(), updated_at = now() WHERE club_id = $1 RETURNING club_id", [id, anvandare], db);
+    const r = await query<{ mark_hash: string | null }>(
+      `UPDATE club_registry SET status = 'godkand', approved_by = $2, approved_at = now(), updated_at = now(),
+         approved = ${GODKANT_JSON} || jsonb_build_object('vid', $3::jsonb)
+       WHERE club_id = $1 AND ($4::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $4) RETURNING mark_hash`,
+      [id, anvandare, vid ? JSON.stringify(vid) : null, sedd ?? null],
+      db,
+    );
     if (!r.length) return false;
+    if (r[0].mark_hash) await query("UPDATE club_marks SET approved_by = $3, approved_at = now() WHERE club_id = $1 AND hash = $2", [id, r[0].mark_hash, anvandare], db);
     await query("INSERT INTO club_registry_log (club_id, action, user_id) VALUES ($1, 'godkand', $2)", [id, anvandare], db);
+    return true;
+  });
+  glomProfiler();
+  return svar;
+}
+
+/** Tar bort ändringarna som väntar på granskning: klubben får tillbaka uppgifterna som godkändes senast. */
+export async function angraAndring(id: string, anvandare: string): Promise<boolean> {
+  const svar = await tx(async (db) => {
+    const r = await query(
+      `UPDATE club_registry r SET kind = coalesce(approved->>'typ', kind), name = approved->>'namn', nickname = approved->>'smeknamn', short_name = approved->>'kortnamn',
+         country = coalesce(approved->>'land', country), sport = approved->>'sport', city = approved->>'ort',
+         colors = nullif(approved->'farger', 'null'::jsonb), fonts = nullif(approved->'typsnitt', 'null'::jsonb), mark_hash = approved->>'marke',
+         logo = CASE WHEN mark_hash IS DISTINCT FROM approved->>'marke' THEN (SELECT coalesce(m.png, m.original) FROM club_marks m WHERE m.club_id = r.club_id AND m.hash = r.approved->>'marke') ELSE logo END,
+         logo_type = CASE WHEN mark_hash IS DISTINCT FROM approved->>'marke' THEN (SELECT CASE WHEN m.png IS NULL THEN m.original_type ELSE 'image/png' END FROM club_marks m WHERE m.club_id = r.club_id AND m.hash = r.approved->>'marke') ELSE logo_type END,
+         status = 'godkand', updated_by = $2, updated_at = now()
+       WHERE club_id = $1 AND status = 'andrad' AND approved IS NOT NULL RETURNING club_id`,
+      [id, anvandare],
+      db,
+    );
+    if (!r.length) return false;
+    await query("INSERT INTO club_registry_log (club_id, action, user_id) VALUES ($1, 'angrad', $2)", [id, anvandare], db);
     return true;
   });
   glomProfiler();
@@ -232,7 +271,8 @@ export async function laggTillKlubb(ny: Andring & { namn: string }, anvandare: s
 export async function sparaLogga(id: string, bytes: Buffer, typ: string, anvandare: string): Promise<boolean> {
   if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(typ) || bytes.length > 4_000_000) return false;
   const svar = await tx(async (db) => {
-    const r = await query("UPDATE club_registry SET logo = $2, logo_type = $3, status = CASE WHEN status = 'godkand' THEN 'andrad' ELSE status END, updated_by = $4, updated_at = now() WHERE club_id = $1 RETURNING club_id", [id, bytes, typ, anvandare], db);
+    await frysGodkant(id, db);
+    const r = await query("UPDATE club_registry SET logo = $2, logo_type = $3, mark_hash = NULL, status = CASE WHEN status = 'godkand' THEN 'andrad' ELSE status END, updated_by = $4, updated_at = now() WHERE club_id = $1 RETURNING club_id", [id, bytes, typ, anvandare], db);
     if (!r.length) return false;
     await query("INSERT INTO club_registry_log (club_id, action, user_id) VALUES ($1, 'logga', $2)", [id, anvandare], db);
     return true;

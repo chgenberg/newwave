@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { cachedImage, garmentArt, type GarmentSpec, pocClub, readSpec } from "@/lib/poc/build";
+import { cachedImage, garmentArt, type GarmentSpec, mockupKlubb, readSpec } from "@/lib/poc/build";
 import { getClubProduct } from "@/lib/poc/store";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ fil: string }> 
         }
       })();
       // Klubben läses ur registret, inte ur adressen: bara klubbens id, plaggets färg och designen följer med utifrån.
-      const club = parsed?.kind === "plagg" && typeof parsed.club?.id === "string" ? await pocClub(parsed.club.id) : null;
+      // En sparad klubb (`profil`) är bara en nyckel till det servern själv har sparat för klubben.
+      const klubb = parsed?.kind === "plagg" && typeof parsed.club?.id === "string" ? await mockupKlubb(new URLSearchParams({ c: parsed.club.id, ...(typeof parsed.profil === "string" ? { pf: parsed.profil } : {}) })) : null;
+      const club = klubb?.club;
       if (parsed?.kind === "plagg" && club && /^#[0-9A-Fa-f]{6}$/.test(parsed.product?.garment ?? "") && (parsed.design?.type === "fil" || /^[a-z0-9-]{2,40}$/.test(parsed.design?.wordmark?.template ?? "")))
         spec = { ...parsed, club: { id: club.id, name: club.name, colors: club.colors, logo: club.logo } };
     } else {

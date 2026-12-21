@@ -57,6 +57,16 @@ function loadFont(id: keyof typeof FONTS) {
   return f;
 }
 
+/** Lagrets typsnitt: ett av våra egna, eller en fil som klubben har rätt till (`fil:…`, lib/register/typsnitt.ts). */
+async function fontOf(ref: string): Promise<Font> {
+  if (ref.startsWith("fil:")) {
+    // Går filen inte att läsa blir det ett fel, aldrig ett annat typsnitt i tyst: mockupen och trycket ska vara lika.
+    const fil = (await import("@/lib/register/typsnitt")).typsnittsfil(ref);
+    if (fil) return fil;
+  }
+  return loadFont(fontFor(ref));
+}
+
 // --- Geometri ---------------------------------------------------------------
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -297,7 +307,7 @@ const caseOf = (layer: TextLayerT, text: string) => (layer.case === "upper" ? te
 
 /** Textens form på en rad, före rutan: banan och dess ungefärliga ruta i em-enheter – för typsnittsmatchningen. */
 export async function textShape(layer: TextLayerT, text: string) {
-  const font = await loadFont(fontFor(layer.font));
+  const font = await fontOf(layer.font);
   const shown = caseOf(layer, text);
   const cmds = setLines(font, [shown], layer, [...shown].length);
   const b = tightBox(cmds);
@@ -515,7 +525,7 @@ function cutsFor(room: Room, cmds: Cmd[], cuts: Map<ArtLayerT, Map<number, [numb
  * valet av namndelning använder samma mått som ritningen.
  */
 async function fitText(layer: TextLayerT, text: string, room: Pick<Room, "box" | "full"> | null) {
-  const font = await loadFont(fontFor(layer.font));
+  const font = await fontOf(layer.font);
   let best = await setText(font, layer, text);
   const usual = USUAL[layer.slot];
   if (!usual) return { cmds: best.cmds, share: 1, short: null as string | null };

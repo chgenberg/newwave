@@ -246,7 +246,8 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const design = await getDesign(p.designId, null);
   const data = stilData({
     butik: nwgLage().butik,
-    klubb: { id: p.clubId, namn: club?.name ?? spec.club.name, idrott: club?.sport ?? "" },
+    // Namnet som det står på produkten: rättas klubben i registret ändras det först när produkten görs om.
+    klubb: { id: p.clubId, namn: spec.club.name || club?.name || p.clubId, idrott: club?.sport ?? "" },
     ...(lag ? { lag } : {}),
     kollektion: { id: p.designId, namn: design?.name.trim() || p.designId },
     plagg,
