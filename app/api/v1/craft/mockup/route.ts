@@ -1,5 +1,6 @@
 import { lasJusteringParam } from "@/lib/tryck/justering";
 import { cachedImage, designById, garmentMockup, pocClub, variantFromQuery } from "@/lib/poc/build";
+import { farSeDesign } from "@/lib/koppling/bildatkomst";
 import { nwgStampel } from "@/lib/nwg/bas";
 import { catalogProduct } from "@/lib/poc/catalog";
 
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
   // Trycket mindre eller flyttat inom ytan (krav 3.3).
   const j = lasJusteringParam(q.get("j"));
   const [club, design] = await Promise.all([pocClub(q.get("c") ?? ""), d ? designById(d).catch(() => null) : null]);
-  if (!club || (d && design?.source.type !== "fil")) return new Response("Hittades inte", { status: 404 });
+  if (!club || (d && (design?.source.type !== "fil" || !(await farSeDesign(req, design.id, club.id))))) return new Response("Hittades inte", { status: 404 });
   try {
     const source = design ? { design } : { template: t! };
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];

@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { cachedImage, garmentArt, type GarmentSpec, pocClub, readSpec } from "@/lib/poc/build";
 import { getClubProduct } from "@/lib/poc/store";
+import { farSeProdukt } from "@/lib/koppling/bildatkomst";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,7 +38,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ fil: string }> 
         spec = { ...parsed, club: { id: club.id, name: club.name, colors: club.colors, logo: club.logo } };
     } else {
       const p = await getClubProduct(id, null);
-      const saved = p?.kind === "plagg" ? readSpec(p.spec) : null;
+      if (!p || !(await farSeProdukt(req, p))) return new Response(null, { status: 404 });
+      const saved = p.kind === "plagg" ? readSpec(p.spec) : null;
       spec = saved?.kind === "plagg" ? saved : null;
     }
     if (!spec) return new Response(null, { status: 404 });

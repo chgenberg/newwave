@@ -1,4 +1,5 @@
 import { cachedImage, designById, pocClub, scarfIdea, scarfKey, scarfPreview, scarfSpecFor, type ScarfSpec, variantFromQuery } from "@/lib/poc/build";
+import { farSeDesign } from "@/lib/koppling/bildatkomst";
 import type { Design } from "@/lib/poc/types";
 
 export const maxDuration = 60;
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
       : d
         ? await designById(d).catch(() => null)
         : null;
-    if (d && !design) return new Response("Hittades inte", { status: 404 });
+    if (d && !t && (!design || !(await farSeDesign(req, design.id, club.id)))) return new Response("Hittades inte", { status: 404 });
     const spec: ScarfSpec = design
       ? await scarfSpecFor(design, club, undefined, t ? variantFromQuery(q) : undefined)
       : { v: 1, kind: "halsduk", club, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, idea: scarfIdea(club), design: { id: "", name: "" } };
