@@ -35,6 +35,10 @@ const HANDELSE: Record<string, string> = {
   kund: "sparade en kund",
   "kund-borttagen": "tog bort en kund",
   "kund-anvandare": "ändrade en användares företag",
+  prislista: "ändrade prislistan",
+  kundpriser: "sparade en kundprislista",
+  "kundpriser-borttagna": "tog bort en kundprislista",
+  villkor: "ändrade villkoren",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
 };

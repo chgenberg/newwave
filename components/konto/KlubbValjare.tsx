@@ -9,7 +9,7 @@ import { hittaKlubbar } from "./klubbsok";
  * Klubbvalet i en ruta: de valda överst med kryss, och träffarna ur klubbregistret när man söker. Varje vald klubb blir
  * ett dolt fält `klubb` i formuläret den står i. `forslag` visas innan man har sökt.
  */
-export function KlubbValjare({ valda, forslag = [], hela, onAndra }: { valda: KlubbTraff[]; forslag?: KlubbTraff[]; hela?: boolean; onAndra?: (antal: number) => void }) {
+export function KlubbValjare({ valda, forslag = [], hela, onAndra }: { valda: KlubbTraff[]; forslag?: KlubbTraff[]; hela?: boolean; onAndra?: (antal: number, valda: KlubbTraff[]) => void }) {
   const [val, setVal] = useState(valda);
   const [q, setQ] = useState("");
   const [traffar, setTraffar] = useState<{ q: string; lista: KlubbTraff[] }>({ q: "", lista: [] });
@@ -29,7 +29,7 @@ export function KlubbValjare({ valda, forslag = [], hela, onAndra }: { valda: Kl
   const satt = (k: KlubbTraff, pa: boolean) => {
     const ny = pa ? [...val, k] : val.filter((x) => x.id !== k.id);
     setVal(ny);
-    onAndra?.(ny.length);
+    onAndra?.(ny.length, ny);
   };
   const ids = new Set(val.map((k) => k.id));
   const soker = t.length >= 2;
