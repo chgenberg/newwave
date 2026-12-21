@@ -36,7 +36,8 @@ const NEJ: Record<Skal, string> = {
   avstängt: "Utskicket är inte påslaget.",
   "saknar adress": "Klubben saknar e-postadress.",
   "redan skickat": "Mejlet är redan skickat till klubben.",
-  "foton saknas": "Fotografierna till klubben är inte klara än. De görs i bakgrunden – försök igen om en stund.",
+  "foton saknas": "AI-bilderna till klubben är inte klara än. De görs i bakgrunden – försök igen om en stund.",
+  "ai inte godkänt": "AI-innehåll i mejlet är inte godkänt. Granska det under Klubbens material.",
   misslyckades: "Mejlet gick inte att skicka. Försök igen om en stund.",
 };
 

@@ -29,6 +29,18 @@ export type Texter = {
   nyhetsbrevKnapp: string;
   nyhetsbrevFot: (klubbensLista: string) => string;
   avregistrera: string;
+  /** Raden under knappen i nyhetsbrevet. */
+  nyhetsbrevRad: (klubb: string) => string;
+  /** Raden som syns bredvid ämnet i inkorgen. */
+  nyhetsbrevNytt: (klubbens: string) => string;
+  /** Länkens text i löptexten. */
+  nyhetsbrevLank: (klubbens: string) => string;
+  /** Upplysningarna om AI (New Waves riktlinjer för AI): texterna, bilderna och 3D-plaggen. */
+  aiTexter: string;
+  aiBilder: string;
+  aiTre: string;
+  /** Uppmaningen att märkningen ska följa med när klubben publicerar. */
+  aiFolja: string;
   lang: string;
 };
 
@@ -48,6 +60,13 @@ export const TEXTER: Record<Sprak, Texter> = {
     nyhetsbrevKnapp: "Till klubbens butik",
     nyhetsbrevFot: (lista) => `Du får det här mejlet för att du står på ${lista} utskickslista.`,
     avregistrera: "Avregistrera",
+    nyhetsbrevRad: (klubb) => `Trycks när du beställer – varje köp stöttar ${klubb}.`,
+    nyhetsbrevNytt: (klubbens) => `nytt i ${klubbens} butik`,
+    nyhetsbrevLank: (klubbens) => `${klubbens} butik`,
+    aiTexter: "Texterna är omskrivna med AI.",
+    aiBilder: "Bilderna av plagget på en person och på galge är gjorda med AI.",
+    aiTre: "Plaggen i 3D är modeller gjorda med AI.",
+    aiFolja: "Låt AI-märkningen följa med när ni publicerar.",
     lang: "sv",
   },
   de: {
@@ -65,6 +84,13 @@ export const TEXTER: Record<Sprak, Texter> = {
     nyhetsbrevKnapp: "Zum Vereinsshop",
     nyhetsbrevFot: (lista) => `Sie erhalten diese E-Mail, weil Sie im Verteiler von ${lista} stehen.`,
     avregistrera: "Abmelden",
+    nyhetsbrevRad: (klubb) => `Auf Bestellung gedruckt – jeder Kauf unterstützt ${klubb}.`,
+    nyhetsbrevNytt: () => "neu im Vereinsshop",
+    nyhetsbrevLank: () => "Zum Vereinsshop",
+    aiTexter: "Die Texte wurden mit KI überarbeitet.",
+    aiBilder: "Die Bilder des Kleidungsstücks an einer Person und auf dem Bügel wurden mit KI erstellt.",
+    aiTre: "Die Kleidungsstücke in 3D sind mit KI erstellte Modelle.",
+    aiFolja: "Bitte übernehmen Sie die KI-Kennzeichnung, wenn Sie veröffentlichen.",
     lang: "de",
   },
 };

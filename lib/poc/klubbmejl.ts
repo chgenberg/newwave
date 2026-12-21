@@ -1,23 +1,31 @@
 import { logga } from "@/lib/handelser/logg";
-import { aiLage } from "@/lib/ai/lage";
-import { markeraAi } from "@/lib/ai/markning";
+import { markningForDesign } from "@/lib/ai/bolag";
+import { marktBild } from "@/lib/ai/etikettBild";
+import { arAiMarkt } from "@/lib/ai/markning";
+import { sprakFor, texter } from "@/lib/sprak";
 import { createHash } from "node:crypto";
 import type { Bolag } from "./store";
 import sharp from "sharp";
 import { type Mail, type MailResult, sendMail } from "@/lib/mail";
+import { AI_ETIKETT } from "@/lib/ai/etikett";
 import { esc } from "@/lib/newwave/newsletterHtml";
 import { treBilder, treBildFil, treProdukter } from "@/lib/nwg/trebild";
-import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, photoFile, setDraftStatus } from "./content";
+import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, listDrafts, materialKlubb, photoFile, setDraftStatus } from "./content";
 import { filmNamn, sparadFilm } from "./film";
 import { fotonFor, fotonKravs } from "./fotoko";
+import { aiVantar } from "./material";
 import { iso, query, tx } from "./db";
 
 /**
  * Mejlet till klubben när Craft godkänt en kollektion: texterna till Instagram och Facebook i mejlet, produkternas
  * bilder inbäddade, och storyn och affischen som bilagor. Klubbarna har ingen inloggning – mejlet är hela leveransen.
  *
- * Fotografierna från bildmodellen ligger överst, och under dem plaggen i 3D (lib/nwg/trebild.ts) när de bilderna
- * finns. Fotografierna krävs för att mejlet ska skickas; 3D-bilderna gör det inte – saknas de går mejlet ändå.
+ * AI-bilderna ligger överst, och under dem plaggen i 3D (lib/nwg/trebild.ts) när de bilderna finns. AI-bilderna krävs
+ * för att mejlet ska skickas så länge AI är på; 3D-bilderna gör det inte – saknas de går mejlet ändå. Mejlet säger vad
+ * AI har gjort, och bara det som är med: är AI avstängt och inga AI-bilder finns nämns inga.
+ *
+ * En person har godkänt varje AI-bild, och texterna när AI skrivit om dem, innan mejlet går (lib/poc/material.ts,
+ * `aiVantar`). Det kontrolleras här, så det gäller också utskicket i klump och prov till provadressen.
  *
  * Inget går till en klubb av misstag:
  * - `RESEND_API_KEY` och `KLUBBMEJL_FROM` måste finnas, annars skickas ingenting.
@@ -131,9 +139,19 @@ const STEG = [
 const PROV_PLATS = "<!--prov-->";
 
 const AVSLUT = "Vill ni inte ha fler mejl från oss? Svara på det här mejlet så tar vi bort er.";
-/** Stycket om bilagorna. `tre`: plaggen i 3D är med. `film`: filmen till Stories och TikTok är med. */
-const bilagorna = (tre: boolean, film = false) =>
-  `De AI-genererade bilderna${film ? ", filmen" : ""}, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna${tre ? " – också i 3D" : ""}.${film ? " Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok." : ""}`;
+/** Vad som är med i mejlet. `ai`: AI-bilder av plagget. `aiInne`: storyn och affischen visar en AI-bild. `tre`: plaggen i 3D. `film`: filmen till Stories och TikTok. */
+type Med = { ai: boolean; aiInne: boolean; tre: boolean; film: boolean };
+/** Stycket om bilagorna. */
+const bilagorna = (m: Med) => {
+  const delar = [...(m.ai ? ["de AI-genererade bilderna"] : []), ...(m.film ? ["filmen"] : []), "storyn (1080 × 1920)"];
+  return `${stor(delar.join(", "))} och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna${m.tre ? " – också i 3D" : ""}.${m.film ? " Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok." : ""}`;
+};
+/** Upplysningen om AI: vad AI har gjort i just det här mejlet, på klubbens språk. Tom när AI inte gjort något. */
+async function aiRad(draft: ContentDraft, m: Med): Promise<string> {
+  const t = texter(sprakFor((await materialKlubb(draft).catch(() => null))?.land));
+  const delar = [...(draft.ai ? [t.aiTexter] : []), ...(m.ai || m.aiInne ? [t.aiBilder] : []), ...(m.tre ? [t.aiTre] : [])];
+  return delar.length ? [...delar, t.aiFolja].join(" ") : "";
+}
 /** Filmen följer med som bilaga upp till den här storleken; större filmer finns i paketet hos Craft. */
 const MAX_FILM_BYTES = 2_200_000;
 const TIPS = "Kopiera texterna som de är, eller ändra så att de låter som ni.";
@@ -164,14 +182,14 @@ const LANK = "\u0000klubbshoppen";
  * utkastets nuvarande länk), och stycket om innehållspaketet mot ett som stämmer med det här mejlet: texterna står i
  * mejlet, nyhetsbrevet är inte med och inget ligger i en zip.
  */
-function stycken(draft: ContentDraft, tre = false, film = false) {
+function stycken(draft: ContentDraft, m: Med) {
   const alla = draft.mail.body
     .split(/\n{2,}/)
     .map((s) => s.trim())
     .filter(Boolean);
   const slut = alla.findIndex((s, i) => i > 0 && /^(Hör av er|Hälsningar|Vänliga hälsningar|Med vänlig)/i.test(s));
   const infor = draft.season ? ` nu inför ${draft.season.label.toLocaleLowerCase("sv-SE")}` : "";
-  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: AI-genererade bilder (märkta som AI), ${film ? "en film till Stories och TikTok, " : ""}bilder på produkterna${tre ? " (också i 3D)" : ""}, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
+  const material = `Vi har gjort färdigt material som ni gärna får använda${infor}: ${m.ai ? "AI-genererade bilder (märkta som AI), " : ""}${m.film ? "en film till Stories och TikTok, " : ""}bilder på produkterna${m.tre ? " (också i 3D)" : ""}, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.`;
   const gammalt = /^Vi har gjort (?:ett innehållspaket|färdigt material)/;
   const fore = (slut < 0 ? alla : alla.slice(0, slut)).map((s) => (s.includes(draft.shopUrl) || /^Er klubbshop:\s*\S+$/i.test(s) ? LANK : gammalt.test(s) ? material : s));
   const halsning = fore.length && fore[0] !== LANK && fore[0].length <= 80 && !fore[0].includes("\n") ? fore.shift()! : null;
@@ -179,8 +197,8 @@ function stycken(draft: ContentDraft, tre = false, film = false) {
   return { halsning, fore, efter: slut < 0 ? [] : alla.slice(slut) };
 }
 
-function mejlText(draft: ContentDraft, tre = false, film = false) {
-  const s = stycken(draft, tre, film);
+function mejlText(draft: ContentDraft, m: Med, ai: string) {
+  const s = stycken(draft, m);
   const del = (rubrik: string, text: string) => `${rubrik}\n${"-".repeat(rubrik.length)}\n${text.trim()}`;
   return [
     ...(s.halsning ? [s.halsning] : []),
@@ -188,14 +206,15 @@ function mejlText(draft: ContentDraft, tre = false, film = false) {
     `\nFÄRDIGT ATT LÄGGA UPP\n${TIPS}`,
     del("Instagram", draft.texts.instagram),
     del("Facebook", draft.texts.facebook),
-    `\n${bilagorna(tre, film)}`,
+    `\n${bilagorna(m)}`,
+    ...(ai ? [`AI: ${ai}`] : []),
     ...s.efter,
     `\n${AVSLUT}`,
   ].join("\n\n");
 }
 
-function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string; etikett?: string }[] = [], tre: { cid: string; text: string }[] = [], film = false) {
-  const s = stycken(draft, tre.length > 0, film);
+function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProduct }[], fler: number, foton: { cid: string; alt: string; etikett?: string }[] = [], tre: { cid: string; text: string }[] = [], m: Med = { ai: false, aiInne: false, tre: false, film: false }, ai = "") {
+  const s = stycken(draft, m);
   const p = (text: string, top = 14) => `<p style="margin:${top}px 0 0;${stil(16, 25, INK)}">${rik(text)}</p>`;
   // Luften i knappen ligger på länken, så att hela knappen går att trycka på; Outlook läser den från cellen.
   const knapp = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0 4px"><tr><td bgcolor="${INK}" style="border-radius:999px;background:${INK};mso-padding-alt:13px 24px"><a href="${esc(draft.shopUrl)}" target="_blank" style="display:inline-block;padding:13px 24px;${stil(15, 20, "#FFFFFF", 600)};text-decoration:none;border-radius:999px">Till klubbshoppen</a></td></tr></table>`;
@@ -207,13 +226,13 @@ function mejlHtml(draft: ContentDraft, bilder: { cid: string; produkt: DraftProd
 <p style="margin:8px 2px 0;${stil(13, 18, MUTED)}">${esc(bildtext(b.produkt))}</p>
 </td>`,
   );
-  // Fotografierna från bildmodellen: plagget på en person i klubbens miljö, och plagget för sig. Störst i mejlet.
+  // AI-bilderna: plagget på en person i klubbens miljö, och plagget för sig. Störst i mejlet, med märkningen under.
   const fotorad = foton.length
     ? `<tr><td style="padding:18px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${foton
-        .map((f) => `<td width="${Math.round(100 / foton.length)}%" valign="top" style="padding:6px"><img src="cid:${f.cid}" width="${foton.length > 1 ? 264 : 552}" alt="${esc(f.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"><p style="margin:6px 2px 0;font:600 11px/1.4 Arial,Helvetica,sans-serif;color:#6F6B63">${esc(f.etikett ?? "AI-genererad bild")}</p></td>`)
+        .map((f) => `<td width="${Math.round(100 / foton.length)}%" valign="top" style="padding:6px"><img src="cid:${f.cid}" width="${foton.length > 1 ? 264 : 552}" alt="${esc(f.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:12px;background:${SOFT}"><p style="margin:6px 2px 0;font:600 11px/1.4 Arial,Helvetica,sans-serif;color:#6F6B63">${esc(f.etikett ?? AI_ETIKETT)}</p></td>`)
         .join("")}</tr></table></td></tr>`
     : "";
-  // Plaggen i 3D, på en rad under fotografierna: lika breda, med plaggets namn under.
+  // Plaggen i 3D, på en rad under AI-bilderna: lika breda, med plaggets namn under.
   const trerad = tre.length
     ? `<tr><td style="padding:10px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${tre
         .map((b) => {
@@ -251,7 +270,7 @@ ${rader.length ? `<tr><td style="padding:18px 18px 0"><table role="presentation"
 </td></tr>
 ${ruta("Instagram", draft.texts.instagram)}
 ${ruta("Facebook", draft.texts.facebook)}
-<tr><td style="padding:22px 24px 0">${p(bilagorna(tre.length > 0, film), 0)}</td></tr>
+<tr><td style="padding:22px 24px 0">${p(bilagorna(m), 0)}${ai ? `<p style="margin:14px 0 0;${stil(13, 20, MUTED)}">${esc(ai)}</p>` : ""}</td></tr>
 <tr><td style="padding:4px 24px 30px">${s.efter.map((x) => p(x)).join("")}</td></tr>
 </table>
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:16px 24px 20px;${stil(12.5, 19, MUTED)}">${AVSLUT}</td></tr></table>
@@ -277,7 +296,7 @@ const filnamnAv = (s: string) =>
     .slice(0, 40);
 
 const somJpg = (bild: Buffer, sida: number, kvalitet: number) =>
-  sharp(bild).rotate().resize({ width: sida, height: sida, fit: "inside", withoutEnlargement: true }).flatten({ background: "#FFFFFF" }).jpeg({ quality: kvalitet, mozjpeg: true }).toBuffer();
+  sharp(bild).keepXmp().rotate().resize({ width: sida, height: sida, fit: "inside", withoutEnlargement: true }).flatten({ background: "#FFFFFF" }).jpeg({ quality: kvalitet, mozjpeg: true }).toBuffer();
 
 /**
  * Mejlet till klubben för utkastet: ämne, text, HTML och bilagor. Produkternas bilder ligger både i mejlet (via `cid:`)
@@ -290,14 +309,14 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
   if (valda.length && !produkter.length) throw new Error("produkternas bilder gick inte att hämta");
   const bilder = produkter.map((x, i) => ({ cid: `produkt${i + 1}`, filnamn: `produkt-${i + 1}.jpg`, produkt: x.produkt }));
 
-  // Fotografierna från bildmodellen för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
+  // AI-bilderna för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
   const lage = (await fotonFor([draft])).get(draft.id);
-  // AI-märkningens text (sidan Användare), i mejlet och i bildernas alt-text.
-  const AI_ETIKETT = (await aiLage().catch(() => null))?.markning.text ?? "AI-genererad bild";
+  // Bolagets märkning (sidan Användare): i bilden, under den och i alternativtexten.
+  const markning = await markningForDesign(draft.designId);
   const sparade = await Promise.all([lage?.miljo, lage?.plagg].map((url) => (url ? photoFile(url) : null)));
   const foton = (
     await Promise.all(
-      sparade.map(async (bild, i) => (bild ? { cid: `foto${i + 1}`, filnamn: i === 0 ? "ai-bild-i-miljo.jpg" : "ai-bild-plagget.jpg", alt: i === 0 ? `${AI_ETIKETT}: plagget på en person i klubbens miljö` : `${AI_ETIKETT}: plagget`, etikett: AI_ETIKETT, data: await markeraAi(await somJpg(bild, 1400, 86)) } : null)),
+      sparade.map(async (bild, i) => (bild ? { cid: `foto${i + 1}`, filnamn: i === 0 ? "ai-bild-i-miljo.jpg" : "ai-bild-plagget.jpg", alt: i === 0 ? `${markning.text}: plagget på en person i klubbens miljö` : `${markning.text}: plagget`, etikett: markning.text, data: await marktBild(await somJpg(bild, 1400, 86), markning) } : null)),
     )
   ).flatMap((f) => (f ? [f] : []));
 
@@ -327,8 +346,10 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
   // Filmen till Stories och TikTok, om den är klippt (kön gör den när fotografierna är klara) och inte för tung.
   const sparad = await sparadFilm(draft).catch(() => null);
   const film = sparad && sparad.length <= MAX_FILM_BYTES ? sparad : null;
-  const text = mejlText(draft, tre.length > 0, Boolean(film));
-  const html = mejlHtml(draft, bilder, draft.products.length - produkter.length, foton, tre, Boolean(film));
+  const med: Med = { ai: foton.length > 0, aiInne: Boolean(await arAiMarkt(story)), tre: tre.length > 0, film: Boolean(film) };
+  const ai = await aiRad(draft, med);
+  const text = mejlText(draft, med, ai);
+  const html = mejlHtml(draft, bilder, draft.products.length - produkter.length, foton, tre, med, ai);
   const mejl = (jpg: Buffer[], affischen: Buffer): Klubbmejl => ({
     till: [...draft.mail.to],
     amne: draft.mail.subject,
@@ -351,7 +372,8 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
     if (mejlStorlek(ut) <= MAX_BYTES) return ut;
   }
   // Fortfarande för tungt med de minsta produktbilderna: då packas affischen hårdare.
-  return mejl(jpg, await sharp(affisch).jpeg({ quality: 78, mozjpeg: true }).toBuffer());
+  // Uppgiften om AI i filen följer med (lib/ai/markning.ts).
+  return mejl(jpg, await sharp(affisch).keepXmp().jpeg({ quality: 78, mozjpeg: true }).toBuffer());
 }
 
 /** Mejlet som en sida att titta på: bilderna inbäddade i sidan i stället för `cid:`. */
@@ -369,8 +391,9 @@ function somProv(mejl: Klubbmejl, provTill: string): Klubbmejl {
 
 // ── Utskicket ───────────────────────────────────────────────────────────────
 
-export type Skal = "avstängt" | "inte inställt" | "saknar adress" | "redan skickat" | "foton saknas" | "misslyckades";
-export type Utfall = { skickat: boolean; till: string[]; prov: boolean; skal?: Skal };
+export type Skal = "avstängt" | "inte inställt" | "saknar adress" | "redan skickat" | "foton saknas" | "ai inte godkänt" | "misslyckades";
+/** `vantar`: hur många AI-bilder och AI-texter i utkastet som ingen godkänt, när det är skälet. */
+export type Utfall = { skickat: boolean; till: string[]; prov: boolean; skal?: Skal; vantar?: number };
 export type Transport = (m: Mail) => Promise<MailResult>;
 
 let transport: Transport | null = null;
@@ -508,10 +531,14 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bol
   const draft = await getDraft(draftId, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   if (!draft.mail.to.length) return nej("saknar adress");
+  if (!prov && draft.status === "skickat") return nej("redan skickat");
+  // Klubbens material har AI-bilder: ett skarpt mejl går inte ut förrän de är gjorda (lib/poc/fotoko.ts).
+  if (!prov && fotonKravs() && !(await fotonFor([draft])).get(draft.id)?.klara) return nej("foton saknas");
+  // En person har sett och godkänt varje AI-bild, och texterna när AI skrivit om dem. Gäller också prov.
+  const aiSparr = async (d: ContentDraft) => (await aiVantar([d])).get(d.id)?.length ?? 0;
+  const vantar = await aiSparr(draft);
+  if (vantar) return { ...nej("ai inte godkänt"), vantar };
   if (prov) return iTur(() => sand(draft, lage, ctx));
-  if (draft.status === "skickat") return nej("redan skickat");
-  // Klubbens material ska vara fotografier: ett skarpt mejl går inte ut förrän de är gjorda (lib/poc/fotoko.ts).
-  if (fotonKravs() && !(await fotonFor([draft])).get(draft.id)?.klara) return nej("foton saknas");
   // Skarpt: utkastet låses i databasen och läses om, så att två anrop samtidigt inte ger klubben två mejl.
   return iTur(() =>
     tx(async (db) => {
@@ -519,6 +546,8 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bol
       const nu = las?.ok ? await getDraft(draftId, bolag) : null;
       if (!nu || nu.status === "skickat") return nej("redan skickat");
       if (!nu.mail.to.length) return nej("saknar adress");
+      const nya = await aiSparr(nu);
+      if (nya) return { ...nej("ai inte godkänt"), vantar: nya };
       return sand(nu, lage, ctx);
     }),
   );
@@ -527,8 +556,8 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bol
 /** Hur många prov som skickas per design: nog för att se att flödet fungerar, utan att fylla provadressens inkorg. */
 export const PROV_MAX = 3;
 
-/** `vantarPaFoton`: utkast i omgången vars fotografier inte är gjorda än. */
-export type Utskick = { skickade: number; hoppade: { saknarAdress: number; redanSkickade: number }; misslyckade: number; kvar: number; vantarPaFoton?: number };
+/** `vantarPaFoton`: utkast i omgången vars AI-bilder inte är gjorda än. `vantarPaGodkannande`: utkast med AI-bilder eller AI-texter som ingen godkänt. */
+export type Utskick = { skickade: number; hoppade: { saknarAdress: number; redanSkickade: number }; misslyckade: number; kvar: number; vantarPaFoton?: number; vantarPaGodkannande?: number };
 
 /** Designens utkast: hur många som väntar på att skickas, saknar adress och redan är skickade. */
 export async function utskickKo(designId: string): Promise<{ kvar: number; saknarAdress: number; redanSkickade: number }> {
@@ -541,6 +570,19 @@ export async function utskickKo(designId: string): Promise<{ kvar: number; sakna
     [designId],
   );
   return { kvar: Number(r?.kvar ?? 0), saknarAdress: Number(r?.saknar ?? 0), redanSkickade: Number(r?.skickade ?? 0) };
+}
+
+/** Det som hindrar utkasten från att skickas nu: AI-bilderna är inte gjorda, eller AI-innehållet är inte godkänt av en person. */
+export async function utskicksHinder(ids: string[], prov = false): Promise<{ foton: Set<string>; godkannande: Set<string> }> {
+  const ut = { foton: new Set<string>(), godkannande: new Set<string>() };
+  for (let i = 0; i < ids.length; i += 500) {
+    const drafts = await listDrafts({ bolag: null, ids: ids.slice(i, i + 500), limit: 500 });
+    const [vantar, foton] = await Promise.all([aiVantar(drafts), !prov && fotonKravs() ? fotonFor(drafts) : null]);
+    for (const d of drafts)
+      if (foton && !foton.get(d.id)?.klara) ut.foton.add(d.id);
+      else if (vantar.get(d.id)?.length) ut.godkannande.add(d.id);
+  }
+  return ut;
 }
 
 /**
@@ -557,11 +599,15 @@ export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?
   const max = Math.min(Math.max(1, Math.floor(opts.max ?? 20) || 1), prov ? PROV_MAX : 50);
   const rader = await query<{ id: string }>(
     `SELECT id FROM poc_content_drafts WHERE design_id = $1 AND status = 'utkast' AND jsonb_array_length(mail->'to') > 0
-     ORDER BY mejl_fel_at NULLS FIRST, club_name, id LIMIT $2`,
-    [designId, max],
+     ORDER BY mejl_fel_at NULLS FIRST, club_name, id`,
+    [designId],
   );
-  let vantarPaFoton = 0;
-  for (const r of rader) {
+  // De som väntar på AI-bilder eller på en persons godkännande sorteras bort först, så att de inte tar platserna i
+  // omgången för dem som är klara. Varje mejl kontrolleras en gång till när det skickas.
+  const hinder = await utskicksHinder(rader.map((r) => r.id), prov);
+  let vantarPaFoton = hinder.foton.size;
+  ut.vantarPaGodkannande = hinder.godkannande.size;
+  for (const r of rader.filter((x) => !hinder.foton.has(x.id) && !hinder.godkannande.has(x.id)).slice(0, max)) {
     const svar = await skickaKlubbmejl(r.id, ctx, null).catch((e): Utfall => {
       console.error(`poc/klubbmejl ${r.id}: ${e instanceof Error ? e.message : e}`);
       return { skickat: false, till: [], prov, skal: "misslyckades" };
@@ -571,10 +617,11 @@ export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?
     else if (svar.skal === "saknar adress") ut.hoppade.saknarAdress++;
     else if (svar.skal === "misslyckades") ut.misslyckade++;
     else if (svar.skal === "foton saknas") vantarPaFoton++;
+    else if (svar.skal === "ai inte godkänt") ut.vantarPaGodkannande++;
     else break;
   }
-  // Utkast som väntar på sina fotografier räknas inte som kvar: de går ut i en senare omgång, när fotona är gjorda.
-  ut.kvar = prov ? 0 : Math.max(0, (await utskickKo(designId)).kvar - vantarPaFoton);
+  // Utkast som väntar på sina AI-bilder eller på godkännande räknas inte som kvar: de går ut i en senare omgång.
+  ut.kvar = prov ? 0 : Math.max(0, (await utskickKo(designId)).kvar - vantarPaFoton - ut.vantarPaGodkannande);
   ut.vantarPaFoton = vantarPaFoton;
   return ut;
 }

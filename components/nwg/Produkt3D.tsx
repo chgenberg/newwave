@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
+import { AI_ETIKETT_3D } from "@/lib/ai/etikett";
+import { aiXmp, pngMedXmp } from "@/lib/ai/xmp";
 import type { Tre } from "@/lib/nwg/tre";
 
 // 3D-vyn laddas först när någon ber om den: modellen och three.js är tunga.
@@ -35,10 +37,12 @@ export function Produkt3D({ tre, bild, alt, className = "", start3d = false, spa
     ctx.fillStyle = BOTTEN;
     ctx.fillRect(0, 0, ut.width, ut.height);
     ctx.drawImage(duk, 0, 0);
-    ut.toBlob((blob) => {
+    ut.toBlob(async (blob) => {
       if (!blob) return;
+      // Plagget är en modell gjord med AI: uppgiften följer med i filen (lib/ai/markning.ts).
+      const png = pngMedXmp(new Uint8Array(await blob.arrayBuffer()), aiXmp("komposit", `${AI_ETIKETT_3D}. Trycket är klubbens eget.`));
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
+      a.href = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
       a.download = `${sparaSom || "plagget-i-3d"}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);

@@ -26,7 +26,7 @@ export const AI_FUNKTIONER = {
 export type AiFunktion = keyof typeof AI_FUNKTIONER;
 export const isAiFunktion = (v: unknown): v is AiFunktion => typeof v === "string" && v in AI_FUNKTIONER;
 
-/** Hur AI-bilder märks (leverantörssvaret 5.2.5): texten, ikonen och var märkningen står. */
+/** Hur AI-bilder märks (leverantörssvaret 5.2.5): texten, ikonen och var märkningen står. Varje bolag kan ha sin egen (lib/ai/bolag.ts). */
 export type Markning = { text: string; ikon: boolean; placering: "i" | "under" };
 export const MARKNING_STANDARD: Markning = { text: "AI-genererad bild", ikon: true, placering: "i" };
 
@@ -50,7 +50,7 @@ export function aiPa(f?: AiFunktion): boolean {
 /** Märkningens inställningar, som de senast lästes (standard innan de lästs). */
 export const markning = (): Markning => g.nwAi?.markning ?? MARKNING_STANDARD;
 
-const rensaMarkning = (m: unknown): Markning => {
+export const rensaMarkning = (m: unknown): Markning => {
   const x = (m ?? {}) as Partial<Markning>;
   return {
     text: typeof x.text === "string" && x.text.trim() ? x.text.trim().slice(0, 40) : MARKNING_STANDARD.text,

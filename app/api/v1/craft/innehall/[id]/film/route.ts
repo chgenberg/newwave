@@ -1,6 +1,7 @@
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { fetchCtx, getDraft } from "@/lib/poc/content";
+import { filmSvar } from "@/lib/poc/filSvar";
 import { filmLage, filmNamn, filmOmslag, hasFfmpeg, klubbFilm } from "@/lib/poc/film";
 
 export const dynamic = "force-dynamic";
@@ -32,23 +33,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     }
     const film = await klubbFilm(draft, fetchCtx(req));
     if (!film) return Response.json({ error: (await hasFfmpeg()) ? "Det finns inga bilder att göra filmen av än." : "Filmen går inte att göra här: ffmpeg saknas på servern." }, { status: 503 });
-    const total = film.length;
-    const headers: Record<string, string> = {
-      "Content-Type": "video/mp4",
-      "Accept-Ranges": "bytes",
+    return filmSvar(req, film, {
       // Adressen bär en version av underlaget (`v`), så filmen kan ligga kvar i webbläsaren.
       "Cache-Control": q.has("v") ? "private, max-age=86400" : "private, no-cache",
       ...(q.has("ladda") ? { "Content-Disposition": `attachment; filename="${filmNamn(draft)}"` } : {}),
-    };
-    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
-    if (range && (range[1] || range[2])) {
-      // "bytes=a-b", "bytes=a-" eller "bytes=-n" (de sista n).
-      const start = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
-      if (!(start <= end) || start >= total) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${total}` } });
-      return new Response(new Uint8Array(film.subarray(start, end + 1)), { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${total}`, "Content-Length": String(end - start + 1) } });
-    }
-    return new Response(new Uint8Array(film), { headers: { ...headers, "Content-Length": String(total) } });
+    });
   } catch (e) {
     console.error("craft/innehall/film", id, e instanceof Error ? e.message : e);
     return Response.json({ error: "Filmen gick inte att göra." }, { status: 500 });

@@ -74,7 +74,12 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query(`DELETE FROM ${r.tabell} WHERE club_product_id = $1`, [r.club_product_id], db);
       filer.add(r.url);
     }
-    if (u.length) await query("DELETE FROM poc_content_drafts WHERE id = ANY($1)", [u.map((x) => x.id)], db);
+    if (u.length) {
+      await query("DELETE FROM poc_material_godkant WHERE draft_id = ANY($1)", [u.map((x) => x.id)], db);
+      await query("DELETE FROM poc_content_drafts WHERE id = ANY($1)", [u.map((x) => x.id)], db);
+    }
+    // Anmälningarna om AI-märkningen (lib/ai/bolag.ts) kan ha en e-postadress: de följer med materialet.
+    if (o.typ !== "design") await query("DELETE FROM ai_anmalan WHERE company_id = $1 AND ($2::text IS NULL OR club_id = $2)", [bolag, o.typ === "klubb" ? o.clubId : null], db);
     if (fria.length) {
       if (tre?.finns) await query("DELETE FROM nwg_trebilder WHERE club_product_id = ANY($1)", [fria], db);
       await query("DELETE FROM club_products WHERE id = ANY($1)", [fria], db);

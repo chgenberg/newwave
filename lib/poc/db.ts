@@ -7,6 +7,7 @@ import { B2B_SCHEMA } from "@/lib/b2b/schema";
 import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
 import { BILDMALL_SCHEMA } from "@/lib/bildmallar/schema";
 import { AI_SCHEMA } from "@/lib/ai/schema";
+import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
 import { HANDELSE_SCHEMA } from "@/lib/handelser/schema";
 import { PLAGG_SCHEMA } from "@/lib/nwg/plaggSchema";
 
@@ -154,6 +155,7 @@ ${B2B_SCHEMA}
 ${FORSLAG_SCHEMA}
 ${BILDMALL_SCHEMA}
 ${AI_SCHEMA}
+${AI_MARKNING_SCHEMA}
 ${HANDELSE_SCHEMA}
 ${PLAGG_SCHEMA}
 -- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.

@@ -2,11 +2,11 @@ import { logga } from "@/lib/handelser/logg";
 import { z } from "zod";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { getDraft } from "@/lib/poc/content";
-import { aterkallaMaterial, GODKANN_FORMAT, godkannMaterial, godkantMaterial } from "@/lib/poc/material";
+import { aterkallaMaterial, godkannMaterial, type GodkannFormat, godkantMaterial, isGodkannFormat } from "@/lib/poc/material";
 
-const Body = z.object({ format: z.enum(GODKANN_FORMAT), godkand: z.boolean() });
+const Body = z.object({ format: z.custom<GodkannFormat>(isGodkannFormat), godkand: z.boolean() });
 
-/** Godkänner eller återkallar ett format i klubbens material (krav 8.4). Kräver behörigheten att godkänna. */
+/** Godkänner eller återkallar ett format eller en AI-bild i klubbens material (krav 8.4). Kräver behörigheten att godkänna. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const vem = await behorigFran(req, "godkanna");
   if (!vem) return Response.json({ error: "Logga in med behörighet att godkänna." }, { status: 401 });
