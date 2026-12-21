@@ -69,10 +69,19 @@ export async function godkantMaterial(draftIds: string[]): Promise<Godkannanden>
   return godkant;
 }
 
-/** Godkänner format i flera utkast på en gång. Format som inte finns i ett utkast (en AI-bild som är borta) hoppas över. Ger antalet godkännanden. */
-export async function godkannFlera(val: { draft: ContentDraft; format: GodkannFormat[] }[], anvandare: string): Promise<number> {
+/**
+ * Godkänner format i flera utkast på en gång. Format som inte finns i ett utkast (en AI-bild som är borta) hoppas
+ * över. `sett`: stämpeln av det som visades för den som godkänner – har innehållet ändrats sedan dess godkänns det
+ * inte. Ger antalet godkännanden.
+ */
+export async function godkannFlera(val: { draft: ContentDraft; format: GodkannFormat[]; sett?: Partial<Record<GodkannFormat, string>> }[], anvandare: string): Promise<number> {
   const s = await stamplar(val.map((v) => v.draft));
-  const rader = val.flatMap((v) => [...new Set(v.format)].flatMap((f) => (s.get(v.draft.id)?.format.has(f) ? [{ id: v.draft.id, f, st: s.get(v.draft.id)!.format.get(f)! }] : [])));
+  const rader = val.flatMap((v) =>
+    [...new Set(v.format)].flatMap((f) => {
+      const st = s.get(v.draft.id)?.format.get(f);
+      return st && (!v.sett?.[f] || v.sett[f] === st) ? [{ id: v.draft.id, f, st }] : [];
+    }),
+  );
   if (!rader.length) return 0;
   await query(
     `INSERT INTO poc_material_godkant (draft_id, format, approved_by, stampel)
@@ -83,10 +92,12 @@ export async function godkannFlera(val: { draft: ContentDraft; format: GodkannFo
   return rader.length;
 }
 
-export async function godkannMaterial(draftId: string, format: GodkannFormat, anvandare: string) {
+/** Godkänner ett format. Ger false när innehållet ändrats sedan det visades (`sett`), eller när det inte finns. */
+export async function godkannMaterial(draftId: string, format: GodkannFormat, anvandare: string, sett?: string): Promise<boolean> {
   const [draft] = await utkasten([draftId]);
-  if (draft) return void (await godkannFlera([{ draft, format: [format] }], anvandare));
+  if (draft) return (await godkannFlera([{ draft, format: [format], ...(sett ? { sett: { [format]: sett } } : {}) }], anvandare)) > 0;
   await query("INSERT INTO poc_material_godkant (draft_id, format, approved_by) VALUES ($1, $2, $3) ON CONFLICT (draft_id, format) DO UPDATE SET approved_by = $3, approved_at = now(), stampel = NULL", [draftId, format, anvandare]);
+  return true;
 }
 
 export async function aterkallaMaterial(draftId: string, format: GodkannFormat) {

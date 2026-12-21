@@ -3,8 +3,9 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import { ROLL_NAMN, ROLLER, type Roll } from "@/lib/konto/roller";
-import { andraRoll, bjudIn, sattAi, sattAiFunk, sattKlubbar, sparaEntra, sparaMarkning, type Svar, taBort, taBortEntra } from "./actions";
+import { andraRoll, bjudIn, sattAi, sattAiFunk, sattAnmalanKlar, sattKlubbar, sparaEntra, sparaMarkning, type Svar, taBort, taBortEntra } from "./actions";
 import { AiMarke } from "@/components/newwave/AiMarke";
+import { AI_ETIKETT } from "@/lib/ai/etikett";
 
 function Besked({ s }: { s: Svar }) {
   if (!s) return null;
@@ -205,8 +206,8 @@ export function AiBrytare({ pa, last, funktion, etikett = "AI" }: { pa: boolean;
   );
 }
 
-/** Märkningen av AI-bilder: texten, ikonen och om den står i bilden eller under den. */
-export function Markning({ text, ikon, placering }: { text: string; ikon: boolean; placering: "i" | "under" }) {
+/** Bolagets märkning av AI-bilder: texten, ikonen och om den står i bilden eller under den, och adressen för frågor om AI. */
+export function Markning({ text, ikon, placering, kontakt }: { text: string; ikon: boolean; placering: "i" | "under"; kontakt: string }) {
   const [s, action, pending] = useActionState<Svar, FormData>(sparaMarkning, null);
   const [t, setT] = useState(text);
   const [i, setI] = useState(ikon);
@@ -235,10 +236,17 @@ export function Markning({ text, ikon, placering }: { text: string; ikon: boolea
           Ikon
           <input type="hidden" name="ikon" value={i ? "1" : "0"} />
         </label>
+        <div className="m-falt min-w-[220px] flex-1">
+          <label htmlFor="ai-kontakt">E-post för frågor om AI</label>
+          <input id="ai-kontakt" name="kontakt" type="email" defaultValue={kontakt} maxLength={200} autoComplete="off" />
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <span className="relative inline-block h-[72px] w-[120px] rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" aria-hidden>
-          <AiMarke m={{ text: t || "AI-genererad bild", ikon: i, placering: p }} />
+        <span className="grid gap-1.5" aria-hidden>
+          <span className="relative block h-[72px] w-[220px] rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
+            <AiMarke m={{ text: t || AI_ETIKETT, ikon: i, placering: p }} />
+          </span>
+          <AiMarke m={{ text: t || AI_ETIKETT, ikon: i, placering: p }} plats="under" />
         </span>
         <button type="submit" className="m-knapp-tyst m-liten" disabled={pending}>
           {pending ? "Sparar…" : "Spara"}
@@ -246,5 +254,15 @@ export function Markning({ text, ikon, placering }: { text: string; ikon: boolea
         <Besked s={s} />
       </div>
     </form>
+  );
+}
+
+/** Knappen på en anmälan om AI: klar, eller öppna igen. */
+export function AnmalanKlar({ id, klar }: { id: string; klar: boolean }) {
+  const [vantar, starta] = useTransition();
+  return (
+    <button type="button" className="m-knapp-tyst m-liten" disabled={vantar} onClick={() => starta(async () => void (await sattAnmalanKlar(id, !klar)))}>
+      {klar ? "Öppna igen" : "Klar"}
+    </button>
   );
 }

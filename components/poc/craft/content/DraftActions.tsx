@@ -7,6 +7,7 @@ import { FlerVal } from "@/components/newwave/craft/FlerVal";
 import { Kryss } from "@/components/newwave/mall/Ruta";
 import { useFar } from "@/components/newwave/Behorighet";
 import type { MejlLage } from "@/lib/poc/klubbmejl";
+import { AI_ETIKETT_TEXT } from "@/lib/ai/etikett";
 import { mejlHinder } from "./SendMail";
 
 const adresser = (n: number) => `${n} ${n === 1 ? "adress" : "adresser"}`;
@@ -15,11 +16,16 @@ const adresser = (n: number) => `${n} ${n === 1 ? "adress" : "adresser"}`;
  * Det Craft gör med ett utkast: tittar på mejlet och skickar det till klubben – eller, när utskicket inte är påslaget,
  * laddar ner innehållspaketet, kopierar mejlet till sitt eget e-postprogram och markerar det som skickat. Med en
  * provadress inställd går mejlet dit i stället för till klubben. "Skriv om med AI" anropar språkmodellen, bara på
- * knapptryck.
+ * knapptryck, och syns bara när AI är på.
  */
 export function DraftActions({
   id,
   zip,
+  zipAllt,
+  godkant,
+  vantar,
+  ai,
+  forHand,
   mail,
   status,
   rewritten,
@@ -30,7 +36,17 @@ export function DraftActions({
   utskick,
 }: {
   id: string;
+  /** Paketet med det godkända, och allt för internt bruk. */
   zip: string;
+  zipAllt: string;
+  /** Något i materialet är godkänt, så att paketet har ett innehåll. */
+  godkant: boolean;
+  /** AI-innehåll som en person måste godkänna innan mejlet kan skickas. */
+  vantar: number;
+  /** AI får skriva om texterna här. */
+  ai: boolean;
+  /** Texterna är ändrade för hand. */
+  forHand: boolean;
   mail: string;
   status: "utkast" | "skickat";
   rewritten?: boolean;
@@ -97,7 +113,7 @@ export function DraftActions({
   // Ett utkast som är skickat skickas inte igen; ett prov går alltid att skicka.
   const sent = status === "skickat";
   const canAsk = lage.prov || !sent;
-  const hinder = (far.publicera ? "" : "En granskare eller administratör skickar mejlen.") || mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.");
+  const hinder = (far.publicera ? "" : "En granskare eller administratör skickar mejlen.") || mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.") || (vantar ? `${vantar} ${vantar === 1 ? "del" : "delar"} gjord${vantar === 1 ? "" : "a"} med AI ska godkännas först.` : "");
   const line = sent && utskick && !utskick.prov ? `Skickat ${utskick.nar} till ${adresser(utskick.till)}` : !canAsk ? "" : hinder || (lage.prov ? `Provutskick till den inställda provadressen${utskick?.prov ? ` · senast ${utskick.nar}` : ""}` : "");
 
   // Huvudknappen: skicka när det går, annars ladda ner paketet (för att skicka från det egna e-postprogrammet).
@@ -126,9 +142,13 @@ export function DraftActions({
             <button type="button" disabled={!!busy} onClick={() => (lage.prov ? send() : setAsking(true))} className="m-knapp">
               {busy === "mejl" ? "Skickar…" : lage.prov ? "Skicka prov" : "Skicka till klubben"}
             </button>
-          ) : (
+          ) : godkant ? (
             <a href={zip} download className="m-knapp">
               Ladda ner paketet
+            </a>
+          ) : (
+            <a href="#material" className="m-knapp">
+              Godkänn materialet
             </a>
           )}
           <button type="button" onClick={() => setPreview(true)} aria-haspopup="dialog" className="m-knapp-tyst">
@@ -136,10 +156,11 @@ export function DraftActions({
           </button>
           <FlerVal
             val={[
-              ...(skicka ? [{ label: "Ladda ner innehållspaketet", href: zip, ladda: "" }] : []),
+              ...(skicka && godkant ? [{ label: "Ladda ner paketet", href: zip, ladda: "" }] : []),
+              { label: "Ladda ner allt, internt", href: zipAllt, ladda: "" },
               { label: "Kopiera mejlet", onClick: copy },
               { label: statusText, onClick: () => void (busy || call("status")) },
-              { label: busy === "ai" ? "Skriver om…" : "Skriv om med AI", onClick: () => void (busy || call("ai")) },
+              ...(ai ? [{ label: busy === "ai" ? "Skriver om…" : "Skriv om med AI", onClick: () => void (busy || (forHand && !confirm("Texterna är ändrade för hand. Skriv om dem ändå?")) || call("ai")) }] : []),
             ]}
           />
         </div>
@@ -149,7 +170,7 @@ export function DraftActions({
           {line}
         </p>
       ) : null}
-      {rewritten && !message ? <p className="m-dam">Texterna är omskrivna med AI.</p> : null}
+      {rewritten && !message ? <p className="m-dam">{AI_ETIKETT_TEXT}.</p> : null}
       {message ? (
         <p role="status" className={message.error ? "m-fel" : "text-[13.5px] font-semibold text-[var(--m-gron)]"}>
           {message.text}

@@ -27,7 +27,7 @@ const mallMono = localFont({
 
 export const metadata: Metadata = {
   title: "Craft Content Engine – klubbmerch på beställning",
-  description: "Mockup: AI-genererade tryckmotiv, Intersport-API och innehåll för sociala medier per klubb.",
+  description: "Klubbens egna kläder i klubbens färger: mönster, produkter, beställningar och material att dela. En del bilder och texter görs med AI och är märkta.",
 };
 
 export const viewport: Viewport = {

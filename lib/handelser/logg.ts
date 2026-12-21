@@ -26,6 +26,8 @@ export const HANDELSER = {
   ai_lasning: "Designen läst med AI",
   material_godkant: "Material godkänt",
   material_delat: "Materialet delat med klubben",
+  material_gjort_om: "Materialet gjort om",
+  texter_andrade: "Texterna ändrade",
   mejl_skickat: "Mejlet till klubben skickat",
   nwg_begard: "Begäran till New Wave",
   nwg_mottagen: "New Wave tog emot produkten",

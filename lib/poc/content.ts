@@ -32,7 +32,7 @@ import { catalogProduct, pocCatalog } from "./catalog";
 import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { bildlank } from "./delning";
-import { identitetAv } from "./identitet";
+import { type Identitet, identitetAv } from "./identitet";
 import { type Bolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
@@ -113,6 +113,9 @@ CREATE TABLE IF NOT EXISTS poc_content_drafts (
   UNIQUE (design_id, club_id)
 );
 CREATE INDEX IF NOT EXISTS poc_content_drafts_updated ON poc_content_drafts (updated_at DESC);
+-- Klubbens namn, färger och märke när materialet gjordes (lib/poc/gammalt.ts), och vad som ändrats för hand (lib/poc/texter.ts).
+ALTER TABLE poc_content_drafts ADD COLUMN IF NOT EXISTS identitet jsonb;
+ALTER TABLE poc_content_drafts ADD COLUMN IF NOT EXISTS for_hand jsonb;
 
 CREATE TABLE IF NOT EXISTS poc_model_calls (
   id bigserial PRIMARY KEY,
@@ -157,6 +160,8 @@ async function q(sql: string, params: unknown[] = []): Promise<Row[]> {
   await ready();
   return query(sql, params);
 }
+/** Frågor mot utkastens tabell från filerna bredvid: tabellen finns och har sina kolumner. */
+export const utkastFraga = q;
 
 /** Ett fel med svaret som routen ska ge. */
 export class ContentError extends Error {
@@ -462,7 +467,7 @@ export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?
  * wordmarket, plaggets färg, tryckets plats och ritningens version. Två produkter med samma nyckel ser likadana ut.
  * Samma uträkning görs i databasen för äldre rader (SCHEMA ovan).
  */
-const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mockupUrl">) => createHash("sha256").update(`${kind}|${p.clubId}|${p.sku}|${p.mockupUrl}`).digest("hex");
+export const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mockupUrl">) => createHash("sha256").update(`${kind}|${p.clubId}|${p.sku}|${p.mockupUrl}`).digest("hex");
 
 /**
  * Demoläget (lib/poc/demolage.ts): har samma klubb fått samma plagg med samma tryck fotograferat förut används det
@@ -580,6 +585,12 @@ export type ContentTexts = { instagram: string; facebook: string; newsletter: { 
 export type ContentMail = { to: string[]; subject: string; body: string };
 export type DraftStatus = "utkast" | "skickat";
 
+/** Det som ändrats för hand: texterna, mejlet eller båda, av vem och när. `varor`: produkterna och priserna som texterna då skrevs för. */
+export type ForHand = { texter?: boolean; mejl?: boolean; namn: string; at: string; varor?: string };
+const forHandUr = (f: ForHand | null) => (f?.texter || f?.mejl ? f : undefined);
+/** Det i texterna som kan bli gammalt: klubbens namn, produkterna och priserna. */
+export const varorAvtryck = (d: Pick<ContentDraft, "clubName" | "products">) => JSON.stringify([d.clubName, ...d.products.map((p) => `${p.name} ${p.priceSek}`).sort()]);
+
 export type ContentDraft = {
   id: string;
   designId: string;
@@ -594,7 +605,11 @@ export type ContentDraft = {
   status: DraftStatus;
   sentAt?: string;
   /** Satt när texterna skrivits om av språkmodellen. */
-  ai?: { model: string; costSek: number; at: string };
+  ai?: { model: string; costSek: number; at: string; varor?: string };
+  /** Satt när en person ändrat texterna eller mejlet för hand (lib/poc/texter.ts). */
+  forHand?: ForHand;
+  /** Klubbens namn, färger och märke när materialet gjordes. Saknas på utkast från innan det sparades. */
+  identitet?: Identitet;
   createdAt: string;
   updatedAt: string;
 };
@@ -799,6 +814,8 @@ const toDraft = (r: Row): ContentDraft => ({
   status: r.status as DraftStatus,
   sentAt: iso(r.sent_at as Date | null),
   ai: (r.ai as ContentDraft["ai"] | null) ?? undefined,
+  forHand: forHandUr(r.for_hand as ForHand | null),
+  identitet: (r.identitet as Identitet | null) ?? undefined,
   createdAt: iso(r.created_at as Date)!,
   updatedAt: iso(r.updated_at as Date)!,
 });
@@ -809,7 +826,8 @@ export const DRAFTS_MAX_CLUBS = 250;
 /**
  * Ett innehållspaket med mejlutkast per klubb, för designens publicerade produkter. `origin` är sajtens publika adress
  * (länken till klubbshoppen). Finns utkastet redan uppdateras det: produkterna och länken alltid, mejlet bara om det
- * inte är skickat, texterna bara om de inte skrivits om med AI. Klubbar utan publicerade produkter hoppas över.
+ * inte är skickat, texterna bara om de inte skrivits om med AI. Det som är ändrat för hand (lib/poc/texter.ts) står
+ * kvar; av ett ändrat mejl uppdateras bara mottagarna. Klubbar utan publicerade produkter hoppas över.
  */
 export async function createDrafts(designId: string, clubIds: string[], opts: { origin: string; season?: ContentSeason | null }) {
   const ids = [...new Set(clubIds)].slice(0, DRAFTS_MAX_CLUBS);
@@ -822,7 +840,7 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
     if (wanted.has(p.clubId)) byClub.set(p.clubId, [...(byClub.get(p.clubId) ?? []), p]);
   }
   const season = opts.season ?? null;
-  const rows: { club: PocClub; products: DraftProduct[]; texts: ContentTexts; mail: ContentMail; shopUrl: string }[] = [];
+  const rows: { club: PocClub; products: DraftProduct[]; texts: ContentTexts; mail: ContentMail; shopUrl: string; identitet: Identitet }[] = [];
   for (let i = 0; i < ids.length; i += 25) {
     const part = await Promise.all(
       ids.slice(i, i + 25).map(async (clubId) => {
@@ -838,21 +856,24 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
         const to = await clubEmails(club);
         // På klubbens språk (lib/sprak.ts): tyska för klubbar i Tyskland, annars svenska som förut.
         const { texts, mail } = textsFor(sprakFor(club.land), { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
-        return { club, products, shopUrl, texts, mail };
+        return { club, products, shopUrl, texts, mail, identitet: await identitetAv(club) };
       }),
     );
     rows.push(...part.filter((r): r is NonNullable<typeof r> => !!r));
   }
   if (!rows.length) return { drafts: 0, clubIds: [] as string[], skipped: ids, missingEmail: 0 };
   await q(
-    `INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, season, shop_url, products, texts, mail)
-     SELECT id, $2, $3, club_id, club_name, $4::jsonb, shop_url, products::jsonb, texts::jsonb, mail::jsonb
-     FROM unnest($1::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[]) AS t(id, club_id, club_name, shop_url, products, texts, mail)
+    `INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, season, shop_url, products, texts, mail, identitet)
+     SELECT id, $2, $3, club_id, club_name, $4::jsonb, shop_url, products::jsonb, texts::jsonb, mail::jsonb, identitet::jsonb
+     FROM unnest($1::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[]) AS t(id, club_id, club_name, shop_url, products, texts, mail, identitet)
      ON CONFLICT (design_id, club_id) DO UPDATE SET
        design_name = EXCLUDED.design_name, club_name = EXCLUDED.club_name, season = EXCLUDED.season, shop_url = EXCLUDED.shop_url,
        products = EXCLUDED.products,
-       texts = CASE WHEN poc_content_drafts.ai IS NULL THEN EXCLUDED.texts ELSE poc_content_drafts.texts END,
-       mail = CASE WHEN poc_content_drafts.status = 'utkast' THEN EXCLUDED.mail ELSE poc_content_drafts.mail END,
+       texts = CASE WHEN poc_content_drafts.ai IS NULL AND (poc_content_drafts.for_hand->>'texter') IS DISTINCT FROM 'true' THEN EXCLUDED.texts ELSE poc_content_drafts.texts END,
+       mail = CASE WHEN poc_content_drafts.status <> 'utkast' THEN poc_content_drafts.mail
+         WHEN poc_content_drafts.for_hand->>'mejl' = 'true' THEN jsonb_set(poc_content_drafts.mail, '{to}', EXCLUDED.mail->'to')
+         ELSE EXCLUDED.mail END,
+       identitet = EXCLUDED.identitet,
        updated_at = now()`,
     [
       rows.map(() => newId("ut")),
@@ -865,6 +886,7 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
       rows.map((r) => JSON.stringify(r.products)),
       rows.map((r) => JSON.stringify(r.texts)),
       rows.map((r) => JSON.stringify(r.mail)),
+      rows.map((r) => JSON.stringify(r.identitet)),
     ],
   );
   const done = new Set(rows.map((r) => r.club.id));
@@ -1002,8 +1024,9 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
     facebook: withLink(out.facebook || draft.texts.facebook),
     newsletter: { subject: out.newsletterSubject.trim().slice(0, 120) || draft.texts.newsletter.subject, body: withLink(out.newsletterBody || draft.texts.newsletter.body) },
   };
-  const ai = { model: REWRITE_MODEL, costSek: Math.round(cost * 10000) / 10000, at: new Date().toISOString() };
-  const [r] = await q("UPDATE poc_content_drafts SET texts = $2, ai = $3, updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(texts), JSON.stringify(ai)]);
+  const ai = { model: REWRITE_MODEL, costSek: Math.round(cost * 10000) / 10000, at: new Date().toISOString(), varor: varorAvtryck(draft) };
+  await (await import("./material")).stamplaAldre(id).catch(() => {});
+  const [r] = await q("UPDATE poc_content_drafts SET texts = $2, ai = $3, for_hand = for_hand - 'texter' - 'varor', updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(texts), JSON.stringify(ai)]);
   return { draft: toDraft(r), costSek: cost };
 }
 
@@ -1165,6 +1188,12 @@ type MediaAssets = { club: PocClub; crest: Buffer | null; mockups: Buffer[]; sce
 
 /** AI-märkningen i formatets AI-bild, när bolagets inställning är "i bilden". `h` är märkningens höjd i formatets mått. */
 const aiEtikett = (a: MediaAssets, h: number, maxW: number) => (a.markning.placering === "i" && a.scenes.length ? etikett(a.markning, "komposit", h, maxW) : null);
+
+/** Texterna och mejlet som plattformen själv skriver dem för utkastet, utan AI och ändringar för hand. */
+export async function standardTexter(draft: ContentDraft): Promise<{ texts: ContentTexts; mail: ContentMail }> {
+  const club = await materialKlubb(draft);
+  return textsFor(sprakFor(club.land), { club: draft.clubName, sport: club.sport, to: draft.mail.to, products: draft.products, shopUrl: draft.shopUrl, season: draft.season, design: draft.designName });
+}
 
 /** Klubben som materialet ritas för: ur registret, eller bara namnet när klubben inte finns kvar där. */
 export const materialKlubb = async (draft: Pick<ContentDraft, "clubId" | "clubName">): Promise<PocClub> =>

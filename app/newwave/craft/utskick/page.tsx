@@ -1,4 +1,4 @@
-import { aiLage, MARKNING_STANDARD } from "@/lib/ai/lage";
+import { markningFor } from "@/lib/ai/bolag";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,8 +7,13 @@ import { Pil } from "@/components/newwave/craft/mall";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { DraftActions, CreateDrafts } from "@/components/poc/craft/content/DraftActions";
-import { type MaterialFormat, MaterialGodkann } from "@/components/poc/craft/content/MaterialGodkann";
-import { godkantMaterial } from "@/lib/poc/material";
+import { Gammalt } from "@/components/poc/craft/content/Gammalt";
+import { MaterialGodkann } from "@/components/poc/craft/content/MaterialGodkann";
+import { AndraMejl, AndraTexter } from "@/components/poc/craft/content/Texter";
+import { hasOpenAIKey } from "@/lib/openai";
+import { gammalt } from "@/lib/poc/gammalt";
+import { aiVantar, godkannandenFor } from "@/lib/poc/material";
+import { materialRutor } from "@/lib/poc/materialVy";
 import { SceneBulk, SceneCard } from "@/components/poc/craft/content/SceneButtons";
 import { SendMail } from "@/components/poc/craft/content/SendMail";
 import { LankVal } from "@/components/poc/craft/OrderControls";
@@ -19,10 +24,6 @@ import {
   type ContentDraft,
   draftDesigns,
   draftUrls,
-  MEDIA_FORMAT,
-  MEDIA_KINDS,
-  MED_AI_FOTO,
-  type MediaKind,
   listDrafts,
   mailText,
   modelCosts,
@@ -42,8 +43,6 @@ const SHOWN = 200;
 function StatusPill({ draft }: { draft: Pick<ContentDraft, "status" | "sentAt"> }) {
   return draft.status === "skickat" ? <span className="m-marke m-gron">Skickat{draft.sentAt ? ` ${fmtWhen(draft.sentAt)}` : ""}</span> : <span className="m-marke">Utkast</span>;
 }
-
-const KVOT: Record<MediaKind, string> = { story: "aspect-[9/16]", inlagg: "aspect-[4/5]", kvadrat: "aspect-square", banner: "aspect-[3/1]", affisch: "aspect-[210/297]", saljblad: "aspect-[210/297]" };
 
 function TextCard({ title, children, sub }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
@@ -94,20 +93,25 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const missing = [...new Set(drafts.flatMap((d) => d.products.map((x) => x.id)))].filter((id) => !scenes.get(id));
   const club = selected ? (clubs.get(selected.clubId) ?? (await pocClub(selected.clubId).catch(() => null))) : null;
   const files = selected ? draftUrls(selected.id) : null;
-  // Materialet format för format, och det som är godkänt (krav 8.4).
-  const material: MaterialFormat[] = selected
-    ? [
-        ...MEDIA_KINDS.map((k) => ({ format: k, namn: MEDIA_FORMAT[k].namn, matt: MEDIA_FORMAT[k].matt, url: `/api/v1/craft/innehall/${selected.id}/filer/${k}.jpg`, bild: true, kvot: KVOT[k], ai: MED_AI_FOTO.includes(k) && selected.products.some((x) => scenes.has(x.id)) })),
-        { format: "nyhetsbrev", namn: "Nyhetsbrev", url: `/api/v1/craft/innehall/${selected.id}/filer/nyhetsbrev.html`, bild: false },
-        { format: "texter", namn: "Texter", url: "#texter", bild: false },
-      ]
-    : [];
-  const godkanda = selected ? [...((await godkantMaterial([selected.id]).catch(() => new Map())).get(selected.id)?.keys() ?? [])] : [];
-  // AI-märkningens inställningar (sidan Användare).
-  const markning = (await aiLage().catch(() => null))?.markning ?? MARKNING_STANDARD;
+  // Materialet ruta för ruta, det som är godkänt och det som tappat sitt godkännande (krav 8.4), och om det blivit gammalt.
+  const g = selected ? await godkannandenFor([selected]).catch(() => null) : null;
+  const stampel = selected ? g?.stamplar.get(selected.id) : undefined;
+  const rutor = selected && stampel ? await materialRutor(selected, stampel) : [];
+  const godkanda = selected ? [...(g?.godkant.get(selected.id)?.keys() ?? [])] : [];
+  const andrat = selected ? (g?.andrat.get(selected.id) ?? []) : [];
+  // Hela designen när en är vald, annars bara klubbarna i listan.
+  const iListan = p.design ? drafts : shown;
+  const [vantar, gamla, markning] = await Promise.all([aiVantar(iListan).catch(() => new Map<string, string[]>()), gammalt(iListan).catch(() => new Map() as Awaited<ReturnType<typeof gammalt>>), markningFor(bolag)]);
+  const attGodkanna = iListan.filter((d) => vantar.get(d.id)?.length);
+  const gamlaKvar = iListan.filter((d) => gamla.get(d.id)?.skal.length && gamla.get(d.id)?.gar);
+  const detGamla = selected ? gamla.get(selected.id) : undefined;
+  const ai = { bilder: hasOpenAIKey("bilder"), texter: hasOpenAIKey("texter") };
   // Mejlen: läget i miljön (utan adresser), designens kö och vad som redan skickats för det valda utkastet.
   const lage = mejlLage();
   const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);
+  // Klumpen skickar inte utkast vars AI-innehåll väntar på godkännande (lib/poc/klubbmejl.ts).
+  const vantarMedAdress = attGodkanna.filter((d) => d.status === "utkast" && d.mail.to.length).length;
+  const attSkicka = Math.max(0, (ko?.kvar ?? 0) - vantarMedAdress);
   const total = designs.reduce((n, d) => n + d.drafts, 0);
   const sent = designs.reduce((n, d) => n + d.sent, 0);
   // Statusfiltrets tal: för den valda designen, annars för alla.
@@ -162,15 +166,29 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
               </Link>
             </nav>
             <p className="m-dam lg:ml-auto">
-              {noEmail ? <span className="text-[var(--m-danger)]">{fmtN(noEmail)} saknar e-post</span> : "Alla har e-post"} · {fmtN(costs.miljobild.calls)} miljöbilder
+              {noEmail ? <span className="text-[var(--m-danger)]">{fmtN(noEmail)} saknar e-post</span> : "Alla har e-post"} · {fmtN(costs.miljobild.calls)} AI-bilder
             </p>
           </div>
 
           {design ? (
             <div className="flex flex-wrap items-start gap-2">
-              {ko ? <SendMail designId={design.designId} antal={lage.prov ? Math.min(ko.kvar, PROV_MAX) : ko.kvar} saknarAdress={ko.saknarAdress} lage={lage} /> : null}
-              <SceneBulk ids={missing} left={left} label={`”${design.designName}”`} />
+              <Link href={`/newwave/craft/utskick/granska?design=${encodeURIComponent(design.designId)}`} className={`${attGodkanna.length ? "m-knapp" : "m-knapp-tyst"} m-liten`}>
+                Granska alla klubbar{attGodkanna.length ? ` · ${fmtN(attGodkanna.length)} väntar` : ""}
+              </Link>
+              {ko ? <SendMail designId={design.designId} antal={lage.prov ? Math.min(attSkicka, PROV_MAX) : attSkicka} saknarAdress={ko.saknarAdress} vantar={vantarMedAdress} lage={lage} /> : null}
+              {ai.bilder ? <SceneBulk ids={missing} left={left} label={`”${design.designName}”`} /> : null}
             </div>
+          ) : null}
+
+          {design && gamlaKvar.length > 1 ? (
+            <Gammalt
+              key={design.designId}
+              designId={design.designId}
+              antal={gamlaKvar.length}
+              skal={[...new Set(gamlaKvar.flatMap((d) => gamla.get(d.id)!.skal))]}
+              texter={gamlaKvar.some((d) => gamla.get(d.id)!.texter)}
+              aiBilder={gamlaKvar.reduce((n, d) => n + gamla.get(d.id)!.aiBilder.length, 0)}
+            />
           ) : null}
 
           <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
@@ -195,7 +213,11 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                             {d.mail.to.length ? `${d.products.length} produkter` : <span className="text-[var(--m-danger)]">e-post saknas</span>}
                           </span>
                         </span>
-                        <StatusPill draft={d} />
+                        <span className="flex flex-wrap justify-end gap-1">
+                          {gamla.get(d.id)?.skal.length ? <span className="m-marke m-orange">Gammalt</span> : null}
+                          {d.status === "utkast" && vantar.get(d.id)?.length ? <span className="m-marke m-gul">Att godkänna</span> : null}
+                          <StatusPill draft={d} />
+                        </span>
                         <span className="hidden sm:block">
                           <Pil />
                         </span>
@@ -228,9 +250,16 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   <StatusPill draft={selected} />
                 </div>
 
+                {detGamla?.skal.length ? detGamla.gar ? <Gammalt key={selected.id} designId={selected.designId} ids={[selected.id]} skal={detGamla.skal} texter={detGamla.texter} aiBilder={detGamla.aiBilder.length} /> : <p className="m-dam">{detGamla.skal.join(" · ")}</p> : null}
+
                 <DraftActions
                   id={selected.id}
                   zip={files.zip}
+                  zipAllt={files.zipAllt}
+                  godkant={godkanda.length > 0}
+                  vantar={vantar.get(selected.id)?.length ?? 0}
+                  ai={ai.texter}
+                  forHand={Boolean(selected.forHand?.texter)}
                   mail={mailText(selected.mail)}
                   status={selected.status}
                   rewritten={!!selected.ai}
@@ -242,7 +271,10 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                 />
 
                 <div className="grid gap-3">
-                  <h3 className="m-oga-utan">Mejlet</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="m-oga-utan">Mejlet{selected.forHand?.mejl ? " · ändrat för hand" : ""}</h3>
+                    {selected.status === "utkast" ? <AndraMejl key={selected.updatedAt} id={selected.id} amne={selected.mail.subject} text={selected.mail.body} andrat={Boolean(selected.forHand?.mejl)} /> : null}
+                  </div>
                   <dl className="m-uppgifter">
                     <div>
                       <dt>Till</dt>
@@ -255,9 +287,13 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                     <div>
                       <dt>Bilaga</dt>
                       <dd>
-                        <a href={files.zip} download className="m-lank text-[15px] underline underline-offset-4">
-                          Innehållspaketet (zip)
-                        </a>
+                        {godkanda.length ? (
+                          <a href={files.zip} download className="m-lank text-[15px] underline underline-offset-4">
+                            Paketet med det godkända (zip)
+                          </a>
+                        ) : (
+                          "Inget är godkänt än"
+                        )}
                       </dd>
                     </div>
                   </dl>
@@ -265,7 +301,10 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                 </div>
 
                 <div id="texter" className="grid scroll-mt-6 gap-3">
-                  <h3 className="m-oga-utan">Innehållet</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="m-oga-utan">Texterna{selected.forHand?.texter ? " · ändrade för hand" : ""}</h3>
+                    <AndraTexter key={selected.updatedAt} id={selected.id} texts={selected.texts} andrat={Boolean(selected.forHand?.texter)} ai={Boolean(selected.ai)} />
+                  </div>
                   <div className="grid gap-2 xl:grid-cols-2">
                     <TextCard title="Instagram">{selected.texts.instagram}</TextCard>
                     <TextCard title="Facebook">{selected.texts.facebook}</TextCard>
@@ -280,19 +319,19 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
 
-                <MaterialGodkann id={selected.id} format={material} godkanda={godkanda} markning={markning} />
+                <MaterialGodkann id={selected.id} designId={selected.designId} klubb={selected.clubName} rutor={rutor} godkanda={godkanda} andrat={andrat} markning={markning} />
 
                 <div className="grid gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="m-oga-utan">Produkter och miljöbilder</h3>
-                    <p className="m-dam">{left} kvar den här timmen</p>
+                    <h3 className="m-oga-utan">Produkter och AI-bilder</h3>
+                    {ai.bilder ? <p className="m-dam">{left} kvar den här timmen</p> : null}
                   </div>
                   <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
                     {selected.products.map((x) => (
-                      <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} />
+                      <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} ai={ai.bilder} filer={`/api/v1/craft/innehall/${selected.id}/filer`} />
                     ))}
                   </ul>
-                  <SceneBulk ids={selected.products.map((x) => x.id).filter((id) => !scenes.get(id))} left={left} label={selected.clubName} />
+                  {ai.bilder ? <SceneBulk ids={selected.products.map((x) => x.id).filter((id) => !scenes.get(id))} left={left} label={selected.clubName} /> : null}
                 </div>
               </section>
             ) : null}

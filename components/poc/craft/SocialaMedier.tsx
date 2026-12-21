@@ -8,21 +8,24 @@ import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { EfterGodkannande } from "@/components/nwg/EfterGodkannande";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
+import { AiMarke } from "@/components/newwave/AiMarke";
+import { AI_ETIKETT, AI_ETIKETT_KOMPOSIT, AI_ETIKETT_TEXT } from "@/lib/ai/etikett";
+import type { Markning } from "@/lib/ai/lage";
 import type { Oversikt, OversiktKlubb, OversiktProdukt, OversiktUtkast } from "./socialaOversikt";
 import { KOLLEKTION_STEG, Stegrad } from "./Stegrad";
 
 /**
- * Steg 6 i klubbkollektionen: det som skapats när Craft godkänt, klubb för klubb – fotografierna, storyn, affischen,
+ * Steg 6 i klubbkollektionen: det som skapats när Craft godkänt, klubb för klubb – AI-bilderna, storyn, affischen,
  * filmen till Stories och TikTok, produkterna att vrida på i 3D och texterna till klubbens kanaler. Inget skickas
  * härifrån; mejlen går från Utskick.
  *
  * Sidan visar rubriker, bilder, lägen och knappar (mallen): inga förklaringar.
  *
- * Fotografierna görs av kön på servern, högst ett visst antal i timmen, och filmerna klipps direkt efteråt: först
- * alla klubbars fotografier, sedan filmerna. Medan sidan står öppen driver den på kön, så att det går utan att vänta
+ * AI-bilderna görs av kön på servern, högst ett visst antal i timmen, och filmerna klipps direkt efteråt: först
+ * alla klubbars AI-bilder, sedan filmerna. Medan sidan står öppen driver den på kön, så att det går utan att vänta
  * på serverns minuttimer; stängs sidan gör timern resten. Laddningsbannern visar förloppet från 0 till 100 % över båda
- * delarna, med köläget som det är: hur många klubbar som har sina fotografier och sin film, och ungefär hur länge
- * fotografierna dröjer.
+ * delarna, med köläget som det är: hur många klubbar som har sina AI-bilder och sin film, och ungefär hur länge
+ * AI-bilderna dröjer.
  */
 
 const SIDA = 12;
@@ -65,22 +68,25 @@ async function las(designs: string, q: Record<string, string | number>): Promise
   return res?.ok ? ((await res.json().catch(() => null)) as Oversikt | null) : null;
 }
 
-/** En bild i raden med klubbens material: fotot, storyn eller affischen – eller en plats där fotot kommer. */
-function Bild({ titel, url, fyll = false, vantar }: { titel: string; url?: string; fyll?: boolean; vantar?: string }) {
+/** En bild i raden med klubbens material: AI-bilden, storyn eller affischen – eller en plats där AI-bilden kommer. */
+function Bild({ titel, klubb, url, fyll = false, vantar, ai, markning }: { titel: string; klubb: string; url?: string; fyll?: boolean; vantar?: string; /** AI-märkningen i ord, när bilden är gjord med AI eller innehåller en AI-bild. */ ai?: string; markning: Markning }) {
   const ruta = "m-bild aspect-[2/3] w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)]";
   return (
     <figure className="min-w-0">
       {url ? (
-        <a href={url} target="_blank" rel="noreferrer" className={`${ruta} transition-opacity hover:opacity-90`} aria-label={`Öppna ${titel.toLowerCase()}`}>
+        <a href={url} target="_blank" rel="noreferrer" className={`${ruta} transition-opacity hover:opacity-90`} >
           {/* eslint-disable-next-line @next/next/no-img-element -- ritas eller sparas av servern */}
-          <img src={url} alt="" loading="lazy" className={`absolute inset-0 ${fyll ? "!object-cover" : ""}`} />
+          <img src={url} alt={[titel, klubb, ai].filter(Boolean).join(". ")} loading="lazy" className={`absolute inset-0 ${fyll ? "!object-cover" : ""}`} />
         </a>
       ) : (
         <div className={`${ruta} bg-[var(--m-falt)] ${vantar ? "m-vanta" : ""}`}>
-          <span className="m-dam px-4 text-center text-[12.5px]">{vantar ?? "Inget fotografi"}</span>
+          <span className="m-dam px-4 text-center text-[12.5px]">{vantar ?? "Ingen AI-bild"}</span>
         </div>
       )}
-      <figcaption className="mt-2 truncate px-0.5 text-[12.5px] font-semibold">{titel}</figcaption>
+      <figcaption className="mt-2 grid gap-0.5 px-0.5 text-[12.5px] font-semibold">
+        <span className="truncate">{titel}</span>
+        {url && ai ? <AiMarke m={markning} plats="under" text={ai === AI_ETIKETT ? undefined : ai} alltid /> : null}
+      </figcaption>
     </figure>
   );
 }
@@ -137,7 +143,7 @@ function Film({ film, gar, vantarFoton, auto, onKlar }: { film: OversiktUtkast["
       ) : (
         <div className={`${ruta} grid place-items-center bg-[var(--m-falt)] shadow-[inset_0_0_0_1px_var(--m-line)] ${gor ? "m-vanta" : ""}`}>
           <span className="m-dam px-4 text-center text-[12.5px]">
-            {gor ? "Filmen klipps – upp till en halv minut" : auto ? (vantarFoton ? "Filmen klipps när fotografierna är klara" : "Filmen klipps strax") : gar ? "Ingen film än" : "Filmer går inte att göra här"}
+            {gor ? "Filmen klipps – upp till en halv minut" : auto ? (vantarFoton ? "Filmen klipps när AI-bilderna är klara" : "Filmen klipps strax") : gar ? "Ingen film än" : "Filmer går inte att göra här"}
           </span>
         </div>
       )}
@@ -267,7 +273,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
       const svar = await las(designs, { klubb: valdKlubb });
       const ny = svar?.items[0];
       if (stop || !svar || !ny) return null;
-      setData((d) => (JSON.stringify([d.fotoKo, d.filmKo]) === JSON.stringify([svar.fotoKo, svar.filmKo]) ? d : { ...d, fotoKo: svar.fotoKo, filmKo: svar.filmKo }));
+      setData((d) => (JSON.stringify([d.fotoKo, d.filmKo, d.attGodkanna]) === JSON.stringify([svar.fotoKo, svar.filmKo, svar.attGodkanna]) ? d : { ...d, fotoKo: svar.fotoKo, filmKo: svar.filmKo, attGodkanna: svar.attGodkanna }));
       // Bara fotona och utkastet byts, så att 3D-vyn inte ritas om medan någon vrider på plagget.
       setItems((l) => l.map((k) => (k.clubId === ny.clubId && JSON.stringify([k.foton, k.draft]) !== JSON.stringify([ny.foton, ny.draft]) ? { ...k, foton: ny.foton, draft: ny.draft } : k)));
       // Det sista blev klart nu: bannern visar 100 % en stund innan den försvinner.
@@ -357,15 +363,15 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
       <AgentLoader
         key="materialet"
         inline
-        title={filmKo ? "Fotografierna och filmerna är klara" : "Fotografierna är klara"}
+        title={filmKo ? "AI-bilderna och filmerna är klara" : "AI-bilderna är klara"}
         doneText=""
-        stages={[fotoKvar > 0 ? "Fotografierna görs…" : "Filmerna klipps…"]}
+        stages={[fotoKvar > 0 ? "AI-bilderna görs…" : "Filmerna klipps…"]}
         done={(ko?.klara ?? 0) + (filmKo?.klara ?? 0)}
         total={(ko?.klubbar ?? 0) + (filmKo?.klubbar ?? 0)}
         complete={!arbetar}
         sub={
           fotoKvar > 0 && ko
-            ? `Fotografier klara för ${fmtN(ko.klara)} av ${plural(ko.klubbar, "klubb", "klubbar")}${ko.minuter ? ` · ${tid(ko.minuter)} kvar` : ""}${filmKo ? " · sedan filmerna" : ""}`
+            ? `AI-bilder klara för ${fmtN(ko.klara)} av ${plural(ko.klubbar, "klubb", "klubbar")}${ko.minuter ? ` · ${tid(ko.minuter)} kvar` : ""}${filmKo ? " · sedan filmerna" : ""}`
             : filmKo
               ? `Filmer klara för ${fmtN(filmKo.klara)} av ${plural(filmKo.klubbar, "klubb", "klubbar")}`
               : ""
@@ -373,6 +379,8 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
         seconds={Math.max(40, (ko?.minuter ?? fotoKvar) * 60 + filmKvar * 20)}
       />
     ) : null;
+  /** Platserna för AI-bilderna visas när de finns eller görs. Med AI avstängt finns de inte. */
+  const visaAi = Boolean(data.fotonKravs || vantar || vald?.foton.miljo || vald?.foton.plagg);
   const i3d = Boolean(vald?.products.some((x) => x.tre));
 
   return (
@@ -391,12 +399,17 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
               {plural(stoppade, "produkt skapades inte", "produkter skapades inte")}
             </span>
           ) : null}
-          {ko?.vilar ? <span className="m-marke m-orange">Fotografierna provas igen för {plural(ko.vilar, "klubb", "klubbar")}</span> : null}
+          {ko?.vilar ? <span className="m-marke m-orange">AI-bilderna provas igen för {plural(ko.vilar, "klubb", "klubbar")}</span> : null}
         </div>
         <AnimatePresence>{banner ? <div>{banner}</div> : null}</AnimatePresence>
         {data.drafts ? (
           <div className="flex flex-wrap gap-2">
-            <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(designIds[0])}`} className="m-knapp">
+            {data.attGodkanna ? (
+              <Link href={`/newwave/craft/utskick/granska?design=${encodeURIComponent(designIds[0])}`} className="m-knapp">
+                Granska AI-innehållet · {fmtN(data.attGodkanna)}
+              </Link>
+            ) : null}
+            <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(designIds[0])}`} className={data.attGodkanna ? "m-knapp-tyst" : "m-knapp"}>
               Skicka inlägget till klubbarna
             </Link>
           </div>
@@ -456,23 +469,36 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
 
           <div key={vald.clubId} className="m-upp grid gap-[14px]">
             {draft ? (
-              <Kort rubrik="Bilderna">
+              <Kort
+                rubrik="Bilderna"
+                slut={
+                  draft.gammalt.length || draft.attGodkanna ? (
+                    <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(designIds[0])}&utkast=${encodeURIComponent(draft.id)}`} className={`m-marke ${draft.gammalt.length ? "m-orange" : "m-gul"}`} title={draft.gammalt.join(" · ") || undefined}>
+                      {draft.gammalt.length ? "Gammalt" : "Att godkänna"}
+                    </Link>
+                  ) : null
+                }
+              >
                 <div className="grid grid-cols-2 gap-3 px-6 pb-6 sm:grid-cols-4">
-                  <Bild titel="Foto i klubbens miljö" url={vald.foton.miljo} fyll vantar={fotoText} />
-                  <Bild titel="Foto på plagget" url={vald.foton.plagg} fyll vantar={fotoText} />
-                  <Bild titel="Story" url={draft.filer.story} />
-                  <Bild titel="Affisch" url={draft.filer.affisch} />
+                  {visaAi ? (
+                    <>
+                      <Bild titel="AI-bild i miljö" klubb={vald.clubName} url={draft.filer.aiMiljo} fyll vantar={fotoText} ai={AI_ETIKETT} markning={data.markning} />
+                      <Bild titel="AI-bild av plagget" klubb={vald.clubName} url={draft.filer.aiPlagg} fyll vantar={fotoText} ai={AI_ETIKETT} markning={data.markning} />
+                    </>
+                  ) : null}
+                  <Bild titel="Story" klubb={vald.clubName} url={draft.filer.story} ai={vald.foton.miljo ? AI_ETIKETT_KOMPOSIT : undefined} markning={data.markning} />
+                  <Bild titel="Affisch" klubb={vald.clubName} url={draft.filer.affisch} ai={vald.foton.miljo ? AI_ETIKETT_KOMPOSIT : undefined} markning={data.markning} />
                 </div>
                 {vantar ? (
                   <p className="m-dam border-t border-[var(--m-line)] px-6 py-4" role="status">
                     {vald.foton.vilar
-                      ? "Fotografierna gick inte att göra. Nytt försök inom en halvtimme."
+                      ? "AI-bilderna gick inte att göra. Nytt försök inom en halvtimme."
                       : nu
-                        ? "Fotografierna görs nu – ett par minuter."
-                        : `Fotografierna står i kö – ${tid(vald.foton.minuter ?? 0)}.`}
+                        ? "AI-bilderna görs nu – ett par minuter."
+                        : `AI-bilderna står i kö – ${tid(vald.foton.minuter ?? 0)}.`}
                   </p>
-                ) : !vald.foton.miljo || !vald.foton.plagg ? (
-                  <p className="m-dam border-t border-[var(--m-line)] px-6 py-4">{data.fotonKravs ? "Fotografierna görs per produkt under Utskick." : "Bildmodellen är inte inställd på servern."}</p>
+                ) : data.fotonKravs && (!vald.foton.miljo || !vald.foton.plagg) ? (
+                  <p className="m-dam border-t border-[var(--m-line)] px-6 py-4">AI-bilderna görs per produkt under Utskick.</p>
                 ) : null}
               </Kort>
             ) : null}
@@ -500,12 +526,17 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                   <Text kanal="Instagram" text={draft.texts.instagram} />
                   <Text kanal="Facebook" text={draft.texts.facebook} />
                 </div>
+                {draft.aiTexter ? (
+                  <p className="px-6 pt-3">
+                    <AiMarke m={data.markning} plats="under" text={AI_ETIKETT_TEXT} alltid />
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2 px-6 pb-6 pt-4">
                   <a href={draft.filer.mejl} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
                     Förhandsvisa mejlet
                   </a>
-                  <a href={draft.filer.paket} className="m-knapp-tyst m-liten">
-                    Ladda ner paketet
+                  <a href={draft.filer.paket ?? draft.filer.paketAllt} className="m-knapp-tyst m-liten">
+                    {draft.filer.paket ? "Ladda ner paketet" : "Ladda ner allt, internt"}
                   </a>
                 </div>
               </Kort>
