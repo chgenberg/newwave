@@ -28,6 +28,12 @@ export type ValbarYta = (typeof VALBARA_YTOR)[number];
 export const YTANS_ZON: Record<ValbarYta, string> = { mitt: "mitt", vanster: "vanster", rygg: "rygg", arm: "arm-v" };
 
 /**
+ * Valet som en tryckyta hör till (motorns namn, som det står i klubbproduktens specifikation): när en produkt görs om
+ * börjar valet på samma sida av plagget, också när trycket hade flyttats till ytan bredvid.
+ */
+export const valetForYta = (motorId: string): ValbarYta => (/^(?:vanster|hoger)/.test(motorId) ? "vanster" : /^rygg/.test(motorId) ? "rygg" : /^arm/.test(motorId) ? "arm" : "mitt");
+
+/**
  * Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ärmen likaså, ryggen har ingen
  * annan. Bröstmärket provas först i sin högre yta, sedan i New Waves egen lägre yta på samma sida ("-rek", se
  * lib/nwg/bas.ts), och först därefter på andra sidan – så att märket hellre sitter kvar på sin sida än flyttas.

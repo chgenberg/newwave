@@ -24,8 +24,10 @@ import { STANDARD_VARIANT, type VariantChoice } from "./variants";
  * produkt i dess färg ("Slut i M och L"), och en produkt som hubben tagit bort står som "Säljs inte längre".
  */
 
-/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version och grundandeåret. */
-type Row = [string, string, string, string, string, string, string, string?];
+/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret, vektor, smeknamn och ett eget märke. */
+type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?];
+/** Produkterna som skapades med äldre uppgifter om klubben än de godkända, och vad som ändrats. */
+type Andrade = { ids: string[]; vad: string };
 type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; text: string };
 type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string } };
 
@@ -36,13 +38,13 @@ const fold = (s: string) =>
     .replace(/ö/g, "o")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
-const toClub = ([id, name, , municipality, sport, colors, v, founded]: Row): Club => ({
+const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo]: Row): Club => ({
   id,
   name,
   municipality,
   sport,
   colors: colors.split(","),
-  logo: `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  logo: logo || `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
   founded: Number(founded) || undefined,
   text: fold(`${name} ${municipality} ${sport}`),
 });
@@ -66,6 +68,8 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   const [q, setQ] = useState("");
   const [clubId, setClubId] = useState(initialClub);
   const [items, setItems] = useState<ShopProductView[] | null>(null);
+  const [andrade, setAndrade] = useState<Andrade | null>(null);
+  const [omgang, setOmgang] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -91,21 +95,26 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     let live = true;
     fetch(`/api/v1/craft/products?clubId=${encodeURIComponent(clubId)}`)
       .then(async (r) => {
-        const json = (await r.json().catch(() => ({}))) as { products?: ShopProductView[]; error?: string };
+        const json = (await r.json().catch(() => ({}))) as { products?: ShopProductView[]; andrade?: Andrade; error?: string };
         if (!r.ok || !json.products) throw new Error(json.error ?? "Kunde inte läsa klubbens produkter.");
-        return json.products;
+        return json;
       })
-      .then((list) => live && setItems(list))
+      .then((json) => {
+        if (!live) return;
+        setItems(json.products!);
+        setAndrade(json.andrade?.ids.length ? json.andrade : null);
+      })
       .catch((e) => live && setLoadError(e instanceof Error ? e.message : "Kunde inte läsa klubbens produkter."));
     return () => {
       live = false;
     };
-  }, [clubId]);
+  }, [clubId, omgang]);
 
   const club = useMemo(() => clubs?.find((c) => c.id === clubId), [clubs, clubId]);
   const pick = (id: string) => {
     setClubId(id);
     setItems(null);
+    setAndrade(null);
     setLoadError("");
     setMessage("");
     setPq("");
@@ -132,6 +141,29 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
       setMessage(done);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Kunde inte ändra produkten.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** Produkterna görs om med klubbens nya uppgifter och ligger kvar i shoppen. */
+  const gorOm = async () => {
+    setBusy("gor-om");
+    setMessage("");
+    try {
+      const r = await call<{ gjorda: number; stoppade: { title: string; skal?: string }[]; hoppade: number; kvar: number }>("/api/v1/craft/products/gor-om", "POST", { clubId });
+      setMessage(
+        [
+          `${fmtN(r.gjorda)} ${r.gjorda === 1 ? "produkt är omgjord" : "produkter är omgjorda"}.`,
+          r.stoppade.length ? `${r.stoppade[0].title}: ${r.stoppade[0].skal ?? "trycket stoppades i granskningen"}.${r.stoppade.length > 1 ? ` ${fmtN(r.stoppade.length - 1)} till stoppades.` : ""}` : "",
+          r.hoppade ? `${fmtN(r.hoppade)} säljs inte längre och står kvar som de var.` : "",
+          r.kvar ? `${fmtN(r.kvar)} kvar.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      setOmgang((n) => n + 1);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Produkterna gick inte att göra om.");
     } finally {
       setBusy(null);
     }
@@ -236,6 +268,19 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </div>
       </section>
 
+      {andrade ? (
+        <section className="m-kort flex flex-wrap items-center justify-between gap-3 px-6 py-4" data-andrade={andrade.ids.length}>
+          <p className="text-[14px]">
+            <b>Klubbens uppgifter har ändrats</b> <span className="m-dam">· {andrade.vad}</span>
+          </p>
+          {far.publicera ? (
+            <button type="button" className="m-knapp m-liten" disabled={busy !== null} onClick={gorOm}>
+              {busy === "gor-om" ? "Gör om…" : `Gör om ${fmtN(andrade.ids.length)} ${andrade.ids.length === 1 ? "produkt" : "produkter"}`}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       {message ? (
         <p className="text-[14px] font-semibold" role="status">
           {message}
@@ -287,6 +332,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                   <span className="flex flex-wrap gap-1.5 md:col-start-3 md:row-start-1">
                     <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
+                    {!gone && andrade?.ids.includes(p.id) ? <span className="m-marke m-orange">Gamla uppgifter</span> : null}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-4 md:row-start-1">
                     {p.tryck && !gone && far.publicera ? (

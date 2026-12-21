@@ -1,3 +1,4 @@
+import { valetForYta } from "@/lib/nwg/val";
 import { clubProductDrafts, godkandaUtkast, readSpec, type StoppatUtkast } from "./build";
 import { query, tx } from "./db";
 import { medSparadeJusteringar } from "./justering";
@@ -53,7 +54,7 @@ export async function nyVersion(designId: string, bolag: Bolag, andring: { name?
 function valen(p: ClubProduct) {
   const spec = readSpec(p.spec);
   const farg = spec?.kind === "plagg" && spec.color?.how === "vald" ? spec.color.hex : undefined;
-  const yta = spec?.kind === "plagg" ? spec.print.zone : undefined;
+  const yta = spec?.kind === "plagg" ? valetForYta(spec.print.zone) : undefined;
   const v = spec && "variant" in spec ? spec.variant : spec?.kind === "plagg" && spec.design.type === "ordmall" ? spec.design.variant : undefined;
   // En rad utan egen text är mallens: en tom egen text räknas som oifylld, och varianten skulle falla bort.
   const rad = (text?: string): TextChoice => (text ? { from: "egen", text } : { from: "mall" });

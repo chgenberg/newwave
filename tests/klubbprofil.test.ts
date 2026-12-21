@@ -239,3 +239,66 @@ test("tryckfilerna till tryckeriet och halsduken använder den egna klubbens mä
   const kontroll = await scarfKontroll(readSpec(halsduk.spec) as ScarfSpec);
   assert.ok(kontroll.garnerPerVarv >= 1 && kontroll.garnerPerVarv <= 6);
 });
+
+test("klubbens uppgifter har ändrats: den publicerade produkten visas som ändrad och görs om med samma val", async (t) => {
+  const { andradeProdukter, gorOm } = await import("@/lib/poc/gorOm");
+  const { sparaJustering } = await import("@/lib/poc/justering");
+  const { listClubProducts, setClubProducts } = await import("@/lib/poc/store");
+  if (!(await pocClub(KLUBB))) return t.skip("klubben finns inte här");
+  await synkaRegister({ tvinga: true });
+  const d = await design("retro-skript");
+  const u = await utkast(d, KLUBB);
+  if (!u) return t.skip("New Waves sortiment finns inte här");
+  const farg = plagg(u).product.garment;
+  const [vald] = godkandaUtkast(await clubProductDrafts(d, [KLUBB], [u.sku], { colors: { [u.sku]: farg } })).ok;
+  const [p] = await upsertClubProducts([{ ...vald, status: "publicerad" }]);
+  await sparaJustering(p.id, "craft", { skala: 0.8, x: 0, y: 0 });
+  await setClubProducts({ ids: [p.id], bolag: "craft" }, { priceSek: 444, customPrice: true });
+  assert.deepEqual(await andradeProdukter({ bolag: "craft" }), []);
+
+  // Godkänt utan att något ändrats: inget att göra om.
+  await sparaKlubb(KLUBB, { namn: (await regKlubb(KLUBB))!.namn }, "johan");
+  await godkannKlubb(KLUBB, "sara");
+  assert.deepEqual(await andradeProdukter({ bolag: "craft" }), []);
+
+  await sparaKlubb(KLUBB, { farger: ["#E4572E", "#FFFFFF"] }, "johan");
+  assert.deepEqual(await andradeProdukter({ bolag: "craft" }), [], "ett förslag som väntar räknas inte");
+  await godkannKlubb(KLUBB, "sara");
+  const andrade = await andradeProdukter({ bolag: "craft", clubId: KLUBB });
+  assert.deepEqual(andrade.map((a) => [a.id, a.falt]), [[p.id, ["farger"]]]);
+  assert.deepEqual(await andradeProdukter({ bolag: "merch-mechanics" }), [], "ett annat bolag ser dem inte");
+  assert.equal((await gorOm([p.id], "merch-mechanics")).gjorda, 0, "och kan inte göra om dem");
+
+  const r = await gorOm([p.id], "craft");
+  assert.deepEqual([r.gjorda, r.stoppade.length, r.hoppade], [1, 0, 0]);
+  const [efter] = await listClubProducts({ bolag: "craft", clubId: KLUBB });
+  const s = plagg(efter);
+  assert.equal(efter.id, p.id);
+  assert.deepEqual([efter.status, efter.priceSek, efter.customPrice, s.product.garment, s.print.zone, s.print.justering?.skala], ["publicerad", 444, true, farg, plagg(vald).print.zone, 0.8]);
+  assert.ok((await andelIPdf((await tryckfil(s)).pdf, "#E4572E")) > 0.02, `den nya färgen i tryckfilen (plagget ${s.product.garment})`);
+  assert.deepEqual(await andradeProdukter({ bolag: "craft" }), []);
+});
+
+test("ett rättat smeknamn: varianten görs om med det nya och den gamla tas ur shoppen", async (t) => {
+  const { andradeProdukter, gorOm } = await import("@/lib/poc/gorOm");
+  const { listClubProducts } = await import("@/lib/poc/store");
+  const k = await laggTillKlubb({ namn: "SV Beispielstadt", land: "DE", smeknamn: "Die Prob", farger: ["#1B4F9C", "#F2C230"] }, "johan");
+  await laggMarke(k.id, SKOLD(), "image/svg+xml", JA);
+  await godkannKlubb(k.id, "sara");
+  const d = await design();
+  const u = await utkast(d, k.id, { variants: { [k.id]: [{ main: { from: "smeknamn" }, sub: { from: "mall" } }] } });
+  if (!u) return t.skip("New Waves sortiment finns inte här");
+  const [p] = await upsertClubProducts([{ ...u, status: "publicerad" }]);
+  assert.match(p.title, /Die Prob$/);
+  await sparaKlubb(k.id, { smeknamn: "Die Probe" }, "johan");
+  await godkannKlubb(k.id, "sara");
+  assert.deepEqual((await andradeProdukter({ bolag: "craft" })).map((a) => a.falt), [["smeknamn"]]);
+  assert.equal((await gorOm([p.id], "craft")).gjorda, 1);
+  const alla = await listClubProducts({ bolag: "craft", clubId: k.id });
+  assert.deepEqual(alla.map((x) => [x.title.split(" – ")[1], x.status]).sort(), [["Die Prob", "borttagen"], ["Die Probe", "publicerad"]]);
+});
+
+test("en flyttad tryckyta stannar på sin sida när produkten görs om", async () => {
+  const { valetForYta } = await import("@/lib/nwg/val");
+  assert.deepEqual(["brost", "vanster", "vanster-rek", "hoger", "hoger-rek", "rygg", "arm", "arm-hoger"].map(valetForYta), ["mitt", "vanster", "vanster", "vanster", "vanster", "rygg", "arm", "arm"]);
+});

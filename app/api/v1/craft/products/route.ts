@@ -5,6 +5,7 @@ import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
+import { andradeProdukter, faltText } from "@/lib/poc/gorOm";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, listClubProducts, listDesigns, orderCounts, upsertClubProducts } from "@/lib/poc/store";
 import { shopProductView } from "./view";
@@ -27,7 +28,9 @@ export async function GET(req: Request) {
     const [products, designs] = await Promise.all([listClubProducts({ clubId: clubId.data, bolag }), listDesigns(bolag)]);
     const byId = new Map(designs.map((d) => [d.id, d]));
     const orders = await orderCounts(products.map((p) => p.id));
-    return Response.json({ products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)) });
+    // Produkter som skapades med äldre uppgifter än de som nu är godkända i klubbregistret (lib/poc/gorOm.ts).
+    const andrade = await andradeProdukter({ bolag, clubId: clubId.data });
+    return Response.json({ products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)), andrade: { ids: andrade.map((a) => a.id), vad: faltText([...new Set(andrade.flatMap((a) => a.falt))]) } });
   } catch (e) {
     console.error("craft/products", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte läsa klubbens produkter." }, { status: 500 });

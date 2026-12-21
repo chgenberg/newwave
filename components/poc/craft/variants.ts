@@ -34,7 +34,7 @@ export type VariantTexts = { main?: string; sub?: string };
 
 /** Det ur klubbregistret som varianterna hämtar sina texter från. */
 /** `nickname`: klubbens godkända smeknamn ur klubbregistret (lib/register), när det finns. */
-export type ClubFacts = { name: string; municipality?: string; sport?: string; founded?: number; nickname?: string };
+export type ClubFacts = { name: string; municipality?: string; sport?: string; founded?: number; nickname?: string; /** Klubbens godkända förkortning i registret; annars räknas den ut ur namnet. */ shortName?: string };
 
 /** Lika långt som wordmarkens egna namn (lib/newwave/wordmark/spec.ts). */
 export const MAX_TEXT = 30;
@@ -75,7 +75,7 @@ export function resolveText(c: TextChoice, club: ClubFacts): string | undefined 
       case "namn":
         return club.name;
       case "kortnamn":
-        return kortnamn(club.name);
+        return club.shortName || kortnamn(club.name);
       case "smeknamn":
         return club.nickname ?? "";
       case "ort":
