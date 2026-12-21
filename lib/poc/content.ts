@@ -1262,7 +1262,7 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
     const photoW = Math.round(area.w * 0.56);
     svg += `<clipPath id="foto"><rect x="${area.x}" y="${area.y}" width="${photoW}" height="${area.h}" rx="28"/></clipPath>`;
     svg += `<image xlink:href="${await cover(a.scenes[0], photoW * 2, area.h * 2, 0.3)}" x="${area.x}" y="${area.y}" width="${photoW}" height="${area.h}" clip-path="url(#foto)"/>`;
-    const ai = await aiEtikett(a, 38, photoW - 40);
+    const ai = await aiEtikett(a, 44, photoW - 40);
     if (ai) svg += pa(ai, area.x + 20, area.y + area.h - 20 - ai.h);
     const rest = { x: area.x + photoW + 28, y: area.y, w: area.w - photoW - 28, h: area.h };
     const list = a.mockups.slice(0, 2);
@@ -1395,7 +1395,7 @@ async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
 }
 
 /** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". 5: AI-märkningen i bilden, och inget pris när det saknas. */
-const MEDIA_VERSION = 5;
+const MEDIA_VERSION = 6;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 
 /** Ritar en bild en gång per innehåll och sparar den på disk. `innehall` är allt som syns i den utöver utkastet. */

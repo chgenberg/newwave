@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { PathCommand } from "opentype.js";
 import sharp from "sharp";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { EU_IKON, type EuIkon, ikonBredd, ikonFil } from "./ikoner";
@@ -36,6 +37,19 @@ function ikonBild(ikon: EuIkon, farg: "svart" | "vit"): Promise<string> {
 
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
+/** Texten som bana ur typsnittsfilen, med talen åtskilda (som i lib/poc/content.ts): opentypes egen packade form läses inte rätt av alla. */
+const bana = (c: PathCommand[]) => {
+  const r = (v: number) => (Math.round(v * 100) / 100).toString();
+  return c
+    .map((k) => {
+      if (k.type === "M" || k.type === "L") return `${k.type}${r(k.x)} ${r(k.y)}`;
+      if (k.type === "C") return `C${r(k.x1)} ${r(k.y1)} ${r(k.x2)} ${r(k.y2)} ${r(k.x)} ${r(k.y)}`;
+      if (k.type === "Q") return `Q${r(k.x1)} ${r(k.y1)} ${r(k.x)} ${r(k.y)}`;
+      return "Z";
+    })
+    .join("");
+};
+
 export type Etikett = { svg: string; w: number; h: number };
 
 /**
@@ -53,7 +67,7 @@ export async function etikett(m: Markning, typ: AiTyp, h: number, maxW = Infinit
   const w = kant + ikonW + luft + textW + h * 0.42;
   if (w > maxW) return etikett(m, typ, h * Math.max(0.3, (maxW / w) * 0.995), Infinity);
   const cap = -font.getPath("H", 0, 0, size).getBoundingBox().y1 || size * 0.7;
-  const d = font.getPath(m.text, 0, 0, size, { letterSpacing: 0.02 }).toPathData(2);
+  const d = bana(font.getPath(m.text, 0, 0, size, { letterSpacing: 0.02 }).commands);
   const svg =
     `<rect width="${n1(w)}" height="${n1(h)}" rx="${n1(h / 2)}" fill="#111111" fill-opacity="0.82"/>` +
     (m.ikon ? `<image xlink:href="${await ikonBild(ikon, "vit")}" x="${n1(kant)}" y="${n1((h - ikonH) / 2)}" width="${n1(ikonW)}" height="${n1(ikonH)}" preserveAspectRatio="none"/>` : "") +
