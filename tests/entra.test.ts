@@ -145,3 +145,20 @@ test("ett id-token med fel nonce avvisas", async () => {
   nonces.set(tillbaka.searchParams.get("code")!, "fel-nonce");
   assert.deepEqual(await entraSvar(NYCKEL, tillbaka, tillstand, SVARSADRESS), { ok: false, fel: "svar" });
 });
+
+test("den första administratören kommer in från Microsoft utan roll och utan inbjudan", async () => {
+  process.env.FORSTA_ADMIN = "forsta@exempel.se:craft";
+  try {
+    const { tillbaka, tillstand } = await logga({ sub: "sub-forsta", email: "forsta@exempel.se", name: "Första" });
+    const ut = await entraSvar(NYCKEL, tillbaka, tillstand, SVARSADRESS);
+    assert.ok(ut.ok);
+    assert.deepEqual(
+      ut.memberships.map((m) => [m.companyId, m.role, m.source]),
+      [["craft", "admin", "manuell"]],
+    );
+    const andra = await logga({ sub: "sub-annan", email: "annan@exempel.se", name: "Annan" });
+    assert.deepEqual(await entraSvar(NYCKEL, andra.tillbaka, andra.tillstand, SVARSADRESS), { ok: false, fel: "ingen-roll" });
+  } finally {
+    delete process.env.FORSTA_ADMIN;
+  }
+});

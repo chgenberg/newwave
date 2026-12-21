@@ -1,33 +1,46 @@
+import { redirect } from "next/navigation";
 import { requireRole, roleFromRequest } from "@/lib/poc/auth";
 import { CRAFT } from "./bolag";
-import type { Behorighet, Roll } from "./roller";
-import { behorighetFran, inloggad, inloggningFran, kravBehorighet } from "./session";
+import { arKlubbsparr, type Behorighet, BEHORIGHETER, type Roll } from "./roller";
+import { behorighetFran, type IBolag, inloggad, inloggningFran, kravBehorighet, type Krav, PORTAL } from "./session";
 
 /**
- * Vem som får göra något som kräver en behörighet, i båda lägena: med personliga konton (lib/konto) gäller rollens
- * behörighet i det valda bolaget; utan konto (Crafts gemensamma lösenord, innan KONTON=pa) gäller Crafts inloggning,
- * som förut, och då arbetar man i Craft.
+ * Vem som får göra något som kräver en behörighet, i båda lägena: med personliga konton (lib/konto) gäller användarens
+ * behörigheter i det valda bolaget (rollens, med det administratören har ändrat för personen); utan konto (Crafts
+ * gemensamma lösenord, innan KONTON=pa) gäller Crafts inloggning, som förut, och då arbetar man i Craft.
  */
-/** `roll` är null utan konto (Crafts gemensamma lösenord), som räknas som Crafts personal. */
-export type Behorig = { userId: string; companyId: string; namn: string; roll: Roll | null };
+/** `roll` är null utan konto (Crafts gemensamma lösenord), som räknas som Crafts personal med alla behörigheter. */
+export type Behorig = { userId: string; companyId: string; namn: string; roll: Roll | null; behorigheter: readonly Behorighet[] };
+
+const fran = (inne: IBolag): Behorig => ({ userId: inne.user.id, companyId: inne.company.id, namn: inne.user.name || inne.user.email, roll: inne.role, behorigheter: inne.behorigheter });
+const GEMENSAM: Behorig = { userId: "craft", companyId: CRAFT, namn: "Craft", roll: null, behorigheter: BEHORIGHETER };
+
+/** Får den behörige också det här? För knappar och fält på en sida som kräver något annat. */
+export const far = (v: Pick<Behorig, "behorigheter">, b: Behorighet) => v.behorigheter.includes(b);
 
 /** För serversidor och serveråtgärder: den behörige, annars till inloggningen eller sidan om behörighet. */
-export async function behorig(b: Behorighet, till: string): Promise<Behorig> {
-  if (await inloggad()) {
-    const inne = await kravBehorighet(b, till);
-    return { userId: inne.user.id, companyId: inne.company.id, namn: inne.user.name || inne.user.email, roll: inne.role };
-  }
+export async function behorig(b: Krav, till: string): Promise<Behorig> {
+  if (await inloggad()) return fran(await kravBehorighet(b, till));
   await requireRole("craft", till);
-  return { userId: "craft", companyId: CRAFT, namn: "Craft", roll: null };
+  return GEMENSAM;
+}
+
+/**
+ * Som `behorig`, för Crafts sidor som bara personalen ska nå: den med klubbspärr (säljare, partner, klubb) skickas till
+ * portalen. Kontrollen står i sidan och inte bara i layouten, som inte körs om vid varje sidbyte.
+ */
+export async function behorigPersonal(b: Krav, till: string): Promise<Behorig> {
+  if (arKlubbsparr((await inloggad())?.role)) redirect(PORTAL);
+  return behorig(b, till);
 }
 
 /** För routes: den behörige, eller null (svara då 401 eller 403). */
-export async function behorigFran(req: Request, b: Behorighet): Promise<Behorig | null> {
+export async function behorigFran(req: Request, b: Krav): Promise<Behorig | null> {
   if (await inloggningFran(req)) {
     const inne = await behorighetFran(req, b);
-    return inne ? { userId: inne.user.id, companyId: inne.company.id, namn: inne.user.name || inne.user.email, roll: inne.role } : null;
+    return inne ? fran(inne) : null;
   }
-  return (await roleFromRequest(req, "craft")) ? { userId: "craft", companyId: CRAFT, namn: "Craft", roll: null } : null;
+  return (await roleFromRequest(req, "craft")) ? GEMENSAM : null;
 }
 
 /**

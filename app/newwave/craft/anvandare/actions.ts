@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { isAiFunktion, sattAiFunktion, sattAiLage, sattMarkning } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
-import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
-import { isRoll, type Roll } from "@/lib/konto/roller";
-import { HEM, kravBehorighet } from "@/lib/konto/session";
+import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
+import { isKundTyp, kund, sattKund, sparaKund, taBortKund } from "@/lib/konto/kund";
+import { isRatt, isRoll, type Roll } from "@/lib/konto/roller";
+import { hemFor, kravBehorighet } from "@/lib/konto/session";
 import { SITE } from "@/lib/newwave/site";
 
 const SIDA = "/newwave/craft/anvandare";
@@ -29,8 +30,12 @@ export async function bjudIn(_prev: Svar, form: FormData): Promise<Svar> {
   if (!giltigEpost(epost)) return { fel: "Skriv en e-postadress." };
   if (!isRoll(roll)) return { fel: "Välj en roll." };
   const user = await skapaAnvandare({ email: epost, name: namn });
+  if (await sistaAdmin(inne.company.id, user.id, roll)) return { fel: "Bolaget måste ha minst en administratör." };
   await sattRoll(user.id, inne.company.id, roll, "manuell");
-  const nyckel = await skapaLank(user.id, HEM, INBJUDAN_TTL_MS);
+  // Företaget för en partner eller klubb: bara en kund av samma slag i bolaget.
+  const foretag = await kund(String(form.get("kund") ?? ""), inne.company.id);
+  if (foretag?.typ === roll) await sattKund(user.id, inne.company.id, foretag.id);
+  const nyckel = await skapaLank(user.id, hemFor(roll), INBJUDAN_TTL_MS);
   const url = `${SITE}/konto/lank?${new URLSearchParams({ nyckel })}`;
   const res = await skicka(inbjudan(user.email, url, inne.company.name, inne.user.name || inne.user.email));
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "inbjudan", target: user.id, detail: { roll, skickad: res.sent } });
@@ -49,6 +54,8 @@ export async function andraRoll(_prev: Svar, form: FormData): Promise<Svar> {
   if (!ar) return { fel: "Användaren finns inte i bolaget." };
   if (await sistaAdmin(inne.company.id, userId, roll)) return { fel: "Bolaget måste ha minst en administratör." };
   await sattRoll(userId, inne.company.id, roll, "manuell");
+  // Ett företag hör ihop med rollen: en partner som blir säljare lämnar partnerns företag.
+  if (ar.role !== roll) await sattKund(userId, inne.company.id, null);
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "roll", target: userId, detail: { fran: ar.role, till: roll } });
   revalidatePath(SIDA);
   return { ok: "Rollen är ändrad." };
@@ -87,16 +94,76 @@ export async function taBortEntra(_prev: Svar, form: FormData): Promise<Svar> {
   return { ok: "Kopplingen är borttagen." };
 }
 
+/** En rättighet av eller på för en person, utöver rollen (lib/konto/roller.ts RATTER). */
+export async function sattRattighet(userId: string, ratt: string, pa: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  if (!isRatt(ratt) || !(await sattRatt(String(userId), inne.company.id, ratt, pa === true, inne.user.id))) return { fel: "Det går inte att ändra för rollen." };
+  await logga({ userId: inne.user.id, companyId: inne.company.id, action: "rattighet", target: String(userId), detail: { ratt, pa: pa === true } });
+  revalidatePath(SIDA);
+  return { ok: "Sparat." };
+}
+
+const KLUBB_ID = /^[a-z0-9-]{1,80}$/;
+const klubbarna = (form: FormData) =>
+  form
+    .getAll("klubb")
+    .map(String)
+    .filter((c) => KLUBB_ID.test(c))
+    .slice(0, 2000);
+
+/** Skapar eller ändrar en kund (partner eller klubb som företag) med sina klubbar och användare. */
+export async function sparaKunden(_prev: Svar, form: FormData): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const id = String(form.get("id") ?? "") || null;
+  const typ = form.get("typ");
+  const namn = String(form.get("namn") ?? "").trim();
+  if (!isKundTyp(typ)) return { fel: "Välj partner eller klubb." };
+  if (!namn) return { fel: "Skriv ett namn." };
+  const fore = id ? await kund(id, inne.company.id) : null;
+  if (id && !fore) return { fel: "Kunden finns inte." };
+  const sparad = await sparaKund({ id, companyId: inne.company.id, typ, namn, klubbar: klubbarna(form), av: inne.user.id });
+  if (!sparad) return { fel: "Det finns redan en kund med det namnet." };
+  // Bara användare i bolaget med samma slags roll som kunden.
+  const passar = new Set((await bolagetsAnvandare(inne.company.id)).filter((u) => u.role === typ).map((u) => u.id));
+  const valda = new Set(form.getAll("person").map(String).filter((p) => passar.has(p)));
+  for (const p of valda) await sattKund(p, inne.company.id, sparad.id);
+  for (const p of sparad.anvandare) if (!valda.has(p)) await sattKund(p, inne.company.id, null);
+  await logga({ userId: inne.user.id, companyId: inne.company.id, action: "kund", target: sparad.id, detail: { namn, typ, klubbar: sparad.klubbar.length, anvandare: valda.size } });
+  revalidatePath(SIDA);
+  return { ok: `${namn} är sparad.` };
+}
+
+export async function raderaKund(_prev: Svar, form: FormData): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const k = await kund(String(form.get("id") ?? ""), inne.company.id);
+  if (!k) return { fel: "Kunden finns inte." };
+  await taBortKund(k.id, inne.company.id);
+  await logga({ userId: inne.user.id, companyId: inne.company.id, action: "kund-borttagen", target: k.id, detail: { namn: k.namn } });
+  revalidatePath(SIDA);
+  return { ok: `${k.namn} är borttagen.` };
+}
+
+/** Kopplar en användare till sitt företag, eller från det. */
+export async function kopplaKund(_prev: Svar, form: FormData): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const userId = String(form.get("anvandare") ?? "");
+  const ar = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === userId);
+  if (!ar) return { fel: "Användaren finns inte i bolaget." };
+  const id = String(form.get("kund") ?? "");
+  const k = id ? await kund(id, inne.company.id) : null;
+  if (id && (!k || k.typ !== ar.role)) return { fel: "Kunden passar inte användarens roll." };
+  await sattKund(userId, inne.company.id, k?.id ?? null);
+  await logga({ userId: inne.user.id, companyId: inne.company.id, action: "kund-anvandare", target: userId, detail: { kund: k?.namn ?? null } });
+  revalidatePath(SIDA);
+  return { ok: "Sparat." };
+}
+
 /** Klubbarna en säljare, partner eller klubbanvändare når (lib/konto/roller.ts KLUBBSPARR). */
 export async function sattKlubbar(_prev: Svar, form: FormData): Promise<Svar> {
   const inne = await kravBehorighet("anvandare", SIDA);
   const userId = String(form.get("anvandare") ?? "");
   if (!(await bolagetsAnvandare(inne.company.id)).some((u) => u.id === userId)) return { fel: "Användaren finns inte i bolaget." };
-  const klubbar = form
-    .getAll("klubb")
-    .map(String)
-    .filter((c) => /^[a-z0-9-]{1,80}$/.test(c))
-    .slice(0, 2000);
+  const klubbar = klubbarna(form);
   await sattAnvandarensKlubbar(userId, inne.company.id, klubbar);
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "klubbar", target: userId, detail: { antal: klubbar.length } });
   revalidatePath(SIDA);

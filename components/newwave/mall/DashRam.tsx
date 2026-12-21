@@ -20,7 +20,8 @@ type Props = {
   home: string;
   overview?: string[];
   label: string;
-  cta: { href: string; label: string; icon?: string };
+  /** Huvudknappen. Utan den visas ingen (läsaren har inget att skapa). */
+  cta?: { href: string; label: string; icon?: string };
   /** Tysta knappar bredvid huvudknappen, t.ex. Demo. */
   tysta?: { href: string; label: string }[];
   konto?: KontoInfo;
@@ -179,9 +180,11 @@ export function DashRam({ marke, meny, base, home, overview = [], label, cta, ty
           <button type="button" className="m-ram-sokknapp" aria-label="Sök och hoppa" onClick={() => setSok(true)}>
             <SokIkon />
           </button>
-          <Link href={cta.href} className="m-ram-huvud-cta" aria-label={cta.label}>
-            <Icon name={cta.icon ?? "plus"} className="h-[17px] w-[17px]" />
-          </Link>
+          {cta ? (
+            <Link href={cta.href} className="m-ram-huvud-cta" aria-label={cta.label}>
+              <Icon name={cta.icon ?? "plus"} className="h-[17px] w-[17px]" />
+            </Link>
+          ) : null}
           <button type="button" className="m-ram-menyknapp" aria-expanded={mobil} onClick={() => setMobil(true)}>
             <span className="m-ram-streck" aria-hidden />
             Meny
@@ -251,10 +254,12 @@ export function DashRam({ marke, meny, base, home, overview = [], label, cta, ty
                   {t.label}
                 </Link>
               ))}
-              <Link href={cta.href} className="m-pill" aria-label={cta.label}>
-                <Icon name={cta.icon ?? "plus"} className="h-4 w-4" />
-                <span className="m-ram-cta-text">{cta.label}</span>
-              </Link>
+              {cta ? (
+                <Link href={cta.href} className="m-pill" aria-label={cta.label}>
+                  <Icon name={cta.icon ?? "plus"} className="h-4 w-4" />
+                  <span className="m-ram-cta-text">{cta.label}</span>
+                </Link>
+              ) : null}
             </div>
           </div>
           {children}

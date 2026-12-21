@@ -3,11 +3,13 @@ import type { Metadata } from "next";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { entraFinns } from "@/lib/konto/entra";
 import { klubbarMedSortiment } from "@/lib/b2b/order";
+import { klubbarnasNamn } from "@/lib/konto/klubbsok";
+import { kunder as hamtaKunder, KUNDTYP_NAMN } from "@/lib/konto/kund";
 import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
-import { arKlubbsparr, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
+import { arKlubbsparr, harRatt, justerbara, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER, rollensRatt } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
 import { AI_FUNKTIONER, type AiFunktion, aiLage } from "@/lib/ai/lage";
-import { AiBrytare, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
+import { AiBrytare, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, KundRuta, Rattigheter, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -28,6 +30,11 @@ const HANDELSE: Record<string, string> = {
   entra: "kopplade en roll från Microsoft",
   "entra-borttagen": "tog bort en koppling från Microsoft",
   klubbar: "kopplade klubbar till en användare",
+  forsta_admin: "blev bolagets första administratör",
+  rattighet: "ändrade en rättighet",
+  kund: "sparade en kund",
+  "kund-borttagen": "tog bort en kund",
+  "kund-anvandare": "ändrade en användares företag",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
 };
@@ -39,20 +46,20 @@ export default async function Anvandare() {
   const [alla, kopplingar, handelser, ai] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage()]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
   const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
-  // Säljare, partner och klubbanvändare når bara sina klubbar: deras klubbar, och bolagets klubbar att välja bland.
-  const sparrade = alla.filter((u) => arKlubbsparr(u.role));
-  const [deras, bolagets] = await Promise.all([Promise.all(sparrade.map(async (u) => [u.id, await anvandarensKlubbar(u.id, inne.company.id)] as const)), sparrade.length ? klubbarMedSortiment(inne.company.id) : []]);
-  const klubbarFor = new Map(deras);
-  const valbara = (id: string) => {
-    const k = new Map(bolagets.map((b) => [b.id, { id: b.id, namn: b.namn }]));
-    for (const c of klubbarFor.get(id) ?? []) if (!k.has(c)) k.set(c, { id: c, namn: c });
-    return [...k.values()];
-  };
+  // Säljare, partner och klubbanvändare når bara sina klubbar: de egna, eller företagets när de hör till en kund.
+  const kunder = await hamtaKunder(inne.company.id);
+  const foretag = new Map(kunder.flatMap((k) => k.anvandare.map((u) => [u, k] as const)));
+  const egnaKlubbar = new Map(await Promise.all(alla.filter((u) => arKlubbsparr(u.role) && !foretag.has(u.id)).map(async (u) => [u.id, await anvandarensKlubbar(u.id, inne.company.id)] as const)));
+  const forslag = egnaKlubbar.size ? (await klubbarMedSortiment(inne.company.id)).map((k) => ({ id: k.id, namn: k.namn, ort: "" })) : [];
+  const klubb = await klubbarnasNamn(inne.company.id, [...[...egnaKlubbar.values()].flat(), ...kunder.flatMap((k) => k.klubbar)]);
+  const namngivna = (ids: string[]) => ids.map((id) => klubb.get(id)!);
+  const kundval = kunder.map((k) => ({ id: k.id, namn: k.namn, typ: k.typ }));
+  const personer = alla.map((u) => ({ id: u.id, namn: u.name || u.email, roll: u.role }));
 
   return (
     <div className="m-sida">
       <Sidhuvud oga="Inställningar" titel="Användare">
-        <Inbjudan />
+        <Inbjudan kunder={kundval} />
       </Sidhuvud>
 
       <Kort rubrik="I bolaget" slut={<span className="m-antal">{alla.length}</span>}>
@@ -72,7 +79,18 @@ export default async function Anvandare() {
               <div className="col-start-1 row-start-2 flex max-w-[260px] flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1">
                 <RollVal anvandare={u.id} roll={u.role} lasning={u.source === "entra"} />
                 {u.source === "entra" ? <span className="m-marke m-bla">Microsoft</span> : null}
-                {arKlubbsparr(u.role) ? <KlubbVal anvandare={u.id} namn={u.name || u.email} valda={klubbarFor.get(u.id) ?? []} klubbar={valbara(u.id)} /> : null}
+                {foretag.has(u.id) ? <span className="m-marke max-w-full truncate">{foretag.get(u.id)!.namn}</span> : null}
+                {egnaKlubbar.has(u.id) ? <KlubbVal anvandare={u.id} namn={u.name || u.email} valda={namngivna(egnaKlubbar.get(u.id)!)} forslag={forslag} /> : null}
+                <Rattigheter
+                  key={u.role}
+                  anvandare={u.id}
+                  namn={u.name || u.email}
+                  roll={u.role}
+                  pa={justerbara(u.role).filter((r) => harRatt(u.behorigheter, r))}
+                  andrade={justerbara(u.role).filter((r) => harRatt(u.behorigheter, r) !== rollensRatt(u.role, r)).length}
+                  kunder={kundval}
+                  kund={foretag.get(u.id)?.id}
+                />
                 {u.status === "avstangd" ? <span className="m-marke m-rod">Avstängd</span> : null}
               </div>
               <span className="m-dam hidden sm:col-start-3 sm:row-start-1 sm:block">{datum(u.lastLoginAt)}</span>
@@ -80,6 +98,26 @@ export default async function Anvandare() {
             </li>
           ))}
         </ul>
+      </Kort>
+
+      <Kort rubrik="Kunder" slut={<KundRuta personer={personer} />}>
+        {kunder.length ? (
+          <ul>
+            {kunder.map((k) => (
+              <li key={k.id} className="m-rad grid-cols-[minmax(0,1fr)_auto]">
+                <span className="min-w-0">
+                  <span className="block truncate font-semibold">{k.namn}</span>
+                  <span className="m-dam block truncate">
+                    {KUNDTYP_NAMN[k.typ]} · {k.klubbar.length === 1 ? namngivna(k.klubbar)[0].namn : `${k.klubbar.length} klubbar`} · {k.anvandare.length} användare
+                  </span>
+                </span>
+                <KundRuta kund={{ id: k.id, typ: k.typ, namn: k.namn, klubbar: namngivna(k.klubbar), anvandare: k.anvandare }} personer={personer} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="m-tomt">Inga kunder än.</p>
+        )}
       </Kort>
 
       <div className="grid gap-[14px] lg:grid-cols-2">

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { KontoKort, knapp, knappLjus, ledtext, oga, rubrik } from "@/components/konto/KontoKort";
-import { kan, ROLL_NAMN } from "@/lib/konto/roller";
-import { HEM, inloggad, loginSida } from "@/lib/konto/session";
+import { ROLL_NAMN } from "@/lib/konto/roller";
+import { har, hemFor, inloggad, loginSida } from "@/lib/konto/session";
 import { loggaUt, valjBolag } from "./actions";
 
 export const metadata: Metadata = { title: "Ditt konto · Next Wave", robots: { index: false } };
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Ditt konto · Next Wave", robots: { 
 export default async function Konto() {
   const inne = await inloggad();
   if (!inne) redirect(loginSida("/konto"));
-  const admin = kan(inne.role, "anvandare");
+  const admin = har(inne, "anvandare");
   return (
     <KontoKort>
       <p className={oga}>Konto</p>
@@ -52,7 +52,7 @@ export default async function Konto() {
 
       <div className="mt-2 grid gap-2.5">
         {inne.company ? (
-          <Link href={HEM} className={knapp}>
+          <Link href={hemFor(inne.role, inne.behorigheter)} className={knapp}>
             Till {inne.company.name}
           </Link>
         ) : null}

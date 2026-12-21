@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { type Bolag, type Inloggning, inloggning } from "./repo";
-import { arKlubbsparr, arPersonal, type Behorighet, kan, type Roll } from "./roller";
+import { arKlubbsparr, arPersonal, arPersonalMed, type Behorighet, type Roll } from "./roller";
 import { KAKA, kontoNyckel } from "./kaka";
 import { lasSessionskaka, sessionskaka } from "./token";
 
@@ -22,8 +22,17 @@ export const HEM = "/newwave/craft";
 /** Portalen för säljare, partner och klubbanvändare (roller med klubbspärr): bara deras klubbar. */
 export const PORTAL = "/portal";
 
-/** Startsidan för en roll i bolaget: portalen för den med klubbspärr, annars dashboarden. */
-export const hemFor = (roll: Roll | null | undefined) => (arKlubbsparr(roll) ? PORTAL : HEM);
+/** Startsidan för den som inte arbetar i klubbflödet (läsaren): översikten. */
+export const OVERSIKT = "/newwave/craft/oversikt";
+
+/**
+ * Startsidan för en roll i bolaget: portalen för den med klubbspärr, översikten för läsaren och annars dashboarden.
+ * `egna` är personens behörigheter när de skiljer sig från rollens.
+ */
+export function hemFor(roll: Roll | null | undefined, egna?: readonly Behorighet[]) {
+  if (arKlubbsparr(roll)) return PORTAL;
+  return !roll || (egna ? arPersonalMed(egna) : arPersonal(roll)) ? HEM : OVERSIKT;
+}
 
 const PROD = process.env.NODE_ENV === "production";
 
@@ -76,7 +85,8 @@ export const valjBolagSida = (till?: string | null) => med(VALJ_BOLAG, till);
 export function efterInloggning(inne: Pick<Inloggning, "company" | "memberships">, till: string | null) {
   if (!inne.memberships.length) return INGEN_BEHORIGHET;
   if (!inne.company) return valjBolagSida(till);
-  return intern(till) ?? hemFor(inne.memberships.find((m) => m.companyId === inne.company?.id)?.role);
+  const m = inne.memberships.find((x) => x.companyId === inne.company?.id);
+  return intern(till) ?? hemFor(m?.role, m?.behorigheter);
 }
 
 export type IBolag = Inloggning & { company: Bolag; role: Roll };
@@ -90,10 +100,17 @@ export async function kravInloggning(till: string): Promise<IBolag> {
   return inne as IBolag;
 }
 
-/** För serversidor: som `kravInloggning`, och rollen ska ge behörigheten. */
-export async function kravBehorighet(b: Behorighet, till: string): Promise<IBolag> {
+/** Vad som krävs: en behörighet, eller någon av flera. */
+export type Krav = Behorighet | readonly Behorighet[];
+const lista = (b: Krav): readonly Behorighet[] => (typeof b === "string" ? [b] : b);
+
+/** Har användaren behörigheten i det valda bolaget? Rollens, med det administratören har ändrat för personen. */
+export const har = (inne: Pick<Inloggning, "behorigheter"> | null | undefined, b: Krav) => Boolean(inne && lista(b).some((x) => inne.behorigheter.includes(x)));
+
+/** För serversidor: som `kravInloggning`, och användaren ska ha behörigheten (eller någon av flera). */
+export async function kravBehorighet(b: Krav, till: string): Promise<IBolag> {
   const inne = await kravInloggning(till);
-  if (!kan(inne.role, b)) redirect(`${INGEN_BEHORIGHET}?${new URLSearchParams({ behov: b })}`);
+  if (!har(inne, b)) redirect(`${INGEN_BEHORIGHET}?${new URLSearchParams({ behov: lista(b)[0] })}`);
   return inne;
 }
 
@@ -110,10 +127,10 @@ export async function inloggningFran(req: Request): Promise<Inloggning | null> {
 }
 
 /** För routes: inloggningen om användaren har ett valt bolag och behörigheten, annars null. */
-export async function behorighetFran(req: Request, b: Behorighet): Promise<IBolag | null> {
+export async function behorighetFran(req: Request, b: Krav): Promise<IBolag | null> {
   const inne = await inloggningFran(req);
-  return inne?.company && kan(inne.role, b) ? (inne as IBolag) : null;
+  return inne?.company && har(inne, b) ? (inne as IBolag) : null;
 }
 
 /** Personal i det valda bolaget, alltså det som den gamla rollen "craft" gav. */
-export const personal = (inne: Inloggning | null): inne is IBolag => Boolean(inne?.company && arPersonal(inne.role));
+export const personal = (inne: Inloggning | null): inne is IBolag => Boolean(inne?.company && arPersonalMed(inne.behorigheter));

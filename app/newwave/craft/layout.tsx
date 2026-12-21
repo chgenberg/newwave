@@ -2,8 +2,8 @@ import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
 import { redirect } from "next/navigation";
-import { arKlubbsparr, kan } from "@/lib/konto/roller";
-import { inloggad, PORTAL } from "@/lib/konto/session";
+import { arKlubbsparr } from "@/lib/konto/roller";
+import { har, inloggad, OVERSIKT, personal, PORTAL } from "@/lib/konto/session";
 import { craftOverview } from "@/lib/newwave/craft";
 import { demoKollektionUrl } from "@/lib/poc/demolage";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
@@ -24,25 +24,29 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   // Prisbevakningen, omvärldsbevakningen och den guidade demon (med Crafts demoklubbar) är Crafts egna.
   const craft = !inne?.company || inne.company.id === "craft";
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
-  const admin = kan(inne?.role, "anvandare");
+  const admin = har(inne, "anvandare");
   // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
-  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna") }}>{children}</BehorighetGivare>;
+  const innehall = <BehorighetGivare far={{ publicera: !inne || har(inne, "publicera"), godkanna: !inne || har(inne, "godkanna") }}>{children}</BehorighetGivare>;
+  // Läsaren ser översikten; klubbflödet är för personalen (rollerna med behörighet att skapa, godkänna eller publicera).
+  const flodet = !inne || personal(inne);
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
-  // Bulk- och B2B-beställningarna, för den som får beställa (och för Crafts lösenord).
-  const bestallningar: MenyDel[] = !inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar", "truck")] : [];
-  const register: MenyDel[] = !inne || kan(inne.role, "register") ? [v("register", "Klubbregistret", "doc")] : [];
+  // Bulk- och B2B-beställningarna, för den som får beställa, godkänna eller hantera order (och för Crafts lösenord).
+  const bestallningar: MenyDel[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [v("bestallningar", "Beställningar", "truck")] : [];
+  const register: MenyDel[] = !inne || har(inne, "register") ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
-  const bildmallar: MenyDel[] = !inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
+  const bildmallar: MenyDel[] = !inne || har(inne, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
   // Produkterna (ytor och hinder per plagg): administratören, och Crafts gemensamma inloggning som når allt.
   const produkter: MenyDel[] = !inne || admin ? [v("produkter", "Produkter", "cube")] : [];
+
+  const cta = flodet ? { href: FLODET, label: "Ny klubbkollektion" } : undefined;
 
   // Bara klubbflödet (lib/poc/urval.ts): menyn visar flödet, Crafts egna verktyg och användarna. Sidorna som flödet
   // själv leder till (ordrarna, shopparna, utskicket) nås därifrån.
   if (BARA_KLUBBFLODET) {
-    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), v("klubbkollektion", "Klubbkollektion", "layers"), ...bildmallar, ...bestallningar, ...register, ...bevakning, ...produkter, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
+    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), ...(flodet ? [v("klubbkollektion", "Klubbkollektion", "layers")] : []), ...bildmallar, ...bestallningar, ...register, ...(flodet ? bevakning : []), ...produkter, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
-        <DashShell portal="craft" base={BASE} home={FLODET} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={craft ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
+        <DashShell portal="craft" base={BASE} home={flodet ? FLODET : OVERSIKT} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={cta} demo={craft && flodet ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
           {innehall}
         </DashShell>
       </div>
@@ -53,14 +57,14 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     v("oversikt", "Översikt", "grid"),
     v("", "Klubbar", "shield"),
     ...register,
-    { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
-    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...(!inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar")] : [])] },
+    { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || har(inne, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
+    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...(bestallningar.length ? [v("bestallningar", "Beställningar")] : [])] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
     { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(!inne || admin ? [v("produkter", "Produkter")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
   ];
   return (
     <div className="nw-club nw-club--plain" style={STIL}>
-      <DashShell portal="craft" base={BASE} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} konto={konto} width={980}>
+      <DashShell portal="craft" base={BASE} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={cta} konto={konto} width={980}>
         {innehall}
       </DashShell>
     </div>

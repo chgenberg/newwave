@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { clientIp, createLimiter } from "@/lib/demoLimit";
 import { inloggningsmejl, skicka } from "@/lib/konto/epost";
-import { anvandareMedEpost, anvandLank, avslutaSession, bytBolag, giltigEpost, inloggning, logga, medlemskap, skapaLank, skapaSession } from "@/lib/konto/repo";
+import { geForstaAdmin, vantandeBolag } from "@/lib/konto/forstaAdmin";
+import { anvandareMedEpost, anvandLank, avslutaSession, bytBolag, giltigEpost, inloggning, logga, medlemskap, skapaAnvandare, skapaLank, skapaSession } from "@/lib/konto/repo";
 import { efterInloggning, hemFor, intern, LOGIN_SIDA, rensaSessionskaka, sattSessionskaka, sessionsId } from "@/lib/konto/session";
 import { SITE } from "@/lib/newwave/site";
 
@@ -28,8 +29,11 @@ export async function begarLank(_prev: LankSvar, form: FormData): Promise<LankSv
   if (!giltigEpost(epost)) return { fel: "Skriv en e-postadress." };
   const ip = clientIp(new Request("http://x", { headers: await headers() }));
   if (!perIp.take(ip).ok || !perAdress.take(epost.toLowerCase()).ok) return { fel: "För många försök. Vänta en stund och försök igen." };
-  const user = await anvandareMedEpost(epost);
-  if (!user || user.status !== "aktiv" || !(await medlemskap(user.id)).length) return { skickad: true };
+  let user = await anvandareMedEpost(epost);
+  // Den första administratören (FORSTA_ADMIN) finns inte än, eller har ingen roll, när den ber om sin första länk.
+  const forsta = (await vantandeBolag(epost)).length > 0;
+  if (!user && forsta) user = await skapaAnvandare({ email: epost });
+  if (!user || user.status !== "aktiv" || (!forsta && !(await medlemskap(user.id)).length)) return { skickad: true };
   const nyckel = await skapaLank(user.id, till);
   const url = `${SITE}/konto/lank?${new URLSearchParams({ nyckel })}`;
   const res = await skicka(inloggningsmejl(user.email, url));
@@ -42,6 +46,7 @@ export async function begarLank(_prev: LankSvar, form: FormData): Promise<LankSv
 export async function loggaInMedLank(form: FormData) {
   const lank = await anvandLank(String(form.get("nyckel") ?? ""));
   if (!lank) redirect(`/konto/lank?ogiltig=1`);
+  await geForstaAdmin(lank.userId);
   const m = await medlemskap(lank.userId);
   const company = m.length === 1 ? m[0].companyId : null;
   const s = await skapaSession(lank.userId, "lank", company);
@@ -59,7 +64,8 @@ export async function valjBolag(form: FormData) {
   const inne = await inloggning(id);
   if (!inne || !(await bytBolag(id, bolag))) redirect("/konto/valj-bolag");
   await logga({ userId: inne.user.id, companyId: bolag, action: "bolag", detail: { fran: inne.company?.id ?? null } });
-  redirect(till ?? hemFor(inne.memberships.find((m) => m.companyId === bolag)?.role));
+  const m = inne.memberships.find((x) => x.companyId === bolag);
+  redirect(till ?? hemFor(m?.role, m?.behorigheter));
 }
 
 export async function loggaUt() {

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { KONTO_SCHEMA } from "@/lib/konto/schema";
+import { RATT_SCHEMA } from "@/lib/konto/rattSchema";
 import { REGISTER_SCHEMA } from "@/lib/register/schema";
 import { MATERIAL_SCHEMA } from "./materialSchema";
 import { B2B_SCHEMA } from "@/lib/b2b/schema";
@@ -148,6 +149,7 @@ CREATE TABLE IF NOT EXISTS hub_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ${KONTO_SCHEMA}
+${RATT_SCHEMA}
 ${REGISTER_SCHEMA}
 ${MATERIAL_SCHEMA}
 ${B2B_SCHEMA}

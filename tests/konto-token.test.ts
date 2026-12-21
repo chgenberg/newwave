@@ -34,10 +34,10 @@ test("hash är stabil och döljer värdet", () => {
   assert.equal(hash("abc").length, 64);
 });
 
-test("administratören har alla behörigheter, läsaren bara rapporter", () => {
+test("administratören har alla behörigheter, läsaren bara rapporter och priser", () => {
   assert.ok(kan("admin", "anvandare"));
   assert.ok(kan("admin", "publicera"));
-  assert.deepEqual([...behorigheter("lasare")], ["rapporter"]);
+  assert.deepEqual([...behorigheter("lasare")], ["rapporter", "priser"]);
   assert.equal(kan("lasare", "design"), false);
   assert.equal(kan(null, "rapporter"), false);
 });

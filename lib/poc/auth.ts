@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { inloggad, inloggningFran, kontonKravs, loginSida, personal } from "@/lib/konto/session";
+import { INGEN_BEHORIGHET, inloggad, inloggningFran, kontonKravs, loginSida, personal } from "@/lib/konto/session";
 import type { Producer, Role, Session } from "./types";
 
 /**
@@ -172,9 +172,15 @@ export function loginPath(role: Role, next?: string) {
   return `/logga-in?${q}`;
 }
 
-/** För serversidor: skickar till inloggningen om rollen inte är inloggad. `next` är sidan att komma tillbaka till. */
+/**
+ * För serversidor: skickar till inloggningen om rollen inte är inloggad. `next` är sidan att komma tillbaka till. Den
+ * som redan är inloggad med ett konto utan personalroll (läsaren) får sidan om behörighet; inloggningen skulle bara
+ * skicka tillbaka hit igen.
+ */
 export async function requireRole(role: Role, next: string = ROLE_HOME[role]): Promise<void> {
-  if (!(await hasRole(role))) redirect(loginPath(role, next));
+  if (await hasRole(role)) return;
+  if (role === "craft" && (await inloggad())) redirect(INGEN_BEHORIGHET);
+  redirect(loginPath(role, next));
 }
 
 function cookieFrom(req: Request, name: string) {

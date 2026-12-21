@@ -47,6 +47,29 @@ i koden, i ärenden eller i chattar. Variabler i fetstil måste vara satta i pro
 | **`POC_RENSA_KEY`** | Schemats nyckel för rensningen av personuppgifter (`POST /api/v1/poc/rensa`) |
 | `POC_KUNDUPPGIFTER_MANADER` | Hur många månader kundens uppgifter sparas efter att ordern skickats eller avbrutits. Standard `12` |
 
+### Personliga konton och den första administratören
+
+| Variabel | Vad |
+| --- | --- |
+| `KONTON=pa` | Bara personliga konton gäller för personalen: Crafts gemensamma lösenord (`CRAFT_PASSWORD`) slutar fungera. Utan den fungerar båda. Stickeriet och tryckeriet loggar in som förut |
+| `KONTO_SECRET` | Signerar kontonas kaka. Utan den härleds nyckeln ur databasens adress; byts den loggas alla ut |
+| `FORSTA_ADMIN` | Den första administratören i ett bolag: en eller flera `e-post:bolag` med komma emellan, till exempel `namn@bolaget.se:craft`. Bolagen heter `craft` och `merch-mechanics` |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` | Inloggningen med Microsoft. Svarsadressen är `/konto/entra/svar` |
+| `RESEND_API_KEY`, `NW_MAIL_FROM` | Mejlen med inloggningslänkar, inbjudningar och besked om ordrar. Utan dem går inga mejl ut |
+
+Så tas kontona i drift:
+
+1. Se till att någon kan logga in: med Microsoft (`ENTRA_*`) eller med en länk i mejlet (`RESEND_API_KEY`, `NW_MAIL_FROM`).
+2. Sätt `FORSTA_ADMIN` till adressen som ska bli administratör, och låt personen logga in på `/konto/logga-in`. Den får
+   rollen Administratör i bolaget, bara om bolaget då saknar en aktiv administratör och bara en gång per adress. Det
+   står i händelseloggen (`forsta_admin`).
+3. Bjud in resten på sidan Användare: rollen, och vid behov rättigheterna för den enskilda personen.
+4. Ta bort `FORSTA_ADMIN`, och sätt `KONTON=pa` när alla har sina konton. Går något fel tas `KONTON` bort igen; då gäller
+   Crafts lösenord som förut.
+
+Den som har rollen Säljare, Partner eller Klubb når bara portalen (`/portal`) och sina egna klubbar. Andra sidor leder
+dit och andra API:er svarar 403 (`proxy.ts`), utom för den som också har demots lösenord.
+
 ### Kopplingen mot New Waves hubb
 
 | Variabel | Vad |

@@ -1,5 +1,6 @@
 import * as oidc from "openid-client";
 import { type Db, tx } from "@/lib/poc/db";
+import { geForstaAdmin, vantandeBolag } from "./forstaAdmin";
 import { anvandareMedEpost, anvandareMedIdentitet, bolagen, entraRoller, giltigEpost, kopplaIdentitet, logga, type Medlemskap, medlemskap, rollerUrEntra, skapaAnvandare, synkaEntra } from "./repo";
 import { lasSignerad, signera, slump } from "./token";
 
@@ -9,7 +10,7 @@ import { lasSignerad, signera, slump } from "./token";
  * Miljön: `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` och `ENTRA_CLIENT_SECRET`. `ENTRA_ISSUER` ersätter utfärdaren (för
  * prov mot en egen server). Rollerna kommer ur tokenets `roles` (approller, t.ex. `craft.designer`) och `groups`
  * (gruppernas id, som slås upp i `entra_roles`). Användaren skapas vid första inloggningen, men bara om Entra ger
- * en roll i något bolag; finns redan en användare med samma e-postadress (inbjuden) kopplas kontot till den.
+ * en roll i något bolag eller adressen är den första administratören (forstaAdmin.ts); finns redan en användare med samma e-postadress (inbjuden) kopplas kontot till den.
  */
 
 const PROD = process.env.NODE_ENV === "production";
@@ -104,15 +105,16 @@ export async function entraSvar(nyckel: string, aktuell: URL, kaka: string | und
       // Ingen användare skapas för den som varken är inbjuden eller får en roll från Entra.
       if (!user) {
         const roller = rollerUrEntra(varden, await entraRoller(d), (await bolagen(d)).map((b) => b.id));
-        if (!roller.size) return { ok: false, fel: "ingen-roll" };
+        if (!roller.size && !(await vantandeBolag(epost, d)).length) return { ok: false, fel: "ingen-roll" };
         user = await skapaAnvandare({ email: epost, name: namn }, d);
-      } else if (!(await medlemskap(user.id, d)).length && !rollerUrEntra(varden, await entraRoller(d), (await bolagen(d)).map((b) => b.id)).size) {
+      } else if (!(await medlemskap(user.id, d)).length && !rollerUrEntra(varden, await entraRoller(d), (await bolagen(d)).map((b) => b.id)).size && !(await vantandeBolag(user.email, d)).length) {
         return { ok: false, fel: "ingen-roll" };
       }
       await kopplaIdentitet(issuer, subject, user.id, d);
     }
     if (user.status !== "aktiv") return { ok: false, fel: "ingen-roll" };
-    const memberships = await synkaEntra(user.id, varden, d);
+    let memberships = await synkaEntra(user.id, varden, d);
+    if ((await geForstaAdmin(user.id, d)).length) memberships = await medlemskap(user.id, d);
     if (!memberships.length) return { ok: false, fel: "ingen-roll" };
     await logga({ userId: user.id, companyId: memberships.length === 1 ? memberships[0].companyId : null, action: "inloggning", detail: { via: "entra", roller: varden.length } }, d);
     return { ok: true, userId: user.id, memberships, till: t.till };

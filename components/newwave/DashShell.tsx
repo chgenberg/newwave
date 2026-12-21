@@ -21,7 +21,7 @@ type Props = {
   overview?: string[];
   badge?: number;
   badges?: Record<string, number>;
-  cta: { href: string; label: string; icon?: string };
+  cta?: { href: string; label: string; icon?: string };
   /** En knapp till samma flöde i demoläget, bredvid huvudknappen. */
   demo?: { href: string; label: string };
   /** Namnet i menyns märke, om det inte är `title` (t.ex. bolaget man arbetar i). */
