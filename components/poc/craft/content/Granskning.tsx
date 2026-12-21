@@ -59,11 +59,11 @@ export function Granskning({ designId, visa, rader, kvar, forAlla, markning }: {
           {fel}
         </p>
       ) : null}
-      <ul className={rader[0]?.text ? "grid items-start gap-[14px] lg:grid-cols-2" : "grid grid-cols-2 items-start gap-[14px] sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"}>
+      <ul className={rader[0]?.text ? "grid items-start gap-[14px] lg:grid-cols-2" : "grid grid-cols-2 items-start gap-[14px] sm:grid-cols-3 lg:grid-cols-4"}>
         {rader.map((r) => {
           const pa = !bort.has(nyckel(r));
           return (
-            <li key={nyckel(r)} className={`m-kort grid min-w-0 content-start gap-2 p-3 transition-opacity ${pa ? "" : "opacity-45"}`}>
+            <li key={nyckel(r)} className={`m-kort grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-3 transition-opacity ${pa ? "" : "opacity-45"}`}>
               {r.text ? (
                 <div className="grid max-h-[420px] gap-4 overflow-y-auto p-2">
                   {r.text.map(([rubrik, text]) => (

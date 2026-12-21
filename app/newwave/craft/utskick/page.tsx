@@ -213,11 +213,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                             {d.mail.to.length ? `${d.products.length} produkter` : <span className="text-[var(--m-danger)]">e-post saknas</span>}
                           </span>
                         </span>
-                        <span className="flex flex-wrap justify-end gap-1">
-                          {gamla.get(d.id)?.skal.length ? <span className="m-marke m-orange">Gammalt</span> : null}
-                          {d.status === "utkast" && vantar.get(d.id)?.length ? <span className="m-marke m-gul">Att godkänna</span> : null}
-                          <StatusPill draft={d} />
-                        </span>
+                        {gamla.get(d.id)?.skal.length ? <span className="m-marke m-orange">Gammalt</span> : d.status === "utkast" && vantar.get(d.id)?.length ? <span className="m-marke m-gul">Att godkänna</span> : <StatusPill draft={d} />}
                         <span className="hidden sm:block">
                           <Pil />
                         </span>

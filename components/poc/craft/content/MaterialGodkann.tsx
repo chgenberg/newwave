@@ -18,7 +18,7 @@ export function MaterialBild({ r, klubb, markning }: { r: MaterialRuta; klubb: s
   return (
     <>
       <a href={r.url} target={r.url.startsWith("#") ? undefined : "_blank"} rel="noreferrer" className={`m-bild ${r.kvot} bg-[var(--m-tint)] shadow-[inset_0_0_0_1px_var(--m-line)] ${r.bilder && r.bilder.length > 1 ? "grid-cols-2" : ""}`}>
-        {r.bilder ? r.bilder.map((b) => <img key={b} src={b} alt={r.namn} loading="lazy" />) : r.bild ? <img src={r.bild} alt={[r.namn, r.matt, klubb, ai].filter(Boolean).join(". ")} loading="lazy" /> : <span className="m-oga-utan">{r.namn}</span>}
+        {r.bilder ? r.bilder.map((b) => <img key={b} src={b} alt={r.namn} loading="lazy" />) : r.bild ? <img src={r.bild} alt={[r.namn, r.matt, klubb, ai].filter(Boolean).join(". ")} loading="lazy" className="absolute inset-0" /> : <span className="m-oga-utan">{r.namn}</span>}
       </a>
       {r.ai ? <AiMarke m={markning} plats="under" text={r.ai === "ai" ? undefined : (ai ?? undefined)} alltid /> : null}
     </>
@@ -99,7 +99,7 @@ export function MaterialGodkann({ id, designId, klubb, rutor, godkanda, andrat, 
         {rutor.map((r) => {
           const pa = inne.has(r.format);
           return (
-            <li key={r.format} className="grid min-w-0 content-start gap-2">
+            <li key={r.format} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2">
               <MaterialBild r={r} klubb={klubb} markning={markning} />
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0">

@@ -70,7 +70,7 @@ export function Produkt3D({ tre, bild, alt, className = "", start3d = false, spa
           <svg viewBox="0 0 24 24" aria-hidden className="h-4 w-4 fill-none stroke-current" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             {visa ? <path d="M4 5h16v14H4zM4 15l4.5-4.5 3.5 3.5 3-3 5 5" /> : <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9" />}
           </svg>
-          {visa ? "Foto" : "Vrid i 3D"}
+          {visa ? "Bild" : "Vrid i 3D"}
         </button>
       </div>
     </div>

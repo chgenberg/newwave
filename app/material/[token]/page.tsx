@@ -77,7 +77,7 @@ export default async function Material({ params }: { params: Promise<{ token: st
                     ) : (
                       <a href={`${bas}/${f.fil}`} target="_blank" rel="noopener" className="m-bild aspect-[4/5] bg-[var(--m-tint)]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
-                        <img src={`${bas}/${f.fil}`} alt={[f.namn, draft.clubName, f.ai === "ai" ? AI_ETIKETT : f.ai ? AI_ETIKETT_KOMPOSIT : null].filter(Boolean).join(". ")} loading="lazy" />
+                        <img src={`${bas}/${f.fil}`} alt={[f.namn, draft.clubName, f.ai === "ai" ? AI_ETIKETT : f.ai ? AI_ETIKETT_KOMPOSIT : null].filter(Boolean).join(". ")} loading="lazy" className="absolute inset-0" />
                       </a>
                     )}
                     <figcaption className="grid gap-2 px-1">
