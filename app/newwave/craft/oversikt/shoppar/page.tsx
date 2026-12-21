@@ -53,7 +53,11 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
 
   return (
     <div className="m-sida">
-      <Sidhuvud oga="Översikt" titel={atgard ? <>{atgard} {atgard === 1 ? "produkt" : "produkter"} <em>kräver åtgärd.</em></> : <>Klubbarnas <em>shoppar.</em></>} />
+      <Sidhuvud oga="Översikt" titel={atgard ? <>{atgard} {atgard === 1 ? "produkt" : "produkter"} <em>kräver åtgärd.</em></> : <>Klubbarnas <em>shoppar.</em></>}>
+        <Link href="/newwave/craft/kanaler" className="m-knapp-tyst">
+          Kanaler
+        </Link>
+      </Sidhuvud>
 
       <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
         {[

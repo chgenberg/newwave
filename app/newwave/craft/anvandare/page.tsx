@@ -30,6 +30,13 @@ const HANDELSE: Record<string, string> = {
   klubbar: "kopplade klubbar till en användare",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
+  kanal_ny: "lade till en försäljningskanal",
+  kanal_andrad: "ändrade en försäljningskanal",
+  kanal_borttagen: "tog bort en försäljningskanal",
+  kanal_nyckel: "gjorde en ny nyckel till en försäljningskanal",
+  nwg_tillval: "ändrade vad som skickas till New Wave",
+  export: "startade en export",
+  radering: "raderade material",
 };
 
 const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px]";

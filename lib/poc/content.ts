@@ -9,6 +9,7 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { envInt } from "@/lib/demoLimit";
 import { intersportPath } from "@/lib/intersport";
+import { kanaler, lankUr } from "@/lib/koppling/kanaler";
 import { readAsset } from "@/lib/newwave/asset";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { costSek, usageOf } from "@/lib/newwave/derby";
@@ -27,9 +28,10 @@ import { personFor, type Season, settingOf } from "@/lib/scarfScene";
 import { deleteFile, loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
+import { SERVER_RUBRIK, serverNyckel } from "@/lib/koppling/bildatkomst";
 import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
-import { type Bolag, getClubProduct, getDesign, listClubProducts } from "./store";
+import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
 
@@ -272,7 +274,7 @@ export type FetchCtx = { origin: string; cookie: string };
 export const fetchCtx = (req: Request): FetchCtx => ({ origin: internalOrigin(req), cookie: req.headers.get("cookie") ?? "" });
 /**
  * Samma sak för köerna på servern, som inte har någon besökares anrop att låna av: serverns egen adress och
- * sajtlösenordets kaka, uträknad ur miljön. Mockuperna kräver ingen roll, bara att man är innanför sajtlösenordet.
+ * sajtlösenordets kaka, uträknad ur miljön. Bildernas egen kontroll (lib/koppling/bildatkomst.ts) känner igen servern.
  */
 export async function internCtx(): Promise<FetchCtx> {
   const password = process.env.DEMO_PASSWORD;
@@ -290,7 +292,7 @@ export async function fetchImage(url: string, ctx: FetchCtx): Promise<Buffer | n
   if (file) return (await loadFile(file[1]))?.data ?? null;
   if (!url.startsWith("/api/") || url.startsWith("//")) return null;
   try {
-    const res = await fetch(`${ctx.origin}${url}`, { headers: ctx.cookie ? { cookie: ctx.cookie } : {}, signal: AbortSignal.timeout(90_000) });
+    const res = await fetch(`${ctx.origin}${url}`, { headers: { [SERVER_RUBRIK]: serverNyckel(), ...(ctx.cookie ? { cookie: ctx.cookie } : {}) }, signal: AbortSignal.timeout(90_000) });
     if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return null;
     return Buffer.from(await res.arrayBuffer());
   } catch (e) {
@@ -818,6 +820,7 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
     if (wanted.has(p.clubId)) byClub.set(p.clubId, [...(byClub.get(p.clubId) ?? []), p]);
   }
   const season = opts.season ?? null;
+  const shoppar = await kanaler((await designensBolag(design.id)) ?? "");
   const rows: { club: PocClub; products: DraftProduct[]; texts: ContentTexts; mail: ContentMail; shopUrl: string }[] = [];
   for (let i = 0; i < ids.length; i += 25) {
     const part = await Promise.all(
@@ -830,7 +833,8 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
         const products: DraftProduct[] = [...list]
           .sort((a, b) => order(a.sku) - order(b.sku) || a.title.localeCompare(b.title, "sv"))
           .map((p) => ({ id: p.id, sku: p.sku, title: p.title, name: inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: p.priceSek, mockupUrl: p.mockupUrl }));
-        const shopUrl = `${opts.origin}${intersportPath(clubId)}`;
+        // Adressen till klubbens shop: kanalens (lib/koppling/kanaler.ts) när en är inställd, annars sajtens egen.
+        const shopUrl = lankUr(shoppar, design.id, clubId) ?? `${opts.origin}${intersportPath(clubId)}`;
         const to = await clubEmails(club);
         // På klubbens språk (lib/sprak.ts): tyska för klubbar i Tyskland, annars svenska som förut.
         const { texts, mail } = textsFor(sprakFor(club.land), { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
@@ -1433,7 +1437,8 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   const club = await pocClub(draft.clubId);
   const look = lookOf(club?.colors ?? ["#111111", "#FFFFFF"]);
   return newsletterHtml({
-    origin: new URL(draft.shopUrl).origin,
+    // Bilderna ligger hos oss även när klubbens shop har en egen adress.
+    origin: draft.shopUrl.endsWith(intersportPath(draft.clubId)) ? new URL(draft.shopUrl).origin : SITE,
     club: { name: draft.clubName, logo: club?.logo ?? "", website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
     colors: { primary: look.stage, accent: look.accent, onAccent: look.onAccent },
     subject: draft.texts.newsletter.subject,
