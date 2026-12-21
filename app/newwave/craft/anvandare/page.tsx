@@ -142,7 +142,8 @@ export default async function Anvandare() {
           <Link className="m-knapp-tyst m-bred" href="/newwave/craft/export">
             Exportera allt
           </Link>
-          <Radera omfang={{ typ: "allt" }} etikett="Radera allt material i bolaget" />
+          <Radera omfang={{ typ: "material" }} etikett="Radera allt material i bolaget" />
+          <Radera omfang={{ typ: "allt" }} etikett="Radera allt" bekrafta={inne.company.name} />
           <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
             Ladda ner händelseloggen
           </a>

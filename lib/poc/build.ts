@@ -773,6 +773,9 @@ export async function designById(id: string): Promise<Design | null> {
   return d;
 }
 
+/** Töm minnet av designer, efter en radering. */
+export const glomDesigner = () => designs.clear();
+
 /** Den uppladdade filen, som den sparades med designen. */
 export async function designArt(design: Design): Promise<Buffer | null> {
   if (design.source.type !== "fil") return null;
