@@ -8,7 +8,13 @@ import { stang, testdatabas } from "./hjalp";
 
 /** Radering (5.3.8): torrkörningen, det som står kvar (i order, hos New Wave) och loggen. */
 
-before(testdatabas);
+before(async () => {
+  await testdatabas();
+  // Utkastens, fotografiernas och New Waves tabeller skapas av sina egna moduler vid första frågan.
+  const [innehall, stil] = [await import("@/lib/poc/content"), await import("@/lib/nwg/stil")];
+  await innehall.modelCosts();
+  await stil.stil("finns-inte");
+});
 beforeEach(async () => {
   await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, poc_scene_photos, nwg_styles CASCADE");
 });

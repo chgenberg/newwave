@@ -2,13 +2,21 @@
 
 import { useState, useTransition } from "react";
 import type { SortimentRad } from "@/lib/b2b/order";
+import { SearchBox } from "@/components/newwave/craft/SearchBox";
+import { GruppKort } from "@/components/newwave/mall/Grupp";
+import { perKollektion, sok } from "@/components/newwave/mall/grupper";
+import { kr } from "@/lib/b2b/belopp";
 import { nyttForslag } from "./actions";
 
-const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 
-/** Ett nytt förslag: produkterna ur klubbens sortiment, rubriken och meddelandet; sedan länken och PDF:en. */
+/** Ett nytt förslag: produkterna som väljs ur klubbens sortiment, rubriken och meddelandet; sedan länken och PDF:en. */
 export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[] }) {
-  const [val, setVal] = useState<Set<string>>(() => new Set(sortiment.map((s) => s.clubProductId)));
+  const [val, setVal] = useState<Set<string>>(() => new Set());
+  const [q, setQ] = useState("");
+  const [oppna, setOppna] = useState<Record<string, boolean>>({});
+  const grupper = perKollektion(sok(sortiment, q, (p) => [p.title, p.designName, p.sku]));
+  // Den senaste kollektionen står öppen; en sökning visar allt som matchar.
+  const arOppen = (id: string) => (q.trim() ? true : (oppna[id] ?? id === sortiment[0]?.designId));
   const [rubrik, setRubrik] = useState(`Klubbkollektion till ${klubb.namn}`);
   const [meddelande, setMeddelande] = useState("");
   const [svar, setSvar] = useState<{ url?: string; fel?: string } | null>(null);
@@ -16,33 +24,58 @@ export function NyttForslag({ klubb, sortiment }: { klubb: { id: string; namn: s
   const [vantar, start] = useTransition();
   return (
     <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_360px]">
-      <section className="m-kort m-lista">
-        <div className="m-list-huvud">
-          <h2 className="m-rubrik2">Produkter</h2>
-          <span className="m-antal">{val.size}</span>
+      <div className="grid min-w-0 gap-[14px]">
+        <div className="m-verktyg">
+          <SearchBox mall value={q} onChange={setQ} placeholder={`Sök bland ${sortiment.length} produkter`} />
+          <span className="m-dam" aria-live="polite">
+            {val.size ? `${val.size} ${val.size === 1 ? "vald" : "valda"}` : "Inga valda"}
+          </span>
+          {val.size ? (
+            <button type="button" className="m-knapp-tyst m-liten" onClick={() => setVal(new Set())}>
+              Rensa valet
+            </button>
+          ) : null}
         </div>
-        <ul>
-          {sortiment.map((s) => (
-            <li key={s.clubProductId}>
-              <label className="m-rad m-rad-klick grid-cols-[20px_56px_minmax(0,1fr)_auto]">
-                <input type="checkbox" checked={val.has(s.clubProductId)} onChange={(e) => setVal((v) => (e.target.checked ? new Set([...v, s.clubProductId]) : new Set([...v].filter((x) => x !== s.clubProductId))))} />
-                <span className="m-bild h-14 w-14">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- mockuperna ritas av sajten själv */}
-                  {s.mockupUrl ? <img src={s.mockupUrl} alt="" loading="lazy" /> : null}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">{s.title}</span>
-                  <span className="m-dam">{s.designName}</span>
-                </span>
-                <span className="text-right">
-                  <span className="block font-semibold">{s.pris === null ? "–" : kr(s.pris)}</span>
-                  <span className="m-dam">minst {s.minQty}</span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </section>
+        {grupper.map((g) => {
+          const ids = g.rader.map((s) => s.clubProductId);
+          const valda = ids.filter((id) => val.has(id)).length;
+          const alla = valda === ids.length;
+          return (
+            <GruppKort
+              key={g.id}
+              namn={g.namn}
+              antal={valda ? `${valda} av ${ids.length} valda` : `${ids.length} ${ids.length === 1 ? "produkt" : "produkter"}`}
+              slut={
+                <button type="button" className="m-knapp-tyst m-liten shrink-0" onClick={() => setVal((v) => (alla ? new Set([...v].filter((x) => !ids.includes(x))) : new Set([...v, ...ids])))}>
+                  {alla ? "Avmarkera" : "Välj alla"}
+                </button>
+              }
+              oppen={arOppen(g.id)}
+              onVaxla={() => setOppna((o) => ({ ...o, [g.id]: !arOppen(g.id) }))}
+            >
+              <ul>
+                {g.rader.map((s) => (
+                  <li key={s.clubProductId}>
+                    <label className="m-rad m-rad-klick grid-cols-[20px_56px_minmax(0,1fr)_auto]">
+                      <input type="checkbox" checked={val.has(s.clubProductId)} onChange={(e) => setVal((v) => (e.target.checked ? new Set([...v, s.clubProductId]) : new Set([...v].filter((x) => x !== s.clubProductId))))} />
+                      <span className="m-bild h-14 w-14">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- mockuperna ritas av sajten själv */}
+                        {s.mockupUrl ? <img src={s.mockupUrl.replace("&s=800", "&s=480")} alt="" loading="lazy" /> : null}
+                      </span>
+                      <span className="min-w-0 truncate font-semibold">{s.title}</span>
+                      <span className="text-right">
+                        <span className="block font-semibold">{s.pris === null ? "–" : kr(s.pris)}</span>
+                        <span className="m-dam">minst {s.minQty}</span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </GruppKort>
+          );
+        })}
+        {!grupper.length ? <p className="m-kort m-tomt border-t-0">{sortiment.length ? "Inga produkter matchar." : "Klubben har inga publicerade produkter än."}</p> : null}
+      </div>
       <aside className="m-kort grid gap-4 p-5 lg:sticky lg:top-6">
         <div className="m-falt">
           <label htmlFor="fs-rubrik">Rubrik</label>

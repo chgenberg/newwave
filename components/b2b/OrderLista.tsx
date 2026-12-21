@@ -25,7 +25,7 @@ export function OrderLista({ ordrar, bas, tomt }: { ordrar: B2bOrder[]; bas: str
               <Link href={`${bas}/${o.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px] gap-y-1 md:grid-cols-[110px_minmax(0,1fr)_130px_90px_110px_36px]">
                 <span className="font-semibold">{o.number}</span>
                 <span className="col-start-1 row-start-2 min-w-0 truncate md:col-start-auto md:row-start-auto">{o.clubName}</span>
-                <span className="col-start-2 row-start-1 md:col-start-auto">
+                <span className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto">
                   <span className={`m-marke ${STATUS_MARKE[o.status]}`}>{B2B_STATUS_NAMN[o.status]}</span>
                 </span>
                 <span className="m-dam hidden md:block">{dag(o.createdAt)}</span>

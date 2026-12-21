@@ -15,7 +15,7 @@ const tal = (v: number) => v.toLocaleString("sv-SE", { maximumFractionDigits: 1 
  */
 export function JusteraTryck({ produkt, onStang, onSparad }: { produkt: ShopProductView | null; onStang: () => void; onSparad: (p: ShopProductView) => void }) {
   return (
-    <Ruta titel={produkt ? produkt.title : ""} bred oppen={Boolean(produkt)} onStang={onStang}>
+    <Ruta titel={produkt ? produkt.title : ""} bred extra="md:w-[min(880px,calc(100vw-24px))]" oppen={Boolean(produkt)} onStang={onStang}>
       {produkt?.tryck ? <Innehall key={produkt.id} produkt={produkt} tryck={produkt.tryck} onSparad={onSparad} /> : null}
     </Ruta>
   );
@@ -69,10 +69,17 @@ function Innehall({ produkt, tryck, onSparad }: { produkt: ShopProductView; tryc
 
   const stoppad = Boolean(info?.problem.length);
   return (
-    <div className="grid gap-5">
-      <div className={`m-bild aspect-square shadow-[inset_0_0_0_1px_var(--m-line)] ${laddar ? "m-vanta" : ""}`}>
+    <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_300px] md:gap-7">
+      {/* Plagget står kvar medan reglagen dras: bredvid dem på datorn, överst på telefonen. */}
+      <div className="sticky -top-7 z-10 -mx-1 bg-[var(--m-surface)] px-1 pb-2 max-md:-mt-2 md:top-0 md:pb-0">
+      <div className={`m-bild mx-auto aspect-square max-md:max-w-[min(100%,38vh)] shadow-[inset_0_0_0_1px_var(--m-line)] ${laddar ? "m-vanta" : ""}`}>
         <img src={bild.replace(/([?&])s=\d+/, "$1s=800")} alt={produkt.title} onLoad={() => setLaddar(false)} onError={() => setLaddar(false)} data-tryck-bild />
       </div>
+      </div>
+      <div className="grid gap-4">
+      <Reglage etikett="Storlek" min={0.3} max={1} steg={0.01} varde={j.skala} visa={`${Math.round(j.skala * 100)} %`} onVal={(skala) => setJ((v) => ({ ...v, skala }))} />
+      <Reglage etikett="Sidled" min={-1} max={1} steg={0.02} varde={j.x} visa={j.x === 0 ? "Mitten" : j.x < 0 ? "Vänster" : "Höger"} onVal={(x) => setJ((v) => ({ ...v, x }))} />
+      <Reglage etikett="Höjdled" min={-1} max={1} steg={0.02} varde={j.y} visa={j.y <= -0.99 ? "Överst" : j.y >= 0.99 ? "Nederst" : j.y === 0 ? "Mitten" : j.y < 0 ? "Högre" : "Lägre"} onVal={(y) => setJ((v) => ({ ...v, y }))} />
       <dl className="m-uppgifter">
         <div>
           <dt>Yta</dt>
@@ -93,9 +100,6 @@ function Innehall({ produkt, tryck, onSparad }: { produkt: ShopProductView; tryc
           <dd className="tabular-nums">{info ? `${tal(info.franOverkantCm)} cm` : "–"}</dd>
         </div>
       </dl>
-      <Reglage etikett="Storlek" min={0.3} max={1} steg={0.01} varde={j.skala} visa={`${Math.round(j.skala * 100)} %`} onVal={(skala) => setJ((v) => ({ ...v, skala }))} />
-      <Reglage etikett="Sidled" min={-1} max={1} steg={0.02} varde={j.x} visa={j.x === 0 ? "Mitten" : j.x < 0 ? "Vänster" : "Höger"} onVal={(x) => setJ((v) => ({ ...v, x }))} />
-      <Reglage etikett="Höjdled" min={-1} max={1} steg={0.02} varde={j.y} visa={j.y <= -0.99 ? "Överst" : j.y >= 0.99 ? "Nederst" : j.y === 0 ? "Mitten" : j.y < 0 ? "Högre" : "Lägre"} onVal={(y) => setJ((v) => ({ ...v, y }))} />
       {info?.problem.length ? (
         <ul className="grid gap-1">
           {info.problem.map((x) => (
@@ -117,6 +121,7 @@ function Innehall({ produkt, tryck, onSparad }: { produkt: ShopProductView; tryc
         <button type="button" className="m-knapp-tyst" disabled={sparar || (j.skala === 1 && j.x === 0 && j.y === tryck.startY)} onClick={() => setJ({ skala: 1, x: 0, y: tryck.startY })}>
           Standardplatsen
         </button>
+      </div>
       </div>
     </div>
   );

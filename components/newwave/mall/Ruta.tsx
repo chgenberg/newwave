@@ -29,6 +29,7 @@ export function Ruta({
   knapp,
   titel,
   bred,
+  extra = "",
   oppen: styrd,
   onStang,
   last = false,
@@ -38,6 +39,8 @@ export function Ruta({
   knapp?: { label: React.ReactNode; className?: string; aria?: string; disabled?: boolean; title?: string };
   titel: string;
   bred?: boolean;
+  /** Extra klasser på rutan, t.ex. en egen bredd. */
+  extra?: string;
   oppen?: boolean;
   onStang?: () => void;
   /** Medan något pågår i rutan: den går inte att stänga. */
@@ -81,7 +84,7 @@ export function Ruta({
         ? createPortal(
             <Stang.Provider value={() => setOppen(false)}>
               <div className="m-skugga" aria-hidden onClick={() => setOppen(false)} />
-              <div ref={ruta} className={bred ? "m-ruta m-ruta-bred" : "m-ruta"} role="dialog" aria-modal="true" aria-labelledby={id}>
+              <div ref={ruta} className={`${bred ? "m-ruta m-ruta-bred" : "m-ruta"} ${extra}`.trim()} role="dialog" aria-modal="true" aria-labelledby={id}>
                 <div className="m-rut-huvud">
                   <h2 id={id} className="m-rut-titel">
                     {titel}

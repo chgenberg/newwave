@@ -2,10 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { beloppen, kr, PRIS_SAKNAS } from "@/lib/b2b/belopp";
+import { beloppen, kr } from "@/lib/b2b/belopp";
 import { type LeveransFel, leveransFel } from "@/lib/b2b/leverans";
 import type { B2bOrder, Leverans, SortimentRad } from "@/lib/b2b/order";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
+import { GruppKort } from "@/components/newwave/mall/Grupp";
+import { perKollektion, sok } from "@/components/newwave/mall/grupper";
+import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { sparaBestallning } from "./actions";
 
 const MOMS = 0.25;
@@ -38,6 +41,10 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
   /** Utkastet som sparades även om bekräftelsen fick nej: nästa försök fortsätter på det. */
   const [sparadId, setSparadId] = useState(utkast?.id);
   const levFel: LeveransFel = provad ? leveransFel(leverans) : {};
+  const [q, setQ] = useState("");
+  const [baraVal, setBaraValda] = useState(false);
+  /** Öppnade kollektioner och produkter. Produkterna i ett utkast står öppna från början. */
+  const [oppna, setOppna] = useState<Record<string, boolean>>(() => Object.fromEntries((utkast?.rader ?? []).map((r) => [r.clubProductId, true])));
   const [vantar, start] = useTransition();
 
   const sam = useMemo(() => {
@@ -49,6 +56,13 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
     const netto = valda.reduce((s, x) => s + (x.summa ?? 0), 0);
     return { valda, netto, moms: netto * MOMS, prisSaknas: valda.some((x) => x.summa === null), underMin: valda.filter((x) => x.underMin), styck: valda.reduce((s, x) => s + x.antal, 0) };
   }, [antal, sortiment]);
+
+  const styck = new Map(sam.valda.map((x) => [x.p.clubProductId, x.antal]));
+  const baraValda = baraVal && sam.valda.length > 0;
+  const grupper = perKollektion(sok(baraValda ? sortiment.filter((p) => styck.has(p.clubProductId)) : sortiment, q, (p) => [p.title, p.designName, p.sku, KATEGORI_NAMN[p.kategori]]));
+  // Den senaste kollektionen står öppen; en sökning eller "Valda" visar allt som matchar.
+  const forsta = sortiment[0]?.designId;
+  const arOppen = (id: string) => (q.trim() || baraValda ? true : (oppna[id] ?? (id === forsta || sam.valda.some((x) => x.p.designId === id))));
 
   const rader = () =>
     Object.entries(antal)
@@ -78,56 +92,36 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
 
   return (
     <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="grid gap-[14px]">
+      <div className="grid min-w-0 gap-[14px]">
         {sortiment.length ? (
-          sortiment.map((p) => (
-            <section key={p.clubProductId} className="m-kort grid gap-4 p-5 sm:grid-cols-[96px_minmax(0,1fr)]">
-              <div className="m-bild h-24 w-24">
-                {/* eslint-disable-next-line @next/next/no-img-element -- mockuperna ritas av sajten själv */}
-                {p.mockupUrl ? <img src={p.mockupUrl} alt="" loading="lazy" /> : null}
-              </div>
-              <div className="grid min-w-0 gap-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <div className="min-w-0">
-                    <h3 className="m-rubrik2 truncate">{p.title}</h3>
-                    <p className="m-dam">
-                      {p.designName} · {KATEGORI_NAMN[p.kategori]}
-                    </p>
-                  </div>
-                  <p className="text-right">
-                    <span className="block font-semibold">{p.pris === null ? PRIS_SAKNAS : `${kr(p.pris)} / st`}</span>
-                    <span className="m-dam">minst {p.minQty} st · exkl. moms</span>
-                  </p>
+          <>
+            <div className="m-verktyg">
+              <SearchBox mall value={q} onChange={setQ} placeholder={`Sök bland ${sortiment.length} produkter`} />
+              {sam.valda.length ? (
+                <div className="m-filter" role="group" aria-label="Visa">
+                  <button type="button" aria-pressed={!baraValda} onClick={() => setBaraValda(false)}>
+                    Alla
+                  </button>
+                  <button type="button" aria-pressed={baraValda} onClick={() => setBaraValda(true)}>
+                    Valda <small>{sam.valda.length}</small>
+                  </button>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {p.storlekar.map((s) => {
-                    const k = nyckel(p.clubProductId, s.size);
-                    const id = `antal-${p.clubProductId}-${s.size}`;
-                    return (
-                      <label key={s.size} htmlFor={id} className="grid w-[76px] gap-1 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-2 shadow-[inset_0_0_0_1px_var(--m-line)] focus-within:shadow-[inset_0_0_0_2px_var(--m-accent)]">
-                        <span className="flex items-center justify-between font-[family-name:var(--m-mono)] text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--m-muted)]">
-                          {s.size}
-                          {s.state === "slut" ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-rod)]" title="Slut i lager – restnoteras" /> : s.state === "få kvar" ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-orange)]" title={`${s.available} kvar`} /> : null}
-                        </span>
-                        <input
-                          id={id}
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={100000}
-                          value={antal[k] || ""}
-                          placeholder="0"
-                          onChange={(e) => setAntal((a) => ({ ...a, [k]: Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))) }))}
-                          className="w-full bg-transparent text-[16px] font-semibold tabular-nums outline-none"
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-                {sam.underMin.some((x) => x.p.clubProductId === p.clubProductId) ? <p className="m-fel">Minst {p.minQty} st av den här produkten.</p> : null}
-              </div>
-            </section>
-          ))
+              ) : null}
+            </div>
+            {grupper.map((g) => {
+              const valda = g.rader.reduce((n, p) => n + (styck.get(p.clubProductId) ?? 0), 0);
+              return (
+                <GruppKort key={g.id} namn={g.namn} antal={`${g.rader.length} ${g.rader.length === 1 ? "produkt" : "produkter"}`} slut={valda ? <span className="m-antal">{valda} st</span> : null} oppen={arOppen(g.id)} onVaxla={() => setOppna((o) => ({ ...o, [g.id]: !arOppen(g.id) }))}>
+                  <ul>
+                    {g.rader.map((p) => (
+                      <Produkt key={p.clubProductId} p={p} antal={antal} styck={styck.get(p.clubProductId) ?? 0} oppen={oppna[p.clubProductId] ?? false} onVaxla={() => setOppna((o) => ({ ...o, [p.clubProductId]: !o[p.clubProductId] }))} onAntal={(k, n) => setAntal((x) => ({ ...x, [k]: n }))} />
+                    ))}
+                  </ul>
+                </GruppKort>
+              );
+            })}
+            {!grupper.length ? <p className="m-kort m-tomt border-t-0">Inga produkter matchar.</p> : null}
+          </>
         ) : (
           <p className="m-kort m-tomt">Klubben har inga publicerade produkter än.</p>
         )}
@@ -212,5 +206,55 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
         </section>
       </aside>
     </div>
+  );
+}
+
+/** En produkt: raden med priset och antalet, och storlekarna när den är öppen. */
+function Produkt({ p, antal, styck, oppen, onVaxla, onAntal }: { p: SortimentRad; antal: Record<string, number>; styck: number; oppen: boolean; onVaxla: () => void; onAntal: (nyckel: string, n: number) => void }) {
+  const under = styck > 0 && styck < p.minQty;
+  const slut = p.storlekar.length > 0 && p.storlekar.every((s) => s.state === "slut");
+  return (
+    <li className={styck ? "shadow-[inset_3px_0_0_var(--m-accent)]" : ""}>
+      <button type="button" onClick={onVaxla} aria-expanded={oppen} className="m-rad m-rad-klick grid-cols-[56px_minmax(0,1fr)_auto]">
+        <span className="m-bild h-14 w-14">
+          {/* eslint-disable-next-line @next/next/no-img-element -- mockuperna ritas av sajten själv */}
+          {p.mockupUrl ? <img src={p.mockupUrl.replace("&s=800", "&s=480")} alt="" loading="lazy" /> : null}
+        </span>
+        <span className="min-w-0">
+          <span className="line-clamp-2 font-semibold sm:line-clamp-1">{p.title}</span>
+          <span className={under ? "text-[13px] font-semibold text-[var(--m-danger)]" : "m-dam block"}>
+            {under ? `Minst ${p.minQty} st av den här produkten` : `${p.pris === null ? "Pris sätts av New Wave" : `${kr(p.pris)} / st exkl. moms`} · minst ${p.minQty} st${slut ? " · slut, restnoteras" : ""}`}
+          </span>
+        </span>
+        {styck ? <span className="m-antal">{styck} st</span> : <span className="m-dam text-[13px] font-semibold text-[var(--m-ink)]">{oppen ? "Stäng" : "Välj antal"}</span>}
+      </button>
+      {oppen ? (
+        <div className="flex flex-wrap gap-2 px-6 pb-5 sm:pl-[94px]">
+          {p.storlekar.map((s) => {
+            const k = nyckel(p.clubProductId, s.size);
+            const id = `antal-${p.clubProductId}-${s.size}`;
+            return (
+              <label key={s.size} htmlFor={id} className="grid w-[76px] gap-1 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-2 shadow-[inset_0_0_0_1px_var(--m-line)] focus-within:shadow-[inset_0_0_0_2px_var(--m-accent)]">
+                <span className="flex items-center justify-between font-[family-name:var(--m-mono)] text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[var(--m-muted)]">
+                  {s.size}
+                  {s.state === "slut" ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-rod)]" title="Slut i lager – restnoteras" /> : s.state === "få kvar" ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--m-orange)]" title={`${s.available} kvar`} /> : null}
+                </span>
+                <input
+                  id={id}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100000}
+                  value={antal[k] || ""}
+                  placeholder="0"
+                  onChange={(e) => onAntal(k, Math.max(0, Math.min(100000, Math.floor(Number(e.target.value) || 0))))}
+                  className="w-full bg-transparent text-[16px] font-semibold tabular-nums outline-none"
+                />
+              </label>
+            );
+          })}
+        </div>
+      ) : null}
+    </li>
   );
 }

@@ -114,6 +114,8 @@ const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg ===
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
+/** Så många av de valda klubbarna visas överst i klubbvalet, de senast valda först. */
+const VALDA_VISAS = 12;
 /** Så många klubbar hämtas samtidigt till förhandsvisningen. */
 const PREVIEW_SAMTIDIGT = 4;
 /** Klubbar per anrop när Craft publicerar: tusentals klubbar går i omgångar, med förlopp. Också högst så många per innehållsanrop. */
@@ -423,6 +425,77 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
   );
 }
 
+/** Färgen och tryckytan för ett valt plagg, med lagret per färg när något är slut eller har få kvar. */
+function PlaggVal({ p, farg, onFarg, yta, onYta }: { p: ProductOption; farg: string; onFarg: (v: string) => void; yta: PrintZoneOption["id"]; onYta: (id: PrintZoneOption["id"]) => void }) {
+  const vald = (p.colorOptions ?? []).find((c) => c.hex === farg);
+  const zone = p.zones?.find((x) => x.id === yta) ?? p.zones?.[0];
+  const low = (p.colorOptions ?? []).flatMap((c) => {
+    const label = stockLabelOf(p, c);
+    return label ? [{ name: c.name, label }] : [];
+  });
+  const varde = "font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]";
+  return (
+    <div className="grid gap-2.5">
+      <p className="m-oga-utan flex flex-wrap items-baseline gap-x-1.5">
+        Färg
+        {vald ? <span className={varde}>{vald.name}</span> : farg === "klubb" ? <span className={varde}>klubbens mörkaste</span> : null}
+      </p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Färg på ${p.name}`}>
+        <button type="button" onClick={() => onFarg("auto")} aria-pressed={farg === "auto"} className={chip(farg === "auto")}>
+          Automatiskt
+        </button>
+        {(p.colorOptions ?? []).map((c) => (
+          <button
+            key={c.hex}
+            type="button"
+            onClick={() => onFarg(c.hex)}
+            aria-pressed={farg === c.hex}
+            aria-label={c.name}
+            title={c.name}
+            className={`h-7 w-7 rounded-full transition-shadow ${farg === c.hex ? "ring-2 ring-[var(--m-ink)] ring-offset-2" : "hover:ring-1 hover:ring-[var(--m-line-2)] hover:ring-offset-1"}`}
+            style={{ background: c.hex, boxShadow: farg === c.hex ? undefined : "inset 0 0 0 1px rgba(0,0,0,0.18)" }}
+          />
+        ))}
+        {p.clubColor ? (
+          <button type="button" onClick={() => onFarg("klubb")} aria-pressed={farg === "klubb"} className={chip(farg === "klubb")}>
+            Klubbens mörkaste
+          </button>
+        ) : null}
+      </div>
+      {low.length ? (
+        <p className="m-dam text-[12.5px]">
+          Lager:{" "}
+          {low.map((l, i) => (
+            <span key={l.name}>
+              {i ? " · " : ""}
+              {l.name} – <StockNote label={{ ...l.label, text: l.label.text.charAt(0).toLowerCase() + l.label.text.slice(1) }} />
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {zone && p.zones ? (
+        <>
+          <p className="m-oga-utan mt-3 flex flex-wrap items-baseline gap-x-1.5">
+            Tryck
+            {zone.breddCm && zone.hojdCm ? (
+              <span className={varde}>
+                högst {cm(zone.breddCm)} × {cm(zone.hojdCm)} cm
+              </span>
+            ) : null}
+          </p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Tryckets plats på ${p.name}`}>
+            {p.zones.map((x) => (
+              <button key={x.id} type="button" onClick={() => onYta(x.id)} aria-pressed={zone.id === x.id} className={chip(zone.id === x.id)}>
+                {x.yta}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function TaBortOverallt({ clubs, busy, onTaBort }: { clubs: number; busy: boolean; onTaBort: () => void }) {
   const stang = useStangRuta();
   return (
@@ -490,6 +563,12 @@ export function CollectionBuilder({
   const [colors, setColors] = useState<Record<string, string>>({});
   /** Tryckets plats per artikelnummer på New Waves plagg; saknas = mitt på bröstet. */
   const [zones, setZones] = useState<Record<string, PrintZoneOption["id"]>>({});
+  /** Plagget vars färg och tryckyta visas i panelen (en ruta på mindre skärmar): det senast valda, eller det första. */
+  const [aktiv, setAktiv] = useState("");
+  const [valRuta, setValRuta] = useState(false);
+  const harVal = (p: ProductOption) => p.kind === "plagg" && Boolean(p.colorOptions?.length || p.clubColor);
+  const valbara = products.filter((p) => skus.includes(p.sku) && harVal(p));
+  const aktivP = valbara.find((p) => p.sku === aktiv) ?? valbara[0];
   /** Färger som saknar foto i en vy ("artikel färg vy"): då visas plaggets första färg i den vyn. */
   const [utanVy, setUtanVy] = useState<string[]>([]);
   /** Det kontrollen av texterna såg i förhandsvisningen, för just de valen (`key`). */
@@ -984,7 +1063,7 @@ export function CollectionBuilder({
   return (
     <div className="grid min-w-0 gap-[14px]">
       {preset.season ? <SeasonBanner season={preset.season} /> : null}
-      <div className="m-verktyg">
+      <div className="m-verktyg min-w-0 [&>nav]:max-w-full">
         <Stegrad steg={stegrad} aktivt={steg} onValj={(id) => go(id as StegId)} />
       </div>
       <Step
@@ -1184,21 +1263,14 @@ export function CollectionBuilder({
       </Step>
 
       <Step show={steg === "produkter"} title="Produkterna" sub={catalogNote}>
-        <ul className="grid grid-cols-2 items-start gap-[14px] sm:grid-cols-3 xl:grid-cols-4">
+        <div className={aktivP ? "grid items-start gap-[14px] xl:grid-cols-[minmax(0,1fr)_300px]" : ""}>
+        <ul className={`grid grid-cols-2 items-start gap-[14px] sm:grid-cols-3 ${aktivP ? "" : "xl:grid-cols-4"}`}>
           {products.map((p) => {
             const on = skus.includes(p.sku);
             const stock = stockLabelOf(p);
             const value = colors[p.sku] ?? "auto";
-            const pick = (v: string) => setColors((c) => ({ ...c, [p.sku]: v }));
             const shown = (p.colorOptions ?? []).find((c) => c.hex === value);
             const zone = p.zones?.find((x) => x.id === (zones[p.sku] ?? "mitt")) ?? p.zones?.[0];
-            // Lagret i hubben för varje färg, när någon storlek är slut eller har få kvar.
-            const low = on
-              ? (p.colorOptions ?? []).flatMap((c) => {
-                  const label = stockLabelOf(p, c);
-                  return label ? [{ name: c.name, label }] : [];
-                })
-              : [];
             // Med ett valt plagg visas fotot i tryckytans vy (ryggen för ryggtryck, sidan för ärmen) i den valda färgen,
             // med ytan inritad. Saknar färgen det fotot visas plaggets första färg.
             const zonFoto = on ? zone?.foto : undefined;
@@ -1206,7 +1278,10 @@ export function CollectionBuilder({
             const photo = zonUrl ?? ((on && shown?.photo) || p.photo);
             return (
               <li key={p.sku} className={`${tile(on)} flex min-w-0 flex-col`}>
-                <button type="button" onClick={() => setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]))} aria-pressed={on} className="relative w-full text-left">
+                <button type="button" onClick={() => {
+                    setSkus((s) => (on ? s.filter((x) => x !== p.sku) : [...s, p.sku]));
+                    if (!on) setAktiv(p.sku);
+                  }} aria-pressed={on} className="relative w-full text-left">
                   <span className="m-bild aspect-square">
                     {photo ? (
                       /* eslint-disable-next-line @next/next/no-img-element -- produktfoto */
@@ -1241,70 +1316,44 @@ export function CollectionBuilder({
                     </span>
                   ) : null}
                 </button>
-                {on && p.kind === "plagg" && (p.colorOptions?.length || p.clubColor) ? (
-                  <div className="mt-2 grid gap-2.5 border-t border-[var(--m-line)] px-1.5 pb-1.5 pt-3">
-                    <p className="m-oga-utan flex flex-wrap items-baseline gap-x-1.5">
-                      Färg
-                      {shown ? <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">{shown.name}</span> : value === "klubb" ? <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">klubbens mörkaste</span> : null}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Färg på ${p.name}`}>
-                      <button type="button" onClick={() => pick("auto")} aria-pressed={value === "auto"} className={chip(value === "auto")}>
-                        Automatiskt
-                      </button>
-                      {(p.colorOptions ?? []).map((c) => (
-                        <button
-                          key={c.hex}
-                          type="button"
-                          onClick={() => pick(c.hex)}
-                          aria-pressed={value === c.hex}
-                          aria-label={c.name}
-                          title={c.name}
-                          className={`h-6 w-6 rounded-full transition-shadow ${value === c.hex ? "ring-2 ring-[var(--m-ink)] ring-offset-2" : "hover:ring-1 hover:ring-[var(--m-line-2)] hover:ring-offset-1"}`}
-                          style={{ background: c.hex, boxShadow: value === c.hex ? undefined : "inset 0 0 0 1px rgba(0,0,0,0.18)" }}
-                        />
-                      ))}
-                      {p.clubColor ? (
-                        <button type="button" onClick={() => pick("klubb")} aria-pressed={value === "klubb"} className={chip(value === "klubb")}>
-                          Klubbens mörkaste
-                        </button>
-                      ) : null}
-                    </div>
-                    {low.length ? (
-                      <p className="m-dam text-[12.5px]">
-                        Lager:{" "}
-                        {low.map((l, i) => (
-                          <span key={l.name}>
-                            {i ? " · " : ""}
-                            {l.name} – <StockNote label={{ ...l.label, text: l.label.text.charAt(0).toLowerCase() + l.label.text.slice(1) }} />
-                          </span>
-                        ))}
-                      </p>
-                    ) : null}
-                    {zone && p.zones ? (
-                      <>
-                        <p className="m-oga-utan mt-1 flex flex-wrap items-baseline gap-x-1.5">
-                          Tryck
-                          {zone.breddCm && zone.hojdCm ? (
-                            <span className="font-[family-name:var(--m-sans)] text-[12.5px] normal-case tracking-normal text-[var(--m-ink)]">
-                              högst {cm(zone.breddCm)} × {cm(zone.hojdCm)} cm
-                            </span>
-                          ) : null}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Tryckets plats på ${p.name}`}>
-                          {p.zones.map((x) => (
-                            <button key={x.id} type="button" onClick={() => setZones((z) => ({ ...z, [p.sku]: x.id }))} aria-pressed={zone.id === x.id} className={chip(zone.id === x.id)}>
-                              {x.yta}
-                            </button>
-                          ))}
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
+                {on && harVal(p) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAktiv(p.sku);
+                      setValRuta(!window.matchMedia("(min-width: 1280px)").matches);
+                    }}
+                    aria-label={`Färg och tryck på ${p.name}`}
+                    className={`mt-1 flex min-h-9 items-center gap-2 rounded-[var(--m-r-sm)] px-2 text-left text-[12.5px] font-semibold ${aktivP?.sku === p.sku ? "xl:bg-[var(--m-hov)]" : ""} hover:bg-[var(--m-hov)]`}
+                    data-plaggval={p.sku}
+                  >
+                    {shown ? <span className="h-3.5 w-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: shown.hex }} aria-hidden /> : null}
+                    <span className="min-w-0 flex-1 truncate">
+                      {shown?.name ?? (value === "klubb" ? "Klubbens mörkaste" : "Färg automatiskt")}
+                      {zone && p.zones ? ` · ${zone.yta}` : ""}
+                    </span>
+                    <span className="shrink-0 underline underline-offset-4">Ändra</span>
+                  </button>
                 ) : null}
               </li>
             );
           })}
         </ul>
+        {aktivP ? (
+          <aside className="m-kort sticky top-6 hidden p-5 xl:block" aria-label={`Färg och tryck på ${aktivP.name}`}>
+            <h3 className="m-rubrik2 mb-4 truncate">{aktivP.name}</h3>
+            <PlaggVal key={aktivP.sku} p={aktivP} farg={colors[aktivP.sku] ?? "auto"} onFarg={(v) => setColors((c) => ({ ...c, [aktivP.sku]: v }))} yta={zones[aktivP.sku] ?? "mitt"} onYta={(id) => setZones((z) => ({ ...z, [aktivP.sku]: id }))} />
+          </aside>
+        ) : null}
+        </div>
+        {aktivP ? (
+          <Ruta titel={aktivP.name} oppen={valRuta} onStang={() => setValRuta(false)}>
+            <PlaggVal key={aktivP.sku} p={aktivP} farg={colors[aktivP.sku] ?? "auto"} onFarg={(v) => setColors((c) => ({ ...c, [aktivP.sku]: v }))} yta={zones[aktivP.sku] ?? "mitt"} onYta={(id) => setZones((z) => ({ ...z, [aktivP.sku]: id }))} />
+            <button type="button" className="m-knapp m-bred mt-6" onClick={() => setValRuta(false)}>
+              Klar
+            </button>
+          </Ruta>
+        ) : null}
       </Step>
 
       <Step show={steg === "klubbar"} title="Klubbarna">
@@ -1365,10 +1414,40 @@ export function CollectionBuilder({
               Rensa valet
             </button>
           ) : null}
-          <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="m-knapp m-liten">
-            {allFiltered ? "Avmarkera filtret" : `Välj alla i filtret (${fmtN(selectable.length)})`}
+          <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="m-lank m-dam px-1 text-[12.5px] underline underline-offset-4 disabled:opacity-50">
+            {allFiltered ? "Avmarkera alla" : `Välj alla ${fmtN(selectable.length)}`}
           </button>
         </div>
+        {picked.length ? (
+          <section className="m-kort px-5 py-4" aria-label="Valda klubbar">
+            <p className="m-oga-utan mb-2.5">
+              {plural(picked.length, "vald klubb", "valda klubbar")}
+            </p>
+            <ul className="flex flex-wrap gap-1.5">
+              {picked.slice(-VALDA_VISAS).reverse().map((id) => {
+                const c = byId.get(id);
+                return (
+                  <li key={id} className="min-w-0">
+                    <button type="button" onClick={() => toggleClub(id)} aria-label={`Ta bort ${c?.name ?? id} ur valet`} className="flex h-9 max-w-[240px] items-center gap-2 rounded-full pl-1.5 pr-3 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line-2)] hover:bg-[var(--m-hov)]" data-vald-klubb={id}>
+                      <Crest name={c?.name ?? id} logo={c?.logo} colors={[c?.colors[0] ?? "#111111", c?.colors[1] ?? "#FFFFFF"]} size={24} />
+                      <span className="truncate">{c?.name ?? id}</span>
+                      <span className="h-3 w-3 shrink-0 text-[var(--m-muted)] [&>svg]:h-3 [&>svg]:w-3">
+                        <Kryss />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+              {picked.length > VALDA_VISAS ? (
+                <li>
+                  <button type="button" onClick={() => setOnlyPicked(true)} className={`${chip(false)} h-9`}>
+                    och {fmtN(picked.length - VALDA_VISAS)} till
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          </section>
+        ) : null}
         <section className="m-kort m-lista" aria-label="Klubbarna i registret">
           <ul>
             {filtered.slice(0, limit).map((c, i) => {

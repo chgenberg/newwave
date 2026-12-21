@@ -57,8 +57,14 @@ export function Prislista({ rader, sida, standardMin }: { rader: Rad[]; sida: st
               <span className="m-dam font-[family-name:var(--m-mono)] text-[12px]">{r.sku}</span>
             </span>
             <span className="col-span-2 grid grid-cols-2 gap-2 sm:contents">
-              <input inputMode="decimal" value={nu(r).pris} placeholder="New Wave" aria-label={`À-pris för ${r.namn}, kronor exklusive moms`} aria-invalid={ogiltiga.has(r.sku)} onChange={(e) => satt(r, { pris: e.target.value })} className="m-in min-w-0 tabular-nums" />
-              <input inputMode="numeric" value={nu(r).min} aria-label={`Minsta antal för ${r.namn}`} aria-invalid={ogiltiga.has(r.sku)} onChange={(e) => satt(r, { min: e.target.value })} className="m-in min-w-0 tabular-nums" />
+              <label className="grid min-w-0 gap-1">
+                <span className="m-oga-utan sm:hidden">À-pris exkl. moms</span>
+                <input inputMode="decimal" value={nu(r).pris} placeholder="New Wave" aria-label={`À-pris för ${r.namn}, kronor exklusive moms`} aria-invalid={ogiltiga.has(r.sku)} onChange={(e) => satt(r, { pris: e.target.value })} className="m-in w-full min-w-0 tabular-nums" />
+              </label>
+              <label className="grid min-w-0 gap-1">
+                <span className="m-oga-utan sm:hidden">Minsta antal</span>
+                <input inputMode="numeric" value={nu(r).min} aria-label={`Minsta antal för ${r.namn}`} aria-invalid={ogiltiga.has(r.sku)} onChange={(e) => satt(r, { min: e.target.value })} className="m-in w-full min-w-0 tabular-nums" />
+              </label>
             </span>
             {ogiltiga.has(r.sku) ? <p className="m-fel col-span-full">Priset ska vara över 0 kr och antalet ett heltal från 1.</p> : null}
           </li>

@@ -1,5 +1,8 @@
 "use client";
 
+import { useFar } from "@/components/newwave/Behorighet";
+import { GruppKort } from "@/components/newwave/mall/Grupp";
+import { perKollektion, sok } from "@/components/newwave/mall/grupper";
 import { Radera } from "@/components/newwave/Radera";
 import { JusteraTryck } from "./JusteraTryck";
 import { useEffect, useMemo, useState } from "react";
@@ -67,6 +70,10 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [pq, setPq] = useState("");
+  const [lagval, setLage] = useState<ClubProductStatus | null>(null);
+  const [oppna, setOppna] = useState<Record<string, boolean>>({});
+  const far = useFar();
 
   useEffect(() => {
     let live = true;
@@ -101,6 +108,9 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     setItems(null);
     setLoadError("");
     setMessage("");
+    setPq("");
+    setLage(null);
+    setOppna({});
     // Bara adressen: klubbens produkter hämtas här, så sidan behöver inte ritas om på servern.
     window.history.replaceState(null, "", id ? `/newwave/craft/shoppar?klubb=${encodeURIComponent(id)}` : "/newwave/craft/shoppar");
   };
@@ -176,7 +186,15 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     );
   }
 
-  const sorted = [...(items ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.designName.localeCompare(b.designName, "sv") || a.title.localeCompare(b.title, "sv"));
+  // Per kollektion, den senast tillagda först; det som ligger i shoppen först i varje. Listan kommer med det nyaste överst.
+  const lagen = (["publicerad", "utkast", "borttagen"] as const).filter((l) => items?.some((p) => p.status === l));
+  const lage = lagen.length > 1 && lagval && lagen.includes(lagval) ? lagval : null;
+  const grupper = perKollektion(sok((items ?? []).filter((p) => !lage || p.status === lage), pq, (p) => [p.title, p.designName, p.productName, p.sku, p.color?.name, p.label])).map((g) => ({
+    ...g,
+    rader: [...g.rader].sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.title.localeCompare(b.title, "sv")),
+  }));
+  // Några få produkter står öppna; med fler är den senaste kollektionen öppen. En sökning visar allt som matchar.
+  const arOppen = (id: string) => (pq.trim() ? true : (oppna[id] ?? ((items?.length ?? 0) <= 14 || id === items?.[0]?.designId)));
   const live = (items ?? []).filter((p) => p.status === "publicerad").length;
   const removed = (items ?? []).filter((p) => p.status === "borttagen").length;
 
@@ -195,7 +213,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
-          <AddProduct
+          {far.publicera ? <AddProduct
             clubId={clubId}
             designs={designs}
             products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
@@ -205,7 +223,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
               replace(p);
               setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
             }}
-          />
+          /> : null}
           <a href={`/intersport/${clubId}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
             Öppna shoppen ↗
           </a>
@@ -224,25 +242,30 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </p>
       ) : null}
 
-      <section className="m-kort m-lista">
-        <div className="m-list-huvud">
-          <h2 className="m-rubrik2">Produkter</h2>
-          {items ? <span className="m-antal">{fmtN(items.length)}</span> : null}
+      {loadError ? <p className="m-kort m-fel px-6 py-5">{loadError}</p> : null}
+      {!items && !loadError ? <p className="m-kort m-tomt m-vanta border-t-0">Läser shoppen…</p> : null}
+      {items && !items.length ? <p className="m-kort m-tomt border-t-0">Inga produkter än.</p> : null}
+      {items?.length ? (
+        <div className="m-verktyg">
+          <SearchBox mall value={pq} onChange={setPq} placeholder={`Sök bland ${fmtN(items.length)} produkter`} />
+          {lagen.length > 1 ? (
+            <div className="m-filter" role="group" aria-label="Läge">
+              <button type="button" aria-pressed={!lage} onClick={() => setLage(null)}>
+                Alla <small>{fmtN(items.length)}</small>
+              </button>
+              {lagen.map((l) => (
+                <button key={l} type="button" aria-pressed={lage === l} onClick={() => setLage(l)}>
+                  {STATUS_LABEL[l]} <small>{fmtN(items.filter((p) => p.status === l).length)}</small>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
-        {loadError ? <p className="m-fel border-t border-[var(--m-line)] px-6 py-5">{loadError}</p> : null}
-        {!items && !loadError ? <p className="m-tomt m-vanta">Läser shoppen…</p> : null}
-        {items && !items.length ? <p className="m-tomt">Inga produkter än.</p> : null}
-        {sorted.length ? (
-          <div className={`m-rad m-th hidden md:grid ${KOLUMNER}`}>
-            <span />
-            <span>Produkt</span>
-            <span>Läge</span>
-            <span>Pris</span>
-            <span />
-          </div>
-        ) : null}
-        <ul>
-          {sorted.map((p) => {
+      ) : null}
+      {grupper.map((g) => (
+        <GruppKort key={g.id} namn={g.namn} antal={`${fmtN(g.rader.length)} ${g.rader.length === 1 ? "produkt" : "produkter"}`} oppen={arOppen(g.id)} onVaxla={() => setOppna((o) => ({ ...o, [g.id]: !arOppen(g.id) }))}>
+          <ul>
+            {g.rader.map((p) => {
             const gone = p.status !== "publicerad";
             const price = prices[p.id] ?? String(p.priceSek);
             // Produkten i katalogen som säljs nu; saknas den har hubben tagit bort den (eller katalogen bytt källa).
@@ -256,7 +279,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                 </span>
                 <span className="min-w-0">
                   <span className={`block truncate font-semibold ${gone ? "text-[var(--m-muted)]" : ""}`}>{p.title}</span>
-                  <span className="m-dam block truncate">{[p.designName, p.color?.name, p.orders ? `${fmtN(p.orders)} ${p.orders === 1 ? "order" : "ordrar"}` : ""].filter(Boolean).join(" · ")}</span>
+                  <span className="m-dam block truncate">{[p.color?.name, p.orders ? `${fmtN(p.orders)} ${p.orders === 1 ? "order" : "ordrar"}` : ""].filter(Boolean).join(" · ")}</span>
                   {stock ? <StockNote label={stock} className="block truncate text-[12.5px] font-semibold" /> : null}
                 </span>
                 {/* Telefonen: läget och priset på samma rad under namnet; på datorn var sin kolumn (contents). */}
@@ -266,7 +289,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-4 md:row-start-1">
-                    {p.tryck && !gone ? (
+                    {p.tryck && !gone && far.publicera ? (
                       <button type="button" className="m-knapp-tyst m-liten" disabled={busy === p.id} onClick={() => setJustera(p)} data-justera={p.id}>
                         Trycket
                       </button>
@@ -280,12 +303,12 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                         onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
                         onBlur={() => savePrice(p)}
                         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
-                        disabled={busy === p.id}
+                        disabled={!far.publicera || busy === p.id}
                         className="m-in min-h-9 w-[84px] px-3 text-right tabular-nums"
                       />
                       <span className="m-dam">kr</span>
                     </label>
-                    {p.customPrice && p.catalogPriceSek ? (
+                    {far.publicera && p.customPrice && p.catalogPriceSek ? (
                       <button type="button" disabled={busy === p.id} onClick={() => patch(p, { priceSek: null }, `${p.title} kostar nu katalogpriset, ${fmtKr(p.catalogPriceSek!)}.`)} className="m-lank m-dam text-[12.5px] underline underline-offset-4">
                         Katalogpris {fmtKr(p.catalogPriceSek)}
                       </button>
@@ -293,7 +316,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                   </span>
                 </span>
                 <span className="col-start-3 row-start-1 justify-self-end md:col-start-5">
-                  {gone ? (
+                  {!far.publicera ? null : gone ? (
                     <button
                       type="button"
                       disabled={busy === p.id || !option}
@@ -318,9 +341,11 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                 </span>
               </li>
             );
-          })}
-        </ul>
-      </section>
+            })}
+          </ul>
+        </GruppKort>
+      ))}
+      {items?.length && !grupper.length ? <p className="m-kort m-tomt border-t-0">Inga produkter matchar.</p> : null}
       <JusteraTryck
         produkt={justera}
         onStang={() => setJustera(null)}
