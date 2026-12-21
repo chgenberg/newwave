@@ -144,11 +144,12 @@ async function skarptMarke(svg: string, clubId: string, breddMm: number): Promis
 /**
  * Platsens kontroll: ytan ska vara godkänd i bildgranskningen, trycket får inte röra ett hinder (knappslå, ficka,
  * snören där de inte är undanlagda), och inte ligga över New Waves egna ytor i fotot där det inte går att trycka.
- * Samma kontroll för tryckfilerna och för justeringen av ett tryck (krav 3.3).
+ * Samma kontroll för tryckfilerna och för justeringen av ett tryck (krav 3.3). `havd`: en person har hävt
+ * bildgranskarens stopp; hindren och New Waves egna ytor gäller ändå.
  */
-export function kontrolleraPlats(nr: string, farg: NwgFarg, tryck: NwgTryck): string[] {
+export function kontrolleraPlats(nr: string, farg: NwgFarg, tryck: NwgTryck, havd = false): string[] {
   const problem: string[] = [];
-  if (tryck.zon.granskad?.godkand === false) problem.push(`Ytan ${tryck.zon.yta.toLowerCase()} är stoppad i bildgranskningen: ${tryck.zon.granskad.motivering}`);
+  if (!havd && tryck.zon.granskad?.godkand === false) problem.push(`Ytan ${tryck.zon.yta.toLowerCase()} är stoppad i bildgranskningen: ${tryck.zon.granskad.motivering}`);
   if (tryck.zon.vy === "fram") {
     // Över ett brösttryck på en hoodie hänger snörena: plagget trycks med dem undanlagda, så de är inget hinder där.
     const hit = nwgHinder(nr).filter((h) => korsar(tryck.ruta, h) && !(tryck.zon.snorenOvanpa && h.vad === "snöre"));
@@ -199,7 +200,7 @@ export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; pr
   const art = await garmentArt(spec, 1200);
   if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
   const { tryck } = await tryckAvMotiv(nr, spec, art.png);
-  return { tryck, problem: kontrolleraPlats(nr, farg, tryck) };
+  return { tryck, problem: kontrolleraPlats(nr, farg, tryck, Boolean(spec.review?.havd)) };
 }
 
 /** Designens version (krav 7.2): 1 för en design utan tidigare versioner. */
@@ -244,7 +245,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   if (!(await harGenomskinligBakgrund({ png: art.png }))) problem.push("Motivet har ingen genomskinlig bakgrund");
 
   // Platsen: ytan ska vara granskad och trycket får inte röra ett hinder eller New Waves egna ytor i fotot.
-  problem.push(...kontrolleraPlats(nr, farg, tryck));
+  problem.push(...kontrolleraPlats(nr, farg, tryck, Boolean(spec.review?.havd)));
 
   // Placeringsbilden på plaggets eget foto i rätt färg och vinkel.
   const vy = farg.bilder[tryck.zon.vy] ? tryck.zon.vy : "fram";

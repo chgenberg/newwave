@@ -1,3 +1,4 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { vemFran } from "@/lib/handelser/vem";
 import { logga } from "@/lib/handelser/logg";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
@@ -30,7 +31,8 @@ const lage = () => {
  * serverns kö resten. Kräver Crafts inloggning – och att NWG_SEND tillåter det som begärs.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => ({})));

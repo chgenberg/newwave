@@ -57,6 +57,9 @@ CREATE INDEX IF NOT EXISTS nwg_styles_club ON nwg_styles (club_id);
 
 -- Versionen av översättningen som stilen byggdes med (rader från före 2 december 2026 har 1).
 ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 1;
+-- Avtrycket av produktens beskrivning (spec) som stilen byggdes av: ändras produkten (till exempel trycket) byggs stilen om.
+-- Saknas i rader från före 21 december 2026; för dem avgör tiderna.
+ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS spec_finger text;
 -- New Waves kontroll (dryRun): om den gick igenom, för vilket innehåll, och svaret.
 ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_ok boolean;
 ALTER TABLE nwg_styles ADD COLUMN IF NOT EXISTS kontroll_finger text;
@@ -209,6 +212,10 @@ export function arNwgProdukt(p: Pick<ClubProduct, "kind" | "spec">): GarmentSpec
 /** Publicerade klubbprodukter på New Waves blankplagg, som de står i databasen. */
 const NWG_PRODUKT = `c.status = 'publicerad' AND c.kind = 'plagg' AND c.spec->'product'->>'baseId' LIKE 'nwg-%'`;
 
+/** Produkten (`c`) saknar en stil byggd med den nuvarande översättningen och av produkten som den är nu. */
+const VANTAR = `NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION}
+  AND CASE WHEN s.spec_finger IS NULL THEN s.prepared_at >= c.updated_at ELSE s.spec_finger = md5(c.spec::text) END)`;
+
 // ── Bygget ──────────────────────────────────────────────────────────────────
 
 type Byggd = { underlag: NwgUnderlag; referens: string; data: ReturnType<typeof stilData>; problem: string[]; granskad: string; fingeravtryck: string };
@@ -228,9 +235,11 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const problem = [...underlag.kontroll.problem];
   if (!REFERENS.test(referens) || referens.length > 100) problem.push(`Referensen ${referens} följer inte New Waves regler`);
   // Bildgranskaren tittar på ytan i just den här färgens foto. Utan besked gäller ytans grundgranskning.
+  // Ett stopp som en person har hävt med en motivering stoppar inte underlaget heller.
+  const havd = spec.review?.havd;
   const gr = await granskaZon(underlag.nr, underlag.farg.kod, underlag.tryck.zon);
-  if (gr && !gr.godkand) problem.push(`Bildgranskningen stoppar ytan i ${underlag.farg.namn}: ${gr.motivering}`);
-  const granskad = gr ? (gr.godkand ? "godkänd i färgen" : "stoppad i färgen") : underlag.tryck.zon.granskad ? "godkänd på grundfotot" : "inte bildgranskad";
+  if (gr && !gr.godkand && !havd) problem.push(`Bildgranskningen stoppar ytan i ${underlag.farg.namn}: ${gr.motivering}`);
+  const granskad = havd ? `stoppet hävt av ${havd.av}` : gr ? (gr.godkand ? "godkänd i färgen" : "stoppad i färgen") : underlag.tryck.zon.granskad ? "godkänd på grundfotot" : "inte bildgranskad";
   const namn = (typ: string) => underlag.filer.filter((f) => f.typ === typ).map((f) => f.namn);
   const lag = await sparatLag(p.clubId);
   // Kollektionen är designen: trädet hos New Wave blir idrott → klubb → kollektion. Utan namn används id:t som namn där.
@@ -297,12 +306,12 @@ async function forbered(p: ClubProduct): Promise<{ stil: NwgStil; byggd: Byggd |
   }
   await taOver(String(row[0]), String(row[1]), String(row[2]));
   const [r] = await q(
-    `INSERT INTO nwg_styles (club_product_id, referens, produktnummer, club_id, design_id, status, problem, data, filer, matt, fingeravtryck, prepared_at, version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11, now(), $12)
+    `INSERT INTO nwg_styles (club_product_id, referens, produktnummer, club_id, design_id, status, problem, data, filer, matt, fingeravtryck, prepared_at, version, spec_finger)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb, $11, now(), $12, md5($13::jsonb::text))
      ON CONFLICT (club_product_id) DO UPDATE SET referens = EXCLUDED.referens, produktnummer = EXCLUDED.produktnummer, status = EXCLUDED.status, problem = EXCLUDED.problem,
-       data = EXCLUDED.data, filer = EXCLUDED.filer, matt = EXCLUDED.matt, fingeravtryck = EXCLUDED.fingeravtryck, prepared_at = now(), version = EXCLUDED.version
+       data = EXCLUDED.data, filer = EXCLUDED.filer, matt = EXCLUDED.matt, fingeravtryck = EXCLUDED.fingeravtryck, prepared_at = now(), version = EXCLUDED.version, spec_finger = EXCLUDED.spec_finger
      RETURNING ${RAD}`,
-    [...row, NWG_VERSION],
+    [...row, NWG_VERSION, JSON.stringify(p.spec)],
   );
   return { stil: toStil(r), byggd };
 }
@@ -315,11 +324,11 @@ export async function forberedStil(p: ClubProduct): Promise<NwgStil | null> {
 /**
  * Förbereder de publicerade klubbprodukterna på New Waves blankplagg, högst `max` åt gången och några i taget
  * (varje stil ritar en PDF och flera bilder). Med `bara: "nya"` hoppas de över som redan är förberedda med den
- * nuvarande versionen av översättningen.
+ * nuvarande versionen av översättningen och inte har ändrats sedan dess.
  */
 export async function forberedPublicerade(f: { bolag: Bolag; designId?: string; clubId?: string; max?: number; bara?: "nya" | "alla" }): Promise<{ gjorda: number; kvar: number; forberedda: number; anmarkningar: number; fel: number }> {
   const max = Math.max(1, Math.min(f.max ?? 12, 60));
-  const ny = f.bara === "alla" ? "" : `AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`;
+  const ny = f.bara === "alla" ? "" : `AND ${VANTAR}`;
   const urval = `FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text IS NULL OR c.design_id = $1) AND ($2::text IS NULL OR c.club_id = $2) AND ${iBolag(3, "c.design_id")} ${ny}`;
   const [{ n }] = await q(`SELECT count(*)::int AS n ${urval}`, [f.designId ?? null, f.clubId ?? null, f.bolag]);
   const ids = (await q(`SELECT c.id ${urval} ORDER BY c.updated_at, c.id LIMIT $4`, [f.designId ?? null, f.clubId ?? null, f.bolag, max])).map((r) => String(r.id));
@@ -357,7 +366,7 @@ export type StilSummor = {
   avstangdaAndrade: number;
   anmarkningar: number;
   fel: number;
-  /** Publicerade plagg som inte är förberedda med den nuvarande versionen. */
+  /** Publicerade plagg som inte är förberedda med den nuvarande versionen, eller som har ändrats sedan dess. */
   vantar: number;
   /** Begärt hos New Wave och inte utfört än. */
   begarda: number;
@@ -374,7 +383,7 @@ export async function stilLage(bolag: Bolag, designIds?: string[]): Promise<Stil
   );
   const av = rows.find((r) => r.lage === "avstängd");
   const n = (l: StilLage) => Number(rows.find((r) => r.lage === l)?.n ?? 0);
-  const [{ vantar }] = await q(`SELECT count(*)::int AS vantar FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text[] IS NULL OR c.design_id = ANY($1)) AND ${iBolag(2, "c.design_id")} AND NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.version >= ${NWG_VERSION})`, [d, bolag]);
+  const [{ vantar }] = await q(`SELECT count(*)::int AS vantar FROM club_products c WHERE ${NWG_PRODUKT} AND ($1::text[] IS NULL OR c.design_id = ANY($1)) AND ${iBolag(2, "c.design_id")} AND ${VANTAR}`, [d, bolag]);
   return {
     forberedda: n("förberedd") + n("kontrollerad") + n("nekad"),
     kontrollerade: n("kontrollerad"),

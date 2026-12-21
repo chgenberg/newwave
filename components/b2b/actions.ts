@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { avbrytOrder, B2bError, type B2bStatus, bekrafta, godkannOrder, hamtaOrder, type Kanal, type Leverans, type OrderRad, type Sammanstallning, sparaUtkast } from "@/lib/b2b/order";
+import { catalogProduct } from "@/lib/poc/catalog";
+import { avbrytOrder, B2bError, type B2bStatus, bekrafta, godkannOrder, hamtaOrder, sattPris, type Kanal, type Leverans, type OrderRad, type Sammanstallning, sparaUtkast } from "@/lib/b2b/order";
 import { skickaOrder } from "@/lib/b2b/flode";
 import { type Behorig, behorig } from "@/lib/konto/atkomst";
 import { anvandarensKlubbar, anvandarensTillatna } from "@/lib/konto/repo";
@@ -12,7 +13,7 @@ import { arKlubbsparr, kan, type Roll } from "@/lib/konto/roller";
  * klubbar). Behörigheten och klubbspärren kontrolleras här, varje gång: den som har klubbspärr når bara sina klubbar.
  */
 
-export type B2bSvar = { ok: true; id: string; status: B2bStatus; sammanstallning?: Sammanstallning } | { fel: string };
+export type B2bSvar = { ok: true; id: string; status: B2bStatus; sammanstallning?: Sammanstallning } | { fel: string; /** Utkastet som ändå sparades, så att nästa försök fortsätter på det. */ id?: string };
 
 const kanalFor = (roll: Roll | null): Kanal => (roll === "klubb" ? "klubb" : roll === "partner" || roll === "saljare" ? "partner" : "personal");
 
@@ -34,14 +35,16 @@ const svar = (e: unknown): B2bSvar => {
 export async function sparaBestallning(p: { id?: string; clubId: string; rader: OrderRad[]; leverans?: Partial<Leverans>; referens?: string; notering?: string; bekrafta?: boolean; sida: string }): Promise<B2bSvar> {
   const v = await behorig("bestalla", p.sida);
   if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
+  let sparad: string | undefined;
   try {
     const { order, sammanstallning } = await sparaUtkast({ id: p.id, companyId: v.companyId, clubId: p.clubId, kanal: kanalFor(v.roll), anvandare: v.userId, rader: p.rader, leverans: p.leverans, referens: p.referens, notering: p.notering });
+    sparad = order.id;
     if (!p.bekrafta) return { ok: true, id: order.id, status: order.status, sammanstallning };
     const b = await bekrafta(order.id, v.companyId, v.userId);
     revalidatePath(p.sida);
     return { ok: true, id: order.id, status: b.status, sammanstallning: b.sammanstallning };
   } catch (e) {
-    return svar(e);
+    return { ...svar(e), ...(sparad ? { id: sparad } : {}) } as B2bSvar;
   }
 }
 
@@ -81,4 +84,22 @@ export async function skickaBestallning(id: string, sida: string): Promise<B2bSv
   revalidatePath(sida);
   if (r.status === "vantar") return { vantar: r.text ?? "Ordern väntar." };
   return r.status === "skickad" ? { ok: true, id, status: "skickad" } : { fel: r.text ?? "Orderflödet sa nej." };
+}
+
+export type PrisAndring = { sku: string; /** null tar bort priset ur prislistan. */ pris: number | null; minQty: number };
+
+/** Sparar bolagets prislista (krav 11.2): administratören sätter à-priset och minsta antal per artikel. */
+export async function sparaPriser(andringar: PrisAndring[], sida: string): Promise<{ ok: true } | { fel: string }> {
+  const v = await behorig("anvandare", sida);
+  if (!Array.isArray(andringar) || !andringar.length || andringar.length > 500) return { fel: "Inget att spara." };
+  const ogiltig = andringar.find((a) => !catalogProduct(a.sku) || (a.pris !== null && !(a.pris > 0 && a.pris <= 100_000)) || !(Number.isInteger(a.minQty) && a.minQty >= 1 && a.minQty <= 10_000));
+  if (ogiltig) return { fel: `Kontrollera priset och minsta antal för ${ogiltig.sku}.` };
+  try {
+    for (const a of andringar) await sattPris(v.companyId, a.sku, a.pris, a.minQty);
+    revalidatePath(sida);
+    return { ok: true };
+  } catch (e) {
+    const r = svar(e);
+    return { fel: "fel" in r ? r.fel : "Det gick inte just nu. Försök igen." };
+  }
 }

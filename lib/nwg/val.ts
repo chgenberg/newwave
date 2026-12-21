@@ -43,7 +43,7 @@ const FOTO: Record<string, string> = { fram: "framifrån", bak: "bakifrån", van
  * - "mått": granskaren är avstängd här (ingen modellnyckel); ytan är kontrollerad mot måtten och grundfotot.
  */
 export type ZonBesked = "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått";
-export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonBesked; skal?: string };
+export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonBesked; skal?: string; /** Stoppad av New Waves egna regler (ytan går inte att trycka på, eller fotot saknas), inte av bildgranskaren: går inte att häva. */ regel?: boolean };
 
 const val = new Map<string, Promise<ZonVal | null>>();
 
@@ -60,17 +60,20 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
     hit = (async (): Promise<ZonVal> => {
       const av = (zon: NwgZon, besked: ZonBesked, skal?: string): ZonVal => ({ zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0], besked, ...(skal ? { skal } : {}) });
       let stopp = "";
+      let regel = false;
       for (const zon of kandidater) {
         // Ytan visas och granskas i fotot från sin sida. Saknas det fotot i färgen (några färger har inte alla
         // vinklar) går ytan inte att använda där.
         const bild = farg.bilder[zon.vy];
         if (!bild) {
+          regel ||= zon === kandidater[0];
           stopp ||= `Fotot ${FOTO[zon.vy] ?? "av ytan"} saknas för ${farg.namn}`;
           continue;
         }
         // New Waves egna ytor i färgens foto gäller först, och kostar inget modellanrop.
         const nej = motYtor(bild.ytor, iBild(zon, bild.ruta));
         if (nej.length) {
+          regel ||= zon === kandidater[0];
           stopp ||= `Ytan ${zon.yta.toLowerCase()} ${nej.join(" och ")} i ${farg.namn}`;
           continue;
         }
@@ -87,7 +90,7 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"):
         if (zon.granskad?.godkand !== false) return av(zon, "mått", stopp || undefined);
         stopp ||= zon.granskad?.motivering ?? "";
       }
-      return av(kandidater[0], "stoppad", stopp || undefined);
+      return { ...av(kandidater[0], "stoppad", stopp || undefined), ...(regel ? { regel } : {}) };
     })();
     val.set(key, hit);
     // Ett besked som saknas ska inte ligga kvar: nästa försök frågar granskaren igen. Övriga gäller tills processen

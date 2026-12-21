@@ -1,3 +1,4 @@
+import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
 import { redirect } from "next/navigation";
@@ -24,6 +25,8 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const craft = !inne?.company || inne.company.id === "craft";
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
   const admin = kan(inne?.role, "anvandare");
+  // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
+  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna") }}>{children}</BehorighetGivare>;
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
   // Bulk- och B2B-beställningarna, för den som får beställa (och för Crafts lösenord).
   const bestallningar: MenyDel[] = !inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar", "truck")] : [];
@@ -40,7 +43,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
         <DashShell portal="craft" base={BASE} home={FLODET} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} demo={craft ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
-          {children}
+          {innehall}
         </DashShell>
       </div>
     );
@@ -58,7 +61,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   return (
     <div className="nw-club nw-club--plain" style={STIL}>
       <DashShell portal="craft" base={BASE} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={{ href: FLODET, label: "Ny klubbkollektion" }} konto={konto} width={980}>
-        {children}
+        {innehall}
       </DashShell>
     </div>
   );

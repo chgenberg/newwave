@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FlerVal } from "@/components/newwave/craft/FlerVal";
 import { Kryss } from "@/components/newwave/mall/Ruta";
+import { useFar } from "@/components/newwave/Behorighet";
 import type { MejlLage } from "@/lib/poc/klubbmejl";
 import { mejlHinder } from "./SendMail";
 
@@ -75,6 +76,7 @@ export function DraftActions({
     }
   };
 
+  const far = useFar();
   const send = async () => {
     setAsking(false);
     setBusy("mejl");
@@ -95,7 +97,7 @@ export function DraftActions({
   // Ett utkast som är skickat skickas inte igen; ett prov går alltid att skicka.
   const sent = status === "skickat";
   const canAsk = lage.prov || !sent;
-  const hinder = mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.");
+  const hinder = (far.publicera ? "" : "En granskare eller administratör skickar mejlen.") || mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.");
   const line = sent && utskick && !utskick.prov ? `Skickat ${utskick.nar} till ${adresser(utskick.till)}` : !canAsk ? "" : hinder || (lage.prov ? `Provutskick till den inställda provadressen${utskick?.prov ? ` · senast ${utskick.nar}` : ""}` : "");
 
   // Huvudknappen: skicka när det går, annars ladda ner paketet (för att skicka från det egna e-postprogrammet).

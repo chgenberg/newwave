@@ -170,7 +170,7 @@ export type GarmentSpec = {
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
   /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
-  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant }) | (SpecDesign & { type: "fil" });
 };
 
@@ -663,7 +663,7 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   }
   const product = { sku: p.sku, baseId: base.id, name: base.name, garment: color.hex };
   const print = vald ? { method: d.method, zone: vald.motorId, sizeCm: vald.zon.breddCm ?? d.sizeCm } : { method: d.method, zone: d.zone, sizeCm: d.sizeCm };
-  const review = vald ? { review: { besked: vald.besked, yta: vald.zon.yta, ...(vald.skal ? { skal: vald.skal } : {}), ...(vald.zon.snorenOvanpa ? { snoren: true } : {}) } } : {};
+  const review = vald ? { review: { besked: vald.besked, yta: vald.zon.yta, ...(vald.skal ? { skal: vald.skal } : {}), ...(vald.zon.snorenOvanpa ? { snoren: true } : {}), ...(vald.regel ? { regel: true } : {}) } } : {};
   const z = vald?.motorId;
   const asPhoto = sameHex(color.hex, base.garmentHex);
   if (design.source.type === "ordmall") {

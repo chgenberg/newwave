@@ -2,7 +2,9 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { korFlodet, skickaOrder, tillFlodet } from "@/lib/b2b/flode";
-import { avbrytOrder, bekrafta, godkannOrder, hamtaOrder, listaOrdrar, prisFor, sammanstall, sattPris, sortiment, sparaUtkast, sparaVillkor, villkor } from "@/lib/b2b/order";
+import { beloppen, kr, nettoText } from "@/lib/b2b/belopp";
+import { leveransFel } from "@/lib/b2b/leverans";
+import { allaPriser, avbrytOrder, bekrafta, godkannOrder, hamtaOrder, listaOrdrar, prisFor, sammanstall, sattPris, sortiment, sparaUtkast, sparaVillkor, villkor } from "@/lib/b2b/order";
 import { anvandarensTillatna, sattAnvandarensKlubbar, sattRoll, skapaAnvandare } from "@/lib/konto/repo";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -150,4 +152,32 @@ test("orderflödet: väntar utan koppling, skickas, nekas eller provas igen", as
   const nere = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
   assert.deepEqual(await korFlodet(nere), { skickade: 0, avvikelser: 0, vantar: 1 });
   assert.equal((await hamtaOrder(c.id, "craft"))?.status, "bekraftad");
+});
+
+test("leveransuppgifterna: ogiltiga stoppas vid bekräftelsen, och utkastet står kvar", async () => {
+  assert.deepEqual(leveransFel(LEVERANS), {});
+  assert.deepEqual(leveransFel({ ...LEVERANS, telefon: "+46 (0)8-123 45 67", epost: "kansli@aik.se", kontakt: "Åsa" }), {});
+  const samma = Object.fromEntries(["namn", "adress", "postnr", "ort", "kontakt", "telefon", "epost"].map((k) => [k, "58562"]));
+  assert.deepEqual(Object.keys(leveransFel(samma)).sort(), ["adress", "epost", "kontakt", "namn", "ort", "telefon"]);
+  assert.ok(leveransFel({ ...LEVERANS, postnr: "1714" }).postnr);
+  assert.deepEqual(Object.keys(leveransFel({})), ["namn", "adress", "postnr", "ort"]);
+
+  const p = await produkt("craft", "aik", "X1", 300);
+  const { order } = await sparaUtkast({ companyId: "craft", clubId: "aik", kanal: "personal", anvandare: "a", rader: [{ clubProductId: p.id, qty: 10 }], leverans: samma });
+  await assert.rejects(bekrafta(order.id, "craft", "a"), /E-postadressen stämmer inte/);
+  assert.equal((await hamtaOrder(order.id, "craft"))?.status, "utkast");
+});
+
+test("en summa där pris saknas visas aldrig som 0 kr, och prislistan ger priset", async () => {
+  assert.deepEqual(beloppen(1000, 250, false), { netto: kr(1000), moms: kr(250), totalt: kr(1250) });
+  assert.deepEqual(beloppen(0, 0, true), { netto: "–", moms: "–", totalt: "Sätts av New Wave" });
+  assert.equal(beloppen(1000, 250, true).totalt, "Sätts av New Wave");
+  assert.equal(nettoText(0, true), "Pris saknas");
+  const p = await produkt("craft", "aik", "X1", 0);
+  assert.equal((await sammanstall("craft", "aik", [{ clubProductId: p.id, qty: 10 }])).prisSaknas, true);
+  await sattPris("craft", "X1", 129.5, 5);
+  assert.deepEqual(await allaPriser("craft"), { X1: { pris: 129.5, minQty: 5 } });
+  assert.deepEqual(await allaPriser("merch-mechanics"), {});
+  const s = await sammanstall("craft", "aik", [{ clubProductId: p.id, qty: 10 }]);
+  assert.deepEqual([s.prisSaknas, s.netto], [false, 1295]);
 });

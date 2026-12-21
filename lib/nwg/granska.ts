@@ -126,6 +126,14 @@ const morkHex = (hex: string) => {
 /** Går granskaren att köra här? Den behöver modellnyckeln och är avstängd med NWG_GRANSKA=0. */
 export const granskarenPa = () => hasOpenAIKey("granskning") && process.env.NWG_GRANSKA !== "0";
 
+/** Beskedets nyckel: plagget, färgen, ytan och modellen. */
+export function granskningsnyckel(nr: string, fargkod: string, zon: NwgZon): string {
+  const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
+  // New Waves egen yta för bröstmärket ("vanster-rek") är samma ruta som "vanster" var före det högre taket: beskeden
+  // som redan finns för den gäller.
+  return `${nr}|${fargkod}|${zon.id.replace(/-rek$/, "")}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}${zon.id.startsWith("arm") ? "|arm" : ""}`;
+}
+
 /**
  * Bildgranskarens besked om ytan på plagget i färgen. Sparat besked återanvänds. Null när granskaren inte går att
  * köra (ingen nyckel, avstängd, fotot saknas) eller anropet misslyckas – då gäller måtten och ytans grundgranskning.
@@ -135,9 +143,7 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   // ovanpå trycket i bilden, och då gäller den vanliga regeln.
   const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
   const arm = zon.id.startsWith("arm");
-  // New Waves egen yta för bröstmärket ("vanster-rek") är samma ruta som "vanster" var före det högre taket: beskeden
-  // som redan finns för den gäller.
-  const nyckel = `${nr}|${fargkod}|${zon.id.replace(/-rek$/, "")}|${[zon.x, zon.y, zon.w, zon.h].map((v) => v.toFixed(3)).join(",")}|${TEXT_MODEL}${snorenOver ? "|snoren" : ""}${arm ? "|arm" : ""}`;
+  const nyckel = granskningsnyckel(nr, fargkod, zon);
   await ready();
   const [hit] = await query("SELECT * FROM nwg_granskningar WHERE nyckel = $1", [nyckel]);
   if (hit) return { godkand: Boolean(hit.godkand), hinder: (hit.hinder as string[]) ?? [], utanfor: Boolean(hit.utanfor), motivering: String(hit.motivering), sparad: true };

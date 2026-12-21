@@ -1,6 +1,6 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { roleFromRequest } from "@/lib/poc/auth";
 import { fetchCtx } from "@/lib/poc/content";
 import { klubbmejlLage, skickaDesign } from "@/lib/poc/klubbmejl";
 import { designensBolag } from "@/lib/poc/store";
@@ -19,7 +19,8 @@ const Body = z.object({
  * Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange designen." }, { status: 400 });
   const bolag = await bolagFran(req);

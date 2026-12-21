@@ -1,9 +1,11 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
+import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, listClubProducts, listDesigns, orderCounts, upsertClubProducts } from "@/lib/poc/store";
 import { shopProductView } from "./view";
 
@@ -48,7 +50,8 @@ const Body = z.object({
  * säger då vilken status den hade. Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -72,7 +75,7 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     const before = (await listClubProducts({ clubId, designId, bolag })).find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
-    const [product] = await upsertClubProducts([{ ...draft, status: "publicerad" }]);
+    const [product] = await upsertClubProducts((await medSparadeJusteringar([draft])).utkast.map((d) => ({ ...d, status: "publicerad" as const })));
     return Response.json({ product: shopProductView(product, design), existed: before?.status ?? null });
   } catch (e) {
     console.error("craft/products", clubId, e instanceof Error ? e.message : e);

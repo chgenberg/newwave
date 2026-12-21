@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useFar } from "@/components/newwave/Behorighet";
 import type { MejlLage } from "@/lib/poc/klubbmejl";
 
 /** Varför det inte går att skicka just nu, eller tom text när det går. */
@@ -35,8 +36,9 @@ export function SendMail({ designId, antal, saknarAdress, lage }: { designId: st
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const far = useFar();
   const hinder = mejlHinder(lage);
-  if (!antal && !message) return null;
+  if (!far.publicera || (!antal && !message)) return null;
 
   const run = async () => {
     setAsking(false);

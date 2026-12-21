@@ -31,7 +31,7 @@ export default async function PortalMaterial() {
                     <span className="m-dam">{d.designName}</span>
                   </span>
                   <span className="m-dam col-span-2 sm:col-span-1">{filer.map((f) => f.namn).join(" · ")}</span>
-                  <a href={url} target="_blank" rel="noopener" className="m-knapp-tyst m-liten col-start-2 row-start-1 sm:col-start-auto">
+                  <a href={url} target="_blank" rel="noopener" className="m-knapp-tyst m-liten col-start-2 row-start-1 sm:col-start-3">
                     Öppna
                   </a>
                 </li>

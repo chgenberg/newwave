@@ -4,6 +4,7 @@ import { OrderLista } from "@/components/b2b/OrderLista";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { B2B_STATUS_NAMN, B2B_STATUSAR, type B2bStatus, listaOrdrar } from "@/lib/b2b/order";
 import { behorig } from "@/lib/konto/atkomst";
+import { kan } from "@/lib/konto/roller";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Beställningar · Next Wave" };
@@ -22,6 +23,11 @@ export default async function Bestallningar({ searchParams }: { searchParams: Pr
   return (
     <div className="m-sida">
       <Sidhuvud oga="Försäljning" titel={godkanna ? <>{godkanna} {godkanna === 1 ? "beställning" : "beställningar"} <em>att godkänna.</em></> : "Beställningar"}>
+        {!v.roll || kan(v.roll, "anvandare") ? (
+          <Link href={`${SIDA}/priser`} className="m-knapp-tyst">
+            Prislista
+          </Link>
+        ) : null}
         <Link href={`${SIDA}/ny`} className="m-knapp">
           Ny beställning
         </Link>

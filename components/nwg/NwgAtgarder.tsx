@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useFar } from "@/components/newwave/Behorighet";
 import { useEffect, useRef, useState } from "react";
 import type { NwgSummor, NwgTillatet } from "./summor";
 
@@ -22,6 +23,7 @@ const KNAPP: Record<Vad, { text: string; arbetar: string; fraga?: string; ja?: s
  */
 export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, uppdatera, onSummor }: { designIds?: string[]; ids?: string[]; summor: NwgSummor; tillatet: NwgTillatet; liten?: boolean; uppdatera?: boolean; onSummor?: (s: NwgSummor) => void }) {
   const router = useRouter();
+  const far = useFar();
   // Medan något pågår här gäller läget ur svaren; annars det som sidan gav.
   const [lokal, setSummor] = useState<NwgSummor | null>(null);
   const summor = lokal ?? start;
@@ -81,7 +83,7 @@ export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, up
     ...(tillatet.skickar && summor.uppladdade + summor.andrade > 0 ? (["av"] as const) : []),
     ...(tillatet.skickar && summor.avstangda > 0 ? (["pa"] as const) : []),
   ];
-  if (!visas.length && !arbetar && !fel) return null;
+  if (!far.publicera || (!visas.length && !arbetar && !fel)) return null;
   const knapp = liten ? "m-knapp-tyst m-liten min-h-8 px-3 text-[12.5px]" : "m-knapp-tyst m-liten";
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${liten ? "items-end" : "items-start"}`}>

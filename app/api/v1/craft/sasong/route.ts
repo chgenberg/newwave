@@ -1,3 +1,4 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -37,7 +38,8 @@ export async function GET(req: Request) {
 
 /** Sparar en plan: designen, klubbarna, produkterna och dagen den ska publiceras. Kräver Crafts inloggning. */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att planera." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));

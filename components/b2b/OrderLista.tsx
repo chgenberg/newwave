@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
+import { nettoText } from "@/lib/b2b/belopp";
 import { B2B_STATUS_NAMN, type B2bOrder } from "@/lib/b2b/order";
 import { STATUS_MARKE } from "./OrderVy";
 
-const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 const dag = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "Europe/Stockholm" });
 
 /** Beställningarna i ett kort: numret, klubben, läget, dagen och beloppet; ett klick öppnar ordern. */
@@ -29,7 +29,7 @@ export function OrderLista({ ordrar, bas, tomt }: { ordrar: B2bOrder[]; bas: str
                   <span className={`m-marke ${STATUS_MARKE[o.status]}`}>{B2B_STATUS_NAMN[o.status]}</span>
                 </span>
                 <span className="m-dam hidden md:block">{dag(o.createdAt)}</span>
-                <span className="col-start-2 row-start-2 text-right font-semibold md:col-start-auto md:row-start-auto">{kr(o.netto)}</span>
+                <span className="col-start-2 row-start-2 text-right font-semibold md:col-start-auto md:row-start-auto">{nettoText(o.netto, o.prisSaknas)}</span>
                 <span className="m-rund col-start-3 row-span-2 row-start-1 md:col-start-auto md:row-span-1 md:row-start-auto" aria-hidden>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 12h14M13 6l6 6-6 6" />

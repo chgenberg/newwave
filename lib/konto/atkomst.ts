@@ -29,3 +29,13 @@ export async function behorigFran(req: Request, b: Behorighet): Promise<Behorig 
   }
   return (await roleFromRequest(req, "craft")) ? { userId: "craft", companyId: CRAFT, namn: "Craft", roll: null } : null;
 }
+
+/**
+ * För routes som når utanför bolaget: shopparna, New Waves API och mejlen till klubbarna. Ger null när anroparen får
+ * publicera, annars svaret att lämna: 401 utan inloggning, 403 för en roll utan behörigheten (designern).
+ */
+export async function publiceringsSparr(req: Request): Promise<Response | null> {
+  if (await behorigFran(req, "publicera")) return null;
+  if (await roleFromRequest(req, "craft")) return Response.json({ error: "Din roll får inte publicera. Be en granskare eller administratör." }, { status: 403 });
+  return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+}

@@ -1,3 +1,4 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, fetchCtx, getDraft } from "@/lib/poc/content";
@@ -44,7 +45,8 @@ const NEJ: Record<Skal, string> = {
  * utan adresser. Säger utskicket nej blir svaret 409 med skälet i `error`. Kräver Crafts inloggning.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

@@ -1,5 +1,6 @@
 "use client";
 
+import { INTE_PUBLICERA, useFar } from "@/components/newwave/Behorighet";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Ruta } from "@/components/newwave/mall/Ruta";
@@ -86,6 +87,7 @@ function ReplicateForm({ season, sources, templates, products, today }: Props) {
     return made.design.id;
   };
 
+  const far = useFar();
   const run = async (now: boolean) => {
     if (!source || !skus.length) return;
     setError("");
@@ -180,13 +182,14 @@ function ReplicateForm({ season, sources, templates, products, today }: Props) {
         </p>
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        <button type="button" disabled={!!busy || !skus.length || !source} onClick={() => run(true)} className="m-knapp">
+        <button type="button" disabled={!far.publicera || !!busy || !skus.length || !source} onClick={() => run(true)} className="m-knapp">
           Publicera nu
         </button>
-        <button type="button" disabled={!!busy || !skus.length || !source || !date} onClick={() => run(false)} className="m-knapp-tyst">
+        <button type="button" disabled={!far.publicera || !!busy || !skus.length || !source || !date} onClick={() => run(false)} className="m-knapp-tyst">
           Planera till {date}
         </button>
       </div>
+      {!far.publicera ? <p className="m-dam">{INTE_PUBLICERA}</p> : null}
       {busy ? (
         <p role="status" className="m-dam m-vanta w-fit pb-2">
           {busy}

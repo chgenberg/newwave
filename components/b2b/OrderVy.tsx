@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { beloppen, kr } from "@/lib/b2b/belopp";
+import { flodetInstallt } from "@/lib/b2b/flode";
 import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, MOMS } from "@/lib/b2b/order";
 import { OrderKnappar } from "./OrderKnappar";
 
 export const STATUS_MARKE: Record<B2bStatus, string> = { utkast: "m-gra", att_godkanna: "m-gul", bekraftad: "m-bla", skickad: "m-gron", avvikelse: "m-rod", levererad: "m-gron", avbruten: "m-gra" };
 
-const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 const tid = (iso?: string) => (iso ? new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" }) : "");
 
 /** En beställning (krav 11, 15): raderna, summorna, leveransen, händelserna och knapparna som passar läget och rollen. */
 export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2bOrder; tillbaka: { href: string; namn: string }; sida: string; personal: boolean; egen: boolean; andraVag: string }) {
-  const moms = o.netto * MOMS;
+  const belopp = beloppen(o.netto, o.netto * MOMS, o.prisSaknas);
   const handelser = [
     { at: o.createdAt, text: "Skapad" },
     ...(o.bekraftadAt ? [{ at: o.bekraftadAt, text: "Bekräftad" }] : []),
@@ -63,18 +64,17 @@ export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2
             <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
               <div className="border-t-0">
                 <dt>Netto</dt>
-                <dd className="text-right font-semibold">{kr(o.netto)}</dd>
+                <dd className="text-right font-semibold">{belopp.netto}</dd>
               </div>
               <div>
                 <dt>Moms 25 %</dt>
-                <dd className="text-right">{kr(moms)}</dd>
+                <dd className="text-right">{belopp.moms}</dd>
               </div>
               <div>
                 <dt>Totalt</dt>
-                <dd className="text-right text-[18px] font-extrabold">{kr(o.netto + moms)}</dd>
+                <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
               </div>
             </dl>
-            {o.prisSaknas ? <p className="m-dam px-6 pb-4">Priset för en eller flera produkter sätts av New Wave.</p> : null}
           </Kort>
           <Kort rubrik="Händelser">
             <ul>
@@ -98,7 +98,7 @@ export function OrderVy({ o, tillbaka, sida, personal, egen, andraVag }: { o: B2
               avbryt={kanAvbryta}
               andra={o.status === "utkast" && (personal || egen) ? andraVag : undefined}
             />
-            {o.status === "bekraftad" ? <p className="m-dam">Går till New Waves orderflöde vid nästa körning.</p> : null}
+            {o.status === "bekraftad" ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
           </section>
           <section className="m-kort px-5 pb-3 pt-4">
             <dl className="m-uppgifter">

@@ -3,6 +3,7 @@ import { catalogProduct } from "@/lib/poc/catalog";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
 import { stockMap } from "@/lib/poc/hub/stock";
 import { type SizeStock, sizeStock } from "@/lib/poc/hub/stock-rules";
+import { leveransFel } from "./leverans";
 
 /**
  * Bulk- och B2B-beställningarna (New Waves krav 11 och 15): samma orderlogik för personalen, klubbarna och partnerna.
@@ -71,6 +72,12 @@ export async function sattPris(companyId: string, sku: string, pris: number | nu
   );
 }
 
+/** Bolagets egna priser, artikel för artikel (för prislistan i gränssnittet). */
+export async function allaPriser(companyId: string): Promise<Record<string, { pris: number; minQty: number }>> {
+  const rader = await query<{ sku: string; price: string; min_qty: number }>("SELECT sku, price, min_qty FROM b2b_prices WHERE company_id = $1", [companyId]);
+  return Object.fromEntries(rader.map((r) => [r.sku, { pris: Number(r.price), minQty: r.min_qty }]));
+}
+
 type Prislista = Map<string, { pris: number; minQty: number }>;
 async function prislista(companyId: string, skus: string[], db?: Db): Promise<Prislista> {
   if (!skus.length) return new Map();
@@ -93,6 +100,7 @@ export type SortimentRad = {
   clubProductId: string;
   sku: string;
   title: string;
+  designId: string;
   designName: string;
   mockupUrl: string;
   kategori: Kategori;
@@ -102,11 +110,11 @@ export type SortimentRad = {
   kalla: Prisklla;
 };
 
-type ProduktRad = { id: string; sku: string; title: string; price_sek: string; mockup_url: string; kind: string; spec: Record<string, unknown>; design_name: string; club_name: string };
+type ProduktRad = { id: string; sku: string; title: string; price_sek: string; mockup_url: string; kind: string; spec: Record<string, unknown>; design_id: string; design_name: string; club_name: string };
 
 async function klubbensProdukter(companyId: string, clubId: string, db?: Db): Promise<ProduktRad[]> {
   return query<ProduktRad>(
-    `SELECT cp.id, cp.sku, cp.title, cp.price_sek, cp.mockup_url, cp.kind, cp.spec, d.name AS design_name, coalesce(cp.spec->'club'->>'name', cp.club_id) AS club_name
+    `SELECT cp.id, cp.sku, cp.title, cp.price_sek, cp.mockup_url, cp.kind, cp.spec, d.id AS design_id, d.name AS design_name, coalesce(cp.spec->'club'->>'name', cp.club_id) AS club_name
      FROM club_products cp JOIN designs d ON d.id = cp.design_id
      WHERE cp.club_id = $1 AND cp.status = 'publicerad' AND d.company_id = $2 ORDER BY d.created_at DESC, cp.title`,
     [clubId, companyId],
@@ -128,6 +136,7 @@ export async function sortiment(companyId: string, clubId: string): Promise<Sort
       clubProductId: p.id,
       sku: p.sku,
       title: p.title,
+      designId: p.design_id,
       designName: p.design_name,
       mockupUrl: p.mockup_url,
       kategori: kategori(p.kind, namn),
@@ -326,8 +335,6 @@ export async function sparaUtkast(o: { id?: string; companyId: string; clubId: s
   });
 }
 
-const LEVERANS_KRAV: (keyof Leverans)[] = ["namn", "adress", "postnr", "ort"];
-
 /**
  * Bekräftar utkastet efter en ny sammanställning. Personalens order blir "bekraftad" direkt; en klubbs eller partners
  * blir "att_godkanna" när bolaget kräver godkännande över ett belopp (0 = alltid). Svarar med det nya läget.
@@ -341,8 +348,8 @@ export async function bekrafta(id: string, companyId: string, anvandare: string)
     if (o.status !== "utkast") throw new B2bError("Ordern är redan bekräftad.", 409);
     const s = await sammanstall(companyId, o.clubId, o.rader.map((r) => ({ clubProductId: r.clubProductId, size: r.size ?? undefined, qty: r.qty })), db, lager);
     if (s.fel.length) throw new B2bError(s.fel.join(" "));
-    const saknas = LEVERANS_KRAV.filter((k) => !o.leverans[k]);
-    if (saknas.length) throw new B2bError("Fyll i leveransadressen: mottagare, adress, postnummer och ort.");
+    const lev = Object.entries(leveransFel(o.leverans));
+    if (lev.length) throw new B2bError(`Rätta leveransadressen: ${lev.map(([, text]) => text).join(" ")}`);
     const v = await villkor(companyId, db);
     const status: B2bStatus = o.kanal === "personal" || (v.godkannOver > 0 && s.netto <= v.godkannOver) ? "bekraftad" : "att_godkanna";
     await query("UPDATE b2b_orders SET status = $2, netto = $3, pris_saknas = $4, bekraftad_av = $5, bekraftad_at = now(), updated_at = now() WHERE id = $1", [id, status, s.netto, s.prisSaknas, anvandare], db);

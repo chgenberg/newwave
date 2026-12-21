@@ -1,3 +1,4 @@
+import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
@@ -28,7 +29,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
 /** Sparar justeringen (`{ justering: null }` går tillbaka till standardplatsen). */
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

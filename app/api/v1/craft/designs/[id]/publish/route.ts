@@ -1,12 +1,13 @@
-import { behorigFran } from "@/lib/konto/atkomst";
+import { behorigFran, publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { roleFromRequest } from "@/lib/poc/auth";
-import { readSpec, clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
+import { clubProductDrafts, ColorChoices, godkandaUtkast, VariantChoices, ZoneChoices } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
+import { havStopp, HavStoppSchema } from "@/lib/poc/havStopp";
+import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, upsertClubProducts } from "@/lib/poc/store";
 import { doldIFlodet } from "@/lib/poc/urval";
 
@@ -22,8 +23,8 @@ const Body = z.object({
   variants: VariantChoices.optional(),
   /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
   zones: ZoneChoices.optional(),
-  /** Bildgranskarens stopp hävt av en person med behörigheten att godkänna, med en motivering som loggas. */
-  havStopp: z.object({ motivering: z.string().trim().min(5).max(300) }).optional(),
+  /** Bildgranskarens stopp hävda av en person med behörigheten att godkänna: vilka, och en motivering som loggas. */
+  havStopp: HavStoppSchema.optional(),
 });
 
 /**
@@ -36,7 +37,8 @@ const Body = z.object({
  * godkänt skapas inte och kommer tillbaka i `stoppade` med skälet.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att publicera." }, { status: 401 });
+  const sparr = await publiceringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;
@@ -58,21 +60,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!klubbar.length) return Response.json({ error: "Klubbarna hör inte till bolaget." }, { status: 403 });
     const all = await clubProductDrafts(design, klubbar, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
     if (!all.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
-    // Ett hävt stopp: de stoppade produkterna skapas, med personen, tiden och motiveringen i produktens granskning.
+    // Ett hävt stopp: de namngivna stoppen skapas, med personen, tiden och motiveringen i produktens granskning. Stopp
+    // som personen inte har sett (en annan färg eller yta hos en klubb utanför förhandsvisningen) gäller fortfarande.
     let alla = all;
     let havda = 0;
     if (parsed.data.havStopp) {
       const godkannare = await behorigFran(req, "godkanna");
       if (!godkannare) return Response.json({ error: "Det krävs behörigheten att godkänna för att häva ett stopp." }, { status: 403 });
-      const at = new Date().toISOString();
-      alla = all.map((d) => {
-        const s = readSpec(d.spec);
-        if (s?.kind !== "plagg" || s.review?.besked !== "stoppad") return d;
-        havda++;
-        return { ...d, spec: { ...s, review: { ...s.review, havd: { av: godkannare.namn, at, motivering: parsed.data.havStopp!.motivering } } } };
-      });
+      ({ utkast: alla, havda } = havStopp(all, parsed.data.havStopp, godkannare.namn));
     }
-    const { ok: drafts, stoppade } = godkandaUtkast(alla);
+    const { ok: godkanda, stoppade } = godkandaUtkast(alla);
+    const { utkast: drafts } = await medSparadeJusteringar(godkanda);
     const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
     const clubIds = [...new Set(rows.map((r) => r.clubId))];
     const vem = await vemFran(req);

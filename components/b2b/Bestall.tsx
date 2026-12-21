@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
+import { beloppen, kr, PRIS_SAKNAS } from "@/lib/b2b/belopp";
+import { type LeveransFel, leveransFel } from "@/lib/b2b/leverans";
 import type { B2bOrder, Leverans, SortimentRad } from "@/lib/b2b/order";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
 import { sparaBestallning } from "./actions";
 
 const MOMS = 0.25;
-const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 const nyckel = (id: string, size: string) => `${id}\n${size}`;
 
 const LEVERANSFALT: [keyof Leverans, string, string?][] = [
@@ -32,6 +33,11 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
   const [referens, setReferens] = useState(utkast?.referens ?? "");
   const [notering, setNotering] = useState(utkast?.notering ?? "");
   const [fel, setFel] = useState<string | null>(null);
+  /** Fälten kontrolleras när ordern bekräftas, och sedan medan de rättas. */
+  const [provad, setProvad] = useState(false);
+  /** Utkastet som sparades även om bekräftelsen fick nej: nästa försök fortsätter på det. */
+  const [sparadId, setSparadId] = useState(utkast?.id);
+  const levFel: LeveransFel = provad ? leveransFel(leverans) : {};
   const [vantar, start] = useTransition();
 
   const sam = useMemo(() => {
@@ -52,13 +58,23 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
         return { clubProductId, size, qty };
       });
 
-  const skicka = (bekrafta: boolean) =>
+  const skicka = (bekrafta: boolean) => {
+    setFel(null);
+    if (bekrafta) {
+      setProvad(true);
+      const forsta = LEVERANSFALT.find(([k]) => leveransFel(leverans)[k]);
+      if (forsta) return document.getElementById(`lev-${forsta[0]}`)?.focus();
+    }
     start(async () => {
-      setFel(null);
-      const r = await sparaBestallning({ id: utkast?.id, clubId: klubb.id, rader: rader(), leverans, referens, notering, bekrafta, sida });
-      if ("fel" in r) return setFel(r.fel);
+      const r = await sparaBestallning({ id: sparadId, clubId: klubb.id, rader: rader(), leverans, referens, notering, bekrafta, sida });
+      if ("fel" in r) {
+        if (r.id) setSparadId(r.id);
+        return setFel(r.fel);
+      }
       router.push(`${ordrarBas}/${r.id}`);
     });
+  };
+  const belopp = beloppen(sam.netto, sam.moms, sam.prisSaknas);
 
   return (
     <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -79,7 +95,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
                     </p>
                   </div>
                   <p className="text-right">
-                    <span className="block font-semibold">{p.pris === null ? "Pris från New Wave" : `${kr(p.pris)} / st`}</span>
+                    <span className="block font-semibold">{p.pris === null ? PRIS_SAKNAS : `${kr(p.pris)} / st`}</span>
                     <span className="m-dam">minst {p.minQty} st · exkl. moms</span>
                   </p>
                 </div>
@@ -143,18 +159,17 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
           <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
             <div className="border-t-0">
               <dt>Netto</dt>
-              <dd className="text-right font-semibold">{kr(sam.netto)}</dd>
+              <dd className="text-right font-semibold">{belopp.netto}</dd>
             </div>
             <div>
               <dt>Moms 25 %</dt>
-              <dd className="text-right">{kr(sam.moms)}</dd>
+              <dd className="text-right">{belopp.moms}</dd>
             </div>
             <div>
               <dt>Totalt</dt>
-              <dd className="text-right text-[18px] font-extrabold">{kr(sam.netto + sam.moms)}</dd>
+              <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
             </div>
           </dl>
-          {sam.prisSaknas ? <p className="m-dam px-6 pb-4">Priset för en eller flera produkter sätts av New Wave.</p> : null}
         </section>
 
         <section className="m-kort grid gap-4 p-5">
@@ -163,7 +178,12 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas }: 
             {LEVERANSFALT.map(([k, namn, bredd]) => (
               <div key={k} className={`m-falt ${bredd ?? "sm:col-span-2"}`}>
                 <label htmlFor={`lev-${k}`}>{namn}</label>
-                <input id={`lev-${k}`} value={leverans[k] ?? ""} onChange={(e) => setLeverans((l) => ({ ...l, [k]: e.target.value }))} autoComplete="off" />
+                <input id={`lev-${k}`} value={leverans[k] ?? ""} type={k === "epost" ? "email" : k === "telefon" ? "tel" : "text"} inputMode={k === "postnr" ? "numeric" : undefined} aria-invalid={levFel[k] ? true : undefined} aria-describedby={levFel[k] ? `lev-${k}-fel` : undefined} onChange={(e) => setLeverans((l) => ({ ...l, [k]: e.target.value }))} autoComplete="off" />
+                {levFel[k] ? (
+                  <span id={`lev-${k}-fel`} className="m-fel text-[12.5px]">
+                    {levFel[k]}
+                  </span>
+                ) : null}
               </div>
             ))}
             <div className="m-falt sm:col-span-2">

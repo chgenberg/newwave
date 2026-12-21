@@ -1,5 +1,6 @@
 "use client";
 
+import { INTE_PUBLICERA, useFar } from "@/components/newwave/Behorighet";
 import { Radera } from "@/components/newwave/Radera";
 import { Handelser } from "./Handelser";
 import { AnimatePresence } from "motion/react";
@@ -55,7 +56,7 @@ export type PrintZoneOption = {
   foto?: { url: string; vy: "fram" | "bak" | "vanster" | "hoger"; x: number; y: number; w: number; h: number };
 };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -103,7 +104,13 @@ type Run = {
   contentFailed: boolean;
   /** Klubbar per anrop i den här publiceringen. */
   batch: number;
+  /** Bildgranskarens stopp som hävdes i förhandsvisningen. */
+  hav?: { motivering: string; stopp: HavtStopp[] };
 };
+/** Ett stopp: plagget i en färg och en yta (samma för alla klubbar som får det så). */
+type HavtStopp = { sku: string; farg: string; yta: string };
+const stoppet = (i: PreviewItem): HavtStopp => ({ sku: i.sku, farg: i.color?.hex ?? "", yta: i.review?.yta ?? "" });
+const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg === b.farg && a.yta === b.yta;
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
@@ -293,6 +300,7 @@ function SeasonBanner({ season }: { season: PresetSeason }) {
  * ur alla shoppar (frågan före ställs av `onTaBort`).
  */
 function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, onNyVersion }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void; design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
+  const far = useFar();
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
       <Versioner design={design} templates={templates} onNyVersion={onNyVersion} />
@@ -307,7 +315,7 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
           <dd>{fmtN(published)}</dd>
         </div>
       </dl>
-      <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} />
+      {far.publicera ? <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} /> : null}
       <div className="mt-3">
         <Radera omfang={{ typ: "design", designId: design.id }} etikett="Radera designen" onKlar={(p) => p.design && window.location.reload()} />
       </div>
@@ -316,7 +324,7 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
 }
 
 type Version = { id: string; name: string; version: number; createdAt: string; publicerade: number; klubbar: number };
-type Ersatt = { publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
+type Ersatt = { omjusteras?: number; publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
 
 /**
  * Designens versioner (krav 4.4): kedjan med varje versions klubbar och produkter, och en ny version – ett annat
@@ -326,7 +334,9 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
   const [kedja, setKedja] = useState<Version[] | null>(null);
   const [mall, setMall] = useState(design.template ?? "");
   const [namn, setNamn] = useState(design.name);
-  const [ersatt, setErsatt] = useState(true);
+  const far = useFar();
+  const [ersattVal, setErsatt] = useState(true);
+  const ersatt = far.publicera && ersattVal;
   const [busy, setBusy] = useState(false);
   const [besked, setBesked] = useState<{ ok?: string; fel?: string } | null>(null);
   useEffect(() => {
@@ -352,7 +362,7 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
       setKedja((k) => [...(k ?? []), { id: ny.id, name: ny.name, version: (k?.at(-1)?.version ?? 1) + 1, createdAt: ny.createdAt, publicerade: ny.published ?? 0, klubbar: ny.clubs ?? 0 }]);
       setBesked({
         ok: r.ersatt
-          ? `${fmtN(r.ersatt.publicerade)} produkter i ${fmtN(r.ersatt.klubbar)} klubbar har bytts${r.ersatt.stoppadeAntal ? `; ${fmtN(r.ersatt.stoppadeAntal)} stoppades av bildgranskaren och står kvar i den förra versionen` : ""}.`
+          ? `${fmtN(r.ersatt.publicerade)} produkter i ${fmtN(r.ersatt.klubbar)} klubbar har bytts${r.ersatt.stoppadeAntal ? `; ${fmtN(r.ersatt.stoppadeAntal)} stoppades av bildgranskaren och står kvar i den förra versionen` : ""}${r.ersatt.omjusteras ? `; ${fmtN(r.ersatt.omjusteras)} justerade tryck fick inte plats och ligger på standardplatsen` : ""}.`
           : "Den nya versionen är sparad.",
       });
     } catch (e) {
@@ -393,7 +403,7 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
           </div>
         ) : null}
       </div>
-      <label className="flex items-center justify-between gap-3">
+      <label className={far.publicera ? "flex items-center justify-between gap-3" : "hidden"}>
         <span className="text-[14px] font-semibold">Ersätt i shopparna</span>
         <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
       </label>
@@ -522,7 +532,9 @@ export function CollectionBuilder({
   /** Höjs för att fråga bildgranskaren igen när ett besked saknades. */
   const [again, setAgain] = useState(0);
   // Bildgranskarens stopp kan hävas av en person med en motivering (leverantörssvaret 2.2, 5.5.3); det loggas.
-  const [hav, setHav] = useState<string | null>(null);
+  // Hävningen gäller stoppen som visades (plagg, färg och yta) och valen de visades för (`key`): ändras något granskas det på nytt.
+  const far = useFar();
+  const [hav, setHav] = useState<{ key: string; motivering: string; stopp: HavtStopp[] } | null>(null);
   const [havUtkast, setHavUtkast] = useState("");
   const [havOppen, setHavOppen] = useState(false);
   const router = useRouter();
@@ -612,6 +624,8 @@ export function CollectionBuilder({
         return ids.length ? [{ designId: c.designId, template: c.designId ? undefined : c.template, clubIds: ids, skus, colors: chosenColors, zones: chosenZones, variants: variantPayload(ids) }] : [];
       })
     : [];
+  const valKey = JSON.stringify(previewBodies);
+  const havNu = hav?.key === valKey ? hav : null;
   // Förhandsvisningen hämtas först när steget öppnas: då granskar bildgranskaren varje plagg, färg och yta.
   const previewKey = previewBodies.length && steg === "forhandsvisning" ? JSON.stringify([again, previewBodies]) : "";
 
@@ -723,6 +737,7 @@ export function CollectionBuilder({
         drafts: 0,
         draftsKnown: true,
         contentFailed: false,
+        ...(havNu ? { hav: { motivering: havNu.motivering, stopp: havNu.stopp } } : {}),
         batch: Math.min(BATCH, Math.max(1, Math.ceil(picked.length / OMGANGAR))),
       } satisfies Run);
     setRun(job);
@@ -746,7 +761,7 @@ export function CollectionBuilder({
             colors: job.colors,
             ...(Object.keys(job.zones).length ? { zones: job.zones } : {}),
             ...(Object.keys(vars).length ? { variants: vars } : {}),
-            ...(hav ? { havStopp: { motivering: hav } } : {}),
+            ...(job.hav ? { havStopp: job.hav } : {}),
           });
           group = { ...group, done: group.done + part.length };
           job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)), published: job.published + res.published, stopped: job.stopped + (res.stoppadeAntal ?? 0), okClubs: [...new Set([...job.okClubs, ...res.clubIds])], okSkus: [...new Set([...job.okSkus, ...res.skus])] };
@@ -842,36 +857,44 @@ export function CollectionBuilder({
   // Bildgranskarens besked om det som visas: allt som inte är godkänt stoppas innan något skapas.
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
   const reviewed = (previewItems ?? []).filter((i) => i.review);
-  const stopped = reviewed.filter((i) => i.review?.besked === "stoppad");
+  const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
+  const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
+  const havda = allaStopp.filter(arHavd);
+  const stopped = allaStopp.filter((i) => !arHavd(i));
+  // New Waves egna regler går inte att häva: där går det inte att trycka.
+  const havbara = stopped.filter((i) => !i.review?.regel);
   const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
   // Antalet i nedersta raden: det som faktiskt skapas. Förhandsvisningen visar bara de första klubbarna, så med fler
   // klubbar än så är antalet ett tak – resten granskas när kollektionen skapas.
-  const blocked = (hav ? 0 : stopped.length) + unreviewed.length;
+  const blocked = stopped.length + unreviewed.length;
   const createCount =
     steg === "forhandsvisning" && blocked
       ? picked.length <= previewClubs.length
         ? plural(Math.max(0, productCount - blocked), "produkt", "produkter")
         : `högst ${plural(productCount, "produkt", "produkter")}`
       : plural(productCount, "produkt", "produkter");
-  const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review) || (hav !== null && i.review?.besked === "stoppad"));
+  const creatable = !previewItems || !previewItems.length || previewItems.some((i) => reviewOk(i.review) || arHavd(i));
   // Medan bildgranskaren arbetar visar laddningsbannern vid knapparna förloppet; beskedet står här när den är klar.
-  const reviewNote = !ready || reviewing ? null : stopped.length || unreviewed.length ? (
+  const reviewNote = !ready || reviewing ? null : stopped.length || havda.length || unreviewed.length ? (
     <div className="grid gap-1.5 rounded-[var(--m-r-sm)] bg-[var(--m-danger-bg)] px-5 py-3.5 text-[13.5px] text-[var(--m-danger)]" role="alert">
-      {stopped.length && hav ? (
+      {havda.length && havNu ? (
         <p>
-          <span className="font-bold">Stoppet är hävt</span> för {plural(stopped.length, "produkt", "produkter")}: ”{hav}”.{" "}
+          <span className="font-bold">Stoppet är hävt</span> för {plural(havda.length, "produkt", "produkter")}: ”{havNu.motivering}”.{" "}
           <button type="button" onClick={() => setHav(null)} className="font-bold underline underline-offset-4">
             Ångra
           </button>
         </p>
-      ) : stopped.length ? (
+      ) : null}
+      {stopped.length ? (
         <div className="grid gap-2">
           <p>
             <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
-            <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
-              Häv stoppet
-            </button>
+            {far.godkanna && far.publicera && havbara.length ? (
+              <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
+                Häv stoppet
+              </button>
+            ) : null}
           </p>
           {havOppen ? (
             <div className="flex flex-wrap items-end gap-2">
@@ -884,7 +907,7 @@ export function CollectionBuilder({
                 className="m-knapp m-liten"
                 disabled={havUtkast.trim().length < 5}
                 onClick={() => {
-                  setHav(havUtkast.trim());
+                  setHav({ key: valKey, motivering: havUtkast.trim(), stopp: [...(havNu?.stopp ?? []), ...havbara.map(stoppet)].filter((s, i, l) => l.findIndex((x) => sammaStopp(x, s)) === i) });
                   setHavOppen(false);
                 }}
               >
@@ -1641,7 +1664,7 @@ export function CollectionBuilder({
               ) : error ? (
                 <span className="font-semibold text-[var(--m-danger)]">{error}</span>
               ) : ready ? (
-                at < 3 ? missing : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
+                at < 3 ? missing : !far.publicera && steg === "forhandsvisning" ? INTE_PUBLICERA : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
               ) : (
                 missing
               )}
@@ -1661,7 +1684,7 @@ export function CollectionBuilder({
                 </button>
               </>
             ) : (
-              <button type="button" disabled={!ready || busy || leaving || reviewing || !creatable} onClick={() => publish()} className="m-knapp shrink-0 max-sm:px-5">
+              <button type="button" disabled={!far.publicera || !ready || busy || leaving || reviewing || !creatable} title={far.publicera ? undefined : INTE_PUBLICERA} onClick={() => publish()} className="m-knapp shrink-0 max-sm:px-5">
                 {busy || leaving ? (
                   "Godkänner…"
                 ) : (

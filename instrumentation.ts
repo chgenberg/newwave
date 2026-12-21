@@ -30,6 +30,7 @@ export async function register() {
   let running = false;
   let lastError = "";
   let lastNwg = "";
+  let lastB2b = "";
   let lastFoto = "";
   let lastTre = "";
   let lastFilm = "";
@@ -59,6 +60,17 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastNwg) console.error("nwg/kö timern:", msg);
       lastNwg = msg;
+    }
+    // Bekräftade B2B-beställningar till New Waves orderflöde (lib/b2b/flode.ts). Gör inget förrän orderflödet är inställt.
+    try {
+      const { korFlodet } = await import("./lib/b2b/flode");
+      const r = await korFlodet();
+      if (r.skickade || r.avvikelser) console.log(`b2b/flöde timern: ${r.skickade} skickade, ${r.avvikelser} avvikelser, ${r.vantar} väntar`);
+      lastB2b = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastB2b) console.error("b2b/flöde timern:", msg);
+      lastB2b = msg;
     }
     // Fotografierna till klubbarnas material (lib/poc/fotoko.ts): de som saknas för utkast som inte är skickade.
     try {

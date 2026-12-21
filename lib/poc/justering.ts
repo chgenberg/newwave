@@ -3,15 +3,16 @@ import { nwgPlats } from "@/lib/nwg/filer";
 import { type GarmentSpec, readSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
-import { type Bolag, getClubProduct } from "@/lib/poc/store";
+import { type Bolag, type ClubProductDraft, getClubProduct } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
 import { type Justering, justeringParam, rensaJustering } from "@/lib/tryck/justering";
 
 /**
  * Justeringen av trycket på en klubbprodukt (krav 3.3): storleken och platsen inom New Waves godkända yta på plagget.
  * Mockupen, tryckfilen, placeringsbilden och underlaget till New Wave följer justeringen (lib/nwg/bas.ts `nwgTryck`).
- * Bara New Waves blankplagg: deras ytor har mått och granskade gränser att hålla sig inom. Publiceras designen om för
- * klubben gäller standardplatsen igen.
+ * Bara New Waves blankplagg: deras ytor har mått och granskade gränser att hålla sig inom. Justeringen följer med när
+ * designen publiceras om och när en ny version ersätter den i shoppen, så länge trycket ligger i samma yta
+ * (`medSparadeJusteringar`).
  */
 
 type Nwg = { spec: GarmentSpec; nr: string };
@@ -87,4 +88,45 @@ export async function sparaJustering(id: string, bolag: Bolag, j: Justering | nu
   if (!r) return { fel: "Produkten finns inte." };
   const ny = await getClubProduct(id, bolag);
   return ny ? { product: ny } : { fel: "Produkten finns inte." };
+}
+
+/**
+ * Utkasten med justeringarna som Craft redan har sparat för samma klubb, artikel och variant: hos designen själv när den
+ * publiceras om, eller hos `franDesignId` när en ny version ersätter den. Justeringen följer med när plagget och ytan
+ * är desamma och trycket klarar platsens kontroll; annars gäller standardplatsen, och produkten räknas i `tappade`.
+ */
+export async function medSparadeJusteringar<T extends ClubProductDraft>(utkast: T[], franDesignId?: string): Promise<{ utkast: T[]; tappade: number }> {
+  if (!utkast.length) return { utkast, tappade: 0 };
+  const rader = await query<{ design_id: string; club_id: string; sku: string; variant: string | null; spec: Record<string, unknown> }>(
+    "SELECT design_id, club_id, sku, variant, spec FROM club_products WHERE design_id = ANY($1) AND club_id = ANY($2) AND spec->'print'->'justering' IS NOT NULL",
+    [franDesignId ? [franDesignId] : [...new Set(utkast.map((u) => u.designId))], [...new Set(utkast.map((u) => u.clubId))]],
+  );
+  if (!rader.length) return { utkast, tappade: 0 };
+  const nyckel = (design: string, klubb: string, sku: string, variant?: string | null) => [design, klubb, sku, variant ?? ""].join("\n");
+  const sparade = new Map(rader.map((r) => [nyckel(r.design_id, r.club_id, r.sku, r.variant), nwgSpec({ kind: "plagg", spec: r.spec })]));
+  const ut: T[] = [];
+  let tappade = 0;
+  for (const u of utkast) {
+    const forra = sparade.get(nyckel(franDesignId ?? u.designId, u.clubId, u.sku, u.variant));
+    const j = rensaJustering(forra?.spec.print.justering);
+    const n = nwgSpec(u);
+    if (!forra || !j || !n) {
+      ut.push(u);
+      continue;
+    }
+    const samma = forra.nr === n.nr && forra.spec.print.zone === n.spec.print.zone;
+    const ryms =
+      samma &&
+      (await Promise.all([plats(n, j), plats(n, null)]).then(
+        ([med, utan]) => med.problem.every((x) => utan.problem.includes(x)),
+        () => false,
+      ));
+    if (!ryms) {
+      tappade++;
+      ut.push(u);
+      continue;
+    }
+    ut.push({ ...u, mockupUrl: mockupMed(u.mockupUrl, j), spec: { ...n.spec, print: { ...n.spec.print, justering: j } } });
+  }
+  return { utkast: ut, tappade };
 }
