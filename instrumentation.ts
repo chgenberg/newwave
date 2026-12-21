@@ -35,6 +35,7 @@ export async function register() {
   let lastTre = "";
   let lastFilm = "";
   let lastOmv = "";
+  let lastExport = "";
   const tick = async () => {
     if (running) return;
     running = true;
@@ -102,6 +103,18 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastFilm) console.error("poc/film timern:", msg);
       lastFilm = msg;
+    }
+    // Exporten (lib/koppling/export.ts): tar upp det som en omstart avbröt, och tar bort gamla exporter. Arbetet går i
+    // bakgrunden, så att köerna ovan inte väntar på det.
+    try {
+      const { sparka, stadaExporter } = await import("./lib/koppling/export");
+      sparka();
+      await stadaExporter();
+      lastExport = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastExport) console.error("koppling/export timern:", msg);
+      lastExport = msg;
     }
     // Omvärldsbevakningen (lib/omvarld/korning.ts): veckans webbsökning, natten mot måndag. Startas här men går i
     // bakgrunden, så att köerna ovan inte väntar på den.

@@ -145,7 +145,7 @@ test("klubbens adress: egen adress, sedan kanalens mönster, sedan dagens, och u
   assert.match((await rad("u1")).shop_url, /\/intersport\/aik$/);
 
   for (const fel of ["http://shop.exempel.se/{klubb}", "https://shop.exempel.se/", "https://shop.exempel.se/{annat}", "javascript:alert(1)", 'https://shop.exempel.se/{klubb}"><x'])
-    assert.throws(() => kontrolleraLank(fel, true), undefined, fel);
+    assert.throws(() => kontrolleraLank(fel, true), /https|klubb/, fel);
   assert.throws(() => kontrolleraLank("https://shop.exempel.se/{klubb}", false));
 });
 

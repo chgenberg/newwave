@@ -56,7 +56,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
     { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("kanaler", "Kanaler"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...(!inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar")] : [])] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
-    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(!inne || admin ? [v("produkter", "Produkter")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
+    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), v("export", "Export"), ...(!inne || admin ? [v("produkter", "Produkter")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
   ];
   return (
     <div className="nw-club nw-club--plain" style={STIL}>

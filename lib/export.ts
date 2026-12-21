@@ -1,43 +1,26 @@
 import JSZip from "jszip";
-import { arAiMarkt, markeraAi } from "@/lib/ai/markning";
 import { designHandelser, somCsv } from "@/lib/handelser/logg";
-import { isNwgBase } from "@/lib/nwg/bas";
-import { nwgUnderlag } from "@/lib/nwg/filer";
-import { garmentArt, readSpec } from "@/lib/poc/build";
-import { baseById } from "@/lib/poc/catalog";
-import { garmentPhotos, photoFile, scenePhotos } from "@/lib/poc/content";
+import { aiBilder, produktfiler, slug } from "@/lib/koppling/exportfiler";
 import { type Bolag, getDesign, listClubProducts } from "@/lib/poc/store";
 import { versionskedja } from "@/lib/poc/versioner";
-import { query } from "@/lib/poc/db";
 
 /**
  * Exportpaketet för en design i öppna format (leverantörssvaret 8.5, 8.6): designen och produkterna som JSON,
- * händelseloggen (JSON och CSV), och per produkt motivet (SVG och PNG), tryckfilen och placeringsbilden (PDF) och
- * produktbilden (JPG) för New Waves plagg, och AI-bilderna med märkningen i filen. Innehållsförteckningen säger vad
- * som är gjort med AI och med vilken modell. Filerna till New Wave görs för högst `MAX_FILER` produkter per paket.
+ * händelseloggen (JSON och CSV), och per produkt motivet (SVG och PNG), tryckfilen och placeringsbilden (PDF),
+ * produktbilden (JPG), stickfilen för en halsduk och AI-bilderna med märkningen i filen (lib/koppling/exportfiler.ts).
+ * Innehållsförteckningen säger vad som är gjort med AI och med vilken modell.
+ *
+ * Paketet görs medan man väntar, så det gäller designer med högst `MAX_DIREKT` produkter. Större designer och hela
+ * bolaget exporteras i bakgrunden, i delar och utan tak (lib/koppling/export.ts).
  */
-const MAX_FILER = 60;
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[åä]/g, "a")
-    .replace(/ö/g, "o")
-    .normalize("NFD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 50) || "x";
+export const MAX_DIREKT = 30;
 
 export async function designExport(designId: string, bolag: Bolag): Promise<{ namn: string; zip: Buffer } | null> {
   const design = await getDesign(designId, bolag);
   if (!design) return null;
   const [produkter, handelser, kedja] = await Promise.all([listClubProducts({ bolag, designId }), designHandelser(designId, bolag), versionskedja(designId, bolag).catch(() => [])]);
-  const ids = produkter.map((p) => p.id);
-  const [scener, plagg] = await Promise.all([scenePhotos(ids), garmentPhotos(ids)]);
-  // Modellen som gjorde varje AI-bild står på bildens rad (också för bilder som gjordes innan händelseloggen fanns).
-  const modeller = new Map(
-    (await query<{ k: string; model: string }>("SELECT 'miljo:' || club_product_id AS k, model FROM poc_scene_photos WHERE club_product_id = ANY($1) UNION ALL SELECT 'plagg:' || club_product_id, model FROM poc_garment_photos WHERE club_product_id = ANY($1)", [ids])).map((r) => [r.k, r.model]),
-  );
+  const bilder = await aiBilder(produkter.map((p) => p.id));
+  const datum = new Date().toISOString().slice(0, 10);
   const zip = new JSZip();
   const innehall: string[] = [];
   const ai: string[] = [];
@@ -49,39 +32,14 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
   zip.file("handelser.csv", somCsv(handelser));
   innehall.push("design.json – designen, källan och versionerna.", "produkter.json – klubbprodukterna med specifikationen (plagg, färg, tryckets yta, storlek och plats).", "handelser.json, handelser.csv – händelseloggen: vem, vad och när, med AI-funktion och modell.");
 
-  let filer = 0;
   for (const p of produkter) {
     const mapp = `produkter/${slug(p.clubId)}/${slug(p.title)}-${p.id.slice(-6)}`;
-    const spec = readSpec(p.spec);
-    if (spec?.kind === "plagg" && filer < MAX_FILER) {
-      const base = baseById(spec.product.baseId);
-      try {
-        if (base && isNwgBase(base)) {
-          const u = await nwgUnderlag(spec);
-          for (const f of u.filer) zip.file(`${mapp}/${f.namn}`, f.data);
-          filer++;
-        } else {
-          const art = await garmentArt(spec, 2400);
-          if (art?.svg) zip.file(`${mapp}/motiv.svg`, art.svg);
-          if (art?.png) zip.file(`${mapp}/motiv.png`, art.png);
-        }
-      } catch (e) {
-        zip.file(`${mapp}/fel.txt`, `Filerna gick inte att göra: ${e instanceof Error ? e.message : e}\n`);
-      }
-    }
-    for (const [url, namn, funktion, slag] of [
-      [scener.get(p.id), "ai-bild-i-miljo.jpg", "AI-bild i miljö", "miljo"],
-      [plagg.get(p.id), "ai-bild-plagget.jpg", "AI-bild av plagget", "plagg"],
-    ] as const) {
-      if (!url) continue;
-      const bild = await photoFile(url).catch(() => null);
-      if (!bild) continue;
-      zip.file(`${mapp}/${namn}`, (await arAiMarkt(bild)) ? bild : await markeraAi(bild));
-      const modell = modeller.get(`${slag}:${p.id}`) ?? handelser.find((h) => h.clubProductId === p.id && h.handelse === "ai_bild" && h.ai?.funktion === funktion)?.ai?.modell;
-      ai.push(`${mapp}/${namn} – ${funktion}${modell ? `, ${modell}` : ""}.`);
-    }
+    const r = await produktfiler(p, bilder, datum);
+    for (const f of r.filer) zip.file(`${mapp}/${f.namn}`, f.data);
+    if (r.fel) zip.file(`${mapp}/fel.txt`, `Filerna gick inte att göra: ${r.fel}\n`);
+    ai.push(...r.ai.map((x) => `${mapp}/${x}.`));
   }
-  if (produkter.length) innehall.push(`produkter/<klubb>/<produkt>/ – per produkt: tryckfilen och placeringsbilden (PDF) och produktbilden (JPG) för New Waves plagg, annars motivet (SVG och PNG)${produkter.length > MAX_FILER ? `; filerna är gjorda för de första ${MAX_FILER} av ${produkter.length} produkter` : ""}.`);
+  if (produkter.length) innehall.push("produkter/<klubb>/<produkt>/ – per produkt: motivet (redigerbar SVG och PNG), tryckfilen och placeringsbilden (PDF) och produktbilden (JPG), eller stickfilen (BMP) med korrektur för en halsduk.");
 
   zip.file(
     "las-mig.txt",
@@ -95,7 +53,7 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
       "AI",
       ...(ai.length ? ["Bilderna nedan är gjorda med AI och märkta i filen (IPTC Digital Source Type):", ...ai.map((r) => `- ${r}`)] : ["Inga bilder i paketet är gjorda med AI. Designen, tryckfilerna och produktbilderna är gjorda utan AI."]),
       "",
-      "Formaten är öppna: JSON, CSV (semikolon, UTF-8), PDF, SVG, PNG och JPG.",
+      "Formaten är öppna: JSON, CSV (semikolon, UTF-8), PDF, SVG, PNG, JPG och BMP.",
     ].join("\n") + "\n",
   );
   return { namn: `export-${slug(design.name)}-${new Date().toISOString().slice(0, 10)}.zip`, zip: await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) };

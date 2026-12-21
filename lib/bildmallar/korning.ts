@@ -96,6 +96,11 @@ export async function godkann(runId: string, companyId: string, anvandare: strin
   return r.length;
 }
 
+/** Den färdiga bilden på disk, för exporten. Anroparen har kontrollerat att körningen hör till bolaget. */
+export const korningensBild = (runId: string, clubId: string): Promise<Buffer | null> => readFile(fil(runId, clubId)).catch(() => null);
+/** Mappen med körningens bilder, för raderingen. */
+export const korningensMapp = (runId: string) => path.join(DIR, runId);
+
 /** En klubbs bild i ett format (eller som PNG i fotots format utan `format`). */
 export async function bild(runId: string, companyId: string, clubId: string, format?: FormatId): Promise<Buffer | null> {
   const k = await hamtaKorning(runId, companyId);

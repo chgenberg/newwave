@@ -1,5 +1,6 @@
 import { Radera } from "@/components/newwave/Radera";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { entraFinns } from "@/lib/konto/entra";
 import { klubbarMedSortiment } from "@/lib/b2b/order";
@@ -136,8 +137,11 @@ export default async function Anvandare() {
         <Markning text={ai.markning.text} ikon={ai.markning.ikon} placering={ai.markning.placering} />
       </Kort>
 
-      <Kort rubrik="Radering">
+      <Kort rubrik="Export och radering">
         <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 sm:max-w-[420px]">
+          <Link className="m-knapp-tyst m-bred" href="/newwave/craft/export">
+            Exportera allt
+          </Link>
           <Radera omfang={{ typ: "allt" }} etikett="Radera allt material i bolaget" />
           <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
             Ladda ner händelseloggen

@@ -29,7 +29,7 @@ export function Handelser({ designId }: { designId: string }) {
           <a className="m-knapp-tyst m-liten" href={`/api/v1/craft/designs/${designId}/handelser?format=json`} download>
             JSON
           </a>
-          <a className="m-knapp-tyst m-liten" href={`/api/v1/craft/designs/${designId}/export`} download data-export>
+          <a className="m-knapp-tyst m-liten" href={`/api/v1/craft/designs/${designId}/export`} data-export>
             Exportpaket
           </a>
         </span>

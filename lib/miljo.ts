@@ -26,7 +26,7 @@ const SIDOR = [
 ];
 
 /** Crafts dashboard: klubbflödet och sidorna det leder till, och Crafts egna verktyg. Prov- och konceptsidorna är inte med. */
-const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "shoppar", "utskick", "integration", "ordrar", "designa", "material", "sasonger", "prisbevakning", "omvarldsbevakning", "produkter", "kanaler"];
+const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "shoppar", "utskick", "integration", "ordrar", "designa", "material", "sasonger", "prisbevakning", "omvarldsbevakning", "produkter", "kanaler", "export"];
 
 /** API:er för demo, koncept, chattsupport, kameran och halsduksagenten. Allt annat API svarar som förut (och kräver inloggning). */
 const STANGDA_API = [

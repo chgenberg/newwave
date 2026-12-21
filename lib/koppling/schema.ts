@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS exporter (
   totalt int NOT NULL DEFAULT 0,
   klara int NOT NULL DEFAULT 0,
   delar jsonb NOT NULL DEFAULT '[]',
+  arbete jsonb NOT NULL DEFAULT '[]',
   fel jsonb NOT NULL DEFAULT '[]',
   vem jsonb NOT NULL DEFAULT '{}',
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -110,5 +111,6 @@ CREATE TABLE IF NOT EXISTS exporter (
   klar_at timestamptz,
   last_till timestamptz
 );
+ALTER TABLE exporter ADD COLUMN IF NOT EXISTS arbete jsonb NOT NULL DEFAULT '[]';
 CREATE INDEX IF NOT EXISTS exporter_bolag ON exporter (company_id, created_at DESC);
 `;

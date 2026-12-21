@@ -32,9 +32,9 @@ const parseList = (raw: unknown): Template[] =>
     return r.success ? [r.data] : [];
   });
 
-async function readList(rel: string, shared: boolean): Promise<Template[]> {
+async function readList(rel: string, shared: boolean, bolag?: string): Promise<Template[]> {
   try {
-    return parseList(JSON.parse((await readData(rel, { shared })) ?? "[]"));
+    return parseList(JSON.parse((await readData(rel, { shared, bolag })) ?? "[]"));
   } catch {
     return [];
   }
@@ -177,6 +177,28 @@ export async function removeTemplate(id: string): Promise<"borttagen" | "använd
   if (own) await writeData(FILE, JSON.stringify(list.filter((t) => t.id !== id), null, 2));
   if (shared) await updateJson<unknown[]>(PUBLISHED, [], (cur) => (Array.isArray(cur) ? cur.filter((t) => (t as { id?: unknown } | null)?.id !== id) : []), { shared: true });
   return "borttagen";
+}
+
+/** Bolagets egna wordmarks, sparade och delade, utan att någon är inloggad: för exporten och raderingen. */
+export async function bolagetsWordmarks(bolag: string): Promise<Template[]> {
+  const [own, shared, ag] = await Promise.all([readList(FILE, false, bolag), published(), agare()]);
+  return [...new Map([...shared.filter((t) => (ag[t.id] ?? CRAFT) === bolag), ...own].map((t) => [t.id, t])).values()];
+}
+
+/**
+ * Raderar bolagets egna wordmarks, vid radering av bolagets allt material (lib/radering.ts). Den som anropar har redan
+ * tagit undan de wordmarks som kvarvarande kollektioner ritas med.
+ */
+export async function raderaWordmarks(bolag: string, ids: string[]): Promise<void> {
+  const bort = new Set(ids);
+  if (!bort.size) return;
+  const utan = (cur: unknown[]) => (Array.isArray(cur) ? cur.filter((t) => !bort.has(String((t as { id?: unknown } | null)?.id))) : []);
+  await updateJson<unknown[]>(FILE, [], utan, { bolag });
+  // Mallarna från innan kontona ligger i grunddatan och är Crafts.
+  if (bolag === CRAFT) await updateJson<unknown[]>(FILE, [], utan, { shared: true });
+  await updateJson<unknown[]>(PUBLISHED, [], utan, { shared: true });
+  await updateJson<unknown>(FEATURED, [], (cur) => idList(cur).filter((x) => !bort.has(x)), { shared: true });
+  await updateJson<Record<string, string>>(AGARE, {}, (cur) => Object.fromEntries(Object.entries(cur ?? {}).filter(([id]) => !bort.has(id))), { shared: true });
 }
 
 /** Klubben som källan beskriver den, innan klubbens egna rättelser. */

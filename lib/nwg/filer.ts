@@ -106,7 +106,7 @@ const MIN_DPI = 100;
 const MARKE = /<image href="data:image\/png;base64,([A-Za-z0-9+/=]+)"([^>]*)\/>/;
 
 /** Klubbens godkända vektormärke ur registret, beskuret till själva märket – eller null om klubben inte har något. */
-async function vektormarke(clubId: string): Promise<string | null> {
+export async function vektormarke(clubId: string): Promise<string | null> {
   if (!CLUB_ID.test(clubId) || (await clubVector(clubId).catch(() => null))?.k !== "godkand") return null;
   const packed = await readFile(path.join(CLUBS_DIR, "vektorer", `${clubId}.svg.gz`)).catch(() => null);
   const raw = packed ? gunzipSync(packed) : await readFile(path.join(process.cwd(), ".data", "newwave", "clubs", "logos-hd", `${clubId}.vektor.svg`)).catch(() => null);

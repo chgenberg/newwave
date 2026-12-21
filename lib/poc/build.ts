@@ -1323,6 +1323,9 @@ async function scarfFiles(spec: ScarfSpec, date: string): Promise<Made> {
   };
 }
 
+/** Produktens egna produktionsfiler, som i en order: stickpaketet för en halsduk och tryckfilerna för ett plagg. */
+export const produktionsfiler = async (spec: ProductSpec, date: string): Promise<{ name: string; data: Buffer }[]> => (spec.kind === "halsduk" ? await scarfFiles(spec, date) : await garmentFiles(spec)).files;
+
 const describe = (job: MadeJob) => [
   `${job.methodLabel}, ${job.placement.toLowerCase()}, ${job.sizeMm.map((v) => Math.round(v)).join(" × ")} mm`,
   ...(job.inks.length ? [`Färger: ${job.inks.map((i) => `${i.name} ${i.hex} (${i.pantone})`).join(", ")}`] : []),
