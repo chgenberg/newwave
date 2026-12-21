@@ -1,6 +1,8 @@
 "use server";
 
 import { aktivtBolag } from "@/lib/konto/bolag";
+import { inloggad } from "@/lib/konto/session";
+import { iSammanhang } from "@/lib/nwg/anropslogg";
 import { refresh } from "next/cache";
 import { synkaSortiment } from "@/lib/nwg/sortiment";
 import { forberedPublicerade, stamAvKatalogen } from "@/lib/nwg/stil";
@@ -10,13 +12,19 @@ import { hasRole } from "@/lib/poc/auth";
 
 export type MerchState = { error?: string; done?: string };
 
+/** Anropen i anropsloggen får namnet på den som tryckte på knappen. */
+const somJag = async <T,>(anledning: string, arbete: () => Promise<T>) => {
+  const inne = await inloggad().catch(() => null);
+  return iSammanhang({ vem: inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)", anledning }, arbete);
+};
+
 const UTLOGGAD = "Du är utloggad. Ladda om sidan och logga in som Craft igen.";
 
 /** Hämtar New Waves blankplagg på nytt. Bara läsning hos New Wave. */
 export async function synkaAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
-    const r = await synkaSortiment();
+    const r = await somJag("Hämta sortimentet", () => synkaSortiment());
     refresh();
     const text = `Hämtade ${r.plagg} plagg med ${r.skuer.toLocaleString("sv-SE")} varianter och ${r.bilder} bilder.`;
     return r.varningar.length ? { error: `${text} ${r.varningar.join(" ")}` } : { done: text };
@@ -30,7 +38,7 @@ export async function synkaAction(): Promise<MerchState> {
 export async function forberedAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
-    const r = await forberedPublicerade({ max: 9, bolag: await aktivtBolag() });
+    const r = await somJag("Förbered", async () => forberedPublicerade({ max: 9, bolag: await aktivtBolag() }));
     refresh();
     if (!r.gjorda) return { done: "Inget väntade på att förberedas." };
     const delar = [`${r.forberedda} klara`, r.anmarkningar ? `${r.anmarkningar} med anmärkning` : "", r.fel ? `${r.fel} gick inte att bygga` : "", r.kvar ? `${r.kvar} väntar – tryck igen` : ""].filter(Boolean).join(", ");
@@ -48,7 +56,7 @@ export async function forberedAction(): Promise<MerchState> {
 export async function stamAvAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
-    const a = await stamAvKatalogen();
+    const a = await somJag("Stäm av", () => stamAvKatalogen());
     const n = (antal: number, en: string, flera: string) => `${antal.toLocaleString("sv-SE")} ${antal === 1 ? en : flera}`;
     const visa = (rader: { referens: string; produktnummer: string }[]) => rader.slice(0, 3).map((r) => `${r.referens}/${r.produktnummer}`).join(", ") + (rader.length > 3 ? " …" : "");
     const avvikelser = [

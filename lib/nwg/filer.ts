@@ -5,13 +5,13 @@ import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
-import { query } from "@/lib/poc/db";
-import { garmentArt, type GarmentSpec } from "@/lib/poc/build";
+import { designVersion, garmentArt, type GarmentSpec } from "@/lib/poc/build";
 import { iBild, isNwgBase, nwgData, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
 import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
 import { nwgSnoren } from "./snoren";
 import { nwgPlagg } from "./sortiment";
+import { fargtext, type Tryckfarg, tryckfarger } from "./tryckfarger";
 import type { NwgFarg, Ruta, Vinkel } from "./types";
 import { motYtor } from "./ytor";
 
@@ -40,6 +40,11 @@ export type NwgUnderlag = {
    * tidsstämpel vid varje bygge och går inte att jämföra byte för byte; det här ändras bara när innehållet ändras.
    */
   motiv: string;
+  /** Tryckets färger med hex och närmaste PMS, och designens version. De står i underlaget men inte i fingeravtrycket. */
+  farger: Tryckfarg[];
+  version: number;
+  /** Motivet som det trycks, som bild och – för ett wordmark – som redigerbar vektor. */
+  bild: { png: Buffer; svg?: string };
   filer: NwgFil[];
   kontroll: { ok: boolean; problem: string[] };
 };
@@ -203,12 +208,6 @@ export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; pr
   return { tryck, problem: kontrolleraPlats(nr, farg, tryck, Boolean(spec.review?.havd)) };
 }
 
-/** Designens version (krav 7.2): 1 för en design utan tidigare versioner. */
-async function designVersion(id: string): Promise<number> {
-  const [r] = await query<{ version: number }>("SELECT version FROM designs WHERE id = $1", [id]).catch(() => []);
-  return Number(r?.version ?? 1) || 1;
-}
-
 /** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
 export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const base = baseById(spec.product.baseId);
@@ -221,6 +220,8 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
   const { yta, syns, tryck } = await tryckAvMotiv(nr, spec, art.png);
   const motivPng = await sharp(art.png).extract(syns.px).png().toBuffer();
+
+  const [farger, version] = await Promise.all([tryckfarger(motivPng, art.svg), designVersion(spec.design.id)]);
 
   const problem: string[] = [];
   const slug = `${spec.club.id}-${nr}-${farg.kod}`;
@@ -261,7 +262,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
     breddCm: cm(tryck.breddMm),
     hojdCm: cm(tryck.hojdMm),
     rubrik: `${spec.club.name} · ${plagg.namn} · ${farg.namn}`,
-    rader: [`Yta: ${tryck.zon.yta.toLowerCase()}`, `Plagg: ${nr}, färg ${farg.kod} ${farg.namn}`, `Tryckfil: ${slug}-tryck.pdf, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm`, `Design: ${spec.design.name}, version ${await designVersion(spec.design.id)}`],
+    rader: [`Yta: ${tryck.zon.yta.toLowerCase()}`, `Plagg: ${nr}, färg ${farg.kod} ${farg.namn}`, `Tryckfil: ${slug}-tryck.pdf, ${cm(tryck.breddMm).toLocaleString("sv-SE")} × ${cm(tryck.hojdMm).toLocaleString("sv-SE")} cm`, `Design: ${spec.design.name}, version ${version}`, ...(farger.length ? [`Färger: ${fargtext(farger)}`] : [])],
     // Från sidan (ärmen) finns ingen mittlinje att mäta från: där anges bara avståndet från plaggets överkant.
     avstand: { franOverkantCm: tryck.franOverkantCm, ...(vy === "fram" || vy === "bak" ? { franMittenCm: tryck.franMittenCm } : {}) },
   });
@@ -285,5 +286,5 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
 
   // Wordmarkets SVG är text och blir densamma vid varje bygge; en uppladdad fil jämförs som bild.
   const motiv = sha256(Buffer.from(JSON.stringify([skarp && vektor ? sha256(Buffer.from(skarp.svg)) : sha256(art.png), vektor, tryck.zon.id, tryck.breddMm, tryck.hojdMm, tryck.ruta, syns.px, bild.url, BILD_VERSION])));
-  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, motiv, filer, kontroll: { ok: problem.length === 0, problem } };
+  return { nr, farg: { kod: farg.kod, namn: farg.namn, hex: farg.hex }, tryck, breddCm: cm(tryck.breddMm), hojdCm: cm(tryck.hojdMm), vektor, marke, motiv, farger, version, bild: { png: motivPng, ...(skarp && vektor ? { svg: beskarSvg(skarp.svg, syns) } : {}) }, filer, kontroll: { ok: problem.length === 0, problem } };
 }

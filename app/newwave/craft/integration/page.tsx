@@ -1,4 +1,7 @@
+import { Anropslogg } from "@/components/koppling/Anropslogg";
+import { Larm } from "@/components/koppling/Larm";
 import { MerchPanel } from "@/components/nwg/MerchPanel";
+import { anropslogg, loggDagar } from "@/lib/nwg/anropslogg";
 import { aktivtBolag, CRAFT } from "@/lib/konto/bolag";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -49,8 +52,10 @@ const orderHref = (number: string) => `/newwave/craft/ordrar/${encodeURIComponen
 export default async function CraftIntegration({ searchParams }: { searchParams: Promise<{ design?: string | string[] }> }) {
   await requireRole("craft", "/newwave/craft/integration");
   // Hubben är Crafts orderflöde; andra bolag ser bara kopplingen till New Waves Merch API.
-  const craft = (await aktivtBolag("/newwave/craft/integration")) === CRAFT;
+  const bolag = await aktivtBolag("/newwave/craft/integration");
+  const craft = bolag === CRAFT;
   const { design } = await searchParams;
+  const logg = await safe("anropen", () => anropslogg(bolag));
   const cfg = hubConfig();
   // Demoflödets hubb läses bara när den visas.
   const [outbox, events, stock, products] = BARA_KLUBBFLODET || !craft
@@ -94,7 +99,10 @@ export default async function CraftIntegration({ searchParams }: { searchParams:
       <AutoRefresh seconds={15} />
       <Sidhuvud oga="Inställningar" titel="Integration" />
 
+      <Larm bolag={bolag} />
+
       <MerchPanel design={typeof design === "string" ? design : undefined} />
+      {logg ? <Anropslogg start={{ ...logg, dagar: loggDagar() }} /> : null}
 
       {/* Demoflödets hubb hör inte till klubbflödet och är dold när dashboarden bara visar det (lib/poc/urval.ts). */}
       {BARA_KLUBBFLODET || !craft ? null : (
