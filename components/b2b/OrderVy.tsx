@@ -6,6 +6,7 @@ import type { OrderHandelse } from "@/lib/b2b/handelser";
 import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, KANAL_NAMN, MOMS } from "@/lib/b2b/order";
 import { plaggText, tryckText } from "@/lib/b2b/plagg";
 import { OrderKnappar } from "./OrderKnappar";
+import { harSteg } from "./steg";
 
 export const STATUS_MARKE: Record<B2bStatus, string> = { utkast: "m-gra", att_godkanna: "m-gul", nekad: "m-orange", bekraftad: "m-bla", skickad: "m-gron", behandlas: "m-gron", pa_vag: "m-gron", avvikelse: "m-rod", levererad: "m-gron", avbruten: "m-gra" };
 
@@ -48,7 +49,8 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
           Excel
         </a>
       </Sidhuvud>
-      <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_340px]">
+      {/* I mobilen står nästa steg direkt efter raderna, och händelserna sist. */}
+      <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr]">
         <div className="grid min-w-0 gap-[14px]">
           {o.avvikelse ? <p className="m-kort px-6 py-4 font-semibold text-[var(--m-danger)]">{o.avvikelse}</p> : null}
           <Kort rubrik="Rader" slut={<span className="m-dam">{o.rader.reduce((s, r) => s + r.qty, 0)} st</span>}>
@@ -101,27 +103,16 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
               </dl>
             ) : null}
           </Kort>
-          <Kort rubrik="Händelser">
-            <ul>
-              {handelserna(o, handelser).map((h, i) => (
-                <li key={i} className="m-rad min-h-[48px] grid-cols-[130px_minmax(0,1fr)]">
-                  <span className="m-dam">{tid(h.at)}</span>
-                  <span className="min-w-0">
-                    {h.text}
-                    {h.av ? <span className="m-dam"> · {h.av}</span> : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Kort>
         </div>
-        <aside className="grid gap-[14px]">
-          <section className="m-kort grid gap-3 p-5">
-            <p className="m-oga-utan">Nästa steg</p>
-            <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} />
-            {o.status === "bekraftad" && far.personal ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
-            {o.status === "att_godkanna" && !far.godkanna ? <p className="m-dam">Väntar på godkännande.</p> : null}
-          </section>
+        <aside className="grid gap-[14px] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {harSteg(o.status, far) || o.status === "att_godkanna" ? (
+            <section className="m-kort grid gap-3 p-5">
+              <p className="m-oga-utan">Nästa steg</p>
+              <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} />
+              {o.status === "bekraftad" && far.personal ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
+              {o.status === "att_godkanna" && !far.godkanna ? <p className="m-dam">Väntar på godkännande.</p> : null}
+            </section>
+          ) : null}
           <section className="m-kort px-5 pb-3 pt-4">
             <dl className="m-uppgifter">
               {spar || lank ? (
@@ -177,6 +168,21 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
             </dl>
           </section>
         </aside>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <Kort rubrik="Händelser">
+            <ul>
+              {handelserna(o, handelser).map((h, i) => (
+                <li key={i} className="m-rad min-h-[48px] grid-cols-[130px_minmax(0,1fr)]">
+                  <span className="m-dam">{tid(h.at)}</span>
+                  <span className="min-w-0">
+                    {h.text}
+                    {h.av ? <span className="m-dam"> · {h.av}</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Kort>
+        </div>
       </div>
     </div>
   );

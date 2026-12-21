@@ -6,6 +6,7 @@ import { Ruta } from "@/components/newwave/mall/Ruta";
 import type { B2bStatus, Sparning } from "@/lib/b2b/order";
 import { avbrytBestallning, godkannBestallning, nekaBestallning, sattLage, skickaBestallning } from "./actions";
 import type { OrderFar } from "./OrderVy";
+import { harSteg, satterLage } from "./steg";
 
 type Resultat = { fel?: string; vantar?: string };
 
@@ -35,7 +36,7 @@ export function OrderKnappar({ id, sida, status, far, andraVag, sparning, refere
     });
   const vag = far.personal && far.order;
   const rattning = status === "nekad" || status === "avvikelse";
-  const lage = vag && ["bekraftad", "skickad", "behandlas", "pa_vag", "avvikelse", "levererad"].includes(status);
+  const lage = satterLage(status, far);
   const meddelande = besked?.fel ? (
     <p role="alert" className="m-fel">
       {besked.fel}
@@ -45,8 +46,7 @@ export function OrderKnappar({ id, sida, status, far, andraVag, sparning, refere
       {besked.vantar}
     </p>
   ) : null;
-  const inget = !(far.godkanna && status === "att_godkanna") && !far.andra && !far.avbryt && !lage;
-  if (inget) return meddelande ?? <p className="m-dam">{status === "levererad" ? "Klar." : status === "avbruten" ? "Avbruten." : "Inget att göra."}</p>;
+  if (!harSteg(status, far)) return meddelande;
   return (
     <div className="grid gap-2">
       {far.godkanna && status === "att_godkanna" ? (

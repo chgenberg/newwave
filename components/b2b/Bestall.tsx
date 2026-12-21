@@ -196,20 +196,20 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
             <p className="m-tomt">Ange antal per storlek.</p>
           )}
           {priser ? (
-          <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
-            <div className="border-t-0">
-              <dt>Netto</dt>
-              <dd className="text-right font-semibold">{belopp.netto}</dd>
-            </div>
-            <div>
-              <dt>Moms 25 %</dt>
-              <dd className="text-right">{belopp.moms}</dd>
-            </div>
-            <div>
-              <dt>Totalt</dt>
-              <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
-            </div>
-          </dl>
+            <dl className="m-uppgifter border-t border-[var(--m-line)] px-6 pb-2">
+              <div className="border-t-0">
+                <dt>Netto</dt>
+                <dd className="text-right font-semibold">{belopp.netto}</dd>
+              </div>
+              <div>
+                <dt>Moms 25 %</dt>
+                <dd className="text-right">{belopp.moms}</dd>
+              </div>
+              <div>
+                <dt>Totalt</dt>
+                <dd className="text-right text-[18px] font-extrabold">{belopp.totalt}</dd>
+              </div>
+            </dl>
           ) : null}
         </section>
 
@@ -275,10 +275,10 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
             {(brister ?? []).map((b) => (
               <li key={`${b.clubProductId}-${b.size}`} className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto]">
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">
-                    {b.title} · {b.size}
+                  <span className="block font-semibold">{b.title}</span>
+                  <span className="m-dam">
+                    {b.size} · {b.eta ? `fler väntas ${new Date(`${b.eta.slice(0, 10)}T12:00:00`).toLocaleDateString("sv-SE", { day: "numeric", month: "long" })}` : `${b.antal - b.finns} st restnoteras`}
                   </span>
-                  <span className="m-dam">{b.eta ? `Fler väntas ${new Date(`${b.eta.slice(0, 10)}T12:00:00`).toLocaleDateString("sv-SE", { day: "numeric", month: "long" })}` : `${b.antal - b.finns} st restnoteras`}</span>
                 </span>
                 <span className="m-fel">{bristText(b)}</span>
               </li>

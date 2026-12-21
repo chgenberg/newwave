@@ -27,15 +27,15 @@ export default async function Portal() {
             {klubbar.map((k) => (
               <li key={k.id}>
                 {bestalla ? (
-                <Link href={`/portal/bestall?klubb=${k.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
-                  <span className="truncate font-semibold">{k.namn}</span>
-                  <span className="m-dam">{k.produkter} produkter</span>
-                  <span className="m-rund" aria-hidden>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M5 12h14M13 6l6 6-6 6" />
-                    </svg>
-                  </span>
-                </Link>
+                  <Link href={`/portal/bestall?klubb=${k.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
+                    <span className="truncate font-semibold">{k.namn}</span>
+                    <span className="m-dam">{k.produkter} produkter</span>
+                    <span className="m-rund" aria-hidden>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12h14M13 6l6 6-6 6" />
+                      </svg>
+                    </span>
+                  </Link>
                 ) : (
                   <div className="m-rad grid-cols-[minmax(0,1fr)_auto]">
                     <span className="truncate font-semibold">{k.namn}</span>
