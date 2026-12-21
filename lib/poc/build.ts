@@ -35,6 +35,7 @@ import { buildPackage, FAST_COLORS, inspect } from "@/lib/scarfProduction";
 import type { ScarfIdea } from "@/lib/scarfRecipes";
 import type { Club } from "@/lib/types";
 import { baseById, baseProduct, catalogProduct, isPocBase, pocDesign, sellable } from "./catalog";
+import { query } from "./db";
 import { type ClubProductDraft, getDesign } from "./store";
 import type { CatalogProduct, ClubProduct, Design, OrderLine, ProductionJob } from "./types";
 
@@ -1282,7 +1283,8 @@ export function cachedImage(parts: unknown[], make: () => Promise<Buffer | null>
 
 // ── Produktionsfilerna ──────────────────────────────────────────────────────
 
-export type BuiltFile = { name: string; label: string; data: Buffer };
+/** `fel` står på arbetsordern: produkterna vars filer inte gick att bygga (lib/poc/orders.ts larmar om dem). */
+export type BuiltFile = { name: string; label: string; data: Buffer; fel?: { clubProductId: string; title: string; text: string }[] };
 type Made = { files: BuiltFile[]; about: string[] };
 
 const SCARF_LABELS: [RegExp, string][] = [
@@ -1295,10 +1297,16 @@ const SCARF_LABELS: [RegExp, string][] = [
 ];
 
 /** Stickpaketet för halsduken: stickfilen, korrekturen, garnlistan och stickordern. */
+/** Designens version (krav 7.2): 1 för en design utan tidigare versioner. */
+export async function designVersion(id: string): Promise<number> {
+  const [r] = await query<{ version: number }>("SELECT version FROM designs WHERE id = $1", [id]).catch(() => []);
+  return Number(r?.version ?? 1) || 1;
+}
+
 export async function scarfPackage(spec: ScarfSpec, date: string) {
-  const r = await knitScarf(spec);
+  const [r, version] = await Promise.all([knitScarf(spec), spec.design.id ? designVersion(spec.design.id) : null]);
   const why = r.note ? `${spec.idea.why} ${r.note}` : spec.pattern?.type === "ordmall" ? `Crafts design ”${spec.design.name}” med klubbens namn i wordmarkets typografi.` : spec.idea.why;
-  const pack = await buildPackage({ club: spec.club.name, title: spec.idea.title, why, front: r.front, back: r.back, consent: r.built.consent, knit: r.knit, report: r.report, date, pdf: htmlToPdf });
+  const pack = await buildPackage({ club: spec.club.name, title: spec.idea.title, why, front: r.front, back: r.back, consent: r.built.consent, knit: r.knit, report: r.report, date, pdf: htmlToPdf, ...(version && spec.design.name ? { version: `${spec.design.name}, version ${version}` } : {}) });
   return { r, pack };
 }
 
@@ -1405,7 +1413,8 @@ export function jobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "produc
     hit = buildJobFiles(job, mine, products);
     memo.set(key, hit);
     if (memo.size > 12) memo.delete(memo.keys().next().value!);
-    hit.catch(() => memo.delete(key));
+    // Gick något inte att bygga sparas inte resultatet: nästa fråga försöker igen.
+    hit.then((f) => f.some((x) => x.fel?.length) && memo.delete(key)).catch(() => memo.delete(key));
   }
   return hit;
 }
@@ -1418,6 +1427,7 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
   const groups = [...new Set(lines.map(gruppAv))];
   const files: BuiltFile[] = [];
   const sheet: string[] = [];
+  const fel: NonNullable<BuiltFile["fel"]> = [];
   for (const [i, grupp] of groups.entries()) {
     const nr = String(i + 1).padStart(2, "0");
     const mineLines = lines.filter((l) => gruppAv(l) === grupp);
@@ -1435,6 +1445,7 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       const made = spec.kind === "halsduk" ? await scarfFiles(spec, date) : await garmentFiles(spec);
       const base = spec.kind === "plagg" ? baseById(spec.product.baseId) : undefined;
       if (base && spec.kind === "plagg") sheet.push(`    Plagg: ${base.name}, ${(spec.color?.name ?? colorName(spec.product.garment)).toLowerCase()} (${spec.product.garment}), ${zoneLabel(base, spec.print.zone).toLowerCase()}`);
+      if (spec.design.id && spec.design.name) sheet.push(`    Design: ${spec.design.name}, version ${await designVersion(spec.design.id)}`);
       sheet.push(...made.about.map((a) => `    ${a}`));
       sheet.push("    Filer:");
       for (const f of made.files) {
@@ -1444,9 +1455,11 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       }
     } catch (e) {
       console.error("poc/build jobFiles", cpId, e instanceof Error ? e.message : e);
-      sheet.push(`    Filerna kunde inte byggas: ${e instanceof Error ? e.message : "okänt fel"}`);
+      const text = e instanceof Error ? e.message : "okänt fel";
+      sheet.push(`    Filerna kunde inte byggas: ${text}`);
+      fel.push({ clubProductId: cpId, title, text });
     }
   }
   const head = [`Arbetsorder ${job.orderNumber}`, `${PRODUCER_LABEL[job.producer]} · jobb ${job.id} · ${date}`, "", `${lines.reduce((n, l) => n + l.qty, 0)} st i ${groups.length} ${groups.length === 1 ? "produkt" : "produkter"}:`];
-  return [{ name: "arbetsorder.txt", label: "Arbetsorder", data: Buffer.from([...head, ...sheet, ""].join("\r\n")) }, ...files];
+  return [{ name: "arbetsorder.txt", label: "Arbetsorder", data: Buffer.from([...head, ...sheet, ""].join("\r\n")), ...(fel.length ? { fel } : {}) }, ...files];
 }

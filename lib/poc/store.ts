@@ -186,7 +186,7 @@ export async function orderCounts(ids: string[]): Promise<Record<string, number>
 const toOrder = (r: Row, lines: OrderLine[]): Order => ({
   id: r.id as string,
   number: r.number as string,
-  channel: r.channel as Order["channel"],
+  channel: r.channel as string,
   clubId: r.club_id as string,
   customer: r.customer as Customer,
   lines,
@@ -267,11 +267,11 @@ async function views(rows: Row[], db?: Db): Promise<OrderView[]> {
 }
 
 /** Bolagets ordervy: de senaste ordrarna med jobb och tidslinje. */
-export async function listOrders(f: { bolag: Bolag; clubId?: string; status?: OrderStatus; limit?: number }): Promise<OrderView[]> {
+export async function listOrders(f: { bolag: Bolag; clubId?: string; status?: OrderStatus; limit?: number; kanal?: string }): Promise<OrderView[]> {
   const rows = await query(
-    `SELECT * FROM orders WHERE ($1::text IS NULL OR club_id = $1) AND ($2::text IS NULL OR status = $2) AND ($4::text IS NULL OR company_id = $4)
+    `SELECT * FROM orders WHERE ($1::text IS NULL OR club_id = $1) AND ($2::text IS NULL OR status = $2) AND ($4::text IS NULL OR company_id = $4) AND ($5::text IS NULL OR channel = $5)
      ORDER BY created_at DESC LIMIT $3`,
-    [f.clubId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 200, 1), 1000), f.bolag],
+    [f.clubId ?? null, f.status ?? null, Math.min(Math.max(f.limit ?? 200, 1), 1000), f.bolag, f.kanal ?? null],
   );
   return views(rows);
 }

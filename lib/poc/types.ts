@@ -81,7 +81,8 @@ export type Order = {
   id: string;
   /** Butikens ordernummer, t.ex. "IS-100001". */
   number: string;
-  channel: "intersport";
+  /** Kanalen ordern kom genom: "intersport" (butikens egen nyckel och shoppen här), annars kanalens id (lib/koppling/kanaler.ts). */
+  channel: string;
   clubId: string;
   customer: Customer;
   lines: OrderLine[];

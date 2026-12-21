@@ -7,6 +7,8 @@ import { newId, newToken, query, tx, type Db } from "./db";
 import type { BuiltFile } from "./build";
 import { alert } from "./hub/alert";
 import { enqueue, later, lockItem, markSubmitDone, processOutboxItem, requeue, sendSoon, stopItem, type OutboxOutcome } from "./hub/outbox";
+import { type Kanal, kanalensProdukter } from "@/lib/koppling/kanaler";
+import { larma, larmKlart } from "@/lib/koppling/larm";
 import { kanPersonifieras, kontrolleraPersonlig, rensaPersonlig } from "./personlig";
 import { checkStock, releaseStock, reserveStock, type StockLine } from "./hub/stock";
 import type { HubOrderStatusData } from "./hub/types";
@@ -104,19 +106,65 @@ export const jobFileUrl = (job: Pick<ProductionJob, "id" | "producer">, name: st
 
 type ParsedOrder = z.infer<typeof NewOrderSchema>;
 
-/** Beställningens fingeravtryck: samma butiksordernummer med ett annat innehåll är en annan order (409), inte ett nytt försök. */
-function fingerprint(n: ParsedOrder) {
+/** Radens namn och nummer som de jämförs: som de stickas, så att "ella" och " Ella" är samma namn. Null utan namn. */
+function namnetPa(p: { namn?: unknown; nummer?: unknown } | null | undefined): string | null {
+  if (!p || (!String(p.namn ?? "").trim() && !String(p.nummer ?? "").trim())) return null;
+  const r = rensaPersonlig(p);
+  return "fel" in r ? [String(p.namn ?? "").trim(), String(p.nummer ?? "").trim()].join(" ").trim() : [r.namn, r.nummer].filter(Boolean).join(" ");
+}
+
+/**
+ * Beställningens fingeravtryck: samma butiksordernummer med ett annat innehåll är en annan order (409), inte ett nytt
+ * försök. Namnet och numret på en halsduk räknas med. En rad utan namn räknas som förut, så att ordrarna från innan
+ * namnen räknades känns igen (`utanNamn` ger det gamla avtrycket för en order som har dem).
+ */
+function fingerprint(n: ParsedOrder, utanNamn = false) {
   const c = n.customer;
-  const body = [n.clubId, c.name, c.email.toLowerCase(), c.phone ?? null, c.address ?? null, n.delivery ?? DEFAULT_DELIVERY, n.lines.map((l) => [l.clubProductId, l.size?.toLowerCase() ?? null, l.qty])];
+  const rad = (l: ParsedOrder["lines"][number]) => {
+    const namn = utanNamn ? null : namnetPa(l.personlig);
+    return [l.clubProductId, l.size?.toLowerCase() ?? null, l.qty, ...(namn ? [namn] : [])];
+  };
+  const body = [n.clubId, c.name, c.email.toLowerCase(), c.phone ?? null, c.address ?? null, n.delivery ?? DEFAULT_DELIVERY, n.lines.map(rad)];
   return createHash("sha256").update(JSON.stringify(body)).digest("hex");
 }
 
-/** Ordern med butikens ordernummer, om den finns. Annat innehåll än förra gången ger 409. */
-async function orderWithRef(ref: string, hash: string): Promise<{ order: OrderView; token: string; existing: true } | null> {
-  const [r] = await query<{ id: string; token: string; request_hash: string | null }>("SELECT id, token, request_hash FROM orders WHERE channel = 'intersport' AND external_ref = $1", [ref]);
+/** Kanalen för butikens egen nyckel och shoppen här. Andra kanaler har sitt id (lib/koppling/kanaler.ts). */
+export const SHOP_KANAL = "intersport";
+
+/**
+ * Ordern med butikens ordernummer i kanalen, om den finns. Annat innehåll än förra gången ger 409 – också när det bara
+ * är namnet på en halsduk som skiljer: då står det vilket, så att butiken kan rätta ordern. Den gamla ordern
+ * återkommer aldrig tyst med fel namn.
+ */
+async function orderWithRef(ref: string, n: ParsedOrder, kanal: string): Promise<{ order: OrderView; token: string; existing: true } | null> {
+  const [r] = await query<{ id: string; token: string; request_hash: string | null }>("SELECT id, token, request_hash FROM orders WHERE channel = $2 AND external_ref = $1", [ref, kanal]);
   if (!r) return null;
-  if (r.request_hash !== hash) throw new PocError(`Butikens ordernummer ${ref} finns redan, med ett annat innehåll. Använd ett nytt nummer för en ny order.`, 409);
-  return { order: (await getOrderView(r.id, null))!, token: r.token, existing: true };
+  const order = (await getOrderView(r.id, null))!;
+  const finns = { order, token: r.token, existing: true as const };
+  if (r.request_hash === fingerprint(n)) return finns;
+  const andrade = order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig) === namnetPa(order.lines[i].personlig) ? [] : [i])) : [];
+  // En order från innan namnen räknades: avtrycket är det gamla, men namnen på orderraderna är desamma.
+  const sammaUtanNamn = r.request_hash === fingerprint(n, true);
+  if (sammaUtanNamn && !andrade.length) return finns;
+  if (andrade.length && (sammaUtanNamn || sammaOvrigt(n, order))) {
+    const rader = andrade.map((i) => ({ path: `lines.${i}.personlig`, message: `Ordern har ${namnetPa(order.lines[i].personlig) ?? "inget namn"}, nu skickades ${namnetPa(n.lines[i].personlig) ?? "inget namn"}` }));
+    throw new PocError(`Order ${order.number} (${ref}) finns redan med ett annat namn på halsduken. Inget är ändrat. Avbryt den ordern och lägg en ny med ett nytt ordernummer.`, 409, rader);
+  }
+  throw new PocError(`Butikens ordernummer ${ref} finns redan, med ett annat innehåll. Använd ett nytt nummer för en ny order.`, 409);
+}
+
+/** Är beställningen densamma som ordern, bortsett från namnen? Jämförs mot raderna, eftersom avtrycket inte går att läsa. */
+function sammaOvrigt(n: ParsedOrder, o: OrderView) {
+  const c = n.customer;
+  return (
+    n.clubId === o.clubId &&
+    c.name === o.customer.name &&
+    c.email.toLowerCase() === o.customer.email.toLowerCase() &&
+    (c.phone ?? null) === (o.customer.phone ?? null) &&
+    (c.address ?? null) === (o.customer.address ?? null) &&
+    (n.delivery ?? DEFAULT_DELIVERY) === (o.shipping?.method ?? DEFAULT_DELIVERY) &&
+    n.lines.every((l, i) => l.clubProductId === o.lines[i].clubProductId && l.qty === o.lines[i].qty && (!l.size || l.size.toLowerCase() === (o.lines[i].size ?? "").toLowerCase()))
+  );
 }
 
 const isUniqueViolation = (e: unknown, constraint: string) => (e as { code?: string; constraint?: string })?.code === "23505" && (e as { constraint?: string }).constraint === constraint;
@@ -137,25 +185,30 @@ const stockLines = (lines: OrderLine[], products: Map<string, ClubProduct>): Sto
  * innehålla New Waves blankplagg, som inte har något pris här – raden får priset 0, som betyder "sätts av New Wave".
  * Flaggan är ett eget argument och läses aldrig ur `input`, så varken shoppens kassa eller POST /api/v1/orders kan
  * sätta den.
+ *
+ * `opts.kanal` är försäljningskanalen vars nyckel lade ordern: bara kanalens egna produkter går att beställa, och
+ * ordern hör till kanalen. Utan den är det butikens egen nyckel eller shoppen här, som förut.
  */
-export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boolean } = {}): Promise<{ order: OrderView; token: string; existing: boolean }> {
+export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boolean; kanal?: Kanal } = {}): Promise<{ order: OrderView; token: string; existing: boolean }> {
   const parsed = NewOrderSchema.safeParse(input);
   if (!parsed.success) throw new PocError("Ordern är ogiltig", 400, zodIssues(parsed.error));
   const n = parsed.data;
   const ref = n.externalRef ?? undefined;
+  const kanal = opts.kanal?.id ?? SHOP_KANAL;
   const hash = fingerprint(n);
   if (ref) {
-    const old = await orderWithRef(ref, hash);
+    const old = await orderWithRef(ref, n, kanal);
     if (old) return old;
   }
 
   const products = new Map((await listClubProducts({ ids: [...new Set(n.lines.map((l) => l.clubProductId))], bolag: null })).map((p) => [p.id, p]));
+  const tillatna = opts.kanal ? await kanalensProdukter(opts.kanal, [...products.keys()]) : null;
   const issues: { path: string; message: string }[] = [];
   const lines: OrderLine[] = [];
   n.lines.forEach((l, i) => {
     const p = products.get(l.clubProductId);
     const path = `lines.${i}`;
-    if (!p) return issues.push({ path: `${path}.clubProductId`, message: "Produkten finns inte" });
+    if (!p || (tillatna && !tillatna.has(p.id))) return issues.push({ path: `${path}.clubProductId`, message: "Produkten finns inte" });
     if (p.clubId !== n.clubId) return issues.push({ path: `${path}.clubProductId`, message: "Produkten hör till en annan klubb" });
     if (p.status !== "publicerad") return issues.push({ path: `${path}.clubProductId`, message: "Produkten är inte publicerad" });
     // New Waves blankplagg har inget pris här: de säljs, prissätts och beställs i New Waves shoppar, inte genom oss.
@@ -207,8 +260,8 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
       const number = `IS-${seq}`;
       await query(
         `INSERT INTO orders (id, number, channel, club_id, customer, total_sek, status, token, shipping, external_ref, request_hash, company_id)
-         VALUES ($1, $2, 'intersport', $3, $4, $5, 'mottagen', $6, $7, $8, $9, $10)`,
-        [id, number, n.clubId, JSON.stringify(n.customer), totalSek, token, JSON.stringify(ship), ref ?? null, hash, companyId],
+         VALUES ($1, $2, $11, $3, $4, $5, 'mottagen', $6, $7, $8, $9, $10)`,
+        [id, number, n.clubId, JSON.stringify(n.customer), totalSek, token, JSON.stringify(ship), ref ?? null, hash, companyId, kanal],
         db,
       );
       await query(
@@ -231,13 +284,13 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
         ],
         db,
       );
-      await addEvent({ orderId: id, actor: "butik", text: ref ? `Ordern mottagen från Intersport (butikens ordernummer ${ref})` : "Ordern mottagen från Intersport" }, db);
+      await addEvent({ orderId: id, actor: "butik", text: `Ordern mottagen från ${opts.kanal?.namn ?? "Intersport"}${ref ? ` (butikens ordernummer ${ref})` : ""}` }, db);
       return enqueue(db, { id, number }, "order.submit");
     });
   } catch (e) {
     // Samma butiksordernummer från två anrop samtidigt: det andra får ordern som det första skapade.
     if (ref && isUniqueViolation(e, "orders_external_ref")) {
-      const old = await orderWithRef(ref, hash);
+      const old = await orderWithRef(ref, n, kanal);
       if (old) return old;
     }
     throw e;
@@ -431,17 +484,53 @@ export async function cancelOrder(id: string, bolag: Bolag, reason?: string): Pr
 export async function buildJobFiles(job: JobView): Promise<BuiltFile[]> {
   const { jobFiles } = await import("./build");
   const products = await listClubProducts({ ids: [...new Set(job.lines.map((l) => l.clubProductId))], bolag: null });
-  return jobFiles(job, job.lines, products);
+  const files = await jobFiles(job, job.lines, products);
+  await larmaOmFilerna(job, files.flatMap((f) => f.fel ?? []));
+  return files;
 }
 
-/** Fyller i jobbets fillista om den är tom. */
+const fillarm = (jobId: string) => `produktionsfil:${jobId}`;
+
+/**
+ * En produktionsfil som inte gick att bygga blir ett larm i appen och en rad i orderns tidslinje, inte bara en rad i
+ * arbetsordern. Larmet försvinner när filerna går att bygga.
+ */
+async function larmaOmFilerna(job: JobView, fel: NonNullable<BuiltFile["fel"]>): Promise<void> {
+  const nyckel = fillarm(job.id);
+  if (!fel.length) return larmKlart(nyckel);
+  const [o] = await query<{ company_id: string }>("SELECT company_id FROM orders WHERE id = $1", [job.orderId]);
+  const [nytt] = await query("SELECT 1 FROM larm WHERE nyckel = $1 AND klar_at IS NULL", [nyckel]).then((r) => [!r.length]);
+  const text = `${fel.length === 1 ? "En produktionsfil" : `${fel.length} produktionsfiler`} i order ${job.orderNumber} gick inte att bygga: ${fel.map((f) => `${f.title} – ${f.text}`).join("; ")}`;
+  await larma(nyckel, text, { companyId: o?.company_id, lank: `/newwave/craft/ordrar/${job.orderNumber}` });
+  if (nytt) await addEvent({ orderId: job.orderId, jobId: job.id, actor: "affärssystem", text: text.slice(0, 500) });
+}
+
+/** Orderns jobb vars filer inte gick att bygga, med larmets text. */
+export async function trasigaFiler(jobIds: string[]): Promise<{ jobId: string; text: string }[]> {
+  if (!jobIds.length) return [];
+  const rader = await query<{ nyckel: string; text: string }>("SELECT nyckel, text FROM larm WHERE klar_at IS NULL AND nyckel = ANY($1) ORDER BY id", [jobIds.map(fillarm)]);
+  return rader.map((r) => ({ jobId: r.nyckel.slice(fillarm("").length), text: r.text }));
+}
+
+/** Bygger orderns filer på nytt när någon av dem inte gick att bygga. Ger de jobb som fortfarande har fel. */
+export async function byggFilernaIgen(orderId: string, bolag: Bolag): Promise<{ jobId: string; text: string }[]> {
+  const order = await getOrderView(orderId, bolag);
+  if (!order) throw new PocError("Ordern finns inte", 404);
+  for (const j of order.jobs) await ensureJobFiles(j.id);
+  return trasigaFiler(order.jobs.map((j) => j.id));
+}
+
+/** Fyller i jobbets fillista om den är tom eller ofullständig. */
 export async function ensureJobFiles(jobId: string): Promise<JobView | null> {
   const job = await getJob(jobId);
-  if (!job || job.files.length) return job;
+  if (!job) return job;
+  // En lista som saknar filer, för att de inte gick att bygga förra gången, görs om.
+  const trasig = job.files.length > 0 && (await trasigaFiler([jobId])).length > 0;
+  if (job.files.length && !trasig) return job;
   const built = await buildJobFiles(job);
   if (!built.length) return job;
   const files = built.map((f) => ({ name: f.name, label: f.label, url: jobFileUrl(job, f.name) }));
-  await query("UPDATE production_jobs SET files = $2 WHERE id = $1 AND files = '[]'::jsonb", [jobId, JSON.stringify(files)]);
+  await query("UPDATE production_jobs SET files = $2 WHERE id = $1 AND (files = '[]'::jsonb OR $3)", [jobId, JSON.stringify(files), trasig]);
   return { ...job, files };
 }
 
@@ -703,10 +792,10 @@ export async function orderForCustomer(id: string, token: string | null | undefi
  * sökväg, eller null. E-posten jämförs utan hänsyn till stora och små bokstäver, och svaret är detsamma oavsett om
  * numret finns, så att det inte går att pröva sig fram till vilka ordrar som finns. Anroparen begränsar antalet försök.
  */
-export async function findOrderForCustomer(number: string, email: string): Promise<string | null> {
+export async function findOrderForCustomer(number: string, email: string, kanal: string = SHOP_KANAL): Promise<string | null> {
   const digits = /^(?:IS)?[\s-]*(\d{1,12})$/i.exec(String(number ?? "").trim())?.[1];
   const [r] = digits
-    ? await query<{ id: string; club_id: string; token: string; email: string | null }>("SELECT id, club_id, token, customer->>'email' AS email FROM orders WHERE number = $1", [`IS-${digits}`])
+    ? await query<{ id: string; club_id: string; token: string; email: string | null }>("SELECT id, club_id, token, customer->>'email' AS email FROM orders WHERE number = $1 AND channel = $2", [`IS-${digits}`, kanal])
     : [];
   // Jämförelsen görs även när ordern saknas, så att svaret tar lika lång tid.
   const ok = keyOk(String(email ?? "").trim().toLowerCase(), (r?.email ?? "\u0000ingen order").trim().toLowerCase());
