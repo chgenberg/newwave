@@ -1,12 +1,15 @@
 "use server";
 
 import { aktivtBolag } from "@/lib/konto/bolag";
+import { kan } from "@/lib/konto/roller";
 import { inloggad } from "@/lib/konto/session";
+import { sattTillval } from "@/lib/koppling/tillval";
 import { iSammanhang } from "@/lib/nwg/anropslogg";
 import { refresh } from "next/cache";
 import { synkaSortiment } from "@/lib/nwg/sortiment";
 import { forberedPublicerade, stamAvKatalogen } from "@/lib/nwg/stil";
 import { hasRole } from "@/lib/poc/auth";
+import { query } from "@/lib/poc/db";
 
 /** Knapparna i Merch API-delen på Crafts integrationssida. Kontrollerar Crafts inloggning vid varje anrop. */
 
@@ -47,6 +50,16 @@ export async function forberedAction(): Promise<MerchState> {
     console.error("[craft] nwg förbered", e instanceof Error ? e.message : e);
     return { error: "Produkterna gick inte att förbereda just nu. Försök igen." };
   }
+}
+
+/** Tillvalet att skicka designens version och tryckets färger till New Wave (lib/koppling/tillval.ts). Bara administratören. */
+export async function tillvalAction(extrafalt: boolean): Promise<MerchState> {
+  const inne = await inloggad().catch(() => null);
+  if (inne ? !kan(inne.role, "anvandare") : !(await hasRole("craft"))) return { error: "Bara administratören kan ändra det." };
+  await sattTillval({ extrafalt }, inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)");
+  await query("INSERT INTO audit_events (user_id, company_id, action, detail) VALUES ($1, $2, 'nwg_tillval', $3)", [inne?.user.id ?? null, await aktivtBolag(), JSON.stringify({ extrafalt })]);
+  refresh();
+  return {};
 }
 
 /**

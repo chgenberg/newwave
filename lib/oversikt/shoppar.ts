@@ -1,4 +1,4 @@
-import { LAGE_SQL, nwgSchemaKlar, type StilLage } from "@/lib/nwg/stil";
+import { LAGE_SQL, nwgSchemaKlar, SKILLNAD_SQL, type StilLage } from "@/lib/nwg/stil";
 import { query } from "@/lib/poc/db";
 import type { Bolag } from "@/lib/poc/store";
 import { KATEGORIER, type Kategori, kategoriSql } from "./kategori";
@@ -14,8 +14,8 @@ import { KATEGORIER, type Kategori, kategoriSql } from "./kategori";
  * - "publicerad": säljs – uppladdad och aktiv hos New Wave, eller (för produkter som inte går via New Wave, som den
  *   stickade halsduken) publicerad i klubbens shop.
  * - "avpublicerad": borttagen ur shoppen, eller avstängd hos New Wave.
- * - "åtgärd": något måste göras – bygget gav fel eller en anmärkning, New Wave sa nej, eller produkten har ändrats
- *   sedan den laddades upp.
+ * - "åtgärd": något måste göras – bygget gav fel eller en anmärkning, New Wave sa nej, produkten har ändrats sedan den
+ *   laddades upp, eller läget som lästs tillbaka från New Wave är ett annat än vårt (lib/nwg/avlasning.ts).
  */
 
 export const LAGEN = ["utkast", "godkänd", "publicerad", "avpublicerad", "åtgärd"] as const;
@@ -49,6 +49,8 @@ export type ShopRad = {
   synkadAt?: string;
   /** När New Wave senast kontrollerade produkten. */
   kontrolleradAt?: string;
+  /** Läget läst ur New Waves katalog, och när det lästes. */
+  hosNw?: { aktiv: boolean; at: string };
   updatedAt: string;
 };
 
@@ -74,8 +76,9 @@ const BAS = `
     coalesce(cp.spec->'club'->>'name', cp.club_id) AS club_name,
     d.name AS design_name,
     ${kategoriSql("cp.kind", PRODUKTNAMN)} AS kategori,
-    s.lage AS nw_lage, s.problem, s.nw_fel, s.sent_at, s.kontroll_at,
+    s.lage AS nw_lage, s.problem, s.nw_fel, s.sent_at, s.kontroll_at, s.nw_aktiv, s.nw_last_at, s.skillnad,
     CASE
+      WHEN s.skillnad THEN 'åtgärd'
       WHEN cp.status = 'borttagen' OR s.lage = 'avstängd' THEN 'avpublicerad'
       WHEN s.lage IN ('fel', 'anmärkning', 'nekad', 'ändrad') THEN 'åtgärd'
       WHEN cp.status = 'utkast' THEN 'utkast'
@@ -84,7 +87,7 @@ const BAS = `
     END AS lage
   FROM club_products cp
   JOIN designs d ON d.id = cp.design_id
-  LEFT JOIN (SELECT club_product_id, problem, nw_fel, sent_at, kontroll_at, ${LAGE_SQL} AS lage FROM nwg_styles) s ON s.club_product_id = cp.id
+  LEFT JOIN (SELECT club_product_id, problem, nw_fel, sent_at, kontroll_at, nw_aktiv, nw_last_at, ${SKILLNAD_SQL} AS skillnad, ${LAGE_SQL} AS lage FROM nwg_styles) s ON s.club_product_id = cp.id
   WHERE ($1::text IS NULL OR d.company_id = $1)`;
 
 const tom = <K extends string>(nycklar: readonly K[]) => Object.fromEntries(nycklar.map((k) => [k, 0])) as Record<K, number>;
@@ -122,7 +125,8 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : undefined
 function tillRad(r: Record<string, unknown>): ShopRad {
   const problem = (r.problem as string[] | null) ?? [];
   const lage = r.lage as ShopLage;
-  const skal = lage === "åtgärd" ? [...(r.nw_fel ? [String(r.nw_fel)] : []), ...(r.nw_lage === "ändrad" ? ["Ändrad sedan uppladdningen"] : []), ...problem] : [];
+  const skiljer = r.skillnad === true ? [r.nw_aktiv ? "Påslagen hos New Wave, avstängd här" : "Syns inte hos New Wave, påslagen här"] : [];
+  const skal = lage === "åtgärd" ? [...skiljer, ...(r.nw_fel ? [String(r.nw_fel)] : []), ...(r.nw_lage === "ändrad" ? ["Ändrad sedan uppladdningen"] : []), ...problem] : [];
   return {
     clubProductId: String(r.id),
     clubId: String(r.club_id),
@@ -138,6 +142,7 @@ function tillRad(r: Record<string, unknown>): ShopRad {
     skal,
     ...(r.sent_at ? { synkadAt: iso(r.sent_at) } : {}),
     ...(r.kontroll_at ? { kontrolleradAt: iso(r.kontroll_at) } : {}),
+    ...(typeof r.nw_aktiv === "boolean" && r.nw_last_at ? { hosNw: { aktiv: r.nw_aktiv, at: iso(r.nw_last_at)! } } : {}),
     updatedAt: iso(r.updated_at) ?? "",
   };
 }
