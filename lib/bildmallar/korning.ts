@@ -162,6 +162,12 @@ export async function korningenUtgangen(runId: string, companyId: string): Promi
   return Boolean(mall && utgangen(mall));
 }
 
+/** Bolagets körningar vars foto får användas i dag. Rätten går ut av sig själv vid midnatt, så svaret gäller bara nu: spara det aldrig. */
+export async function giltigaKorningar(companyId: string): Promise<Set<string>> {
+  const rader = await query<{ id: string }>("SELECT r.id FROM image_runs r JOIN image_templates t ON t.id = r.template_id WHERE r.company_id = $1 AND (t.ratt_till IS NULL OR t.ratt_till >= $2::date)", [companyId, idag()]);
+  return new Set(rader.map((r) => r.id));
+}
+
 /** Filnamnet för en klubbs bild ur körningen. */
 export async function bildensNamn(runId: string, companyId: string, clubId: string, f?: FormatId): Promise<string> {
   const [r] = await query<{ club_name: string; namn: string | null; status: string }>(

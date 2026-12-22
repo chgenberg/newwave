@@ -1,7 +1,7 @@
 import { markningFor } from "@/lib/ai/bolag";
 import { paSpraket } from "@/lib/ai/lage";
-import { hamtaKorning, listaKorningar } from "@/lib/bildmallar/korning";
-import { hamtaMall } from "@/lib/bildmallar/mallar";
+import { giltigaKorningar, hamtaKorning, listaKorningar } from "@/lib/bildmallar/korning";
+import { type Design, hamtaMall } from "@/lib/bildmallar/mallar";
 import { allaPriser, prisFor, type SortimentRad, sortiment, villkor } from "@/lib/b2b/order";
 import { kanaler, lankUr } from "@/lib/koppling/kanaler";
 import { intersportPath } from "@/lib/intersport";
@@ -12,6 +12,7 @@ import { catalogProduct } from "@/lib/poc/catalog";
 import { aiBilderna, crestOf, listDrafts, titelDe } from "@/lib/poc/content";
 import { aiBildFormat, godkannandenFor } from "@/lib/poc/material";
 import { listClubProducts } from "@/lib/poc/store";
+import type { ClubProduct } from "@/lib/poc/types";
 import { isNwgBase, nwgNr, nwgZon } from "@/lib/nwg/bas";
 import { readSpec } from "@/lib/poc/build";
 import { METHOD_INFO } from "@/lib/newwave/marking";
@@ -21,6 +22,7 @@ import { plaggFor, type RadPlagg } from "@/lib/b2b/plagg";
 import { prisIValutan, type Sprak, sprakFor, valutaFor } from "@/lib/sprak";
 import { type Argument, argumenten, argumentNyckel } from "./argument";
 import { klubbenFor } from "./bild";
+import { alltFinns, type PaBilden, plaggenPa } from "./passar";
 import { fargenPa, metodenPa, pristext, storlekstext, ytanPa } from "./texter";
 import { leveranstiden, uppgifter } from "./uppgifter";
 import type { Bildkalla } from "./yta";
@@ -54,7 +56,7 @@ export type Vara = {
   bild: Bildkalla | null;
   argument: string[];
 };
-export type Miljobild = { id: string; kalla: Bildkalla; alt: string; /** AI-märkningen, när den ska stå under bilden. */ under?: string; liggande: boolean; /** Visar ett plagg eller ett märke som inte är med i valet: går att välja till, men föreslås inte. */ annat?: true };
+export type Miljobild = { id: string; kalla: Bildkalla; alt: string; /** AI-märkningen, när den ska stå under bilden. */ under?: string; liggande: boolean; /** Visar något som inte är med i valet, eller som inte går att jämföra (./passar.ts): går att välja till, men föreslås inte. */ annat?: true };
 export type Kollektion = { id: string; namn: string; argument: string[] };
 export type KlubbUnderlag = { id: string; namn: string; ort: string; land?: string; farger: string[]; sprak: Sprak; marke: Bildkalla | null; lank: string | null; varor: Vara[]; kollektioner: Kollektion[]; bilder: Miljobild[] };
 export type Kontakt = { namn: string; epost: string; telefon: string };
@@ -78,31 +80,31 @@ const finnsMarke = async (id: string, profil?: string): Promise<Bildkalla | null
   return k && (await crestOf(k).catch(() => null)) ? { k: "marke", klubb: id, ...(profil ? { profil } : {}) } : null;
 };
 
-/** De godkända bilderna ur bildmallarna för klubben, de senaste först. */
+/** De godkända bilderna ur bildmallarna för klubben, de senaste först. En bild som visar något som inte är med i valet är `annat`. */
 type Mallbild = { run: string; klubb: string; at: string };
-const korningar = new Map<string, { at: number; svar: Promise<(Mallbild & { wordmark?: string; plagg?: string })[]> }>();
-async function mallbilder(companyId: string, clubId: string, varor: Vara[]): Promise<Miljobild[]> {
+type Listad = Mallbild & { design: Design; plagg: PaBilden[] };
+const korningar = new Map<string, { at: number; svar: Promise<Listad[]> }>();
+async function mallbilder(companyId: string, clubId: string, produkter: ClubProduct[]): Promise<Miljobild[]> {
+  // Listan ligger kvar i minnet en stund. Rätten till fotona gör det inte: den kan gå ut medan listan finns kvar.
+  const giltiga = await giltigaKorningar(companyId);
   const hit = korningar.get(companyId);
   if (!hit || Date.now() - hit.at > 20_000) {
     const svar = (async () => {
-      const med = (await listaKorningar(companyId)).filter((k) => Number(k.godkanda) > 0).slice(0, 12);
-      const ut: (Mallbild & { wordmark?: string; plagg?: string })[] = [];
+      const med = (await listaKorningar(companyId)).filter((k) => Number(k.godkanda) > 0 && giltiga.has(k.id)).slice(0, 12);
+      const ut: Listad[] = [];
       for (const k of med) {
-        const korning = await hamtaKorning(k.id, companyId);
-        // Fotot av ett av New Waves plagg säger vilket plagg det är; ett eget foto säger det inte.
-        const plagg = korning && /^nwg:([^:]+):/.exec((await hamtaMall(korning.templateId, companyId))?.kalla ?? "")?.[1];
-        for (const r of korning?.resultat ?? []) if (r.status === "godkand" && r.harBild) ut.push({ run: k.id, klubb: r.clubId, at: r.godkandAt ?? "", wordmark: korning?.design.wordmark, ...(plagg ? { plagg } : {}) });
+        const mall = await hamtaMall(k.template_id, companyId);
+        const plagg = mall ? await plaggenPa(mall) : [];
+        for (const r of (await hamtaKorning(k.id, companyId))?.resultat ?? []) if (r.status === "godkand" && r.harBild) ut.push({ run: k.id, klubb: r.clubId, at: r.godkandAt ?? "", design: k.design, plagg });
       }
       return ut;
     })();
     korningar.set(companyId, { at: Date.now(), svar });
     svar.catch(() => korningar.delete(companyId));
   }
-  const marken = new Set(varor.flatMap((v) => (v.bild?.k === "mockup" ? (new URLSearchParams(v.bild.url.split("?")[1]).get("t") ?? []) : [])));
-  const nummer = new Set(varor.map((v) => v.artikelnr));
   return (await korningar.get(companyId)!.svar)
-    .filter((r) => r.klubb === clubId)
-    .map(({ wordmark, plagg, ...r }) => ({ id: `mall-${r.run}`, kalla: { k: "mall", ...r }, alt: "", liggande: true, ...((wordmark && !marken.has(wordmark)) || (plagg && !nummer.has(plagg)) ? { annat: true as const } : {}) }));
+    .filter((r) => r.klubb === clubId && giltiga.has(r.run))
+    .map(({ design, plagg, ...r }) => ({ id: `mall-${r.run}`, kalla: { k: "mall", ...r }, alt: "", liggande: true, ...(alltFinns(plagg, design, produkter) ? {} : { annat: true as const }) }));
 }
 export const glomKorningar = () => korningar.clear();
 
@@ -172,7 +174,7 @@ async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prissla
   });
   const kollektioner = [...new Map(varor.map((v) => [v.designId, v.design]))].map(([id, n]): Kollektion => ({ id, namn: n, argument: argumentPa(arg, "kollektion", id, sprak) }));
   const lank = varor[0] ? (lankUr(shoppar, varor[0].designId, val.id) ?? (nwgMiljo() ? null : `${SITE}${intersportPath(val.id)}`)) : null;
-  const [ai, mall] = varor.length ? await Promise.all([aiBilder(companyId, val.id, varor, sprak), mallbilder(companyId, val.id, varor)]) : [[], []];
+  const [ai, mall] = varor.length ? await Promise.all([aiBilder(companyId, val.id, varor, sprak), mallbilder(companyId, val.id, varor.flatMap((v) => per.get(v.id) ?? []))]) : [[], []];
   return { id: val.id, namn, ort: klubb?.municipality ?? "", ...(klubb?.land ? { land: klubb.land } : {}), farger: klubb?.colors ?? ["#111111", "#FFFFFF"], sprak, marke, lank, varor, kollektioner, bilder: [...mall.map((b) => ({ ...b, alt: namn })), ...ai] };
 }
 
