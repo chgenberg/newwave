@@ -173,6 +173,8 @@ html[data-protect] img {
   --m-lila-bg: #E9E2FA; --m-lila: #5F4589;
   --m-gul-bg: #F0E5CD; --m-gul: #7A5C14;
   --m-rod-bg: #FDECEC; --m-rod: #B42318;
+  /* Diagrammens serier, i fast ordning (prövade för färgblinda). Text skrivs aldrig i dem. */
+  --m-serie-1: #257DE0; --m-serie-2: #F47230; --m-serie-3: #00B894; --m-serie-4: #F2A600; --m-serie-5: #EE7FAC;
   /* Formerna och rörelsen. */
   --m-r: 20px;
   --m-r-sm: 12px;

@@ -1,25 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { behorigPersonal } from "@/lib/konto/atkomst";
+import { Flikar, flikens } from "@/components/oversikt/delar";
 import { arPersonalMed } from "@/lib/konto/roller";
 import { isKategori, KATEGORI_NAMN, KATEGORIER, type Kategori } from "@/lib/oversikt/kategori";
-import { isShopLage, LAGE_NAMN, LAGEN, type ShopLage, shopOversikt } from "@/lib/oversikt/shoppar";
+import { kravRapport } from "@/lib/oversikt/atkomst";
+import { lasFilter } from "@/lib/oversikt/filter";
+import { isShopLage, LAGE_NAMN, LAGEN, senasteAvlasning, type ShopLage, shopOversikt } from "@/lib/oversikt/shoppar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Shopparna · Next Wave" };
 
-const SIDA = "/newwave/craft/oversikt/shoppar";
+const SIDA = flikens("shoppar");
 const PER_SIDA = 50;
 const RAD = "m-rad grid-cols-[minmax(0,1fr)_36px] gap-y-1 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px_130px_80px_36px]";
 const CLUB = /^[a-z0-9-]{1,80}$/;
 
 const MARKE: Record<ShopLage, string> = { utkast: "m-gra", godkänd: "m-bla", publicerad: "m-gron", avpublicerad: "m-orange", åtgärd: "m-rod" };
 
-type Params = { lage?: string; kategori?: string; klubb?: string; q?: string; sida?: string };
+type Params = { lage?: string; kategori?: string; klubb?: string; q?: string; sida?: string; bolag?: string };
 const en = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 const datum = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "Europe/Stockholm" }) : "–");
+
+const tid = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
 
 const Pil = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -35,16 +39,19 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const klubb = CLUB.test(en(p.klubb) ?? "") ? en(p.klubb) : undefined;
   const q = en(p.q)?.slice(0, 80) || undefined;
   const sida = Math.max(1, Number(en(p.sida)) || 1);
-  const har = new URLSearchParams(Object.entries({ lage, kategori: kat, klubb, q }).filter((e): e is [string, string] => Boolean(e[1])));
+  const annat = lasFilter({ bolag: p.bolag }).bolag;
+  const har = new URLSearchParams(Object.entries({ lage, kategori: kat, klubb, q, bolag: annat }).filter((e): e is [string, string] => Boolean(e[1])));
   // En översikt som de andra: läsaren ser den också, men bara personalen går vidare till klubbens shop.
-  const vem = await behorigPersonal("rapporter", `${SIDA}${har.size ? `?${har}` : ""}`);
-  const bolag = vem.companyId;
-  const oppna = arPersonalMed(vem.behorigheter);
+  const rapport = await kravRapport(`${SIDA}${har.size ? `?${har}` : ""}`, annat);
+  const { vem, eget } = rapport;
+  const bolag = rapport.bolag.id;
+  if (eget) har.delete("bolag");
+  const oppna = eget && arPersonalMed(vem.behorigheter);
   const Rad = ({ klubb: k, children }: { klubb: string; children: React.ReactNode }) => (oppna ? <Link href={`/newwave/craft/shoppar?klubb=${k}`} className={`m-rad-klick ${RAD}`}>{children}</Link> : <div className={RAD}>{children}</div>);
-  const o = await shopOversikt({ bolag, lage, kategori: kat, clubId: klubb, q, limit: PER_SIDA * sida });
+  const [o, avlast] = await Promise.all([shopOversikt({ bolag, lage, kategori: kat, clubId: klubb, q, limit: PER_SIDA * sida }), senasteAvlasning(bolag)]);
 
   // Adressen med ett filter ändrat (och sidindelningen nollställd).
-  const med = (andra: Partial<Record<"lage" | "kategori" | "klubb" | "q" | "sida", string | undefined>>) => {
+  const med = (andra: Partial<Record<"lage" | "kategori" | "klubb" | "q" | "sida" | "bolag", string | undefined>>) => {
     const u = new URLSearchParams(har);
     for (const [k, v] of Object.entries(andra)) {
       if (v) u.set(k, v);
@@ -58,16 +65,22 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   return (
     <div className="m-sida">
       <Sidhuvud oga="Översikt" titel={atgard ? <>{atgard} {atgard === 1 ? "produkt" : "produkter"} <em>kräver åtgärd.</em></> : <>Klubbarnas <em>shoppar.</em></>}>
-        <Link href="/newwave/craft/kanaler" className="m-knapp-tyst">
-          Kanaler
-        </Link>
+        <a href={`/api/v1/craft/oversikt/excel?${new URLSearchParams({ vad: "produkter", ...(lage ? { lage } : {}), ...(q ? { q } : {}), ...(klubb ? { klubb } : {}), ...(kat ? { kategori: kat } : {}), ...(eget ? {} : { bolag }) })}`} download className="m-knapp-tyst">
+          Excel
+        </a>
+        {eget ? (
+          <Link href="/newwave/craft/kanaler" className="m-knapp-tyst">
+            Kanaler
+          </Link>
+        ) : null}
       </Sidhuvud>
+      <Flikar aktiv="shoppar" filter={{ period: "30", klubbar: klubb ? [klubb] : [], kategori: kat, ...(eget ? {} : { bolag }) }} rapport={rapport} />
 
       <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
         {[
           ["Klubbar med shop", o.klubbarMedShop],
           ["Publicerade", o.perLage.publicerad],
-          ["Godkända", o.perLage["godkänd"]],
+          ["Väntar på uppladdning", o.perLage["godkänd"]],
           ["Kräver åtgärd", atgard],
         ].map(([namn, tal], i) => (
           <div key={namn} className="m-kort m-upp grid gap-4 p-5" style={{ "--i": i } as React.CSSProperties}>
@@ -96,6 +109,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
           {lage ? <input type="hidden" name="lage" value={lage} /> : null}
           {kat ? <input type="hidden" name="kategori" value={kat} /> : null}
           {klubb ? <input type="hidden" name="klubb" value={klubb} /> : null}
+          {!eget ? <input type="hidden" name="bolag" value={bolag} /> : null}
           <input name="q" defaultValue={q} placeholder="Sök klubb, produkt eller design" aria-label="Sök" />
         </form>
       </div>
@@ -113,7 +127,17 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
             {o.rader[0]?.clubName ?? klubb} ×
           </Link>
         ) : null}
+        {!eget ? (
+          <Link href={med({ bolag: undefined, klubb: undefined })} aria-current="page">
+            {rapport.bolag.namn} ×
+          </Link>
+        ) : null}
       </nav>
+      {avlast ? (
+        <p className="m-dam" title="Läget läses ur New Waves katalog en gång om dygnet.">
+          Avläst hos New Wave {tid(avlast)}
+        </p>
+      ) : null}
 
       <Kort>
         <div className="m-rad m-th hidden grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px_130px_80px_36px] md:grid">
@@ -138,6 +162,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
                   <span className="m-dam hidden md:block">{KATEGORI_NAMN[r.kategori]}</span>
                   <span className="col-start-1 md:col-start-auto">
                     <span className={`m-marke ${MARKE[r.lage]}`}>{LAGE_NAMN[r.lage]}</span>
+                    {r.hosNw ? <span className="m-dam mt-1 block text-[12.5px]">{r.hosNw.aktiv ? "Syns hos New Wave" : "Syns inte hos New Wave"}</span> : null}
                   </span>
                   <span className="m-dam hidden md:block">{datum(r.synkadAt)}</span>
                   {oppna ? (

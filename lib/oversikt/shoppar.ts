@@ -54,7 +54,7 @@ export type ShopRad = {
   updatedAt: string;
 };
 
-export type ShopFilter = { bolag: Bolag; clubId?: string; kategori?: Kategori; lage?: ShopLage; q?: string; limit?: number; offset?: number };
+export type ShopFilter = { bolag: Bolag; clubId?: string; sku?: string; kategori?: Kategori; lage?: ShopLage; q?: string; limit?: number; offset?: number; /** Hela listan, för Excel. */ allt?: boolean };
 
 export type ShopOversikt = {
   rader: ShopRad[];
@@ -67,7 +67,7 @@ export type ShopOversikt = {
   klubbarMedShop: number;
 };
 
-const NWG_PRODUKT = `(cp.kind = 'plagg' AND cp.spec->'product'->>'baseId' LIKE 'nwg-%')`;
+const NWG_PRODUKT = `(cp.kind = 'plagg' AND coalesce(cp.spec->'product'->>'baseId', '') LIKE 'nwg-%')`;
 const PRODUKTNAMN = `coalesce(cp.spec->'product'->>'name', cp.title)`;
 
 /** En rad per klubbprodukt i bolaget, med läget och kategorin uträknade. */
@@ -90,21 +90,55 @@ const BAS = `
   LEFT JOIN (SELECT club_product_id, problem, nw_fel, sent_at, kontroll_at, nw_aktiv, nw_last_at, ${SKILLNAD_SQL} AS skillnad, ${LAGE_SQL} AS lage FROM nwg_styles) s ON s.club_product_id = cp.id
   WHERE ($1::text IS NULL OR d.company_id = $1)`;
 
+/** Klubbens produkter i shoppen: säljs nu, godkända som väntar på uppladdning till New Wave, och kräver åtgärd. */
+export type ShopTal = { publicerade: number; vantar: number; atgard: number };
+
+/**
+ * Produkterna i varje klubbs shop, med samma lägen som i listan. "Publicerade artiklar" och "Klubbar med shop" i
+ * översikten, på klubbens sida, i portalen och i Excel räknas alla härifrån.
+ */
+export async function shopPerKlubb(f: { bolag: Bolag; klubbar?: string[]; kategori?: Kategori; sku?: string }): Promise<Map<string, ShopTal>> {
+  await nwgSchemaKlar();
+  const rader = await query<{ club_id: string; publicerade: number; vantar: number; atgard: number }>(
+    `WITH r AS (${BAS} AND ($2::text[] IS NULL OR cp.club_id = ANY($2)) AND ($3::text IS NULL OR cp.sku = $3))
+     SELECT club_id, (count(*) FILTER (WHERE lage = 'publicerad'))::int AS publicerade, (count(*) FILTER (WHERE lage = 'godkänd'))::int AS vantar, (count(*) FILTER (WHERE lage = 'åtgärd'))::int AS atgard
+     FROM r WHERE ($4::text IS NULL OR kategori = $4) GROUP BY club_id`,
+    [f.bolag, f.klubbar ?? null, f.sku ?? null, f.kategori ?? null],
+  );
+  return new Map(rader.map((r) => [r.club_id, { publicerade: r.publicerade, vantar: r.vantar, atgard: r.atgard }]));
+}
+
+/** Det klubbarna har i sina shoppar eller är på väg att få: allt utom utkast och avpublicerat, en rad per klubb, artikel och färg. */
+export type ShopPlagg = { clubId: string; sku: string; titel: string; kind: string; farg: string | null; kategori: Kategori; publicerad: boolean };
+
+export async function shopensPlagg(f: { bolag: Bolag; klubbar?: string[] }): Promise<ShopPlagg[]> {
+  await nwgSchemaKlar();
+  const rader = await query<{ club_id: string; sku: string; titel: string; kind: string; farg: string | null; kategori: Kategori; publicerad: boolean }>(
+    `WITH r AS (${BAS} AND ($2::text[] IS NULL OR cp.club_id = ANY($2)))
+     SELECT r.club_id, r.sku, min(coalesce(cp.spec#>>'{product,name}', cp.title)) AS titel, min(cp.kind) AS kind, coalesce(cp.spec#>>'{color,name}', cp.spec#>>'{product,garment}') AS farg, min(r.kategori) AS kategori, bool_or(r.lage = 'publicerad') AS publicerad
+     FROM r JOIN club_products cp ON cp.id = r.id WHERE r.lage IN ('publicerad', 'godkänd', 'åtgärd') GROUP BY r.club_id, r.sku, 5`,
+    [f.bolag, f.klubbar ?? null],
+  );
+  return rader.map((r) => ({ clubId: r.club_id, sku: r.sku, titel: r.titel, kind: r.kind, farg: r.farg, kategori: r.kategori, publicerad: r.publicerad }));
+}
+
 const tom = <K extends string>(nycklar: readonly K[]) => Object.fromEntries(nycklar.map((k) => [k, 0])) as Record<K, number>;
 
 export async function shopOversikt(f: ShopFilter): Promise<ShopOversikt> {
   await nwgSchemaKlar();
-  const limit = Math.min(Math.max(1, f.limit ?? 50), 500);
+  const limit = f.allt ? 1_000_000 : Math.min(Math.max(1, f.limit ?? 50), 500);
   const offset = Math.max(0, f.offset ?? 0);
   const sok = f.q?.trim() ? `%${f.q.trim().toLowerCase()}%` : null;
-  // $1 bolag, $2 klubb, $3 sökning, $4 kategori, $5 läge
+  // $1 bolag, $2 klubb, $3 sökning, $4 kategori, $5 läge, och sist artikeln
   const params = [f.bolag, f.clubId ?? null, sok, f.kategori ?? null, f.lage ?? null];
+  const sku = f.sku ?? null;
+  const bas = (n: number) => `${BAS} AND ($${n}::text IS NULL OR cp.sku = $${n})`;
   const gemensamt = `($2::text IS NULL OR club_id = $2) AND ($3::text IS NULL OR lower(club_name) LIKE $3 OR lower(title) LIKE $3 OR lower(design_name) LIKE $3 OR lower(sku) LIKE $3)`;
   const urval = `${gemensamt} AND ($4::text IS NULL OR kategori = $4) AND ($5::text IS NULL OR lage = $5)`;
   const [rader, lagen, kategorier, klubbar] = await Promise.all([
-    query(`WITH r AS (${BAS}) SELECT *, count(*) OVER () AS totalt FROM r WHERE ${urval} ORDER BY (lage = 'åtgärd') DESC, updated_at DESC, id LIMIT ${limit} OFFSET ${offset}`, params),
-    query<{ lage: ShopLage; n: string }>(`WITH r AS (${BAS}) SELECT lage, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR kategori = $4) GROUP BY lage`, params.slice(0, 4)),
-    query<{ kategori: Kategori; n: string }>(`WITH r AS (${BAS}) SELECT kategori, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR lage = $4) GROUP BY kategori`, [f.bolag, f.clubId ?? null, sok, f.lage ?? null]),
+    query(`WITH r AS (${bas(6)}) SELECT *, count(*) OVER () AS totalt FROM r WHERE ${urval} ORDER BY (lage = 'åtgärd') DESC, updated_at DESC, id LIMIT ${limit} OFFSET ${offset}`, [...params, sku]),
+    query<{ lage: ShopLage; n: string }>(`WITH r AS (${bas(5)}) SELECT lage, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR kategori = $4) GROUP BY lage`, [...params.slice(0, 4), sku]),
+    query<{ kategori: Kategori; n: string }>(`WITH r AS (${bas(5)}) SELECT kategori, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR lage = $4) GROUP BY kategori`, [f.bolag, f.clubId ?? null, sok, f.lage ?? null, sku]),
     query<{ n: string }>(`WITH r AS (${BAS}) SELECT count(DISTINCT club_id) AS n FROM r WHERE lage = 'publicerad'`, [f.bolag]),
   ]);
   const perLage = tom(LAGEN);
@@ -118,6 +152,13 @@ export async function shopOversikt(f: ShopFilter): Promise<ShopOversikt> {
     perKategori,
     klubbarMedShop: Number(klubbar[0]?.n ?? 0),
   };
+}
+
+/** När läget senast lästes ur New Waves katalog (lib/nwg/avlasning.ts), för något av bolagets plagg. */
+export async function senasteAvlasning(bolag: Bolag): Promise<string | undefined> {
+  await nwgSchemaKlar();
+  const [r] = await query<{ at: Date | null }>("SELECT max(s.nw_last_at) AS at FROM nwg_styles s JOIN designs d ON d.id = s.design_id WHERE d.company_id = $1", [bolag]);
+  return r?.at ? new Date(r.at).toISOString() : undefined;
 }
 
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : undefined);

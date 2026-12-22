@@ -15,6 +15,7 @@ import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
 import { HANDELSE_SCHEMA } from "@/lib/handelser/schema";
 import { PLAGG_SCHEMA } from "@/lib/nwg/plaggSchema";
 import { KOPPLING_SCHEMA } from "@/lib/koppling/schema";
+import { FORSALJNING_SCHEMA } from "@/lib/forsaljning/schema";
 
 /**
  * Postgres för POC-flödet. Poolen och schemat cachas på globalThis, så att de överlever omladdning i dev. Tabellerna
@@ -168,6 +169,7 @@ ${AI_MARKNING_SCHEMA}
 ${HANDELSE_SCHEMA}
 ${PLAGG_SCHEMA}
 ${KOPPLING_SCHEMA}
+${FORSALJNING_SCHEMA}
 -- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE designs SET company_id = 'craft' WHERE company_id IS NULL;

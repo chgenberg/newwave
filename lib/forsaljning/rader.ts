@@ -1,0 +1,119 @@
+import type { Insyn } from "@/lib/b2b/insyn";
+import { type Kategori, kategoriSql } from "@/lib/oversikt/kategori";
+
+/**
+ * Allt som sålts, rad för rad och ur ett ställe (New Waves krav U2 13.1–13.4). Översikten, klubbens sida, jämförelsen,
+ * möjligheterna, portalen och Excel läser alla härifrån, så att siffrorna är desamma överallt.
+ *
+ * Tre källor:
+ * - "shop": ordrarna från shoppen och de anslutna webbshopparna (`orders`), utom avbrutna. Priset i shoppen är med moms
+ *   och räknas om till utan.
+ * - "bestallning": beställningarna från portalen och Beställningar (`b2b_orders`), från det att de bekräftas av
+ *   beställaren. Utkast, nekade och avbrutna räknas inte. Priset är utan moms.
+ * - "inlast": historiken ur en fil eller ett annat system (`salj_rader`), när klubben är känd. En rad vars ordernummer
+ *   redan finns i Next Wave för samma klubb räknas inte: ordern är redan med.
+ *
+ * Alla belopp är exklusive moms, utan frakt. Rader utan pris (New Wave sätter det) räknas i antal men inte i belopp.
+ */
+
+export const KALLOR = ["shop", "bestallning", "inlast"] as const;
+export type Kalla = (typeof KALLOR)[number];
+export const KALLA_NAMN: Record<Kalla, string> = { shop: "Shop", bestallning: "Beställningar", inlast: "Inläst" };
+export const isKalla = (v: unknown): v is Kalla => KALLOR.includes(v as Kalla);
+
+export type Period = { fran: Date; till: Date };
+
+export type Urval = {
+  bolag: string;
+  /** Bara de här klubbarna; en tom lista ger inget. Utan listan: alla. */
+  klubbar?: string[];
+  kategori?: Kategori;
+  sku?: string;
+  kalla?: Kalla;
+  /** Portalen: vilka beställningar personen får se (lib/b2b/insyn.ts), och bara sina klubbar. */
+  insyn?: Insyn;
+};
+
+/** Beställningarnas lägen som inte är en försäljning. */
+const EJ_B2B = "('utkast', 'nekad', 'avbruten')";
+/** Shoppens priser är med moms (MOMS i lib/b2b/order.ts). */
+const UTAN_MOMS = "1.25";
+/** Dagen en beställning räknas till. Samma uttryck som indexet i ./schema.ts. */
+const B2B_DAG = "coalesce(o.bekraftad_at, o.created_at)";
+const TZ = "Europe/Stockholm";
+
+/** Samlar parametrarna till en fråga: `p(värde)` ger platsen, "$3". */
+export class Parametrar {
+  readonly varden: unknown[] = [];
+  p = (v: unknown): string => {
+    this.varden.push(v);
+    return `$${this.varden.length}`;
+  };
+}
+
+const HALSDUK = "Stickad klubbhalsduk";
+
+/** Raderna som redan finns som en order i Next Wave: samma ordernummer och klubb. */
+const REDAN_HAR = [
+  ...["number", "external_ref", "erp_ref"].map((k) => `EXISTS (SELECT 1 FROM orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id AND o.status <> 'avbruten')`),
+  ...["number", "extern_ref"].map((k) => `EXISTS (SELECT 1 FROM b2b_orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id AND o.status NOT IN ${EJ_B2B})`),
+];
+export const REDAN_I_NEXT_WAVE = `(s.ordernr IS NOT NULL AND (${REDAN_HAR.join(" OR ")}))`;
+const INTE_REDAN = REDAN_HAR.map((v) => `NOT ${v}`).join(" AND ");
+
+/** När ingen källa är med (en partner som filtrerar på shoppen): samma kolumner, inga rader. */
+const TOM = "SELECT ''::text AS kalla, ''::text AS order_id, ''::text AS nummer, ''::text AS club_id, now() AS datum, ''::text AS sku, ''::text AS titel, ''::text AS kategori, ''::text AS farg, ''::text AS storlek, 0 AS antal, 0::numeric AS belopp, ''::text AS status WHERE false";
+
+/**
+ * Raderna som delfrågorna `prod` och `rad` till en WITH-sats. `rad` har kolumnerna kalla, order_id, nummer, club_id,
+ * datum, sku, titel, kategori, farg, storlek, antal, status, belopp (null utan pris), summa (0 utan pris) och
+ * utan_pris (antalet utan pris). Kategorin och färgen läses
+ * en gång per produkt och inte en gång per rad.
+ */
+export function raderSql(u: Urval, period: Period, P: Parametrar): string {
+  const bolag = P.p(u.bolag);
+  const [fran, till] = [P.p(period.fran), P.p(period.till)];
+  const lista = u.insyn ? (u.klubbar ? u.klubbar.filter((k) => u.insyn!.klubbar.includes(k)) : u.insyn.klubbar) : u.klubbar;
+  const klubbar = lista ? P.p(lista) : null;
+  const iKlubb = (k: string) => (klubbar ? ` AND ${k} = ANY(${klubbar}::text[])` : "");
+  const sku = u.sku ? P.p(u.sku) : null;
+  const iSku = (k: string) => (sku ? ` AND ${k} = ${sku}` : "");
+  // En partner ser bara sina egna och företagets beställningar, och en klubb inte partnernas (lib/b2b/insyn.ts).
+  const partner = u.insyn?.roll === "partner";
+  const med = (k: Kalla) => (!u.kalla || u.kalla === k) && !(partner && k !== "bestallning");
+
+  const delar: string[] = [];
+  if (med("shop"))
+    delar.push(`SELECT 'shop' AS kalla, 's:' || o.id AS order_id, o.number AS nummer, o.club_id, o.created_at AS datum, l.sku, coalesce(p.titel, l.title) AS titel,
+        coalesce(p.kategori, ${kategoriSql("l.kind", "l.title")}) AS kategori, p.farg, l.size AS storlek, l.qty AS antal, l.qty * NULLIF(l.unit_sek, 0) / ${UTAN_MOMS} AS belopp, o.status
+      FROM orders o JOIN order_lines l ON l.order_id = o.id LEFT JOIN prod p ON p.id = l.club_product_id
+      WHERE o.company_id = ${bolag} AND o.created_at >= ${fran} AND o.created_at < ${till} AND o.status <> 'avbruten'${iKlubb("o.club_id")}${iSku("l.sku")}`);
+  if (med("bestallning")) {
+    const i = u.insyn;
+    const egna = i && i.roll !== "saljare" ? ` AND (o.skapad_av = ${P.p(i.userId)} OR o.kund_id = ${P.p(i.kundId)}::text${i.roll === "klubb" ? " OR (o.kund_id IS NULL AND o.kanal <> 'partner')" : ""})` : "";
+    delar.push(`SELECT 'bestallning', 'b:' || o.id, o.number, o.club_id, ${B2B_DAG}, l.sku, coalesce(p.titel, l.title),
+        coalesce(p.kategori, ${kategoriSql("''", "l.title")}), coalesce(l.plagg->'farg'->>'namn', p.farg), l.size, l.qty, l.qty * l.unit_price, o.status
+      FROM b2b_orders o JOIN b2b_order_lines l ON l.order_id = o.id LEFT JOIN prod p ON p.id = l.club_product_id
+      WHERE o.company_id = ${bolag} AND ${B2B_DAG} >= ${fran} AND ${B2B_DAG} < ${till} AND o.status NOT IN ${EJ_B2B}${iKlubb("o.club_id")}${iSku("l.sku")}${egna}`);
+  }
+  if (med("inlast"))
+    // Utan ordernummer räknas en klubbs rader samma dag som en order.
+    delar.push(`SELECT 'inlast', 'i:' || coalesce(s.ordernr, 'dag:' || s.dag) || ':' || s.club_id, coalesce(s.ordernr, ''), s.club_id, (s.dag + time '12:00') AT TIME ZONE '${TZ}', coalesce(s.sku, s.artikel_text), s.titel,
+        ${kategoriSql("''", "s.titel")}, s.farg, s.storlek, s.antal, s.belopp, 'inläst'
+      FROM salj_rader s
+      WHERE s.company_id = ${bolag} AND s.aktiv AND NOT s.avbruten AND s.club_id IS NOT NULL
+        AND s.dag >= (${fran}::timestamptz AT TIME ZONE '${TZ}')::date AND s.dag < (${till}::timestamptz AT TIME ZONE '${TZ}')::date${iKlubb("s.club_id")}${iSku("coalesce(s.sku, s.artikel_text)")}
+        AND ${INTE_REDAN}`);
+
+  const kategori = u.kategori ? ` WHERE x.kategori = ${P.p(u.kategori)}` : "";
+  return `prod AS MATERIALIZED (
+      SELECT x.*, ${kategoriSql("x.kind", "x.titel")} AS kategori FROM (
+        SELECT cp.id, cp.kind, cp.spec#>>'{product,garment}' AS garment, coalesce(cp.spec#>>'{color,name}', cp.spec#>>'{product,garment}') AS farg,
+          CASE WHEN cp.kind = 'halsduk' THEN '${HALSDUK}' ELSE coalesce(cp.spec#>>'{product,name}', cp.title) END AS titel
+        FROM club_products cp JOIN designs d ON d.id = cp.design_id
+        WHERE d.company_id = ${bolag}${iKlubb("cp.club_id")}${iSku("cp.sku")}) x),
+    rad AS MATERIALIZED (
+      SELECT x.kalla, x.order_id, x.nummer, x.club_id, x.datum, x.sku, x.titel, x.kategori, x.farg, x.storlek, x.antal, x.status,
+        x.belopp, coalesce(x.belopp, 0) AS summa, CASE WHEN x.belopp IS NULL THEN x.antal ELSE 0 END AS utan_pris
+      FROM (${delar.length ? delar.join("\n UNION ALL ") : `${TOM} AND ${fran}::timestamptz < ${till}::timestamptz`}) x${kategori})`;
+}
