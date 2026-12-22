@@ -251,7 +251,8 @@ export function TryckDelar({ design, plagget, klubbar, onStang, onDesign, onSpar
   );
 }
 
-function Reglagen({ d, v, skriv, onVal }: { d: Delvy; v: Del; skriv: boolean; onVal: (d: Partial<Del>) => void }) {
+/** Reglagen för en del av trycket. Bildmallarnas verktyg använder samma. */
+export function Reglagen({ d, v, skriv, onVal }: { d: Delvy; v: Del; skriv: boolean; onVal: (d: Partial<Del>) => void }) {
   const motiv = d.slag === "motiv";
   return (
     <div className="grid gap-3.5 px-4 pb-4">

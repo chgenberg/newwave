@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { formatFor } from "@/lib/bildmallar/detalj";
 import { hamtaKorning } from "@/lib/bildmallar/korning";
-import { hamtaMall } from "@/lib/bildmallar/mallar";
+import { hamtaMall, utgangen } from "@/lib/bildmallar/mallar";
 import { FORMAT, FORMATEN } from "@/lib/bildmallar/motor";
+import { valetsNamn } from "@/lib/bildmallar/valen";
 import { behorig, far } from "@/lib/konto/atkomst";
-import { TEMPLATES } from "@/lib/newwave/wordmark/templates";
 import { Korning } from "./Korning";
 
 export const dynamic = "force-dynamic";
@@ -18,14 +19,15 @@ export default async function KorningSida({ params }: { params: Promise<{ id: st
   const k = await hamtaKorning(id, vem.companyId);
   if (!k) notFound();
   const mall = await hamtaMall(k.templateId, vem.companyId);
-  const wm = k.design.wordmark ? (TEMPLATES.find((t) => t.id === k.design.wordmark)?.name ?? k.design.wordmark) : null;
+  const val = await valetsNamn(k.design, vem.companyId);
   return (
     <Korning
       k={k}
       oga={<Link href={mall ? `/newwave/craft/bildmallar/${mall.id}` : "/newwave/craft/bildmallar"}>{mall?.namn ?? "Bildmallar"}</Link>}
-      design={wm ?? "Märket"}
-      format={FORMATEN.map((f) => ({ id: f, namn: FORMAT[f].namn, matt: `${FORMAT[f].bredd} × ${FORMAT[f].hojd}` }))}
+      design={val ?? "Märket"}
+      format={(mall ? formatFor(mall, FORMATEN) : FORMATEN).map((f) => ({ id: f, namn: FORMAT[f].namn, matt: `${FORMAT[f].bredd} × ${FORMAT[f].hojd}` }))}
       kanGodkanna={far(vem, "godkanna")}
+      utgangen={Boolean(mall && utgangen(mall))}
     />
   );
 }

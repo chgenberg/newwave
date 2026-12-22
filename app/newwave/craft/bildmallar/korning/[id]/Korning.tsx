@@ -12,7 +12,7 @@ const FLIK_NAMN: Record<Flik, string> = { alla: "Alla", klar: "Klara", undantag:
 const MARKE: Record<Resultat["status"], [string, string]> = { vantar: ["m-gra", "Väntar"], klar: ["m-bla", "Klar"], undantag: ["m-orange", "Undantag"], godkand: ["m-gron", "Godkänd"] };
 const PER_SIDA = 60;
 
-export function Korning({ k, oga, design, format, kanGodkanna }: { k: K; oga: React.ReactNode; design: string; format: { id: string; namn: string; matt: string }[]; kanGodkanna: boolean }) {
+export function Korning({ k, oga, design, format, kanGodkanna, utgangen }: { k: K; oga: React.ReactNode; design: string; format: { id: string; namn: string; matt: string }[]; kanGodkanna: boolean; utgangen: boolean }) {
   const router = useRouter();
   const [flik, setFlik] = useState<Flik>("alla");
   const [valda, setValda] = useState<Set<string>>(new Set());
@@ -75,6 +75,7 @@ export function Korning({ k, oga, design, format, kanGodkanna }: { k: K; oga: Re
           )
         }
       >
+        {utgangen ? <span className="m-marke m-rod">Rätten har gått ut</span> : null}
         {kanGodkanna && valda.size ? (
           <button type="button" className="m-knapp-tyst" onClick={() => godkann({ clubIds: [...valda] })}>
             Godkänn valda <small>{valda.size}</small>
@@ -85,7 +86,7 @@ export function Korning({ k, oga, design, format, kanGodkanna }: { k: K; oga: Re
             Godkänn alla klara
           </button>
         ) : null}
-        <Ruta knapp={{ label: "Exportera", disabled: !per.godkand, title: per.godkand ? undefined : "Godkänn bilder först" }} titel="Exportera">
+        <Ruta knapp={{ label: "Exportera", disabled: !per.godkand || utgangen, title: utgangen ? "Rätten att använda fotot har gått ut" : per.godkand ? undefined : "Godkänn bilder först" }} titel="Exportera">
           <div className="grid gap-4">
             <ul className="grid gap-1">
               {format.map((f) => (
@@ -239,7 +240,7 @@ export function Korning({ k, oga, design, format, kanGodkanna }: { k: K; oga: Re
               </button>
             ) : null}
             <div className="m-val">
-              {format.map((f) => (
+              {(utgangen ? [] : format).map((f) => (
                 <a key={f.id} href={bild(stor.clubId, `?format=${f.id}&ladda`)} download>
                   {f.namn}
                 </a>

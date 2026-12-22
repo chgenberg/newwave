@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-export type Klubb = { id: string; namn: string; ort?: string };
+export type Klubb = { id: string; namn: string; ort?: string; farger?: string[] };
 
 /** Klubbregistret i kort form (app/api/v1/craft/clubs), hämtat en gång per sida. */
 let register: Promise<Klubb[]> | null = null;
 const hamta = () =>
   (register ??= fetch("/api/v1/craft/clubs?v=4")
     .then((r) => r.json())
-    .then((j: { clubs: string[][] }) => j.clubs.map((c) => ({ id: c[0], namn: c[1], ort: c[3] || undefined })))
+    .then((j: { clubs: string[][] }) => j.clubs.map((c) => ({ id: c[0], namn: c[1], ort: c[3] || undefined, farger: c[5] ? c[5].split(",") : [] })))
     .catch(() => {
       register = null;
       return [];
