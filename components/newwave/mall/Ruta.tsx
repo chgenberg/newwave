@@ -1,7 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+
+/** Falskt på servern och medan sidan tas över i webbläsaren: rutan ligger i dokumentet, som inte finns på servern. */
+const aldrig = () => () => {};
+const useKlient = () => useSyncExternalStore(aldrig, () => true, () => false);
 
 const Stang = createContext<() => void>(() => {});
 /** Stänger rutan man står i (för en knapp inne i rutan). */
@@ -51,7 +55,8 @@ export function Ruta({
   children: React.ReactNode;
 }) {
   const [egen, setEgen] = useState(false);
-  const oppen = styrd ?? egen;
+  const klient = useKlient();
+  const oppen = (styrd ?? egen) && klient;
   const setOppen = useCallback(
     (v: boolean) => {
       if (!v && last) return;
