@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { excelStrom } from "@/lib/oversikt/bok";
 import { B2B_STATUS_NAMN, type B2bOrder, KANAL_NAMN, MOMS } from "./order";
 
 /**
@@ -85,4 +86,15 @@ export async function orderExcel(ordrar: B2bOrder[], opt: { priser: boolean }): 
   const rader = ordrar.flatMap((o) => o.rader.map((r) => ({ o, r })));
   flik(bok, "Rader", rader.some(({ r }) => r.plagg.egen) ? [...RADER, EGEN] : RADER, rader, opt.priser);
   return Buffer.from(await bok.xlsx.writeBuffer());
+}
+
+/** Hela listan med ordrar, som skrivs medan den skickas: samma blad som `orderExcel`, utan tak på antalet. */
+export function orderStrom(ordrar: () => AsyncIterable<B2bOrder>, opt: { priser: boolean; namn: string; /** Om någon rad har namn eller nummer, eller är en egen produkt: annars finns inte kolumnerna. */ medNamn: boolean; medEgna: boolean }): Response {
+  const rader = async function* () {
+    for await (const o of ordrar()) for (const r of o.rader) yield { o, r };
+  };
+  return excelStrom(opt.namn, opt.priser, async (b) => {
+    await b.blad("Ordrar", ORDRAR, ordrar());
+    await b.blad("Rader", [...RADER.filter((k) => opt.medNamn || !k.namn), ...(opt.medEgna ? [EGEN] : [])], rader());
+  });
 }

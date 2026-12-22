@@ -511,6 +511,14 @@ Alla variablerna är valfria; utan dem gäller standardvärdet.
 - **Larm i appen** (`larm`): produktionsfiler och underlag som inte gick att bygga, sändningar och exporter som inte gick. De syns i Översikten och under Integration. Krysset gömmer larmet, men en trasig fil går att bygga igen på ordern tills den är lagad. Larmen går dessutom till `ALERT_WEBHOOK_URL` när den är satt.
 - **Tillvalet** att skicka designens version och tryckets färger till New Wave är avstängt tills en administratör slår på det under Integration.
 
+### Försäljningsdata (22 december 2026)
+
+Översikten räknar ihop shoppens ordrar, beställningarna och det inlästa (`docs/forsaljningsdata.md`). Inget behöver
+ställas in: utan en inläst fil eller ett anslutet system räknas bara ordrarna och beställningarna i Next Wave.
+`POST /api/v1/forsaljning` tar emot rader med systemets egen nyckel och är undantagen lösenordet framför sajten
+(`OPEN` i `lib/access.ts`). Tabellerna heter `salj_kallor`, `salj_inlasningar`, `salj_rader` och `salj_par` och
+innehåller inga kunduppgifter. Excel-filerna skrivs medan de skickas, så även en stor fil börjar laddas ner direkt.
+
 ## Scheman
 
 | Vad | Anrop | Hur ofta | Nyckel |

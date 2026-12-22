@@ -21,6 +21,7 @@ import { KOPPLING_SCHEMA } from "@/lib/koppling/schema";
 import { EGNA_SCHEMA } from "@/lib/egna/schema";
 import { DELAR_SCHEMA } from "@/lib/delar/schema";
 import { NAMN_SCHEMA } from "@/lib/namn/schema";
+import { FORSALJNING_SCHEMA } from "@/lib/forsaljning/schema";
 
 /**
  * Postgres för POC-flödet. Poolen och schemat cachas på globalThis, så att de överlever omladdning i dev. Tabellerna
@@ -180,6 +181,7 @@ ${KOPPLING_SCHEMA}
 ${EGNA_SCHEMA}
 ${NAMN_SCHEMA}
 ${DELAR_SCHEMA}
+${FORSALJNING_SCHEMA}
 -- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE designs SET company_id = 'craft' WHERE company_id IS NULL;

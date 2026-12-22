@@ -1,136 +1,175 @@
+import { KALLOR, type Kalla, Parametrar, type Period, raderSql, type Urval, urvaletsKlubbar } from "@/lib/forsaljning/rader";
 import { query } from "@/lib/poc/db";
-import type { Bolag } from "@/lib/poc/store";
-import { doldEgenSql, type Kategori, kategoriSql } from "./kategori";
+import { svenskDag, svenskMidnatt } from "./datum";
+import type { Kategori } from "./kategori";
+import { shopPerKlubb, type ShopTal } from "./shoppar";
 
 /**
- * Dashboardens siffror (New Waves krav 13): ordrar, försäljning och de mest beställda produkterna för en period, med
- * jämförelsen mot perioden innan, och klubbarna som har en shop men inga ordrar (försäljningsmöjligheter, 13.4).
- * Filter på bolag, klubb, kategori och artikel. Avbrutna ordrar räknas inte. Underlaget är ordrarna som kommit in till
- * Next Wave; ordrar från New Waves egna system läggs till när de levererar dem (13.6).
+ * Översiktens siffror (New Waves krav U2 13): ordrar, försäljning och det som beställs mest för en period, med samma
+ * siffror för perioden innan. Raderna kommer ur lib/forsaljning/rader.ts (shoppen, beställningarna och det inlästa),
+ * och artiklarna i shopparna räknas som i listan över shopparna (./shoppar.ts). Listorna är hela: sidorna visar början
+ * av dem, och Excel allt.
+ *
+ * `belopp: false` är för den som inte får se priser: då lämnar beloppen aldrig servern, och listorna står i
+ * antalsordning.
  */
 
-export type Period = { fran: Date; till: Date };
-export type DashFilter = { bolag: Bolag; period: Period; clubId?: string; kategori?: Kategori; sku?: string };
+export { svenskDag, svenskMidnatt };
+export type { Period };
+export type DashFilter = Urval & { period: Period; belopp?: boolean };
 
-export type Nyckeltal = { ordrar: number; forsaljning: number; antal: number; snittorder: number; klubbarMedOrder: number; aktivaKlubbar: number; publiceradeArtiklar: number };
+/** Beloppen är null för den som inte får se priser. */
+export type Tal = { ordrar: number; forsaljning: number | null; antal: number };
+export type Nyckeltal = Tal & { snittorder: number | null; klubbarMedOrder: number; utanPris: number };
+export type Punkt = { fran: string; ordrar: number; forsaljning: number | null; antal: number };
+export type ProduktTal = Tal & { /** Så många av de sålda saknar pris och ingår inte i beloppet. */ utanPris: number; sku: string; titel: string; kategori: Kategori; klubbar: number; fore: Tal };
+export type KlubbTal = Tal & { utanPris: number; clubId: string; namn: string; fore: Tal; senast: string | null; perKalla: Partial<Record<Kalla, Tal>> };
 export type Dashboard = {
   nu: Nyckeltal;
   fore: Nyckeltal;
-  /** Per dag, eller per vecka när perioden är längre än tre månader. */
-  serie: { fran: string; ordrar: number; forsaljning: number }[];
-  steg: "dag" | "vecka";
-  toppProdukter: { sku: string; title: string; kategori: Kategori; antal: number; forsaljning: number }[];
-  toppKlubbar: { clubId: string; clubName: string; ordrar: number; forsaljning: number }[];
-  mojligheter: { clubId: string; clubName: string; publicerade: number }[];
+  perKalla: Record<Kalla, Tal>;
+  /** Per dag, per vecka när perioden är längre än tre månader, per månad när den är längre än två år. */
+  steg: Steg;
+  serie: Punkt[];
+  serieFore: Punkt[];
+  produkter: ProduktTal[];
+  klubbar: KlubbTal[];
+  /** Shopparna nu, inte för perioden. */
+  shop: { klubbar: number; publicerade: number; vantar: number };
 };
+export type Steg = "dag" | "vecka" | "manad";
 
 const DAG = 86_400_000;
 const TZ = "Europe/Stockholm";
 
-/** Midnatt svensk tid den dagen (YYYY-MM-DD), som perioderna börjar och slutar på. */
-export function svenskMidnatt(dag: string): Date {
-  const utc = new Date(`${dag}T00:00:00Z`);
-  const del = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(utc).find((p) => p.type === "timeZoneName")?.value ?? "GMT+1";
-  const tim = Number(/GMT([+-]\d+)/.exec(del)?.[1] ?? 1);
-  return new Date(utc.getTime() - tim * 3_600_000);
+/** Föregående period: lika många dagar, slutar där den här börjar. Räknas i svenska dagar, så att en omställd klocka inte flyttar gränsen. */
+export function forePeriod(p: Period): Period {
+  const dagar = Math.round((p.till.getTime() - p.fran.getTime()) / DAG);
+  return { fran: svenskMidnatt(svenskDag(new Date(p.fran.getTime() - dagar * DAG + DAG / 2))), till: p.fran };
 }
 
-/** Föregående period: lika lång, slutar där den här börjar. */
-export const forePeriod = (p: Period): Period => ({ fran: new Date(p.fran.getTime() - (p.till.getTime() - p.fran.getTime())), till: p.fran });
+export const steget = (p: Period): Steg => {
+  const dagar = (p.till.getTime() - p.fran.getTime()) / DAG;
+  return dagar > 731 ? "manad" : dagar > 92.5 ? "vecka" : "dag";
+};
+const PG_STEG: Record<Steg, string> = { dag: "day", vecka: "week", manad: "month" };
 
-const KATEGORI = kategoriSql("ol.kind", "coalesce(cp.spec->'product'->>'name', ol.title)", "ol.sku");
+type SqlTal = { ordrar: number; forsaljning: number; antal: number; utan_pris: number };
+const TAL = "count(DISTINCT order_id) FILTER (WHERE antal > 0)::int AS ordrar, sum(summa)::float8 AS forsaljning, sum(antal)::int AS antal, sum(utan_pris)::int AS utan_pris";
+const TAL_FORE = TAL.replace("WHERE antal > 0", "WHERE antal > 0 AND NOT nu").replace("sum(summa)", "sum(summa) FILTER (WHERE NOT nu)").replace("sum(antal)", "sum(antal) FILTER (WHERE NOT nu)").replace("sum(utan_pris)", "sum(utan_pris) FILTER (WHERE NOT nu)");
+const TAL_NU = TAL_FORE.replaceAll("NOT nu", "nu");
+const PAR = `${TAL_NU}, ${TAL_FORE.replaceAll(/ AS (\w+)/g, " AS fore_$1")}`;
 
-/** Orderraderna med filtren: $1 bolag, $2 från, $3 till, $4 klubb, $5 kategori, $6 artikel. */
-const RADER = `
-  SELECT o.id AS order_id, o.club_id, o.created_at, ol.sku, ol.title, ol.qty, ol.qty * ol.unit_sek AS summa, ${KATEGORI} AS kategori
-  FROM orders o
-  JOIN order_lines ol ON ol.order_id = o.id
-  LEFT JOIN club_products cp ON cp.id = ol.club_product_id
-  WHERE o.status <> 'avbruten' AND ($1::text IS NULL OR o.company_id = $1) AND o.created_at >= $2 AND o.created_at < $3
-    AND ($4::text IS NULL OR o.club_id = $4) AND ($6::text IS NULL OR ol.sku = $6)`;
-const MED_KATEGORI = `WITH r AS (${RADER}) SELECT * FROM r WHERE ($5::text IS NULL OR kategori = $5)`;
-
-/** Klubbens namn ur dess produkter (klubbregistrets namn när produkten skapades). */
-const KLUBBNAMN = `coalesce((SELECT spec->'club'->>'name' FROM club_products x WHERE x.club_id = k.club_id AND spec ? 'club' ORDER BY updated_at DESC LIMIT 1), k.club_id)`;
-
-const params = (f: DashFilter, p: Period) => [f.bolag, p.fran, p.till, f.clubId ?? null, f.kategori ?? null, f.sku ?? null];
-
-async function nyckeltal(f: DashFilter, p: Period): Promise<Nyckeltal> {
-  const [[o], [s]] = await Promise.all([
-    query<{ ordrar: string; forsaljning: string | null; antal: string | null; klubbar: string }>(
-      `WITH r AS (${MED_KATEGORI}) SELECT count(DISTINCT order_id) AS ordrar, sum(summa) AS forsaljning, sum(qty) AS antal, count(DISTINCT club_id) AS klubbar FROM r`,
-      params(f, p),
-    ),
-    // Shopparna: klubbar och artiklar som är publicerade nu (inte per period).
-    query<{ klubbar: string; artiklar: string }>(
-      `SELECT count(DISTINCT cp.club_id) AS klubbar, count(*) AS artiklar FROM club_products cp JOIN designs d ON d.id = cp.design_id
-       WHERE cp.status = 'publicerad' AND NOT ${doldEgenSql("cp.sku")} AND ($1::text IS NULL OR d.company_id = $1) AND ($2::text IS NULL OR cp.club_id = $2) AND ($3::text IS NULL OR cp.sku = $3)
-         AND ($4::text IS NULL OR ${kategoriSql("cp.kind", "coalesce(cp.spec->'product'->>'name', cp.title)", "cp.sku")} = $4)`,
-      [f.bolag, f.clubId ?? null, f.sku ?? null, f.kategori ?? null],
-    ),
-  ]);
-  const ordrar = Number(o?.ordrar ?? 0);
-  const forsaljning = Number(o?.forsaljning ?? 0);
-  return { ordrar, forsaljning, antal: Number(o?.antal ?? 0), snittorder: ordrar ? Math.round(forsaljning / ordrar) : 0, klubbarMedOrder: Number(o?.klubbar ?? 0), aktivaKlubbar: Number(s?.klubbar ?? 0), publiceradeArtiklar: Number(s?.artiklar ?? 0) };
-}
+const ore = (n: number | null | undefined) => Math.round(Number(n ?? 0) * 100) / 100;
+const tal = (r: Partial<SqlTal> | undefined, belopp: boolean): Tal => ({ ordrar: r?.ordrar ?? 0, forsaljning: belopp ? ore(r?.forsaljning) : null, antal: r?.antal ?? 0 });
+type Rad = SqlTal & { fore_ordrar: number; fore_forsaljning: number; fore_antal: number };
+const talFore = (r: Rad, belopp: boolean): Tal => tal({ ordrar: r.fore_ordrar, forsaljning: r.fore_forsaljning, antal: r.fore_antal }, belopp);
 
 export async function dashboard(f: DashFilter): Promise<Dashboard> {
-  const p = f.period;
-  const steg = p.till.getTime() - p.fran.getTime() > 92 * DAG ? "vecka" : "dag";
-  const [nu, fore, serie, produkter, klubbar, mojligheter] = await Promise.all([
-    nyckeltal(f, p),
-    nyckeltal(f, forePeriod(p)),
-    query<{ fran: Date; ordrar: string; forsaljning: string | null }>(
-      // Dagarna och veckorna räknas i svensk tid, oavsett databasens tidszon.
-      `WITH r AS (${MED_KATEGORI}), s AS (SELECT generate_series(date_trunc('${steg === "dag" ? "day" : "week"}', $2::timestamptz, '${TZ}'), $3::timestamptz - interval '1 second', interval '1 ${steg === "dag" ? "day" : "week"}') AS fran)
-       SELECT s.fran, count(DISTINCT r.order_id) AS ordrar, sum(r.summa) AS forsaljning FROM s
-       LEFT JOIN r ON date_trunc('${steg === "dag" ? "day" : "week"}', r.created_at, '${TZ}') = s.fran GROUP BY s.fran ORDER BY s.fran`,
-      params(f, p),
+  const belopp = f.belopp !== false;
+  const fore = forePeriod(f.period);
+  const steg = steget(f.period);
+  const P = new Parametrar();
+  const cte = raderSql(f, { fran: fore.fran, till: f.period.till }, P);
+  const [nuFran, foreFran, till] = [P.p(f.period.fran), P.p(fore.fran), P.p(f.period.till)];
+  // Dagarna, veckorna och månaderna räknas i svensk tid, oavsett databasens tidszon.
+  const bit = (v: string) => `date_trunc('${PG_STEG[steg]}', ${v}::timestamptz AT TIME ZONE '${TZ}')`;
+  const serie = (nu: boolean) => {
+    const [a, b] = nu ? [nuFran, till] : [foreFran, nuFran];
+    return `(SELECT coalesce(json_agg(t ORDER BY t.fran), '[]') FROM (
+      SELECT s.fran AT TIME ZONE '${TZ}' AS fran, ${TAL} FROM generate_series(${bit(a)}, (${b}::timestamptz - interval '1 second') AT TIME ZONE '${TZ}', interval '1 ${PG_STEG[steg]}') AS s(fran)
+      LEFT JOIN r ON r.bit = s.fran AND ${nu ? "r.nu" : "NOT r.nu"} GROUP BY s.fran) t)`;
+  };
+  const [[svar], shop] = await Promise.all([
+    query<{ tal: (SqlTal & { nu: boolean; kalla: Kalla | null; klubbar: number })[]; serie: (SqlTal & { fran: string })[]; serie_fore: (SqlTal & { fran: string })[]; produkter: (Rad & { sku: string; titel: string; kategori: Kategori; klubbar: number })[]; klubbar: (Rad & { club_id: string; senast: string })[]; klubb_kalla: (SqlTal & { club_id: string; kalla: Kalla })[] }>(
+      `WITH ${cte}, r AS MATERIALIZED (SELECT *, datum >= ${nuFran} AS nu, ${bit("datum")} AS bit FROM rad)
+       SELECT
+         (SELECT coalesce(json_agg(t), '[]') FROM (SELECT nu, kalla, ${TAL}, count(DISTINCT club_id)::int AS klubbar FROM r GROUP BY GROUPING SETS ((nu), (nu, kalla))) t) AS tal,
+         ${serie(true)} AS serie,
+         ${serie(false)} AS serie_fore,
+         (SELECT coalesce(json_agg(t), '[]') FROM (SELECT sku, min(titel) AS titel, min(kategori) AS kategori, count(DISTINCT club_id) FILTER (WHERE nu)::int AS klubbar, ${PAR} FROM r GROUP BY sku) t) AS produkter,
+         (SELECT coalesce(json_agg(t), '[]') FROM (SELECT club_id, max(datum) AS senast, ${PAR} FROM r GROUP BY club_id) t) AS klubbar,
+         (SELECT coalesce(json_agg(t), '[]') FROM (SELECT club_id, kalla, ${TAL} FROM r WHERE nu GROUP BY club_id, kalla) t) AS klubb_kalla`,
+      P.varden,
     ),
-    query<{ sku: string; title: string; kategori: Kategori; antal: string; forsaljning: string }>(
-      `WITH r AS (${MED_KATEGORI}) SELECT sku, min(title) AS title, min(kategori) AS kategori, sum(qty) AS antal, sum(summa) AS forsaljning FROM r GROUP BY sku ORDER BY sum(qty) DESC, sku LIMIT 10`,
-      params(f, p),
-    ),
-    query<{ club_id: string; club_name: string; ordrar: string; forsaljning: string }>(
-      `WITH r AS (${MED_KATEGORI}), k AS (SELECT club_id, count(DISTINCT order_id) AS ordrar, sum(summa) AS forsaljning FROM r GROUP BY club_id)
-       SELECT k.club_id, ${KLUBBNAMN} AS club_name, k.ordrar, k.forsaljning FROM k ORDER BY k.forsaljning DESC, k.club_id LIMIT 10`,
-      params(f, p),
-    ),
-    // Klubbar med publicerade produkter men utan ordrar under perioden.
-    query<{ club_id: string; club_name: string; publicerade: string }>(
-      `WITH k AS (
-         SELECT cp.club_id, count(*) AS publicerade FROM club_products cp JOIN designs d ON d.id = cp.design_id
-         WHERE cp.status = 'publicerad' AND NOT ${doldEgenSql("cp.sku")} AND ($1::text IS NULL OR d.company_id = $1) AND ($4::text IS NULL OR cp.club_id = $4)
-         GROUP BY cp.club_id)
-       SELECT k.club_id, ${KLUBBNAMN} AS club_name, k.publicerade FROM k
-       WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.club_id = k.club_id AND o.status <> 'avbruten' AND o.created_at >= $2 AND o.created_at < $3 AND ($1::text IS NULL OR o.company_id = $1))
-       ORDER BY k.publicerade DESC, k.club_id LIMIT 10`,
-      [f.bolag, p.fran, p.till, f.clubId ?? null],
-    ),
+    shopPerKlubb({ bolag: f.bolag, klubbar: urvaletsKlubbar(f), kategori: f.kategori, sku: f.sku }),
   ]);
+  const rad = (nu: boolean, kalla: Kalla | null) => svar.tal.find((t) => t.nu === nu && t.kalla === kalla);
+  const nyckeltal = (nu: boolean): Nyckeltal => {
+    const r = rad(nu, null);
+    const t = tal(r, belopp);
+    return { ...t, snittorder: t.forsaljning === null ? null : t.ordrar ? Math.round(t.forsaljning / t.ordrar) : 0, klubbarMedOrder: r?.klubbar ?? 0, utanPris: r?.utan_pris ?? 0 };
+  };
+  const punkt = (r: SqlTal & { fran: string }): Punkt => ({ fran: new Date(r.fran).toISOString(), ...tal(r, belopp) });
+  const namn = await klubbnamn(svar.klubbar.map((k) => k.club_id), f.bolag);
+  const perKlubb = new Map<string, Partial<Record<Kalla, Tal>>>();
+  for (const k of svar.klubb_kalla) perKlubb.set(k.club_id, { ...perKlubb.get(k.club_id), [k.kalla]: tal(k, belopp) });
+  const storst = ordning(belopp);
   return {
-    nu,
-    fore,
+    nu: nyckeltal(true),
+    fore: nyckeltal(false),
+    perKalla: Object.fromEntries(KALLOR.map((k) => [k, tal(rad(true, k), belopp)])) as Record<Kalla, Tal>,
     steg,
-    serie: serie.map((r) => ({ fran: new Date(r.fran).toISOString(), ordrar: Number(r.ordrar), forsaljning: Number(r.forsaljning ?? 0) })),
-    toppProdukter: produkter.map((r) => ({ sku: r.sku, title: r.title, kategori: r.kategori, antal: Number(r.antal), forsaljning: Number(r.forsaljning) })),
-    toppKlubbar: klubbar.map((r) => ({ clubId: r.club_id, clubName: r.club_name, ordrar: Number(r.ordrar), forsaljning: Number(r.forsaljning) })),
-    mojligheter: mojligheter.map((r) => ({ clubId: r.club_id, clubName: r.club_name, publicerade: Number(r.publicerade) })),
+    serie: svar.serie.map(punkt),
+    serieFore: svar.serie_fore.map(punkt),
+    produkter: svar.produkter
+      .map((r) => ({ sku: r.sku, titel: r.titel, kategori: r.kategori, klubbar: r.klubbar, utanPris: r.utan_pris ?? 0, ...tal(r, belopp), fore: talFore(r, belopp) }))
+      .sort((a, b) => b.antal - a.antal || a.sku.localeCompare(b.sku)),
+    klubbar: svar.klubbar
+      .map((r) => ({ clubId: r.club_id, namn: namn.get(r.club_id) ?? r.club_id, utanPris: r.utan_pris ?? 0, ...tal(r, belopp), fore: talFore(r, belopp), senast: r.senast ? new Date(r.senast).toISOString() : null, perKalla: perKlubb.get(r.club_id) ?? {} }))
+      .sort((a, b) => storst(a, b) || a.namn.localeCompare(b.namn, "sv")),
+    shop: summaShop(shop),
   };
 }
 
-/** Förändringen mot perioden innan, som andel (0,25 = +25 %), eller null när det inte fanns något att jämföra med. */
-export const forandring = (nu: number, fore: number) => (fore ? (nu - fore) / fore : null);
+/** Störst först: i kronor, eller i antal för den som inte ser priser. */
+export const ordning = (belopp: boolean) => (a: Tal, b: Tal) => (belopp ? (b.forsaljning ?? 0) - (a.forsaljning ?? 0) : 0) || b.antal - a.antal;
 
-/** Orderraderna för exporten, med filtren. */
-export async function orderrader(f: DashFilter) {
-  return query<{ datum: Date; nummer: string; klubb: string; klubbnamn: string; sku: string; title: string; kategori: Kategori; storlek: string | null; antal: number; styckpris: string; summa: string; status: string }>(
-    `SELECT o.created_at AS datum, o.number AS nummer, o.club_id AS klubb, ${KLUBBNAMN.replace(/k\.club_id/g, "o.club_id")} AS klubbnamn, ol.sku, ol.title, ${KATEGORI} AS kategori, ol.size AS storlek,
-       ol.qty AS antal, ol.unit_sek AS styckpris, ol.qty * ol.unit_sek AS summa, o.status
-     FROM orders o JOIN order_lines ol ON ol.order_id = o.id LEFT JOIN club_products cp ON cp.id = ol.club_product_id
-     WHERE o.status <> 'avbruten' AND ($1::text IS NULL OR o.company_id = $1) AND o.created_at >= $2 AND o.created_at < $3
-       AND ($4::text IS NULL OR o.club_id = $4) AND ($6::text IS NULL OR ol.sku = $6) AND ($5::text IS NULL OR ${KATEGORI} = $5)
-     ORDER BY o.created_at DESC, o.number, ol.pos LIMIT 50000`,
-    params(f, f.period),
+export function summaShop(per: Map<string, ShopTal>): Dashboard["shop"] {
+  let [klubbar, publicerade, vantar] = [0, 0, 0];
+  for (const t of per.values()) {
+    if (t.publicerade) klubbar++;
+    publicerade += t.publicerade;
+    vantar += t.vantar;
+  }
+  return { klubbar, publicerade, vantar };
+}
+
+/**
+ * Klubbarnas namn: som på deras senaste produkt i bolaget (samma som i shopparna och på ordrarna), annars
+ * klubbregistrets. En klubb som är ett annat bolags egen får inget namn här.
+ */
+export async function klubbnamn(ids: string[], bolag: string): Promise<Map<string, string>> {
+  const unika = [...new Set(ids)];
+  if (!unika.length) return new Map();
+  const [produkt, register] = await Promise.all([
+    query<{ club_id: string; namn: string | null }>("SELECT DISTINCT ON (cp.club_id) cp.club_id, cp.spec#>>'{club,name}' AS namn FROM club_products cp JOIN designs d ON d.id = cp.design_id WHERE cp.club_id = ANY($1::text[]) AND d.company_id = $2 AND cp.spec ? 'club' ORDER BY cp.club_id, cp.updated_at DESC", [unika, bolag]),
+    query<{ club_id: string; namn: string | null }>("SELECT club_id, coalesce(name, reg_name) AS namn FROM club_registry WHERE club_id = ANY($1::text[]) AND (company_id IS NULL OR company_id = $2)", [unika, bolag]),
+  ]);
+  return new Map([...register, ...produkt].filter((r): r is { club_id: string; namn: string } => Boolean(r.namn)).map((r) => [r.club_id, r.namn]));
+}
+
+export { forandring } from "./tal";
+
+export type Orderrad = { datum: Date; kalla: Kalla; nummer: string; club_id: string; sku: string; titel: string; kategori: Kategori; farg: string | null; storlek: string | null; antal: number; belopp: number | null; status: string };
+
+/** Raderna bakom siffrorna, senaste först, för exporten och klubbens sida. */
+export async function orderrader(f: DashFilter, { limit, offset = 0 }: { limit: number; offset?: number }): Promise<Orderrad[]> {
+  const P = new Parametrar();
+  const cte = raderSql(f, f.period, P);
+  const rader = await query<Orderrad>(`WITH ${cte} SELECT datum, kalla, nummer, club_id, sku, titel, kategori, farg, storlek, antal, belopp::float8 AS belopp, status FROM rad ORDER BY datum DESC, order_id, sku, storlek, farg, antal, belopp LIMIT ${Math.floor(limit)} OFFSET ${Math.floor(offset)}`, P.varden);
+  return f.belopp === false ? rader.map((r) => ({ ...r, belopp: null })) : rader;
+}
+
+export type OrderTal = Tal & { id: string; kalla: Kalla; nummer: string; clubId: string; datum: string; status: string; utanPris: number };
+
+/** Ordrarna bakom siffrorna, en rad per order, senaste först. */
+export async function ordrarna(f: DashFilter, limit = 50): Promise<{ ordrar: OrderTal[]; totalt: number }> {
+  const P = new Parametrar();
+  const cte = raderSql(f, f.period, P);
+  const rader = await query<SqlTal & { order_id: string; kalla: Kalla; nummer: string; club_id: string; datum: Date; status: string; totalt: string }>(
+    `WITH ${cte} SELECT order_id, min(kalla) AS kalla, min(nummer) AS nummer, min(club_id) AS club_id, max(datum) AS datum, min(status) AS status, ${TAL}, count(*) OVER () AS totalt FROM rad GROUP BY order_id ORDER BY max(datum) DESC, order_id LIMIT ${Math.floor(limit)}`,
+    P.varden,
   );
+  return { totalt: Number(rader[0]?.totalt ?? 0), ordrar: rader.map((r) => ({ id: r.order_id.slice(2), kalla: r.kalla, nummer: r.nummer, clubId: r.club_id, datum: new Date(r.datum).toISOString(), status: r.status, utanPris: r.utan_pris, ...tal(r, f.belopp !== false), ordrar: 1 })) };
 }

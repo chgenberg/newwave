@@ -38,6 +38,9 @@ const ALLOWED = [
   "/api/v1/kanal/",
   "/api/v1/halsduk/personlig",
   "/api/v1/b2b/status",
+  // Försäljning från ett anslutet system med sin nyckel, och bilden av ett plagg med namn till en ansluten webbshop.
+  "/api/v1/forsaljning",
+  "/api/v1/namn/bild",
 ];
 
 /** Next bildoptimerare hämtar bilderna från sidan själv, utan user-agent. */

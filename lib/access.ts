@@ -39,6 +39,9 @@ export const OPEN = [
   "/api/v1/material/",
   // New Waves besked om en beställning efter att den skickats: egen nyckel (app/api/v1/b2b/status).
   "/api/v1/b2b/status",
+  // Försäljning från ett anslutet system: egen nyckel (app/api/v1/forsaljning).
+  "/api/v1/forsaljning",
+  "/api/v1/forsaljning/openapi",
   // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
   "/forslag/",
   "/api/v1/forslag/",

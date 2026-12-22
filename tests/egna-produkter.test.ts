@@ -11,6 +11,9 @@ import { GET as hamtaUnderlag } from "@/app/api/v1/craft/egna/underlag/[id]/rout
 import { POST as publicera } from "@/app/api/v1/craft/designs/[id]/publish/route";
 import { GET as hamtaOrderfil } from "@/app/api/v1/orders/[id]/filer/route";
 import { productOptions } from "@/components/poc/craft/catalogOptions";
+import { sparaDelar } from "@/lib/delar/lagring";
+import { delarnasLage } from "@/lib/delar/tryck";
+import { artikelregister, hittaArtikel } from "@/lib/forsaljning/para";
 import { importeraEgna } from "@/lib/egna/bildmallar";
 import { sparaFoto } from "@/lib/egna/foto";
 import { andraEgen, anvandning, aterstallRegel, doljEgen, egenGrupp, egnaFor, laggKategori, laddaEgna, oanvandaEgna, raderaEgna, regelFor, skapaEgen, sparaRegel, taBortEgen, taBortKategori } from "@/lib/egna/lager";
@@ -216,6 +219,48 @@ test("designen anpassas efter tekniken: måttet, färgerna och ett klart nej nä
   assert.equal(tva.print.egen?.regel?.maxFarger, 2);
   assert.ok((await egetUnderlag(tva)).fargerna.length <= 2);
   assert.ok((await egetUnderlag(s)).fargerna.length >= (await egetUnderlag(tva)).fargerna.length, "det som redan är skapat följer sina egna regler");
+});
+
+test("ett ändrat tryck gäller också den egna produkten, med teknikens regler, men inte när bara märket ligger på den", async (t) => {
+  if (!(await klubbenFinns())) return t.skip("klubbregistret saknas");
+  await lagg("LM-D", { ytor: [yta({ teknik: "dtf", form: "fri" })] });
+  const d = await design();
+  const gor = async (zon?: string) => {
+    const [u] = await clubProductDrafts(d, [KLUBB], ["LM-D"], zon ? { zones: { "LM-D": zon as "yta-a" } } : {});
+    return { u, s: readSpec(u.spec) as GarmentSpec };
+  };
+  const fore = await gor();
+  assert.ok(!fore.s.design.delar && !fore.u.mockupUrl.includes("dl="));
+  const lage = (await delarnasLage(fore.s))!;
+  const rad = lage.delar.filter((x) => x.slag === "text" && x.hojdCm).sort((a, b) => b.hojdCm! - a.hojdCm!)[0];
+  assert.ok(lage.liten && lage.breddCm <= 8 && rad, JSON.stringify(lage.delar));
+  // Den största raden mindre: samma ändring i specifikationen, bilden och filen.
+  await sparaDelar({ designId: d.id, delar: { liten: { [rad.nyckel]: { farg: "secondary", skala: 0.9 } } }, bolag: "craft", vem: "prov" });
+  const efter = await gor();
+  assert.deepEqual(efter.s.design.delar, { liten: { [rad.nyckel]: { farg: "secondary", skala: 0.9 } } });
+  assert.ok(efter.u.mockupUrl.includes("dl=") && efter.u.mockupUrl.includes("&e="));
+  const [a, b] = await Promise.all([egetUnderlag(fore.s), egetUnderlag(efter.s)]);
+  assert.notEqual(a.svg, b.svg);
+  // För liten för tekniken: produkten stoppas, och stoppet går inte att häva utan rättas i trycket.
+  const gammal = regelFor("craft", "mossa", "dtf");
+  await sparaRegel("craft", "", "dtf", { ...gammal, minTextMm: Math.min(9, rad.hojdCm! * 10 - 0.2) }, false, "prov");
+  await sparaDelar({ designId: d.id, delar: { liten: { [rad.nyckel]: { skala: 0.3 } } }, bolag: "craft", vem: "prov" });
+  const stopp = await gor();
+  assert.equal(stopp.s.review?.besked, "stoppad");
+  assert.ok(stopp.s.review?.tryckdel && stopp.s.review.regel && stopp.s.review.egen, JSON.stringify(stopp.s.review));
+  assert.equal(godkandaUtkast([stopp.u]).ok.length, 0);
+  // Bara klubbmärket: designens tryck finns inte på produkten.
+  const marke = await gor("yta-a-m");
+  assert.ok(!marke.s.design.delar && marke.s.review?.egen?.marke && !marke.u.mockupUrl.includes("dl="));
+  assert.equal(await delarnasLage(marke.s), null);
+  await aterstallRegel("craft", "", "dtf");
+});
+
+test("inläst försäljning hittar en egen produkt som ingen klubb har än, bara i sitt bolag", async () => {
+  await lagg("LM-F");
+  const [eget, andras] = await Promise.all([artikelregister("craft"), artikelregister(MERCH)]);
+  assert.equal(hittaArtikel(eget, "lm-f")?.namn, "Lagermössa");
+  assert.equal(hittaArtikel(andras, "lm-f"), null);
 });
 
 test("en stickad halsduk som egen produkt stickas som klubbhalsduken, med sitt eget namn och pris", async (t) => {

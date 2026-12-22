@@ -5,6 +5,7 @@ import { insynFor, iPortalen } from "@/lib/b2b/insyn";
 import { antalPerLage } from "@/lib/b2b/order";
 import { far } from "@/lib/konto/atkomst";
 import { inloggad } from "@/lib/konto/session";
+import { serForsaljning } from "@/lib/oversikt/portal";
 
 const BASE = "/portal";
 const STIL = { "--club": "#111111" } as React.CSSProperties;
@@ -22,6 +23,7 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
     { href: BASE, label: "Klubbar", icon: "shield" },
     { href: `${BASE}/ordrar`, label: "Ordrar", icon: "truck", antal: attRatta || undefined },
     ...(far(v, "salj") ? [{ href: `${BASE}/forslag`, label: "Förslag", icon: "doc" }] : []),
+    ...(serForsaljning(v) ? [{ href: `${BASE}/forsaljning`, label: "Försäljning", icon: "chart" }] : []),
     { href: `${BASE}/material`, label: "Material", icon: "layers" },
   ];
   const konto = { namn: inne.user.name || inne.user.email, epost: inne.user.email, bolag: inne.company?.name, flera: inne.memberships.length > 1 };
