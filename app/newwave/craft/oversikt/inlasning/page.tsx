@@ -79,7 +79,8 @@ export default async function InlastData() {
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{i.namn}</span>
                   <span className="m-dam block truncate">
-                    {tid(i.updatedAt)} · {tal(i.resultat.nya ?? 0)} nya av {tal(i.resultat.rader ?? 0)} rader
+                    {tid(i.updatedAt)} · {tal(i.resultat.rader ?? 0)} {i.resultat.rader === 1 ? "rad" : "rader"}
+                    {(i.resultat.nya ?? 0) < (i.resultat.rader ?? 0) ? `, ${tal(i.resultat.nya ?? 0)} nya` : ""}
                   </span>
                 </span>
                 {i.angradAt ? <span className="m-marke m-gra">Ångrad</span> : i.resultat.avvisade ? <span className="m-marke m-orange">{tal(i.resultat.avvisade)} fel</span> : <span />}
