@@ -10,6 +10,8 @@ import { B2B_SCHEMA } from "@/lib/b2b/schema";
 import { B2B_TILLAGG_SCHEMA } from "@/lib/b2b/tillaggSchema";
 import { BOLAG_SCHEMA } from "@/lib/bolag/schema";
 import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
+import { FORSLAG_TILLAGG_SCHEMA } from "@/lib/forslag/tillaggSchema";
+import { SALJ_SCHEMA } from "@/lib/salj/schema";
 import { BILDMALL_SCHEMA } from "@/lib/bildmallar/schema";
 import { AI_SCHEMA } from "@/lib/ai/schema";
 import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
@@ -170,6 +172,8 @@ ${B2B_SCHEMA}
 ${B2B_TILLAGG_SCHEMA}
 ${BOLAG_SCHEMA}
 ${FORSLAG_SCHEMA}
+${FORSLAG_TILLAGG_SCHEMA}
+${SALJ_SCHEMA}
 ${BILDMALL_SCHEMA}
 ${AI_SCHEMA}
 ${AI_MARKNING_SCHEMA}

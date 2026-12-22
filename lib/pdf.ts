@@ -13,8 +13,23 @@ export async function htmlToPdf(html: string): Promise<Buffer> {
   try {
     const page = await browser.newPage();
     await page.route("**/*", (r) => (r.request().url().startsWith("data:") ? r.continue() : r.abort()));
-    await page.setContent(html, { waitUntil: "load", timeout: 15_000 });
+    await page.setContent(html, { waitUntil: "load", timeout: 60_000 });
     return Buffer.from(await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true }));
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Varje element som `val` träffar som en JPG i dubbel upplösning, för skärm. Som ovan laddas bara `data:`-adresser. */
+export async function htmlTillBilder(html: string, val: string, storlek: { w: number; h: number }): Promise<Buffer[]> {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: storlek.w, height: storlek.h }, deviceScaleFactor: 2 });
+    await page.route("**/*", (r) => (r.request().url().startsWith("data:") ? r.continue() : r.abort()));
+    await page.setContent(html, { waitUntil: "load", timeout: 60_000 });
+    const ut: Buffer[] = [];
+    for (const el of await page.locator(val).all()) ut.push(await el.screenshot({ type: "jpeg", quality: 88 }));
+    return ut;
   } finally {
     await browser.close();
   }
