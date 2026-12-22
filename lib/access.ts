@@ -45,6 +45,9 @@ export const OPEN = [
   // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
   "/forslag/",
   "/api/v1/forslag/",
+  // Säljbladen och presentationerna: signerad länk som går att återkalla, bara det egna materialet (lib/salj/delning.ts).
+  "/saljmaterial/",
+  "/api/v1/salj/",
   // Förhandsbilden av en halsduk och ett plagg med namn, och produktflödet till andra webbshoppar: alla kontrollerar själva nyckel,
   // signatur eller inloggning (lib/koppling).
   "/api/v1/halsduk/personlig",

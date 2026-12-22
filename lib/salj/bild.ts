@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { etikett } from "@/lib/ai/etikettBild";
 import { bild as mallbild, hamtaKorning } from "@/lib/bildmallar/korning";
-import { type PocClub, pocClub } from "@/lib/poc/build";
+import { nyKlubb, type PocClub, pocClub } from "@/lib/poc/build";
 import { aiBild, aiBilderna, crestOf, fetchImage, getDraft, internCtx } from "@/lib/poc/content";
 import { aiBildFormat, godkannandenFor } from "@/lib/poc/material";
 import { frystKlubb } from "@/lib/register/ritklubb";
@@ -21,7 +21,7 @@ import type { Bildkalla } from "./yta";
 export async function klubbenFor(id: string, profil?: string): Promise<PocClub | null> {
   if (!profil) return pocClub(id);
   const k = await frystKlubb(id, profil);
-  return k ? { id, name: k.name, colors: [...k.colors], logo: k.logo ?? "", county: "", municipality: k.ort ?? "", sport: k.sports?.[0] ?? "", registry: false, ...(k.land ? { land: k.land } : {}) } : null;
+  return k ? nyKlubb(k) : null;
 }
 
 /** De senaste bilderna ur bildmallarna i minnet: de är fyra tusen bildpunkter breda och tar tid att göra. */
@@ -40,7 +40,7 @@ function minns(nyckel: string, gor: () => Promise<Buffer | null>): Promise<Buffe
 /** Mockupen med ordet "Förslag" i hörnet. */
 async function somForslag(bild: Buffer, text: string): Promise<Buffer> {
   const { width = 800, height = 800 } = await sharp(bild).metadata();
-  const e = await etikett({ text, ikon: false, placering: "i" }, "komposit", Math.max(24, Math.round(width * 0.052)), width * 0.6);
+  const e = await etikett({ text, ikon: false, placering: "i" }, "komposit", Math.max(30, Math.round(width * 0.062)), width * 0.6);
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(e.w)}" height="${Math.ceil(e.h)}">${e.svg}</svg>`)).png().toBuffer();
   const kant = Math.round(width * 0.028);
   return sharp(bild)

@@ -96,3 +96,13 @@ export function kollektionsUtkast(skus: string[], sprak: Sprak): string[] {
     ...(plagg ? [de ? "Jedes Teil in den Farben des Vereins" : "Varje plagg i klubbens färger"] : []),
   ]);
 }
+
+export type ArgumentRad = { slag: ArgumentSlag; ref: string; namn: string; antal: number; argument: Argument };
+/** Kollektionerna och produkterna som är publicerade i någon av bolagets klubbar, med det som är skrivet om dem. */
+export async function argumentRader(companyId: string): Promise<ArgumentRad[]> {
+  const publicerade = (kolumner: string, grupp: string) =>
+    query<{ ref: string; namn: string; antal: string }>(`SELECT ${kolumner}, count(DISTINCT c.club_id) AS antal FROM club_products c JOIN designs d ON d.id = c.design_id WHERE d.company_id = $1 AND c.status = 'publicerad' GROUP BY ${grupp} ORDER BY 2`, [companyId]);
+  const [sparade, kollektioner, produkter] = await Promise.all([argumenten(companyId), publicerade("d.id AS ref, d.name AS namn", "d.id, d.name"), publicerade("c.sku AS ref, min(c.title) AS namn", "c.sku")]);
+  const rad = (slag: ArgumentSlag, r: { ref: string; namn: string; antal: string }, namn: string): ArgumentRad => ({ slag, ref: r.ref, namn, antal: Number(r.antal), argument: sparade.get(argumentNyckel(slag, r.ref)) ?? { sv: [], de: [] } });
+  return [...kollektioner.map((r) => rad("kollektion", r, r.namn)), ...produkter.map((r) => rad("produkt", r, catalogProduct(r.ref)?.name ?? r.namn)).sort((a, b) => a.namn.localeCompare(b.namn, "sv"))];
+}

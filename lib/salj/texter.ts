@@ -16,6 +16,7 @@ export type SaljTexter = {
   detaljer: string;
   bilder: string;
   priser: string;
+  pris: string;
   bestall: string;
   produkt: string;
   artikelnr: string;
@@ -59,6 +60,7 @@ const SV: SaljTexter = {
   detaljer: "Produkterna i detalj",
   bilder: "Bilder",
   priser: "Priser",
+  pris: "Pris",
   bestall: "Så beställer ni",
   produkt: "Produkt",
   artikelnr: "Artikelnummer",
@@ -105,6 +107,7 @@ const DE: SaljTexter = {
   detaljer: "Die Produkte im Detail",
   bilder: "Bilder",
   priser: "Preise",
+  pris: "Preis",
   bestall: "So bestellen Sie",
   produkt: "Produkt",
   artikelnr: "Artikelnummer",

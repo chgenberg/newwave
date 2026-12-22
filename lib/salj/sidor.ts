@@ -23,6 +23,8 @@ type Bas = {
   farger: string[];
   marke: Bildkalla | null;
   klubb: string;
+  /** Ett förslag är märkt som förslag på varje sida. */
+  utkast?: boolean;
 };
 export type Innehall = Bas &
   (
@@ -93,7 +95,8 @@ export function sidforslag(u: Underlag, o: Uppdrag): Sidforslag[] {
   const presentation = o.slag === "presentation";
 
   if (presentation || o.slag === "katalog") {
-    const stor = k0.bilder.find((b) => b.liggande) ?? k0.bilder[0];
+    const passar = k0.bilder.filter((b) => !b.annat);
+    const stor = passar.find((b) => b.liggande) ?? passar[0];
     const bild = flera ? null : (stor?.kalla ?? k0.varor[0]?.bild ?? null);
     lagg({
       ...gemensam,
@@ -116,7 +119,7 @@ export function sidforslag(u: Underlag, o: Uppdrag): Sidforslag[] {
 
   for (const k of u.klubbar) {
     const kt = saljTexter(k.sprak);
-    const bas = { farger: k.farger, marke: k.marke, klubb: k.namn, sprak: k.sprak };
+    const bas = { farger: k.farger, marke: k.marke, klubb: k.namn, sprak: k.sprak, ...(o.forslag ? { utkast: true } : {}) };
     const id = (s: string) => (flera ? `k:${k.id}:${s}` : s);
     const punkter = k.kollektioner.flatMap((x) => x.argument).slice(0, 6);
     if (!presentation) {
@@ -138,7 +141,8 @@ export function sidforslag(u: Underlag, o: Uppdrag): Sidforslag[] {
     if (k.varor.length > 1) lagg({ ...bas, id: id("oversikt"), slag: "produkter", rubrik: flera ? k.namn : kt.produkterna, text: "", varor: k.varor, prisnot: prisnot(u, k), lank: flera ? k.lank : null, punkter: [] });
     k.varor.forEach((v, i) => lagg({ ...bas, id: id(`produkt:${v.id}`), slag: "produkt", rubrik: v.titel, text: v.argument.join("\n"), vara: v, prisnot: prisnot(u, k) }, i < (flera ? EGNA_SIDOR_FLERA : EGNA_SIDOR)));
     // En liggande bild fyller sidan; stående AI-bilder visas tre i bredd.
-    k.bilder.filter((b) => b.liggande).forEach((b, i) => lagg({ ...bas, id: id(`bild:${b.id}`), slag: "bild", rubrik: "", text: "", bilder: [b] }, i < (flera ? 1 : BILDSIDOR)));
+    const liggande = [...k.bilder].sort((a, b) => Number(a.annat ?? false) - Number(b.annat ?? false)).filter((b) => b.liggande);
+    liggande.forEach((b, i) => lagg({ ...bas, id: id(`bild:${b.id}`), slag: "bild", rubrik: "", text: "", bilder: [b] }, !b.annat && i < (flera ? 1 : BILDSIDOR)));
     const staende = k.bilder.filter((b) => !b.liggande);
     for (let i = 0; i < staende.length; i += 3) lagg({ ...bas, id: id(`bilder:${i / 3 + 1}`), slag: "bild", rubrik: "", text: "", bilder: staende.slice(i, i + 3) }, i === 0);
     lagg({ ...bas, id: id("detaljer"), slag: "detaljer", rubrik: kt.detaljer, text: "", varor: k.varor }, !flera);
@@ -178,3 +182,6 @@ export function sidnamn(s: Innehall): string {
   if (s.slag === "bild") return s.bilder[0]?.kalla.k === "ai" ? "AI-bilder" : "Bild ur bildmallen";
   return fast[s.slag] ?? s.rubrik;
 }
+
+/** Omslaget, innehållsförteckningen och tabellerna har bara en rubrik. */
+export const medText = (s: Innehall) => !["omslag", "innehall", "detaljer", "priser"].includes(s.slag);

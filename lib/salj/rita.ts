@@ -153,6 +153,10 @@ function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast {
   };
 }
 
+/** Samma plagg i samma färg två gånger: då behövs designens namn för att skilja dem åt. */
+const tvetydig = (v: Vara, varor: Vara[]) => varor.some((x) => x.id !== v.id && x.titel === v.titel && x.farg === v.farg);
+const namnet = (v: Vara, varor: Vara[]) => [v.titel, tvetydig(v, varor) ? designnamnet(v.design) : ""].filter(Boolean).join(" · ");
+
 function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
   const perSida = s.varor.length <= 4 ? 4 : 8;
   const delar = delat(s.varor, perSida);
@@ -165,7 +169,8 @@ function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
       ut.push(text(M, y - 12, B.w - M * 2, h(rader, 17, 1.4), rader.join(" "), 17, { farg: DOV, rad: 1.4 }));
       y += h(rader, 17, 1.4) + 6;
     }
-    const kol = perSida === 4 ? Math.max(varor.length, 2) : 4;
+    // Fem eller sex produkter står tre i bredd, så att raderna blir jämna.
+    const kol = perSida === 4 ? Math.max(varor.length, 2) : s.varor.length <= 6 ? 3 : 4;
     const gap = 20;
     const rader = perSida === 4 ? 1 : 2;
     const w = Math.min((B.w - M * 2 - gap * (kol - 1)) / kol, 460);
@@ -178,7 +183,7 @@ function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
       if (v.bild) ut.push(bild(x + 14, yy + 12, w - 28, hojd - fot - 14, v.bild, v.titel));
       const z = rader === 1 ? 17 : 14;
       const namn = korta(v.titel, w - 32, z, rader === 1 ? 2 : 1, { fet: true });
-      ut.push(text(x + 16, yy + hojd - fot, w - 32, fot - 14, [{ t: namn, fet: true, efter: 2 }, { t: v.pris ?? v.farg ?? "", farg: DOV, storlek: z - 1 }], z, { rad: 1.3 }));
+      ut.push(text(x + 16, yy + hojd - fot, w - 32, fot - 14, [{ t: namn, fet: true, efter: 2 }, { t: korta([v.pris ?? v.farg, tvetydig(v, s.varor) ? designnamnet(v.design) : ""].filter(Boolean).join(" · "), w - 32, z - 1, 1), farg: DOV, storlek: z - 1 }], z, { rad: 1.3 }));
     });
     return { bakgrund: BOTTEN, namn: s.rubrik, delar: ut };
   });
@@ -263,11 +268,11 @@ function tabellBred(s: Extract<Innehall, { slag: "detaljer" | "priser" }>): Utka
   const t = saljTexter(s.sprak);
   const priser = s.slag === "priser";
   const kol = priser ? [{ w: 516 }, { w: 200 }, { w: 180 }, { w: 240, just: "h" as const }] : [{ w: 356 }, { w: 150 }, { w: 170 }, { w: 130 }, { w: 330 }];
-  const huvud = priser ? [t.produkt, t.artikelnr, t.minstaAntal, t.priser] : [t.produkt, t.artikelnr, t.farg, t.storlekar, t.tryck];
+  const huvud = priser ? [t.produkt, t.artikelnr, t.minstaAntal, t.pris] : [t.produkt, t.artikelnr, t.farg, t.storlekar, t.tryck];
   const delar = delat(s.varor, 10);
   return delar.map((varor, nr) => {
     const topp_ = topp(s, [priser ? s.prisnot : "", delar.length > 1 ? `${nr + 1}/${delar.length}` : ""].filter(Boolean).join(" · "));
-    const rader = varor.map((v) => (priser ? [v.titel, v.artikelnr, t.st(v.minst), v.pris ?? "–"] : [v.titel, v.artikelnr, v.farg, v.storlekar, v.tryck]).map((c, i) => rad1(c ?? undefined, kol[i].w, 15, i === 0 || kol[i].just === "h")));
+    const rader = varor.map((v) => (priser ? [namnet(v, s.varor), v.artikelnr, t.st(v.minst), v.pris ?? "–"] : [namnet(v, s.varor), v.artikelnr, v.farg, v.storlekar, v.tryck]).map((c, i) => rad1(c ?? undefined, kol[i].w, 15, i === 0 || kol[i].just === "h")));
     return { bakgrund: VIT, namn: s.rubrik, delar: [...topp_.delar, { t: "tabell", x: M, y: topp_.y, w: B.w - M * 2, h: 48 * (rader.length + 1), kolumner: kol, huvud, rader, radh: 48, storlek: 15, farg: SVART, dov: DOV, linje: LINJE }] };
   });
 }
@@ -336,7 +341,7 @@ const P = 56;
 const AW = A.w - P * 2;
 const NEDRE = A.h - 60;
 
-const sidfot = (s: Innehall): Del[] => [text(P, A.h - 44, AW - 80, 16, korta([s.klubb, saljTexter(s.sprak).kollektion].filter(Boolean).join(" · "), AW - 80, 10.5, 1), 10.5, { farg: DOV })];
+const sidfot = (s: Innehall): Del[] => [text(P, A.h - 44, AW - 80, 16, korta([s.klubb, s.utkast ? saljTexter(s.sprak).forslag : saljTexter(s.sprak).kollektion].filter(Boolean).join(" · "), AW - 80, 10.5, 1), 10.5, { farg: DOV })];
 
 function omslagA4(s: Extract<Innehall, { slag: "omslag" }>): Utkast {
   if (s.marken.length) {
@@ -455,7 +460,7 @@ function produkterA4(s: Extract<Innehall, { slag: "produkter" }>, ctx: Ctx): { s
     ruta(0, 0, A.w, HH, scen),
     ruta(0, HH, A.w, 6, accent),
     ...platta(P, (HH - 88) / 2, 88, s.marke, s.klubb),
-    oga(nx, HH / 2 - r.h / 2 - 22, nw, t.kollektion, dovPa(scen)),
+    oga(nx, HH / 2 - r.h / 2 - 22, nw, s.utkast ? t.forslag : t.kollektion, dovPa(scen)),
     { ...r.del, y: HH / 2 - r.h / 2 + 2 },
     text(nx, HH / 2 + r.h / 2 + 8, nw, 18, korta([t.produkter(n), s.prisnot ? `${t.priser.toLocaleLowerCase("sv-SE")} ${s.prisnot}`.replace(/^preise/, "Preise") : ""].filter(Boolean).join(" · "), nw, 12.5, 1), 12.5, { farg: dovPa(scen) }),
     ...(q && s.lank ? qr(P + AW - q, (HH - q) / 2, q, s.lank) : []),

@@ -80,7 +80,7 @@ export async function sattAiKontakt(bolag: string, kontakt: string, userId: stri
 // ── Anmälningarna ───────────────────────────────────────────────────────────
 
 /** Sidorna klubbar och kunder ser, där man kan anmäla ett fel eller en saknad märkning. */
-export const ANMALAN_SIDOR = { material: "Delat material", portal: "Portalen", forslag: "Förslag" } as const;
+export const ANMALAN_SIDOR = { material: "Delat material", portal: "Portalen", forslag: "Förslag", salj: "Säljmaterial" } as const;
 export type AnmalanSida = keyof typeof ANMALAN_SIDOR;
 export const isAnmalanSida = (v: unknown): v is AnmalanSida => typeof v === "string" && v in ANMALAN_SIDOR;
 

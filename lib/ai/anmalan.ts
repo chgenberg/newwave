@@ -4,6 +4,7 @@ import { kan } from "@/lib/konto/roller";
 import { getDraft } from "@/lib/poc/content";
 import { lasDelning } from "@/lib/poc/delning";
 import { designensBolag } from "@/lib/poc/store";
+import { oppna } from "@/lib/salj/delning";
 import { type AnmalanSida, isAnmalanSida, sparaAnmalan } from "./bolag";
 
 /**
@@ -22,6 +23,10 @@ async function franSidan(sida: AnmalanSida, nyckel: string, inne: Inne): Promise
     const id = lasForslag(nyckel);
     const f = id ? await hamtaForslag(id) : null;
     return f ? { bolag: f.companyId, ref: f.id, clubId: f.clubId, clubName: f.clubName } : null;
+  }
+  if (sida === "salj") {
+    const o = await oppna(nyckel);
+    return o ? { bolag: o.dokument.companyId, ref: o.dokument.id, clubId: o.dokument.klubbar.length === 1 ? o.dokument.klubbar[0] : null, clubName: o.dokument.titel } : null;
   }
   const id = lasDelning(nyckel);
   const d = id ? await getDraft(id, null) : null;
