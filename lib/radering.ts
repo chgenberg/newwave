@@ -122,7 +122,8 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
     p.filter((x) => x.i_order || x.hos_nw),
     fria.map((x) => x.id),
   );
-  const filer = new Set([...b.map((x) => x.url), ...r.tre]).size + r.korningar.reduce((n, k) => n + k.filer, 0) + r.exporter.reduce((n, e) => n + (e.delar?.length ?? 0), 0);
+  const [grafik] = await query<{ n: number }>("SELECT count(*)::int AS n FROM image_graphics WHERE company_id = $1", [bolag]);
+  const filer = grafik.n + new Set([...b.map((x) => x.url), ...r.tre]).size + r.korningar.reduce((n, k) => n + k.filer, 0) + r.exporter.reduce((n, e) => n + (e.delar?.length ?? 0), 0);
   return { ...plan, allt: { designer: r.designer.length, wordmarks: r.wordmarks.length, bildmallar: r.mallar.length, forslag: r.forslag.length, planer: r.planer.length, exporter: r.exporter.length, filer, ...(r.egna.length ? { egna: r.egna.length } : {}), kvar: r.kvar } };
 }
 
@@ -181,6 +182,7 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query("DELETE FROM designs WHERE id = ANY($1) AND company_id = $2", [allt.designer, bolag], db);
       // Mallens körningar och deras rader följer med.
       await query("DELETE FROM image_templates WHERE id = ANY($1) AND company_id = $2", [allt.mallar, bolag], db);
+      await query("DELETE FROM image_graphics WHERE company_id = $1", [bolag], db);
       await query("DELETE FROM proposals WHERE id = ANY($1) AND company_id = $2", [allt.forslag, bolag], db);
       if (allt.planer.length) await query("DELETE FROM poc_season_plans WHERE id = ANY($1)", [allt.planer], db);
     }
