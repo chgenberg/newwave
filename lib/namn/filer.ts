@@ -31,6 +31,9 @@ function blad(rubrik: string, klara: Klar[]): string {
   return `<!doctype html><meta charset="utf-8"><style>@page{size:A4;margin:12mm}body{font:10pt/1.35 Helvetica,Arial,sans-serif;color:#111;margin:0}h1{font-size:15pt;margin:0 0 1mm}p{margin:0 0 5mm;color:#555}table{width:100%;border-collapse:collapse}th{font-size:8.5pt;text-align:left;color:#555;font-weight:600;border-bottom:1px solid #111;padding:1.5mm 2mm 1.5mm 0}td{border-bottom:1px solid #ddd;padding:2.5mm 2mm 2.5mm 0;vertical-align:top;font-size:9pt}tr{break-inside:avoid}.stor{font-size:11pt;font-weight:700}.tryck{display:flex;gap:3mm;align-items:center;margin-bottom:1mm;font-size:8pt}.tryck b{font-weight:600;word-break:break-all}.ruta{flex:none;display:flex;align-items:center;justify-content:center;width:26mm;height:15mm;border-radius:1mm;padding:1.5mm;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ruta svg{width:100%;height:100%}</style><h1>Namn och nummer</h1><p>${html(rubrik)} · ${antal} plagg</p><table><thead><tr><th>Namn</th><th>Nummer</th><th>Storlek</th><th>Antal</th><th>Plagg</th><th>Tryck</th></tr></thead><tbody>${rader}</tbody></table>`;
 }
 
+/** Tryckfilens namn för en rad (ordningen bland raderna med namn) och en yta. */
+export const namnfil = (i: number, rad: Pick<Namnrad, "size" | "personlig">, yta: string) => `namn-${String(i + 1).padStart(2, "0")}-${[fileSlug(personligText(rad.personlig)), fileSlug(rad.size ?? ""), yta].filter(Boolean).join("-")}.pdf`;
+
 /**
  * Filerna för raderna med namn eller nummer. En rad som inte går att rita får ingen fil och står i `fel` och på
  * bladet, så att ingen blir utan sitt namn i tysthet; de övriga byggs ändå.
@@ -51,7 +54,7 @@ export async function namnfiler(rader: Namnrad[], rubrik: string): Promise<{ fil
         const r = await ritaTrycktext(plagg.nr, t, rad.personlig);
         if (!r) continue;
         if ("fel" in r) throw new Error(r.fel);
-        const fil = `namn-${String(i + 1).padStart(2, "0")}-${[fileSlug(vem), fileSlug(rad.size ?? ""), r.yta].filter(Boolean).join("-")}.pdf`;
+        const fil = namnfil(i, rad, r.yta);
         const data = await tryckPdf({ svg: r.svg, breddMm: r.breddMm, hojdMm: r.hojdMm });
         const koll = kontrolleraTryckPdf(data, r.breddMm, r.hojdMm);
         if (!koll.ok) throw new Error(koll.problem.join(". "));

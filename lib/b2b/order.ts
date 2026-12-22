@@ -1,3 +1,5 @@
+import { type Namnfalt, namnfalten } from "@/lib/namn/installning";
+import { personligText, type PersonligtTryck } from "@/lib/namn/regler";
 import { kategori, type Kategori } from "@/lib/oversikt/kategori";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
@@ -8,6 +10,7 @@ import { type Insyn, insynParam, insynSql } from "./insyn";
 import { gallandeLista, type Kundpris, type PrisFor } from "./kundpris";
 import { raknaLagret } from "./lager";
 import { leveransFel } from "./leverans";
+import { harNamn, namnnyckel, type Namnprov, provaNamnen } from "./namn";
 import { medStorlek, plaggFor, type RadPlagg } from "./plagg";
 
 /**
@@ -132,6 +135,8 @@ export type SortimentRad = {
   /** Plaggets färg och New Waves artikelnummer, för den som beställer. */
   farg?: RadPlagg["farg"];
   nwNr?: string;
+  /** Plagget går att beställa med namn, nummer eller båda. */
+  personlig?: Namnfalt;
 };
 
 type ProduktRad = { id: string; sku: string; title: string; price_sek: string; mockup_url: string; kind: string; spec: Record<string, unknown>; design_id: string; design_name: string; club_name: string };
@@ -156,6 +161,7 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
   const produkter = await klubbensProdukter(companyId, clubId);
   const skus = [...new Set(produkter.map((p) => p.sku))];
   const [v, lista, kund, lager, plagg] = await Promise.all([villkor(companyId), prislista(companyId, skus), gallandeLista(companyId, clubId, f), stockMap(skus).catch(() => new Map()), plaggFor(produkter.map((p) => p.id))]);
+  const medNamn = await namnfalten(produkter.map((p) => ({ id: p.id, designId: p.design_id, clubId, sku: p.sku, kind: p.kind as "plagg" | "halsduk", spec: p.spec })), () => companyId);
   return produkter.map((p) => {
     const pr = prisFor(p.sku, Number(p.price_sek), lista, v, kund);
     const pl = plagg.get(p.id);
@@ -173,13 +179,15 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
       ...pr,
       ...(pl?.farg ? { farg: pl.farg } : {}),
       ...(pl?.nw ? { nwNr: pl.nw.nr } : {}),
+      ...(medNamn.has(p.id) ? { personlig: medNamn.get(p.id) } : {}),
     };
   });
 }
 
 // ── Sammanställningen ───────────────────────────────────────────────────────
 
-export type OrderRad = { clubProductId: string; size?: string; qty: number };
+/** `namn` och `nummer`: det som trycks på plaggen på raden, som beställaren skrev det. */
+export type OrderRad = { clubProductId: string; size?: string; qty: number; namn?: string; nummer?: string };
 type Lager = Awaited<ReturnType<typeof stockMap>>;
 
 /** Lagret för klubbens sortiment, före en transaktion (se `sammanstall`). */
@@ -188,7 +196,7 @@ export async function klubbensLager(companyId: string, clubId: string): Promise<
   return stockMap(skus).catch(() => new Map());
 }
 /** `saknas`: så många av raden som inte finns i lager, när hela ordern räknas ihop. */
-export type SammanRad = OrderRad & { sku: string; title: string; pris: number | null; summa: number | null; lager: SizeStock; saknas: number };
+export type SammanRad = OrderRad & { sku: string; title: string; pris: number | null; summa: number | null; lager: SizeStock; saknas: number; personlig?: PersonligtTryck };
 /** En rad där lagret inte räcker, som den som beställer ska godta före bekräftelsen. */
 export type Brist = { clubProductId: string; title: string; size: string; antal: number; finns: number; eta?: string };
 export class BristFel extends B2bError {
@@ -204,8 +212,10 @@ export type Sammanstallning = {
   moms: number;
   brutto: number;
   prisSaknas: boolean;
-  /** Det som stoppar en bekräftelse: minsta antal, okända produkter eller storlekar. */
+  /** Det som stoppar en bekräftelse: minsta antal, okända produkter eller storlekar, och namn som inte går att trycka. */
   fel: string[];
+  /** Namnen som inte går att trycka. De stoppar också ett utkast: en rad ska aldrig sparas utan sitt namn. */
+  namnfel: string[];
   /** Det som inte stoppar: restnoteringar och priser som New Wave sätter. */
   varningar: string[];
   brister: Brist[];
@@ -216,27 +226,39 @@ const MAX_RADER = 400;
 
 /**
  * Räknar ordern på servern: varje rad mot klubbens sortiment, priset, summan, minsta antal per produkt och lagret.
- * Rader med samma produkt och storlek slås ihop.
+ * Rader med samma produkt, storlek och namn slås ihop. `namnen`: namnen och numren, prövade före transaktionen
+ * (`provaNamnen` i ./namn.ts).
  */
-export async function sammanstall(companyId: string, clubId: string, in_: OrderRad[], db?: Db, lagret?: Lager, f: PrisFor = {}): Promise<Sammanstallning> {
+export async function sammanstall(companyId: string, clubId: string, in_: OrderRad[], db?: Db, lagret?: Lager, f: PrisFor = {}, namnen?: Namnprov): Promise<Sammanstallning> {
   if (in_.length > MAX_RADER) throw new B2bError(`Högst ${MAX_RADER} rader per order.`);
   const produkter = new Map((await klubbensProdukter(companyId, clubId, db)).map((p) => [p.id, p]));
   const skus = [...new Set([...produkter.values()].map((p) => p.sku))];
   // Inne i en transaktion hämtas lagret aldrig här: det går genom en annan anslutning ur poolen, och en transaktion
   // som väntar på poolen kan låsa allt (anroparen hämtar det före transaktionen, med `klubbensLager`).
   const [v, lista, kund, lager] = await Promise.all([villkor(companyId, db), prislista(companyId, skus, db), gallandeLista(companyId, clubId, f, db), lagret ?? (db ? new Map() : klubbensLager(companyId, clubId))]);
+  const prov: Namnprov = namnen ?? (db ? new Map() : await provaNamnen(companyId, clubId, in_));
   const fel: string[] = [];
+  const namnfel: string[] = [];
   const varningar: string[] = [];
   const brister: Brist[] = [];
   /** Det som är kvar per artikel, färg och storlek: två tryck på samma plagg delar på samma lager. */
   const kvar = new Map<string, number>();
-  const ihop = new Map<string, OrderRad>();
+  const ihop = new Map<string, OrderRad & { personlig?: PersonligtTryck }>();
   for (const r of in_) {
     const qty = Math.floor(Number(r.qty));
     if (!(qty > 0)) continue;
-    const key = `${r.clubProductId}\n${r.size ?? ""}`;
+    let personlig: PersonligtTryck | undefined;
+    if (harNamn(r) && produkter.has(r.clubProductId)) {
+      const k = prov.get(namnnyckel(r));
+      if (!k?.ok) {
+        namnfel.push(`${personligText(r)}: ${k?.fel ?? "namnet gick inte att pröva."}`);
+        continue;
+      }
+      personlig = k.personlig;
+    }
+    const key = `${r.clubProductId}\n${r.size ?? ""}${personlig ? `\n${personlig.namn}\n${personlig.nummer ?? ""}` : ""}`;
     const fore = ihop.get(key);
-    ihop.set(key, { clubProductId: r.clubProductId, size: r.size, qty: (fore?.qty ?? 0) + Math.min(qty, 100_000) });
+    ihop.set(key, { clubProductId: r.clubProductId, size: r.size, qty: (fore?.qty ?? 0) + Math.min(qty, 100_000), ...(personlig ? { personlig } : {}) });
   }
   const rader: SammanRad[] = [];
   for (const r of ihop.values()) {
@@ -278,13 +300,13 @@ export async function sammanstall(companyId: string, clubId: string, in_: OrderR
   if (prisSaknas) varningar.push("Priset för en eller flera produkter sätts av New Wave och står i orderbekräftelsen.");
   const netto = Math.round(rader.reduce((s, r) => s + (r.summa ?? 0), 0) * 100) / 100;
   const moms = Math.round(netto * MOMS * 100) / 100;
-  return { clubName: produkter.values().next().value?.club_name ?? clubId, rader, perProdukt, netto, moms, brutto: netto + moms, prisSaknas, fel: [...new Set(fel)], varningar, brister, villkor: v.villkor };
+  return { clubName: produkter.values().next().value?.club_name ?? clubId, rader, perProdukt, netto, moms, brutto: netto + moms, prisSaknas, fel: [...new Set([...namnfel, ...fel])], namnfel: [...new Set(namnfel)], varningar, brister, villkor: v.villkor };
 }
 
 // ── Ordrarna ────────────────────────────────────────────────────────────────
 
 export type Sparning = { transportor?: string; nummer?: string; lank?: string };
-export type B2bOrderRad = { clubProductId: string; sku: string; title: string; size: string | null; qty: number; pris: number | null; minQty: number; plagg: RadPlagg; saknas: number };
+export type B2bOrderRad = { clubProductId: string; sku: string; title: string; size: string | null; qty: number; pris: number | null; minQty: number; plagg: RadPlagg; saknas: number; personlig?: PersonligtTryck };
 export type B2bOrder = {
   id: string;
   number: string;
@@ -354,6 +376,7 @@ async function laddaOrder(where: string, params: unknown[], db?: Db): Promise<B2
         minQty: Number(r.min_qty),
         plagg: (r.plagg as RadPlagg) ?? {},
         saknas: Number(r.saknas ?? 0),
+        ...(r.personlig ? { personlig: r.personlig as PersonligtTryck } : {}),
       })),
     ...(o.bekraftad_at ? { bekraftadAt: iso(o.bekraftad_at) } : {}),
     ...(o.godkand_at ? { godkandAt: iso(o.godkand_at), godkandAv: String(o.godkand_av) } : {}),
@@ -406,13 +429,16 @@ async function kundOk(companyId: string, clubId: string, kundId: string, db: Db)
   return (await query("SELECT 1 FROM kunder k JOIN kund_klubbar c ON c.kund_id = k.id WHERE k.id = $1 AND k.company_id = $2 AND c.club_id = $3", [kundId, companyId, clubId], db)).length > 0;
 }
 
+/** Orderraden som den beställdes, för att räkna och pröva den igen. */
+const medIfyllt = (r: B2bOrderRad): OrderRad => ({ clubProductId: r.clubProductId, size: r.size ?? undefined, qty: r.qty, ...(r.personlig ? { namn: r.personlig.namn, ...(r.personlig.nummer ? { nummer: r.personlig.nummer } : {}) } : {}) });
+
 async function skrivRader(orderId: string, s: Sammanstallning, plagg: Map<string, RadPlagg>, db: Db) {
   await query("DELETE FROM b2b_order_lines WHERE order_id = $1", [orderId], db);
   const minQty = new Map(s.perProdukt.map((p) => [p.clubProductId, p.minQty]));
   for (const [pos, r] of s.rader.entries())
     await query(
-      "INSERT INTO b2b_order_lines (id, order_id, pos, club_product_id, sku, title, size, qty, unit_price, min_qty, plagg, saknas) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-      [newId("b2r"), orderId, pos, r.clubProductId, r.sku, r.title, r.size ?? null, r.qty, r.pris, minQty.get(r.clubProductId) ?? 1, JSON.stringify(medStorlek(plagg.get(r.clubProductId) ?? {}, r.size)), r.saknas],
+      "INSERT INTO b2b_order_lines (id, order_id, pos, club_product_id, sku, title, size, qty, unit_price, min_qty, plagg, saknas, personlig) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+      [newId("b2r"), orderId, pos, r.clubProductId, r.sku, r.title, r.size ?? null, r.qty, r.pris, minQty.get(r.clubProductId) ?? 1, JSON.stringify(medStorlek(plagg.get(r.clubProductId) ?? {}, r.size)), r.saknas, r.personlig ? JSON.stringify(r.personlig) : null],
       db,
     );
 }
@@ -422,7 +448,8 @@ async function skrivRader(orderId: string, s: Sammanstallning, plagg: Map<string
  * sparas som de räknades nu; de räknas om vid bekräftelsen. `kundId`: företaget bakom ordern (utelämnat = oförändrat).
  */
 export async function sparaUtkast(o: { id?: string; companyId: string; clubId: string; kanal: Kanal; anvandare: string; kundId?: string | null; insyn?: Insyn; rader: OrderRad[]; leverans?: Partial<Leverans>; referens?: string; notering?: string }): Promise<{ order: B2bOrder; sammanstallning: Sammanstallning }> {
-  const [lager, plagg] = await Promise.all([klubbensLager(o.companyId, o.clubId), plaggFor(o.rader.map((r) => r.clubProductId))]);
+  if (o.rader.length > MAX_RADER) throw new B2bError(`Högst ${MAX_RADER} rader per order.`);
+  const [lager, plagg, namnen] = await Promise.all([klubbensLager(o.companyId, o.clubId), plaggFor(o.rader.map((r) => r.clubProductId)), provaNamnen(o.companyId, o.clubId, o.rader)]);
   return tx(async (db) => {
     const [fore] = o.id ? await query<{ status: B2bStatus; club_id: string; kanal: Kanal; kund_id: string | null; skapad_av: string }>("SELECT status, club_id, kanal, kund_id, skapad_av FROM b2b_orders WHERE id = $1 AND company_id = $2 FOR UPDATE", [o.id, o.companyId], db) : [];
     if (o.id) {
@@ -433,7 +460,8 @@ export async function sparaUtkast(o: { id?: string; companyId: string; clubId: s
     const kundId = o.kundId === undefined ? (fore?.kund_id ?? null) : o.kundId;
     if (kundId && kundId !== fore?.kund_id && !(await kundOk(o.companyId, o.clubId, kundId, db))) throw new B2bError("Kunden har inte klubben.");
     const kanal = fore?.kanal ?? o.kanal;
-    const s = await sammanstall(o.companyId, o.clubId, o.rader, db, lager, { kundId, partner: kanal === "partner" });
+    const s = await sammanstall(o.companyId, o.clubId, o.rader, db, lager, { kundId, partner: kanal === "partner" }, namnen);
+    if (s.namnfel.length) throw new B2bError(s.namnfel.join(" "));
     if (!s.rader.length) throw new B2bError(s.fel[0] ?? "Lägg till minst en produkt.");
     const uppgifter = [JSON.stringify(rensaLeverans(o.leverans)), o.referens?.trim().slice(0, 200) || null, o.notering?.trim().slice(0, 2000) || null, s.netto, s.prisSaknas, kundId];
     let id = o.id;
@@ -463,13 +491,13 @@ export async function sparaUtkast(o: { id?: string; companyId: string; clubId: s
 export async function bekrafta(id: string, companyId: string, anvandare: string, opt: { insyn?: Insyn; godtaBrist?: boolean; direkt?: boolean } = {}): Promise<{ status: B2bStatus; sammanstallning: Sammanstallning }> {
   const fore = await hamtaOrder(id, companyId, opt.insyn);
   if (!fore) throw new B2bError("Ordern finns inte.", 404);
-  const [lager, plagg] = await Promise.all([klubbensLager(companyId, fore.clubId), plaggFor(fore.rader.map((r) => r.clubProductId))]);
+  const [lager, plagg, namnen] = await Promise.all([klubbensLager(companyId, fore.clubId), plaggFor(fore.rader.map((r) => r.clubProductId)), provaNamnen(companyId, fore.clubId, fore.rader.map(medIfyllt))]);
   const svar = await tx(async (db) => {
     await query("SELECT id FROM b2b_orders WHERE id = $1 FOR UPDATE", [id], db);
     const o = await hamtaOrder(id, companyId, opt.insyn, db);
     if (!o) throw new B2bError("Ordern finns inte.", 404);
     if (!farAndra(o, opt.insyn)) throw new B2bError("Ordern är redan bekräftad.", 409);
-    const s = await sammanstall(companyId, o.clubId, o.rader.map((r) => ({ clubProductId: r.clubProductId, size: r.size ?? undefined, qty: r.qty })), db, lager, { kundId: o.kundId, partner: o.kanal === "partner" });
+    const s = await sammanstall(companyId, o.clubId, o.rader.map(medIfyllt), db, lager, { kundId: o.kundId, partner: o.kanal === "partner" }, namnen);
     if (s.fel.length) throw new B2bError(s.fel.join(" "));
     const lev = Object.entries(leveransFel(o.leverans));
     if (lev.length) throw new B2bError(`Rätta leveransadressen: ${lev.map(([, text]) => text).join(" ")}`);

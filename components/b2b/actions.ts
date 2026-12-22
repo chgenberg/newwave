@@ -6,6 +6,8 @@ import { skickaOrder } from "@/lib/b2b/flode";
 import { type Insyn, insynFor, kanalFor } from "@/lib/b2b/insyn";
 import { type Mottagare, PrislistaFel, sparaKundprislista, taBortKundprislista } from "@/lib/b2b/kundpris";
 import { avbrytOrder, B2bError, type B2bStatus, bekrafta, type Brist, BristFel, farAndra, godkannOrder, hamtaOrder, type Leverans, nekaOrder, type OrderRad, sattPris, skickaIgen, sparaUtkast, sparaVillkor } from "@/lib/b2b/order";
+import { textUrListfil } from "@/lib/b2b/listfil";
+import { provaNamnen, namnnyckel } from "@/lib/b2b/namn";
 import { isEfterSkickad, rensaSparning, uppdateraStatus } from "@/lib/b2b/status";
 import { type Behorig, behorig, behorigPersonal, far } from "@/lib/konto/atkomst";
 import { anvandarensTillatna, giltigEpost, logga } from "@/lib/konto/repo";
@@ -40,10 +42,12 @@ export async function sparaBestallning(p: { id?: string; clubId: string; rader: 
   const v = await behorig("bestalla", p.sida);
   if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
   let sparad: string | undefined;
+  if (!Array.isArray(p.rader)) return { fel: "Lägg till minst en produkt." };
+  const rader = p.rader.map((r) => ({ clubProductId: String(r.clubProductId), ...(r.size ? { size: String(r.size) } : {}), qty: Number(r.qty), ...(r.namn ? { namn: String(r.namn).slice(0, 60) } : {}), ...(r.nummer ? { nummer: String(r.nummer).slice(0, 6) } : {}) }));
   try {
     const insyn = await insynFor(v);
     const eget = insyn && insyn.roll !== "saljare";
-    const { order } = await sparaUtkast({ id: p.id, companyId: v.companyId, clubId: p.clubId, kanal: kanalFor(v.roll), anvandare: v.userId, kundId: eget ? (p.id ? undefined : insyn.kundId) : p.kundId, insyn, rader: p.rader, leverans: p.leverans, referens: p.referens, notering: p.notering });
+    const { order } = await sparaUtkast({ id: p.id, companyId: v.companyId, clubId: p.clubId, kanal: kanalFor(v.roll), anvandare: v.userId, kundId: eget ? (p.id ? undefined : insyn.kundId) : p.kundId, insyn, rader, leverans: p.leverans, referens: p.referens, notering: p.notering });
     sparad = order.id;
     if (!p.bekrafta) return { ok: true, id: order.id, status: order.status };
     // Personalen bekräftar sina egna ordrar direkt, och en kunds order när den får godkänna.
@@ -57,6 +61,28 @@ export async function sparaBestallning(p: { id?: string; clubId: string; rader: 
     return { ok: true, id: order.id, status: b.status };
   } catch (e) {
     return { ...svar(e), ...(sparad ? { id: sparad } : {}) };
+  }
+}
+
+/** Lagets lista ur en fil (Excel eller CSV), som text med en rad per person. */
+export async function lasLagfil(form: FormData, sida: string): Promise<{ text: string } | { fel: string }> {
+  await behorig("bestalla", sida);
+  const fil = form.get("fil");
+  if (!(fil instanceof File) || !fil.size) return { fel: "Välj en fil." };
+  return textUrListfil(fil.name, Buffer.from(await fil.arrayBuffer().catch(() => new ArrayBuffer(0))));
+}
+
+/** Prövar lagets namn och nummer på en av klubbens produkter: felet per rad, eller null. */
+export async function provaLaget(p: { clubId: string; clubProductId: string; rader: { namn: string; nummer: string }[]; sida: string }): Promise<{ rader: (string | null)[] } | { fel: string }> {
+  const v = await behorig("bestalla", p.sida);
+  if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
+  if (!Array.isArray(p.rader) || p.rader.length > 400) return { fel: "Högst 400 rader per order." };
+  const rader = p.rader.map((r) => ({ clubProductId: String(p.clubProductId), namn: String(r.namn ?? "").slice(0, 60), nummer: String(r.nummer ?? "").slice(0, 6) }));
+  try {
+    const prov = await provaNamnen(v.companyId, p.clubId, rader);
+    return { rader: rader.map((r) => { const k = prov.get(namnnyckel(r)); return k?.ok ? null : (k?.fel ?? "Produkten finns inte i klubbens sortiment."); }) };
+  } catch (e) {
+    return svar(e);
   }
 }
 

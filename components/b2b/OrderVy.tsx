@@ -5,6 +5,7 @@ import { flodetInstallt } from "@/lib/b2b/flode";
 import type { OrderHandelse } from "@/lib/b2b/handelser";
 import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, KANAL_NAMN, MOMS } from "@/lib/b2b/order";
 import { plaggText, tryckText } from "@/lib/b2b/plagg";
+import { personligText } from "@/lib/namn/regler";
 import { OrderKnappar } from "./OrderKnappar";
 import { harSteg } from "./steg";
 
@@ -48,6 +49,11 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
         <a href={`/api/v1/b2b/ordrar/${o.id}/excel`} className="m-knapp-tyst" download>
           Excel
         </a>
+        {far.personal && o.rader.some((r) => r.personlig) ? (
+          <a href={`/api/v1/b2b/ordrar/${o.id}/tryckfiler`} className="m-knapp-tyst" download>
+            Namn, tryckfiler
+          </a>
+        ) : null}
       </Sidhuvud>
       {/* I mobilen står nästa steg direkt efter raderna, och händelserna sist. */}
       <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr]">
@@ -70,6 +76,7 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
                 <li key={i} className={`m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto] py-3 ${kolumner}`}>
                   <span className="min-w-0">
                     <span className="block font-semibold">{r.title}</span>
+                    {r.personlig ? <span className="block font-semibold text-[var(--m-accent)]">{personligText(r.personlig)}</span> : null}
                     <span className="m-dam block font-[family-name:var(--m-mono)] text-[12px]">{plaggText(r.plagg, r.sku)}</span>
                     {tryckText(r.plagg) ? <span className="m-dam block text-[12.5px]">{tryckText(r.plagg)}</span> : null}
                     {r.saknas ? <span className="m-fel block text-[12.5px]">{r.saknas} st restnoteras</span> : null}
