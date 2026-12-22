@@ -15,7 +15,7 @@ const HAR = "/newwave/craft/klubbkollektion/sociala-medier";
 /**
  * Steg 6 i klubbkollektionen, sidan som öppnas när en kollektion är godkänd: `?design=<id>[,<id>…]` (högst tolv),
  * från guiden också `&stoppade=<antal>` (produkter som bildgranskaren stoppade) och `&utan=1` (inga inlägg valdes).
- * Visar det som skapats klubb för klubb – fotografierna, produkterna i 3D, storyn, affischen och texterna – och vägen
+ * Visar det som skapats klubb för klubb – AI-bilderna, produkterna i 3D, storyn, affischen och texterna – och vägen
  * vidare till Utskick. Går att ladda om och länka till.
  */
 export default async function SocialaMedierSida({ searchParams }: { searchParams: Promise<{ design?: string | string[]; stoppade?: string | string[]; utan?: string | string[] }> }) {

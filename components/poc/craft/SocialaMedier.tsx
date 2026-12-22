@@ -384,7 +384,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
   const i3d = Boolean(vald?.products.some((x) => x.tre));
 
   return (
-    <div className="grid min-w-0 gap-[14px]">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[14px]">
       <section className="m-kort m-upp grid gap-4 p-6 sm:p-8">
         <p className="m-oga">Godkänd</p>
         <h2 className="text-[26px] font-extrabold leading-[1.08] tracking-[-0.045em] [overflow-wrap:anywhere] [text-wrap:balance] sm:text-[34px]">
@@ -467,7 +467,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
             </a>
           </div>
 
-          <div key={vald.clubId} className="m-upp grid gap-[14px]">
+          <div key={vald.clubId} className="m-upp grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[14px]">
             {draft ? (
               <Kort
                 rubrik="Bilderna"

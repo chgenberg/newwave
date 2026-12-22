@@ -7,6 +7,7 @@ import { POST as godkannKlump } from "@/app/api/v1/craft/innehall/godkann/route"
 import { POST as gorOm } from "@/app/api/v1/craft/innehall/gor-om/route";
 import { taEmotAnmalan } from "@/lib/ai/anmalan";
 import { ANMALAN_PER_TIMME, anmalningar, glomAiBolag, klarAnmalan } from "@/lib/ai/bolag";
+import { aiRader } from "@/lib/export";
 import { forslagslank } from "@/lib/forslag/forslag";
 import { aiBilderna, type ContentDraft, createDrafts, fotoNyckel, getDraft, setDraftStatus } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
@@ -220,4 +221,14 @@ test("anmälan om AI: fel länk, okänd sida, portalen utan inloggning och för 
   assert.equal((await anmalningar("craft")).length, 0);
   for (let i = 0; i < ANMALAN_PER_TIMME; i++) assert.ok("ok" in (await taEmotAnmalan(a, null)));
   assert.ok("fel" in (await taEmotAnmalan(a, null)));
+});
+
+test("exportens läs-mig: en mall som AI läst eller föreslagit kallas inte gjord utan AI", () => {
+  const ai = { model: "prov", at: "2026-12-22T10:00:00Z" };
+  assert.match(aiRader([]).join(" "), /Designen, tryckfilerna och produktbilderna är gjorda utan AI/);
+  for (const [task, ord] of [["draw", /föreslagen av AI \(prov\)/], ["read", /läst av AI \(prov\)/]] as const) {
+    const t = aiRader([], { task, ...ai }).join(" ");
+    assert.match(t, ord);
+    assert.doesNotMatch(t, /Designen, tryckfilerna/);
+  }
 });
