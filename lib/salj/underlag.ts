@@ -1,7 +1,7 @@
 import { markningFor } from "@/lib/ai/bolag";
 import { paSpraket } from "@/lib/ai/lage";
-import { giltigaKorningar, hamtaKorning, listaKorningar } from "@/lib/bildmallar/korning";
-import { type Design, hamtaMall } from "@/lib/bildmallar/mallar";
+import { klubbensBilder } from "@/lib/bildmallar/korning";
+import { klubbensHalsdukar, listaMallar } from "@/lib/bildmallar/mallar";
 import { allaPriser, prisFor, type SortimentRad, sortiment, villkor } from "@/lib/b2b/order";
 import { kanaler, lankUr } from "@/lib/koppling/kanaler";
 import { intersportPath } from "@/lib/intersport";
@@ -22,7 +22,7 @@ import { plaggFor, type RadPlagg } from "@/lib/b2b/plagg";
 import { prisIValutan, type Sprak, sprakFor, valutaFor } from "@/lib/sprak";
 import { type Argument, argumenten, argumentNyckel } from "./argument";
 import { klubbenFor } from "./bild";
-import { alltFinns, type PaBilden, plaggenPa } from "./passar";
+import { alltFinns, kanVaraPa, type PaBilden, plaggenPa } from "./passar";
 import { fargenPa, metodenPa, pristext, saljTexter, storlekstext, ytanPa } from "./texter";
 import { leveranstiden, uppgifter } from "./uppgifter";
 import type { Bildkalla } from "./yta";
@@ -82,33 +82,37 @@ const finnsMarke = async (id: string, profil?: string): Promise<Bildkalla | null
   return k && (await crestOf(k).catch(() => null)) ? { k: "marke", klubb: id, ...(profil ? { profil } : {}) } : null;
 };
 
-/** De godkända bilderna ur bildmallarna för klubben, de senaste först. En bild som visar något som inte är med i valet är `annat`. */
-type Mallbild = { run: string; klubb: string; at: string };
-type Listad = Mallbild & { design: Design; plagg: PaBilden[] };
-const korningar = new Map<string, { at: number; svar: Promise<Listad[]> }>();
-async function mallbilder(companyId: string, clubId: string, produkter: ClubProduct[]): Promise<Miljobild[]> {
-  // Listan ligger kvar i minnet en stund. Rätten till fotona gör det inte: den kan gå ut medan listan finns kvar.
-  const giltiga = await giltigaKorningar(companyId);
-  const hit = korningar.get(companyId);
-  if (!hit || Date.now() - hit.at > 20_000) {
-    const svar = (async () => {
-      const med = (await listaKorningar(companyId)).filter((k) => Number(k.godkanda) > 0 && giltiga.has(k.id)).slice(0, 12);
-      const ut: Listad[] = [];
-      for (const k of med) {
-        const mall = await hamtaMall(k.template_id, companyId);
-        const plagg = mall ? await plaggenPa(mall) : [];
-        for (const r of (await hamtaKorning(k.id, companyId))?.resultat ?? []) if (r.status === "godkand" && r.harBild) ut.push({ run: k.id, klubb: r.clubId, at: r.godkandAt ?? "", design: k.design, plagg });
-      }
-      return ut;
-    })();
-    korningar.set(companyId, { at: Date.now(), svar });
-    svar.catch(() => korningar.delete(companyId));
-  }
-  return (await korningar.get(companyId)!.svar)
-    .filter((r) => r.klubb === clubId && giltiga.has(r.run))
-    .map(({ design, plagg, ...r }) => ({ id: `mall-${r.run}`, kalla: { k: "mall", ...r }, alt: "", liggande: true, ...(alltFinns(plagg, design, produkter) ? {} : { annat: true as const }) }));
+/** Vad bilderna ur bolagets mallar visar, per mall. Ligger kvar i minnet en stund: i en katalog är de desamma för varje klubb. Rätten till fotona läses aldrig härifrån. */
+const mallar = new Map<string, { at: number; svar: Promise<Map<string, PaBilden[]>> }>();
+function mallarnasPlagg(companyId: string): Promise<Map<string, PaBilden[]>> {
+  const hit = mallar.get(companyId);
+  if (hit && Date.now() - hit.at <= 20_000) return hit.svar;
+  const svar = listaMallar(companyId).then((lista) => {
+    const alla = new Map(lista.map((m) => [m.id, m]));
+    return new Map(lista.map((m) => [m.id, plaggenPa(m, alla)]));
+  });
+  mallar.set(companyId, { at: Date.now(), svar });
+  svar.catch(() => mallar.delete(companyId));
+  return svar;
 }
-export const glomKorningar = () => korningar.clear();
+export const glomKorningar = () => mallar.clear();
+
+/** Så många av klubbens bilder ur bildmallarna går att välja bland, och dessutom de som redan är valda. */
+const MALLBILDER = 12;
+
+/**
+ * De godkända bilderna ur bildmallarna för klubben: de som visar det som är valt först, och sedan de senaste. En bild som
+ * visar något annat är `annat`. `valda`: körningarna vars bilder är med i dokumentet. De står kvar hur många som än kommer till.
+ */
+async function mallbilder(companyId: string, clubId: string, produkter: ClubProduct[], valda: ReadonlySet<string>): Promise<Miljobild[]> {
+  const bilder = await klubbensBilder(companyId, clubId);
+  if (!bilder.length) return [];
+  const [plagg, halsdukar] = await Promise.all([mallarnasPlagg(companyId), produkter.some((p) => p.kind === "halsduk") ? klubbensHalsdukar(clubId, companyId) : []]);
+  const med = bilder.map((b) => ({ b, passar: alltFinns(plagg.get(b.templateId) ?? [], b.design, produkter, kanVaraPa(halsdukar, b.skapad)) }));
+  return [...med.filter((m) => m.passar), ...med.filter((m) => !m.passar)]
+    .filter(({ b }, i) => i < MALLBILDER || valda.has(b.runId))
+    .map(({ b, passar }) => ({ id: `mall-${b.runId}`, kalla: { k: "mall", run: b.runId, klubb: clubId, at: b.godkandAt }, alt: "", liggande: true, ...(passar ? {} : { annat: true as const }) }));
+}
 
 /** De godkända AI-bilderna av produkterna som är med, med märkningen under bilden när bolaget valt det. */
 async function aiBilder(companyId: string, clubId: string, varor: Vara[], sprak: Sprak): Promise<Miljobild[]> {
@@ -140,7 +144,7 @@ const artikelnummer = (p: Pick<SortimentRad, "sku" | "nwNr" | "egen">) => p.nwNr
 
 export type Klubbval = { id: string; /** Produkterna som är med, i ordning. */ produkter: string[] };
 
-async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prisslag, arg: Map<string, Argument>, shoppar: Awaited<ReturnType<typeof kanaler>>): Promise<KlubbUnderlag | null> {
+async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prisslag, arg: Map<string, Argument>, shoppar: Awaited<ReturnType<typeof kanaler>>, valda: ReadonlySet<string>): Promise<KlubbUnderlag | null> {
   const [klubb, sort, produkter, marke] = await Promise.all([klubbenFor(val.id), sortiment(companyId, val.id), listClubProducts({ bolag: companyId, clubId: val.id, status: "publicerad" }), finnsMarke(val.id)]);
   const rader = new Map(sort.map((r) => [r.clubProductId, r]));
   const per = new Map(produkter.map((p) => [p.id, p]));
@@ -177,7 +181,7 @@ async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prissla
   });
   const kollektioner = [...new Map(varor.map((v) => [v.designId, v.design]))].map(([id, n]): Kollektion => ({ id, namn: n, argument: argumentPa(arg, "kollektion", id, sprak) }));
   const lank = varor[0] ? (lankUr(shoppar, varor[0].designId, val.id) ?? (nwgMiljo() ? null : `${SITE}${intersportPath(val.id)}`)) : null;
-  const [ai, mall] = varor.length ? await Promise.all([aiBilder(companyId, val.id, varor, sprak), mallbilder(companyId, val.id, varor.flatMap((v) => per.get(v.id) ?? []))]) : [[], []];
+  const [ai, mall] = varor.length ? await Promise.all([aiBilder(companyId, val.id, varor, sprak), mallbilder(companyId, val.id, varor.flatMap((v) => per.get(v.id) ?? []), valda)]) : [[], []];
   return { id: val.id, namn, ort: klubb?.municipality ?? "", ...(klubb?.land ? { land: klubb.land } : {}), farger: klubb?.colors ?? ["#111111", "#FFFFFF"], sprak, marke, lank, varor, kollektioner, bilder: [...mall.map((b) => ({ ...b, alt: namn })), ...ai] };
 }
 
@@ -194,12 +198,12 @@ export async function bestallning(companyId: string, prisslag: Prisslag, avsanda
   return { sv: { kontakt, villkor: villkorTill(v.villkor, prisslag), leverans: leveranstiden(u, "sv") }, de: { kontakt, villkor: villkorTill(u.villkorDe, prisslag), leverans: leveranstiden(u, "de") } };
 }
 
-/** Underlaget för klubbarna, i deras ordning. En klubb utan någon av produkterna kvar utelämnas. */
-export async function klubbarnasUnderlag(companyId: string, val: Klubbval[], prisslag: Prisslag, avsandare: Avsandare): Promise<Underlag> {
+/** Underlaget för klubbarna, i deras ordning. En klubb utan någon av produkterna kvar utelämnas. `valda`: körningarna i bildmallarna vars bilder dokumentet har. */
+export async function klubbarnasUnderlag(companyId: string, val: Klubbval[], prisslag: Prisslag, avsandare: Avsandare, valda: ReadonlySet<string> = new Set()): Promise<Underlag> {
   const [arg, shoppar, best] = await Promise.all([argumenten(companyId), kanaler(companyId), bestallning(companyId, prisslag, avsandare)]);
   const klubbar: KlubbUnderlag[] = [];
   // Några klubbar åt gången: en katalog kan ha en butiks alla klubbar.
-  for (let i = 0; i < val.length; i += 6) klubbar.push(...(await Promise.all(val.slice(i, i + 6).map((k) => klubbunderlag(companyId, k, prisslag, arg, shoppar)))).filter((k): k is KlubbUnderlag => Boolean(k?.varor.length)));
+  for (let i = 0; i < val.length; i += 6) klubbar.push(...(await Promise.all(val.slice(i, i + 6).map((k) => klubbunderlag(companyId, k, prisslag, arg, shoppar, valda)))).filter((k): k is KlubbUnderlag => Boolean(k?.varor.length)));
   return { klubbar, sprak: klubbar.length && klubbar.every((k) => k.sprak === "de") ? "de" : "sv", prisslag, bestallning: best };
 }
 

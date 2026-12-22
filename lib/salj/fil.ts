@@ -109,8 +109,9 @@ export async function saljfil(d: Dokumentfil, slag: Filslag): Promise<Buffer> {
           : slag === "pdf"
             ? await htmlToPdf(await html(d.ytor, bilder, d.titel))
             : await bildzip(await htmlTillBilder(await html(d.ytor, bilder, d.titel), ".sida", FORMAT[d.ytor[0].format]), d.titel);
-      // Saknas en bild som ska vara med sparas inte filen: nästa gång kan den finnas.
-      if (bilder.size === bilderna(d.ytor).length) {
+      // Saknas en bild som ska vara med sparas inte filen: nästa gång kan den finnas. Filen utan ett foto vars rätt gått ut
+      // sparas aldrig: förlängs rätten medan filen väntar på sin tur är fotot med, och då låg det kvar här när den går ut igen.
+      if (!ute.length && bilder.size === bilderna(d.ytor).length) {
         await mkdir(MAPP, { recursive: true });
         await writeFile(`${fil}.tmp`, data);
         await rename(`${fil}.tmp`, fil);

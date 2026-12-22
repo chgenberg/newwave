@@ -5,7 +5,7 @@ import { kunder } from "@/lib/konto/kund";
 import { newId, query } from "@/lib/poc/db";
 import { farForslag, forslagetsUnderlag, hamtaForslag } from "@/lib/forslag/forslag";
 import { rita } from "./rita";
-import { type Dokumentsida, type Dokumentslag, dokumentsidor, isDokumentslag, rensaSidval, sidforslag, type Sidval, SLAG_NAMN } from "./sidor";
+import { type Dokumentsida, type Dokumentslag, dokumentsidor, isDokumentslag, rensaSidval, sidforslag, type Sidval, SLAG_NAMN, valdaKorningar } from "./sidor";
 import { saljTexter } from "./texter";
 import { isPrisslag, klubbarnasUnderlag, type Klubbval, type Prisslag, type Underlag } from "./underlag";
 import type { Yta } from "./yta";
@@ -165,8 +165,9 @@ export async function innehallet(d: Dokument): Promise<Innehallet> {
   const avsandare = { namn: d.skapare, epost: d.epost };
   const f = "forslag" in d.kalla ? await hamtaForslag(d.kalla.forslag) : null;
   const giltigt = f && f.companyId === d.companyId ? f : null;
+  const valda = valdaKorningar(d.sidor);
   const [underlag, bolag] = await Promise.all([
-    "klubbar" in d.kalla ? klubbarnasUnderlag(d.companyId, d.kalla.klubbar, d.pris, avsandare) : giltigt ? forslagetsUnderlag(giltigt, avsandare, d.pris) : Promise.resolve<Underlag>({ klubbar: [], sprak: "sv", prisslag: "inga", bestallning: { sv: TOM, de: TOM } }),
+    "klubbar" in d.kalla ? klubbarnasUnderlag(d.companyId, d.kalla.klubbar, d.pris, avsandare, valda) : giltigt ? forslagetsUnderlag(giltigt, avsandare, d.pris, valda) : Promise.resolve<Underlag>({ klubbar: [], sprak: "sv", prisslag: "inga", bestallning: { sv: TOM, de: TOM } }),
     query<{ name: string }>("SELECT name FROM companies WHERE id = $1", [d.companyId]).then((r) => r[0]?.name ?? ""),
   ]);
   const sidor = dokumentsidor(sidforslag(underlag, { slag: d.slag, titel: d.titel, datum: new Date(d.createdAt), avsandare: giltigt ? [giltigt.saljare, bolag].filter(Boolean).join(", ") : bolag, ...(giltigt ? { forslag: true, meddelande: giltigt.meddelande } : {}) }), d.sidor);

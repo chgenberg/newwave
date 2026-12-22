@@ -1,5 +1,5 @@
 import { NARBILD } from "@/lib/bildmallar/detalj";
-import { type Design, hamtaMall, type Mall } from "@/lib/bildmallar/mallar";
+import type { Design, Mall } from "@/lib/bildmallar/mallar";
 import type { Yta } from "@/lib/bildmallar/motor";
 import { lasBasId } from "@/lib/egna/lager";
 import { ytansId } from "@/lib/egna/typer";
@@ -16,14 +16,14 @@ import type { ClubProduct } from "@/lib/poc/types";
 /** Ett plagg på bilden: fotot det kommer ur (mallens `kalla`), och ytorna med motiven. */
 export type PaBilden = { kalla?: string; ytor: readonly Pick<Yta, "metod" | "motiv" | "delar" | "egen">[] };
 
-/** Plaggen på mallens bild: ett, eller gruppens delar en och en. En närbild visar plagget i mallen den är gjord av. */
-export async function plaggenPa(mall: Mall): Promise<PaBilden[]> {
-  const kallan = async (id: string) => (await hamtaMall(id, mall.companyId))?.kalla;
-  if (mall.grupp) return Promise.all(mall.grupp.delar.map(async (d, nr) => ({ kalla: await kallan(d.mall), ytor: mall.ytor.filter((y) => y.lager?.nr === nr) })));
-  return [{ kalla: mall.kalla?.startsWith(NARBILD) ? await kallan(mall.kalla.slice(NARBILD.length)) : mall.kalla, ytor: mall.ytor }];
+/** Plaggen på mallens bild: ett, eller gruppens delar en och en. En närbild visar plagget i mallen den är gjord av. `alla`: bolagets mallar. */
+export function plaggenPa(mall: Mall, alla: ReadonlyMap<string, Mall>): PaBilden[] {
+  const kallan = (id: string) => alla.get(id)?.kalla;
+  if (mall.grupp) return mall.grupp.delar.map((d, nr) => ({ kalla: kallan(d.mall), ytor: mall.ytor.filter((y) => y.lager?.nr === nr) }));
+  return [{ kalla: mall.kalla?.startsWith(NARBILD) ? kallan(mall.kalla.slice(NARBILD.length)) : mall.kalla, ytor: mall.ytor }];
 }
 
-type Produkt = Pick<ClubProduct, "designId" | "kind" | "spec">;
+type Produkt = Pick<ClubProduct, "id" | "designId" | "kind" | "spec">;
 type Ytan = PaBilden["ytor"][number];
 
 /** Ytan får klubbens egen halsduk, som den stickas. */
@@ -57,12 +57,22 @@ function arPlagget(s: GarmentSpec, kalla: string): boolean {
   return slag === "egen" && lasBasId(baseId)?.id === nr && hex?.toUpperCase() === farg && ytansId(s.print.zone) === plats;
 }
 
-/** Finns allt på bilden bland produkterna? En stickad halsduk bara när en halsduk är vald. */
-export const alltFinns = (plagg: readonly PaBilden[], design: Design, produkter: readonly Produkt[]): boolean =>
+/**
+ * Halsdukarna som kan vara den på en bild ur en körning: klubbens senast ändrade när körningen gjordes. Har någon ändrats
+ * eller tagits bort sedan dess går det inte att veta, och då kan det vara vilken som helst av dem.
+ */
+export function kanVaraPa(halsdukar: readonly { id: string; updated_at: Date; borttagen: boolean }[], skapad: Date): string[] {
+  const finns = halsdukar.filter((h) => !h.borttagen || h.updated_at > skapad);
+  const senast = Math.max(...finns.map((h) => h.updated_at.getTime()));
+  return finns.filter((h) => senast > skapad.getTime() || h.updated_at.getTime() === senast).map((h) => h.id);
+}
+
+/** Finns allt på bilden bland produkterna? `halsdukar`: klubbens halsdukar som kan vara den på en stickad yta, och då ska alla vara valda. */
+export const alltFinns = (plagg: readonly PaBilden[], design: Design, produkter: readonly Produkt[], halsdukar: readonly string[]): boolean =>
   plagg.length > 0 &&
   plagg.every(({ kalla = "", ytor }) => {
     if (!ytor.length) return false;
-    if (!/^(nwg|egen):/.test(kalla)) return ytor.every(halsduksyta) && produkter.some((p) => p.kind === "halsduk");
+    if (!/^(nwg|egen):/.test(kalla)) return ytor.every(halsduksyta) && halsdukar.length > 0 && halsdukar.every((id) => produkter.some((p) => p.id === id));
     return produkter.some((p) => {
       const s = readSpec(p.spec);
       return s?.kind === "plagg" && arPlagget(s, kalla) && ytor.every((y) => !halsduksyta(y) && harMotivet(p, s, motivet(y, design)));

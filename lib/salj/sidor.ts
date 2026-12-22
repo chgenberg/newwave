@@ -57,6 +57,9 @@ export function rensaSidval(v: unknown): Sidval[] {
   });
 }
 
+/** Körningarna i bildmallarna vars bilder är med på de sparade sidorna (sidans id: `bild:mall-<körning>`, med klubben före när de är flera). */
+export const valdaKorningar = (val: readonly Sidval[]): Set<string> => new Set(val.flatMap((v) => (v.med ? (/(?:^|:)bild:mall-(.+)$/.exec(v.id)?.[1] ?? []) : [])));
+
 /** Så många produkter får en egen sida i en presentation innan resten bara syns i översikten (de går att slå på). */
 const EGNA_SIDOR = 8;
 const EGNA_SIDOR_FLERA = 2;

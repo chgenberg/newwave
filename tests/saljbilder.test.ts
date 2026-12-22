@@ -239,3 +239,74 @@ test("en bild som inte föreslås är valbar, och den som säljaren har valt st�
   assert.deepEqual(mallsidor((await innehallet(vald)).sidor).map((s) => s.med), [true]);
   assert.ok((await innehallet(vald)).ytor.some((y) => y.sida === `bild:mall-${run}`));
 });
+
+test("en vald bild står kvar hur många körningar bolaget än gör, och bilden som passar föreslås också när den är gammal", async () => {
+  const k = await klubb();
+  const design = await designen();
+  const m = await mallen();
+  const run = await bilden(m, k, { design });
+  const d = await presentation(k, [await produkt(k, { design })]);
+  const { sidor } = await innehallet(d);
+  const vald = await sparaDokument(d, { sidor: sidor.map((s) => ({ id: s.id, med: s.med || s.id === `bild:mall-${run}` })) });
+  for (let i = 0; i < 15; i++) {
+    const id = newId("bk");
+    await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ($1, 'craft', $2, $3, ARRAY['annan-klubb'], 'test')", [id, m.id, JSON.stringify({ design })]);
+    await query("INSERT INTO image_results (run_id, club_id, club_name, status, fil, godkand_av, godkand_at) VALUES ($1, 'annan-klubb', 'Annan klubb', 'godkand', 'annan-klubb.png', 'test', now())", [id]);
+  }
+  glomKorningar();
+  assert.deepEqual(mallsidor((await innehallet(vald)).sidor).map((s) => [s.id, s.med]), [[`bild:mall-${run}`, true]]);
+  // Klubbens egna: de tolv bästa går att välja bland, den som visar det valda först, och den som redan är vald står kvar.
+  const passar = await bilden(await mallen({ kalla: nwgKalla() }), k, { design });
+  for (let i = 0; i < 15; i++) await bilden(m, k, { design });
+  const lista = async (dok: typeof d) => mallsidor((await innehallet(dok)).sidor).map((s) => [s.id.slice(10), s.med] as const);
+  assert.deepEqual([(await lista(d)).length, (await lista(d))[0]], [12, [passar, true]]);
+  const nu = await lista(vald);
+  assert.deepEqual([nu.length, nu.filter(([, med]) => med).map(([id]) => id).sort()], [13, [passar, run].sort()]);
+});
+
+test("en stickad bild föreslås bara när halsduken på den är vald, och inte när en annan av klubbens halsdukar är det", async () => {
+  const k = await klubb();
+  const [forsta, senaste] = [await produkt(k, { template: "kapsel", halsduk: true }), await produkt(k, { template: "retro-skript", halsduk: true })];
+  // En stickad yta får klubbens senaste halsduk (lib/bildmallar/mallar.ts).
+  await bilden(await mallen({ ytor: [yta({ metod: "stick" })] }), k, {});
+  const foreslas = async (...produkter: string[]) => {
+    const [b] = (await klubbarnasUnderlag("craft", [{ id: k, produkter }], "inga", AV)).klubbar[0].bilder;
+    assert.equal(b.kalla.k, "mall", "bilden går alltid att välja");
+    return !b.annat;
+  };
+  assert.deepEqual([await foreslas(forsta), await foreslas(senaste), await foreslas(forsta, senaste)], [false, true, true]);
+  // Kommer en halsduk till går det inte längre att veta vilken som är på bilden, om inte alla är valda.
+  const ny = await produkt(k, { template: "hjalmen", halsduk: true });
+  assert.deepEqual([await foreslas(ny), await foreslas(senaste), await foreslas(forsta, senaste, ny)], [false, false, true]);
+  await query("DELETE FROM club_products WHERE id = $1", [ny]);
+  assert.equal(await foreslas(senaste), true);
+  await query("UPDATE club_products SET status = 'borttagen', updated_at = now() WHERE id = $1", [senaste]);
+  assert.equal(await foreslas(forsta), false, "halsduken på bilden är borttagen");
+  await query("UPDATE club_products SET status = 'publicerad' WHERE id = $1", [senaste]);
+  // Gjordes de i samma stund är det inte heller säkert vilken som stickades.
+  await query("UPDATE club_products SET updated_at = now() - interval '1 day'");
+  assert.deepEqual([await foreslas(senaste), await foreslas(forsta), await foreslas(forsta, senaste)], [false, false, true]);
+});
+
+test("förlängs rätten medan en fil väntar på sin tur ligger bilden inte kvar på disken när rätten går ut igen", async (t) => {
+  const k = await klubb();
+  const m = await muggmallen("2099-12-31");
+  const x = await delat(k, m);
+  await sparaRatt(m.id, "craft", { till: "2020-01-01" });
+  // Kön hålls av en annan fil, vars bild inte kommer förrän den släpps.
+  let slapp: (() => void) | undefined;
+  const riktig = globalThis.fetch;
+  t.after(() => void (globalThis.fetch = riktig));
+  globalThis.fetch = (() => new Promise((_, nej) => (slapp = () => nej(new Error("släppt"))))) as typeof fetch;
+  const [sida] = x.forst.ytor;
+  const fore = saljfil({ ...filunderlag(x.d, x.forst), ytor: [{ ...sida, delar: [{ t: "bild", x: 0, y: 0, w: 10, h: 10, alt: "", kalla: { k: "mockup", url: "/api/v1/vantar" } }] }] }, "pptx");
+  while (!slapp) await new Promise((r) => setTimeout(r, 20));
+  const vantar = x.gammalFil();
+  for (let i = 0; i < 10; i++) await query("SELECT pg_sleep(0.05)");
+  await sparaRatt(m.id, "craft", {});
+  slapp();
+  await fore;
+  assert.equal(await vantar, true, "rätten gäller när bilden hämtas");
+  await sparaRatt(m.id, "craft", { till: "2020-01-01" });
+  assert.equal(await x.gammalFil(), false);
+});

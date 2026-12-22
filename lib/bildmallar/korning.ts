@@ -168,6 +168,21 @@ export async function giltigaKorningar(companyId: string): Promise<Set<string>> 
   return new Set(rader.map((r) => r.id));
 }
 
+export type KlubbensBild = { runId: string; templateId: string; design: Design; godkandAt: string; /** När körningen gjordes. */ skapad: Date };
+/**
+ * Klubbens godkända bilder, den senaste körningen först, för säljmaterialet. En bild vars rätt har gått ut är inte med:
+ * svaret gäller bara nu, som i `giltigaKorningar`. Läses per klubb, så att andra klubbars körningar aldrig tränger undan den.
+ */
+export async function klubbensBilder(companyId: string, clubId: string): Promise<KlubbensBild[]> {
+  const rader = await query<{ id: string; template_id: string; design: Design; created_at: Date; godkand_at: Date | null }>(
+    `SELECT r.id, r.template_id, r.design, r.created_at, x.godkand_at
+     FROM image_runs r JOIN image_results x ON x.run_id = r.id AND x.club_id = $2 JOIN image_templates t ON t.id = r.template_id
+     WHERE r.company_id = $1 AND x.status = 'godkand' AND x.fil IS NOT NULL AND (t.ratt_till IS NULL OR t.ratt_till >= $3::date) ORDER BY r.created_at DESC`,
+    [companyId, clubId, idag()],
+  );
+  return rader.map((r) => ({ runId: r.id, templateId: r.template_id, design: r.design, godkandAt: r.godkand_at ? new Date(r.godkand_at).toISOString() : "", skapad: new Date(r.created_at) }));
+}
+
 /** Filnamnet för en klubbs bild ur körningen. */
 export async function bildensNamn(runId: string, companyId: string, clubId: string, f?: FormatId): Promise<string> {
   const [r] = await query<{ club_name: string; namn: string | null; status: string }>(
