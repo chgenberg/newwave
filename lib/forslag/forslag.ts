@@ -164,6 +164,17 @@ export function lasForslag(token: string, nu = Date.now()): string | null {
   return typeof d?.f === "string" ? d.f : null;
 }
 
+/** Bildernas länk för den som är inloggad och har rätt till förslaget: den gäller också ett utkast. Samma adress i sex timmar. */
+export function forslagsvisning(id: string, nu = Date.now()): string {
+  const sex = 6 * 3_600_000;
+  return signera(nyckel(), { v: id }, (Math.floor(nu / sex) + 2) * sex);
+}
+/** Förslaget vars bilder länken visar: kundens länk, eller den inloggades. */
+export async function forslagForBild(token: string): Promise<Forslag | null> {
+  const d = lasSignerad<{ v?: unknown }>(nyckel(), token);
+  return typeof d?.v === "string" ? hamtaForslag(d.v) : oppnaForslag(token);
+}
+
 /** Förslaget som kundens länk ger: null när länken har gått ut, är återkallad eller förslaget inte är skickat. */
 export async function oppnaForslag(token: string): Promise<Forslag | null> {
   const id = lasForslag(token);

@@ -1,15 +1,16 @@
-import { hamtaForslag, forslagetsRader, lasForslag } from "@/lib/forslag/forslag";
-import { fetchImage, internCtx } from "@/lib/poc/content";
+import { forslagetsUnderlag, forslagForBild } from "@/lib/forslag/forslag";
+import { saljbild } from "@/lib/salj/bild";
+import { bredden } from "@/lib/salj/delning";
 
-/** En produktbild i förslaget, ritad med serverns egen åtkomst (kunden har ingen inloggning). */
-export async function GET(_req: Request, ctx: { params: Promise<{ token: string; nr: string }> }) {
+/** En produktbild i förslaget (produktens id, eller dess plats i ordningen; `?w=` bredden), ritad med serverns egen åtkomst: kunden har ingen inloggning. */
+export async function GET(req: Request, ctx: { params: Promise<{ token: string; nr: string }> }) {
   const { token, nr } = await ctx.params;
-  const id = lasForslag(token);
-  const f = id ? await hamtaForslag(id) : null;
+  const f = await forslagForBild(token);
   if (!f) return new Response("Hittades inte", { status: 404 });
-  const rad = (await forslagetsRader(f))[Number(nr)];
-  const bild = rad?.mockupUrl ? await fetchImage(rad.mockupUrl, await internCtx()) : null;
+  const klubb = (await forslagetsUnderlag(f, { namn: "", epost: "" })).klubbar[0];
+  // "marke" är klubbens eller den nya kundens märke.
+  const kalla = nr === "marke" ? klubb?.marke : (klubb?.varor.find((v) => v.id === nr) ?? (/^\d{1,3}$/.test(nr) ? klubb?.varor[Number(nr)] : null))?.bild;
+  const bild = kalla ? await saljbild(kalla, f.companyId, bredden(Number(new URL(req.url).searchParams.get("w")) || 960), klubb?.land).catch(() => null) : null;
   if (!bild) return new Response("Hittades inte", { status: 404 });
-  const typ = bild[0] === 0x89 ? "image/png" : "image/jpeg";
-  return new Response(new Uint8Array(bild), { headers: { "Content-Type": typ, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" } });
+  return new Response(new Uint8Array(bild.data), { headers: { "Content-Type": `image/${bild.typ}`, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" } });
 }

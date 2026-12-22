@@ -90,7 +90,7 @@ export function sidforslag(u: Underlag, o: Uppdrag): Sidforslag[] {
   const [k0] = u.klubbar;
   if (!k0) return [];
   const neutral: Pick<Bas, "farger" | "marke" | "klubb" | "sprak"> = { farger: ["#111111", "#F4F3EF"], marke: null, klubb: "", sprak };
-  const gemensam = flera ? neutral : { farger: k0.farger, marke: k0.marke, klubb: k0.namn, sprak };
+  const gemensam = flera ? neutral : { farger: k0.farger, marke: k0.marke, klubb: k0.namn, sprak, ...(o.forslag ? { utkast: true } : {}) };
   const datum = t.datum(o.datum);
   const presentation = o.slag === "presentation";
 

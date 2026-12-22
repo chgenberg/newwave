@@ -10,6 +10,7 @@ import { type Argument, argumentUtkast, isArgumentSlag, kollektionsUtkast, spara
 import { minaKlubbar, mittDokument, saljare, SKRIVER, tillatetPris } from "@/lib/salj/atkomst";
 import { aterkalla, dela, type Lank } from "@/lib/salj/delning";
 import { dokumentUrForslag, MAX_KLUBBAR, skapaDokument, sparaDokument, taBortDokument } from "@/lib/salj/dokument";
+import { glomFiler } from "@/lib/salj/fil";
 import { isDokumentslag, type Sidval } from "@/lib/salj/sidor";
 import { isPrisslag, type Klubbval } from "@/lib/salj/underlag";
 import { sparaUppgifter, type Uppgifter } from "@/lib/salj/uppgifter";
@@ -83,6 +84,8 @@ export async function taBort(id: string): Promise<Svar> {
   const d = await mittDokument(s, id);
   if (!d) return SAKNAS;
   await taBortDokument(d.id, d.companyId);
+  // De färdiga filerna är ett mellanlager: det borttagna ska inte ligga kvar där.
+  await glomFiler().catch(() => undefined);
   await logga({ handelse: "saljmaterial_borttaget", vem: { id: s.v.userId, namn: s.v.namn }, companyId: d.companyId, detalj: { id: d.id, slag: d.slag, titel: d.titel } });
   rita();
   return { ok: true };

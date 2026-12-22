@@ -14,7 +14,7 @@ export const MAX_SVAR = 12;
 const PER_TIMME = 6;
 export const MAX_KOMMENTAR = 1500;
 
-export type NyttSvar = { svar: Svar; kommentar: string; varor: { nr: number; svar?: Svar; kommentar: string }[] };
+export type NyttSvar = { svar: Svar; kommentar: string; varor: { id: string; svar?: Svar; kommentar: string }[] };
 
 const ren = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "").trim().slice(0, max) : "");
 
@@ -24,19 +24,20 @@ export function lasNyttSvar(v: unknown): NyttSvar | null {
   if (!isSvar(o.svar)) return null;
   const varor = (Array.isArray(o.varor) ? o.varor : []).slice(0, 120).flatMap((r): NyttSvar["varor"] => {
     const x = (r ?? {}) as Record<string, unknown>;
-    if (typeof x.nr !== "number" || !Number.isInteger(x.nr) || x.nr < 0 || x.nr > 500) return [];
+    if (typeof x.id !== "string" || !x.id || x.id.length > 80) return [];
     const kommentar = ren(x.kommentar, 600);
-    return isSvar(x.svar) || kommentar ? [{ nr: x.nr, ...(isSvar(x.svar) ? { svar: x.svar } : {}), kommentar }] : [];
+    return isSvar(x.svar) || kommentar ? [{ id: x.id, ...(isSvar(x.svar) ? { svar: x.svar } : {}), kommentar }] : [];
   });
   return { svar: o.svar, kommentar: ren(o.kommentar, MAX_KOMMENTAR), varor };
 }
 
-/** Sparar svaret. `varor` är förslagets produkter som kunden ser dem, i ordning. */
+/** Sparar svaret. `varor` är förslagets produkter som kunden ser dem: svar på något annat sparas inte. */
 export async function sparaSvar(f: Pick<Forslag, "id" | "companyId">, s: NyttSvar, varor: { id: string; titel: string }[]): Promise<{ ok: true } | { fel: "fler" | "stund" }> {
   const [n] = await query<{ alla: string; timme: string }>("SELECT count(*) AS alla, count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS timme FROM proposal_replies WHERE proposal_id = $1", [f.id]);
   if (Number(n?.alla ?? 0) >= MAX_SVAR) return { fel: "fler" };
   if (Number(n?.timme ?? 0) >= PER_TIMME) return { fel: "stund" };
-  const rader: Varusvar[] = s.varor.flatMap((v) => (varor[v.nr] ? [{ id: varor[v.nr].id, titel: varor[v.nr].titel, ...(v.svar ? { svar: v.svar } : {}), kommentar: v.kommentar }] : []));
+  const titlar = new Map(varor.map((v) => [v.id, v.titel]));
+  const rader: Varusvar[] = s.varor.flatMap((v) => (titlar.has(v.id) ? [{ id: v.id, titel: titlar.get(v.id)!, ...(v.svar ? { svar: v.svar } : {}), kommentar: v.kommentar }] : []));
   // Gränsen gäller också när flera svar kommer på samma gång.
   const r = await query("INSERT INTO proposal_replies (id, proposal_id, company_id, svar, kommentar, varor) SELECT $1, $2, $3, $4, $5, $6::jsonb WHERE (SELECT count(*) FROM proposal_replies WHERE proposal_id = $2) < $7 RETURNING id", [newId("ks"), f.id, f.companyId, s.svar, s.kommentar, JSON.stringify(rader), MAX_SVAR]);
   return r.length ? { ok: true } : { fel: "fler" };
