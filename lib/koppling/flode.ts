@@ -38,10 +38,11 @@ export type FlodesProdukt = {
   updatedAt: string;
 };
 
-const manadslangt = (nu = new Date()) => (Date.UTC(nu.getUTCFullYear() + 1, nu.getUTCMonth() + 1, 1) - nu.getTime()) / 86_400_000;
+/** Den första i nästa månad, om ett år. Samma tid hela månaden, så att adressen inte ändras. */
+const drygtEttAr = (nu = new Date()) => new Date(Date.UTC(nu.getUTCFullYear() + 1, nu.getUTCMonth() + 1, 1));
 
 /** Bildens adress för en webbshop: signerad, utan inloggning. */
-export const flodesBild = (origin: string, clubProductId: string) => `${origin}/api/v1/kanal/bild/${encodeURIComponent(clubProductId)}.jpg?n=${encodeURIComponent(bildSignatur(clubProductId, manadslangt()))}`;
+export const flodesBild = (origin: string, clubProductId: string) => `${origin}/api/v1/kanal/bild/${encodeURIComponent(clubProductId)}.jpg?n=${encodeURIComponent(bildSignatur(clubProductId, drygtEttAr()))}`;
 
 const RAD = `c.id, c.sku, c.kind, c.title, c.price_sek, c.mockup_url, c.club_id, c.status, c.updated_at, c.design_id, c.spec->'club'->>'name' AS klubb, c.spec->'color' AS farg,
   c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, d.name AS design, d.version`;
@@ -229,9 +230,19 @@ export async function sparaKanalstatus(k: Kanal, rader: StatusIn[]): Promise<{ s
 /** Flödet hämtades av shoppen. */
 export const markeraHamtad = (kanalId: string) => query("UPDATE kanaler SET hamtad_at = now() WHERE id = $1", [kanalId]).catch(() => []);
 
-export type KanalLage = { produkter: number; publicerade: number; vantar: number; fel: number; problem: { id: string; title: string; klubb: string; text: string }[] };
+export type KanalLage = { produkter: number; publicerade: number; vantar: number; fel: number; /** Felen grupperade på texten, med de första produkterna i varje. */ problem: { text: string; antal: number; produkter: { id: string; title: string; klubb: string }[] }[] };
 
 const tomt = (): KanalLage => ({ produkter: 0, publicerade: 0, vantar: 0, fel: 0, problem: [] });
+
+function laggTill(l: KanalLage, text: string, p: { id: string; title: string; klubb: string }) {
+  l.fel++;
+  let g = l.problem.find((x) => x.text === text);
+  // Fler sorters fel än så här går inte att överblicka: resten räknas i summan.
+  if (!g && l.problem.length < 40) l.problem.push((g = { text, antal: 0, produkter: [] }));
+  if (!g) return;
+  g.antal++;
+  if (g.produkter.length < 20) g.produkter.push({ id: p.id, title: p.title, klubb: p.klubb });
+}
 
 /**
  * Publiceringen per kanal: hur många produkter kanalen har, hur många som är publicerade där och felen. För ett flöde
@@ -253,8 +264,7 @@ export async function kanalLagen(bolag: string, lista: Kanal[]): Promise<Record<
       l.produkter++;
       const text = r.status === "fel" ? (r.text ?? "Shoppen sa nej") : !(Number(r.pris) > 0) ? "Pris saknas" : !r.bild ? "Bild saknas" : null;
       if (text) {
-        l.fel++;
-        if (l.problem.length < 50) l.problem.push({ id: r.id, title: r.title, klubb: r.klubb, text });
+        laggTill(l, text, r);
       } else if (r.status === "publicerad") l.publicerade++;
       else l.vantar++;
     }
@@ -273,10 +283,11 @@ export async function kanalLagen(bolag: string, lista: Kanal[]): Promise<Record<
     l.produkter++;
     if (s.lage === "uppladdad") l.publicerade++;
     else if (["fel", "anmärkning", "nekad"].includes(s.lage)) {
-      l.fel++;
-      if (l.problem.length < 50) l.problem.push({ id: s.club_product_id, title: s.title, klubb: s.klubb, text: s.nw_fel ?? s.problem?.[0] ?? "Gick inte att bygga" });
+      laggTill(l, s.nw_fel ?? s.problem?.[0] ?? "Gick inte att bygga", { id: s.club_product_id, title: s.title, klubb: s.klubb });
     } else l.vantar++;
   }
+  // Det ovanliga felet först: det som gäller hundratals produkter syns ändå.
+  for (const l of Object.values(ut)) l.problem.sort((a, b) => a.antal - b.antal);
   return ut;
 }
 

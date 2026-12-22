@@ -404,6 +404,7 @@ JITI_ALIAS='{"@/":"<repo>/"}' node node_modules/.bin/jiti scripts/omvarld.ts kor
 | Variabel | Vad |
 |---|---|
 | `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`). Demo- och konceptsidorna, demobutikerna (`/intersport`, `/newwave/shop`, `/newwave/s/`, `/newwave/sportshop`, `/newwave/klubbar`), konceptstudion, chattsupporten, kameran, halsduksagenten, de äldre AI-tjänsterna, omvärlds- och prisbevakningen och Circle K svarar 404, omvärldsbevakningens timer går inte, och startsidan leder till inloggningen. Kundens orderstatus finns kvar. Demobutiken finns inte att länka till: ange klubbarnas shop på en kanal. |
+| `SITE_URL` | Miljöns publika adress, t.ex. `https://klubb.exempel.se`, i inloggningsmejlen, delade länkar och Entra ID:s svarsadress. Utan den gäller `https://www.nextwaveproduction.se`. |
 | `AI=av` | Stänger av all AI på plattformen, oavsett omkopplaren på sidan Användare (`lib/ai/lage.ts`). |
 | `AI_STANDARD=av` | Varje AI-funktion (AI-bilder, bildgranskningen, designläsningen, texterna, wordmark-agenten) är av tills den slås på under Användare → AI. Sätts i New Waves miljö. |
 | `IP_UPPSLAG=pa` | Besöksloggen slår upp IP-adressernas plats hos ipinfo.io. Utan den lämnar ingen adress plattformen. Loggen sparas i 30 dagar. |

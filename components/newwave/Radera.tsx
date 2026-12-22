@@ -39,8 +39,8 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
     ? [
         plan.design ? "designen" : null,
         a?.designer ? n(a.designer, "design", "designer") : null,
-        // Utan `allt` står produkterna, utkasten och bilderna alltid med, också när de är noll.
-        !a || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
+        // För en design och en klubb står produkterna, utkasten och bilderna alltid med, också när de är noll.
+        (!a && omfang.typ !== "material") || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
         !a || plan.utkast ? n(plan.utkast, "materialutkast", "materialutkast") : null,
         !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
         a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,

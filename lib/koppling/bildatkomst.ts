@@ -27,8 +27,8 @@ export type Bildprodukt = { id: string; designId: string; status: string };
 
 const nyckel = () => `${kontoNyckel()}:bild`;
 
-/** Signerad del av adressen för en produkts bilder. */
-export const bildSignatur = (clubProductId: string, dagar: number) => signera(nyckel(), { cp: clubProductId }, Date.now() + dagar * 24 * 60 * 60 * 1000);
+/** Signerad del av adressen för en produkts bilder: i så här många dagar, eller till en bestämd tid. */
+export const bildSignatur = (clubProductId: string, tid: number | Date) => signera(nyckel(), { cp: clubProductId }, tid instanceof Date ? tid.getTime() : Date.now() + tid * 24 * 60 * 60 * 1000);
 export const giltigBildSignatur = (varde: string | null | undefined, clubProductId: string) => lasSignerad<{ cp?: string }>(nyckel(), varde)?.cp === clubProductId;
 
 /** Kampanjens bolag ändras aldrig, så det hålls i minnet. */

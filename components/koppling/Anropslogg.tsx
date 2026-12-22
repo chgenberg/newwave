@@ -22,6 +22,8 @@ export function Anropslogg({ start }: { start: Svar }) {
   const [vantar, setVantar] = useState(false);
   const [fel, setFel] = useState(false);
   const forst = useRef(true);
+  // Ett nytt anrop, t.ex. efter en avstämning på samma sida, hämtar listan på nytt.
+  const nyast = start.rader[0]?.id;
   const fraga = (mer?: Record<string, string>) => `/api/v1/craft/nwg/anrop?${new URLSearchParams({ urval, ...(sok.trim() ? { sok: sok.trim() } : {}), ...mer })}`;
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export function Anropslogg({ start }: { start: Svar }) {
       clearTimeout(t);
       avbryt.abort();
     };
-  }, [urval, sok]);
+  }, [urval, sok, nyast]);
 
   const fler = async () => {
     setVantar(true);

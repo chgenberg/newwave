@@ -138,15 +138,15 @@ export default async function Anvandare() {
       </Kort>
 
       <Kort rubrik="Export och radering">
-        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 sm:max-w-[420px]">
+        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 min-[760px]:grid-cols-2 min-[760px]:items-start">
           <Link className="m-knapp-tyst m-bred" href="/newwave/craft/export">
             Exportera allt
           </Link>
-          <Radera omfang={{ typ: "material" }} etikett="Radera allt material i bolaget" />
-          <Radera omfang={{ typ: "allt" }} etikett="Radera allt" bekrafta={inne.company.name} />
           <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
             Ladda ner händelseloggen
           </a>
+          <Radera omfang={{ typ: "material" }} etikett="Radera allt material" />
+          <Radera omfang={{ typ: "allt" }} etikett="Radera allt i bolaget" bekrafta={inne.company.name} />
         </div>
       </Kort>
 

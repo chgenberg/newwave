@@ -104,7 +104,9 @@ export function Exporter({ start, admin, design, dagar }: { start: Export[]; adm
                 </div>
                 {e.status !== "klar" ? (
                   <div className="grid gap-1.5">
-                    <progress className="h-1.5 w-full overflow-hidden rounded-full accent-[var(--m-accent)]" max={e.totalt || 1} value={e.klara} aria-label="Framsteg" />
+                    <div className="h-1.5 overflow-hidden rounded-full bg-[var(--m-tint)]" role="progressbar" aria-label="Framsteg" aria-valuemin={0} aria-valuemax={e.totalt} aria-valuenow={e.klara}>
+                      <div className="h-full rounded-full bg-[var(--m-accent)] transition-[width] duration-500" style={{ width: `${e.totalt ? (e.klara / e.totalt) * 100 : 0}%` }} />
+                    </div>
                     <span className="m-dam text-[13px] tabular-nums">
                       {st(e.klara)} av {st(e.totalt)}
                     </span>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Kryss, Punkter, Ruta } from "@/components/newwave/mall/Ruta";
+import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import type { KanalLage } from "@/lib/koppling/flode";
 import type { Kanal, KanalTyp } from "@/lib/koppling/kanaler";
 
@@ -131,7 +132,7 @@ export function KanalKort({ namn, lage, butik, kanal, admin = false, designer = 
   const typ = kanal?.typ ?? "newwave";
   const vilka = !kanal ? "standard" : kanal.alla ? "alla kampanjer" : kanal.designer.length === 1 ? "1 kampanj" : `${kanal.designer.length} kampanjer`;
   return (
-    <li className="m-rad grid-cols-[minmax(0,1fr)_auto] gap-y-2 py-3.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto_auto]" data-kanal={kanal?.id ?? "standard"}>
+    <li className="m-rad grid-cols-[minmax(0,1fr)_auto] gap-y-2 py-3.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_92px_116px]" data-kanal={kanal?.id ?? "standard"}>
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate font-semibold">{namn}</span>
@@ -148,17 +149,20 @@ export function KanalKort({ namn, lage, butik, kanal, admin = false, designer = 
       <span className="col-start-1 row-start-3 sm:col-start-auto sm:row-start-auto">
         {lage.fel ? (
           <Ruta knapp={{ label: `${st(lage.fel)} fel`, className: "m-marke m-rod cursor-pointer" }} titel={namn} bred>
-            <ul className="m-kort m-lista">
-              {lage.problem.map((p) => (
-                <li key={p.id} className="m-rad min-h-[52px] grid-cols-1 gap-y-0.5 py-3">
-                  <span className="font-semibold">
-                    {p.title} · {p.klubb}
-                  </span>
-                  <span className="text-[13.5px] text-[var(--m-danger)]">{p.text}</span>
-                </li>
+            <div className="grid gap-4">
+              {lage.problem.map((g) => (
+                <Kort key={g.text} rubrik={<span className="text-[14.5px] text-[var(--m-danger)] [overflow-wrap:anywhere]">{g.text}</span>} slut={<span className="m-antal">{st(g.antal)}</span>}>
+                  <ul>
+                    {g.produkter.map((p) => (
+                      <li key={p.id} className="m-rad min-h-[46px] grid-cols-1 text-[14px]">
+                        {p.title.includes(p.klubb) ? p.title : `${p.title} · ${p.klubb}`}
+                      </li>
+                    ))}
+                    {g.antal > g.produkter.length ? <li className="m-tomt">Och {st(g.antal - g.produkter.length)} till.</li> : null}
+                  </ul>
+                </Kort>
               ))}
-            </ul>
-            {lage.fel > lage.problem.length ? <p className="m-dam mt-4">Och {st(lage.fel - lage.problem.length)} till.</p> : null}
+            </div>
           </Ruta>
         ) : lage.vantar ? (
           <span className="m-marke m-gra">{st(lage.vantar)} väntar</span>
@@ -240,7 +244,7 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
         Påslagen
         <button type="button" role="switch" aria-checked={aktiv} aria-label="Påslagen" className="m-brytare" onClick={() => setAktiv(!aktiv)} />
       </label>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className={`grid gap-5 ${kanal.typ === "newwave" ? "sm:grid-cols-2" : ""}`}>
         <div className="m-falt">
           <label htmlFor={`namn-${kanal.id}`}>Namn</label>
           <input id={`namn-${kanal.id}`} value={namn} maxLength={80} required onChange={(e) => setNamn(e.target.value)} />
@@ -255,16 +259,16 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
 
       <div className="m-falt">
         <span className="m-falt-namn">Kampanjer</span>
-        <label className="flex items-center gap-3 text-[14.5px]">
-          <input type="checkbox" checked={alla} onChange={(e) => setAlla(e.target.checked)} />
-          Alla kampanjer
-        </label>
+        <div>
+          <label className="inline-flex items-center gap-3 text-[14.5px]">
+            <input type="checkbox" checked={alla} onChange={(e) => setAlla(e.target.checked)} />
+            Alla kampanjer
+          </label>
+        </div>
         {!alla ? (
           <>
             {designer.length > 8 ? (
-              <div className="m-sok w-full max-w-none">
-                <input type="search" value={sok} onChange={(e) => setSok(e.target.value)} placeholder="Sök kampanj" aria-label="Sök kampanj" />
-              </div>
+              <input type="search" value={sok} onChange={(e) => setSok(e.target.value)} placeholder="Sök kampanj" aria-label="Sök kampanj" />
             ) : null}
             <ul className="m-kort m-lista max-h-[32vh] overflow-y-auto">
               {visade.map((d) => (
@@ -337,7 +341,7 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
       ) : null}
 
       {kanal.typ === "flode" ? (
-        <div className="grid gap-3 border-t border-[var(--m-line)] pt-5">
+        <div className="grid gap-3">
           <dl className="m-uppgifter text-[13.5px]">
             <div>
               <dt>Produkterna</dt>
