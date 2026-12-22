@@ -16,6 +16,7 @@ import { nwgBaser, nwgNr } from "@/lib/nwg/bas";
 import { clubProductDrafts, godkandaUtkast, pocClub } from "@/lib/poc/build";
 import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { purgeExpired } from "@/lib/poc/privacy";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
@@ -102,6 +103,24 @@ test("beställningen: en rad per person, samma person slås ihop, ett ogiltigt n
   assert.equal((await zip("")).status, 401);
   assert.equal((await zip(await inloggadSom("klubb", "craft", [KLUBB]))).status, 403);
   assert.equal((await zip(await inloggadSom("admin", "merch-mechanics"))).status, 404);
+});
+
+test("lagets namn tas bort ur beställningen när tiden har gått ut, och bara då", async (t) => {
+  const p = await plagget();
+  if (!p) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const lagg = async (status: string, manader: number) => {
+    const { order } = await sparaUtkast({ companyId: "craft", clubId: KLUBB, kanal: "personal", anvandare: "u1", rader: [{ clubProductId: p.id, size: p.storlekar[0], qty: 2, namn: "Ek", nummer: "7" }], leverans: LEVERANS });
+    await query("UPDATE b2b_orders SET status = $2, updated_at = now() - make_interval(months => $3) WHERE id = $1", [order.id, status, manader]);
+    return order.id;
+  };
+  const ordrar = { gammal: await lagg("levererad", 13), avbruten: await lagg("avbruten", 13), farsk: await lagg("levererad", 11), pagar: await lagg("pa_vag", 13), glomd: await lagg("utkast", 25) };
+  assert.equal((await purgeExpired({ dryRun: true, months: 12 })).lagnamn, 3);
+  assert.equal((await purgeExpired({ months: 12, bolag: "merch-mechanics" })).lagnamn, undefined, "bara det egna bolagets");
+  assert.equal((await purgeExpired({ months: 12 })).lagnamn, 3);
+  const kvar = async (id: string) => (await hamtaOrder(id, "craft"))!.rader.map((r) => [r.qty, r.personlig?.namn]);
+  for (const k of ["gammal", "avbruten", "glomd"] as const) assert.deepEqual(await kvar(ordrar[k]), [[2, undefined]], k);
+  for (const k of ["farsk", "pagar"] as const) assert.deepEqual(await kvar(ordrar[k]), [[2, "EK"]], k);
+  assert.equal((await purgeExpired({ months: 12 })).lagnamn, undefined);
 });
 
 test("utan tillvalet är beställningen som förut: inget fält i sortimentet, och ett namn nekas", async (t) => {

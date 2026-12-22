@@ -1,3 +1,4 @@
+import { gallraLagnamn } from "@/lib/b2b/gallring";
 import { envInt } from "@/lib/demoLimit";
 import { keyOk } from "./auth";
 import { query, tx, type Db } from "./db";
@@ -183,6 +184,8 @@ export type PurgeResult = {
   numbers: string[];
   /** Fler väntar: de tas nästa gång. */
   more: boolean;
+  /** Rader i lagens beställningar vars namn och nummer togs bort (lib/b2b/gallring.ts); saknas när det inte är några. */
+  lagnamn?: number;
   /** På begäran: kundens pågående ordrar, som rensas först när de är skickade eller avbrutna. */
   kept?: { number: string; status: string }[];
 };
@@ -194,11 +197,13 @@ export type PurgeResult = {
 export async function purgeExpired(opts: { dryRun?: boolean; months?: number; limit?: number; bolag?: string | null } = {}): Promise<PurgeResult> {
   const months = Math.max(1, Math.floor(opts.months ?? retentionMonths()));
   const { list, more } = await dueOrders(months, Math.min(Math.max(opts.limit ?? BATCH, 1), BATCH), opts.bolag ?? null);
-  if (opts.dryRun) return { dryRun: true, months, orders: list.length, numbers: list.map((o) => o.number), more };
+  const lagnamn = await gallraLagnamn(months, opts.bolag ?? null, opts.dryRun);
+  const lag = lagnamn ? { lagnamn } : {};
+  if (opts.dryRun) return { dryRun: true, months, orders: list.length, numbers: list.map((o) => o.number), more, ...lag };
   const done: string[] = [];
   for (const o of list) if (await tx((db) => removeFromOrder(db, o.id, "tid", months, false))) done.push(o.number);
   if (done.length) console.info(`poc/privacy: kunduppgifterna borttagna ur ${done.length} ordrar (${months} månader)`);
-  return { dryRun: false, months, orders: done.length, numbers: done, more };
+  return { dryRun: false, months, orders: done.length, numbers: done, more, ...lag };
 }
 
 /**
