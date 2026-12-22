@@ -138,6 +138,10 @@ test("nyhetsbrevets bilder: öppna med sin egen nyckel, som inte öppnar materia
   const src = /src="(https?:\/\/[^/"]+)\/api\/v1\/material\/([^/"]+)\/(produkt-[^"]+\.jpg)"/.exec(html);
   assert.ok(src, "produktens bild har en öppen adress");
   assert.equal(src![1], SITE, "bilderna ligger hos oss, också när klubbens shop har en egen adress");
+  // Provklubben har inget märke: namnet står överst, inte en trasig bild.
+  assert.doesNotMatch(html, /marke\.png|src=""/);
+  assert.match(html, new RegExp(`<p style="[^"]*">${d.clubName}</p>`));
+  assert.match(await draftNewsletter({ ...d, clubId: "aik-ishockeyforening", clubName: "AIK Ishockeyförening" }), /\/marke\.png" alt="AIK Ishockeyförening"/);
   const egen = await draftNewsletter({ ...d, shopUrl: `https://butiken.exempel.se/intersport/${d.clubId}` });
   assert.match(egen, /src="https:\/\/butiken\.exempel\.se\/api\/v1\/material\//, "är shopen vår sida används dess egen adress");
   assert.doesNotMatch(html, /\/api\/v1\/craft\//);

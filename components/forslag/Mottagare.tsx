@@ -106,7 +106,7 @@ function TaBort({ id, namn }: { id: string; namn: string }) {
         <div className="grid gap-3">
           <button
             type="button"
-            className="m-knapp m-fara m-bred"
+            className="m-knapp-tyst m-fara m-bred"
             disabled={vantar}
             onClick={() =>
               start(async () => {

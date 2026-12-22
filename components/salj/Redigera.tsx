@@ -324,7 +324,7 @@ function Mer({ dokument, klubbar, priser, bas, sidval, kor, vantar }: P & { /** 
                 <button type="button" className="m-knapp-tyst m-liten" onClick={() => setBort(false)}>
                   Behåll
                 </button>
-                <button type="button" className="m-knapp m-fara m-liten" disabled={vantar} onClick={() => kor(() => taBort(dokument.id), () => router.push(bas))}>
+                <button type="button" className="m-knapp-tyst m-fara m-liten" disabled={vantar} onClick={() => kor(() => taBort(dokument.id), () => router.push(bas))}>
                   Ta bort
                 </button>
               </div>

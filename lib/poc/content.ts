@@ -1606,10 +1606,11 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   const knapp = lum(look.accent) > 230 ? { accent: look.stage, onAccent: look.onStage } : { accent: look.accent, onAccent: look.onAccent };
   // Bilderna via en signerad adress (lib/poc/delning.ts): mottagarna av nyhetsbrevet är aldrig inloggade.
   const bilder = `/api/v1/material/${bildlank(draft.id)}`;
+  const marke = await crestOf(await materialKlubb(draft)).catch(() => null);
   return newsletterHtml({
     // Bilderna ligger hos oss även när klubbens shop har en egen adress.
     origin: egenOrigin(draft.shopUrl, draft.clubId),
-    club: { name: draft.clubName, logo: `${bilder}/marke.png`, website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
+    club: { name: draft.clubName, logo: marke ? `${bilder}/marke.png` : "", website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
     colors: { primary: look.stage, ...knapp },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,

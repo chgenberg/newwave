@@ -211,7 +211,7 @@ function Mer({ aterkallad, utkast, vantar, stang, bort }: { aterkallad: boolean;
               <button type="button" className="m-knapp-tyst" onClick={() => setFraga(false)}>
                 Behåll
               </button>
-              <button type="button" className="m-knapp m-fara" disabled={vantar} onClick={bort}>
+              <button type="button" className="m-knapp-tyst m-fara" disabled={vantar} onClick={bort}>
                 Ta bort
               </button>
             </div>
