@@ -1461,7 +1461,8 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       }
     } catch (e) {
       console.error("poc/build jobFiles", cpId, e instanceof Error ? e.message : e);
-      const text = e instanceof Error ? e.message : "okänt fel";
+      // Ett programfel säger inget för den som läser larmet; det står i serverns logg.
+      const text = !(e instanceof Error) ? "okänt fel" : e instanceof TypeError ? "Produktens underlag går inte att läsa" : e.message;
       sheet.push(`    Filerna kunde inte byggas: ${text}`);
       fel.push({ clubProductId: cpId, title, text });
     }

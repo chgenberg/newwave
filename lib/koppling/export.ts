@@ -134,28 +134,35 @@ export async function stadaExporter(): Promise<number> {
 
 // ── Arbetet i bakgrunden ────────────────────────────────────────────────────
 
-const g = globalThis as unknown as { exportPagar?: Promise<void> };
+/** Hela bolagets export för sig och en designs för sig: en design ska inte vänta i timmar på allt. */
+const KOER = { allt: "design_id IS NULL", design: "design_id IS NOT NULL" } as const;
+type Ko = keyof typeof KOER;
+const g = globalThis as unknown as { exportKoer?: Partial<Record<Ko, Promise<void>>> };
+/** En del stängs senast efter så här lång tid, också när den är liten: en omstart gör bara om det som är nyare. */
+const DEL_MS = 20 * 60_000;
 const filnamn = (nr: number) => `del-${String(nr).padStart(3, "0")}.zip`;
 
-/** Sätter igång arbetet utan att vänta på det. Bara en export i taget per process. */
+/** Sätter igång arbetet utan att vänta på det. Bara en export i taget per kö och process. */
 export function sparka(): void {
-  g.exportPagar ??= korExporter()
-    .catch((e) => console.error("koppling/export", e instanceof Error ? e.message : e))
-    .finally(() => {
-      g.exportPagar = undefined;
-    });
+  const koer = (g.exportKoer ??= {});
+  for (const ko of Object.keys(KOER) as Ko[])
+    koer[ko] ??= korExporter(ko)
+      .catch((e) => console.error("koppling/export", e instanceof Error ? e.message : e))
+      .finally(() => {
+        delete koer[ko];
+      });
 }
 
 /** Väntar in det som pågår i processen. För testerna. */
 export const vantaExporter = async () => {
-  while (g.exportPagar) await g.exportPagar;
+  while (Object.keys(g.exportKoer ?? {}).length) await Promise.all(Object.values(g.exportKoer!));
 };
 
-async function korExporter(): Promise<void> {
+async function korExporter(ko: Ko): Promise<void> {
   for (;;) {
     const [r] = await query<{ id: string; company_id: string; design_id: string | null; arbete: string[]; delar: Del[]; fel: ExportFel[] }>(
       `UPDATE exporter SET status = 'bygger', last_till = now() + interval '${LAS_MIN} minutes', updated_at = now()
-       WHERE id = (SELECT id FROM exporter WHERE status IN ('väntar', 'bygger') AND (last_till IS NULL OR last_till < now()) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+       WHERE id = (SELECT id FROM exporter WHERE ${KOER[ko]} AND status IN ('väntar', 'bygger') AND (last_till IS NULL OR last_till < now()) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
        RETURNING id, company_id, design_id, arbete, delar, fel`,
     );
     if (!r) return;
@@ -180,7 +187,7 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
   // Det som gjorts efter den senaste färdiga delen är borta med processen, och görs om.
   const fran = delar.at(-1)?.till ?? 0;
   const fel = r.fel.slice(0, 500);
-  const datum = new Date().toISOString().slice(0, 10);
+  const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
   const [bolaget] = await query<{ name: string }>("SELECT name FROM companies WHERE id = $1", [r.company_id]);
   const design = r.design_id ? await getDesign(r.design_id, r.company_id) : null;
   const vad = slug(design?.name ?? `allt-${bolaget?.name ?? r.company_id}`);
@@ -191,6 +198,7 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
   let zip = new JSZip();
   let nya: Rad[] = [];
   let bytes = 0;
+  let borjad = Date.now();
   const lagg = (f: Exportfil & Partial<Pick<Rad, "klubb" | "produkt" | "ai">>) => {
     // Det som redan är packat packas inte en gång till.
     zip.file(f.namn, f.data, { compression: /\.(png|jpg|zip|pdf)$/.test(f.namn) ? "STORE" : "DEFLATE" });
@@ -208,7 +216,7 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
     await rename(`${fil}.tmp`, fil);
     delar.push({ nr, namn: `export-${vad}-${datum}-del-${nr}.zip`, bytes: (await stat(fil)).size, filer: nya.length, till });
     rader.push(...nya);
-    [zip, nya, bytes] = [new JSZip(), [], 0];
+    [zip, nya, bytes, borjad] = [new JSZip(), [], 0, Date.now()];
   };
 
   for (let i = fran; i < r.arbete.length; i++) {
@@ -219,7 +227,7 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
         if (fel.length < 500 && !fel.some((y) => y.produkt === x.produkt)) fel.push(x);
       }))
         lagg(f);
-    if (bytes >= DEL_BYTES || i === r.arbete.length - 1) await skrivDel(i + 1);
+    if (bytes >= DEL_BYTES || Date.now() - borjad >= DEL_MS || i === r.arbete.length - 1) await skrivDel(i + 1);
     // Låset förlängs och framstegen sparas. Är raden borta har exporten tagits bort.
     const kvar = await query(`UPDATE exporter SET klara = $2, delar = $3, fel = $4, last_till = now() + interval '${LAS_MIN} minutes', updated_at = now() WHERE id = $1 RETURNING id`, [r.id, i + 1, JSON.stringify(delar), JSON.stringify(fel)]);
     if (!kvar.length) return void (await rm(mapp, { recursive: true, force: true }));

@@ -20,7 +20,7 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
   if (!design) return null;
   const [produkter, handelser, kedja] = await Promise.all([listClubProducts({ bolag, designId }), designHandelser(designId, bolag), versionskedja(designId, bolag).catch(() => [])]);
   const bilder = await aiBilder(produkter.map((p) => p.id));
-  const datum = new Date().toISOString().slice(0, 10);
+  const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
   const zip = new JSZip();
   const innehall: string[] = [];
   const ai: string[] = [];
@@ -56,5 +56,5 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
       "Formaten är öppna: JSON, CSV (semikolon, UTF-8), PDF, SVG, PNG, JPG och BMP.",
     ].join("\n") + "\n",
   );
-  return { namn: `export-${slug(design.name)}-${new Date().toISOString().slice(0, 10)}.zip`, zip: await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) };
+  return { namn: `export-${slug(design.name)}-${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date())}.zip`, zip: await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) };
 }

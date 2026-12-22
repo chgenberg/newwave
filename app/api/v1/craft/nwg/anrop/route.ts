@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const fil = format === "csv" || format === "json";
     const r = await anropslogg(bolag, { urval, sok: q.get("sok") ?? "", fore: q.get("fore") ?? undefined, limit: fil ? 5000 : 50 });
     if (!fil) return Response.json({ ...r, dagar: loggDagar() });
-    const namn = `anrop-new-wave-${new Date().toISOString().slice(0, 10)}.${format}`;
+    const namn = `anrop-new-wave-${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date())}.${format}`;
     return new Response(format === "csv" ? anropsCsv(r.rader) : JSON.stringify(r.rader, null, 2), {
       headers: { "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="${namn}"`, "Cache-Control": "private, no-store" },
     });
