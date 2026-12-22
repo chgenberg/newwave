@@ -3,19 +3,20 @@ import { test } from "node:test";
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { textUrListfil } from "@/lib/b2b/listfil";
+import { lasKalkylark } from "@/lib/register/excel";
 import { lasTabell, TabellFel } from "@/lib/register/tabell";
 
 /** Excelfilerna som laddas upp: läsningen stoppar inte servern, och en liten fil kan inte packas upp till hur mycket som helst. */
 
-/** Ett kalkylark med raderna som Excel skriver dem, utan att gå genom exceljs. */
-async function ark(rader: string, extra: Record<string, string> = {}): Promise<Buffer> {
+/** Ett kalkylark med raderna som Excel skriver dem, utan att gå genom exceljs. `efter` är det som står efter raderna i bladet. */
+async function ark(rader: string, extra: Record<string, string> = {}, efter = ""): Promise<Buffer> {
   const zip = new JSZip();
   const doc = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const rel = (delar: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${delar}</Relationships>`;
   zip.file("_rels/.rels", rel(`<Relationship Id="r1" Type="${doc}/officeDocument" Target="xl/workbook.xml"/>`));
   zip.file("xl/workbook.xml", `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${doc}"><sheets><sheet name="Blad1" sheetId="1" r:id="r1"/></sheets></workbook>`);
   zip.file("xl/_rels/workbook.xml.rels", rel(`<Relationship Id="r1" Type="${doc}/worksheet" Target="worksheets/sheet1.xml"/>`));
-  zip.file("xl/worksheets/sheet1.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rader}</sheetData></worksheet>`);
+  zip.file("xl/worksheets/sheet1.xml", `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rader}</sheetData>${efter}</worksheet>`);
   for (const [namn, text] of Object.entries(extra)) zip.file(namn, text);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
@@ -94,6 +95,24 @@ test("en fil som ljuger om sin uppackade storlek avbryts också", { timeout: 60_
   assert.deepEqual(await lasTabell(await ark(rad(1, "Namn"), { "xl/media/fyllnad.xml": "0".repeat(21_000_000) })), [["Namn"]]);
   const stor = ljug(await ark(rad(1, "Namn"), { "xl/media/fyllnad.xml": "0" }), "xl/media/fyllnad.xml", 251_000_000);
   await assert.rejects(lasTabell(stor), (e) => e instanceof TabellFel && /för stor/.test(e.message));
+});
+
+test("en lång text som visas i tusentals celler stannar i läsningen", { timeout: 60_000 }, async () => {
+  const celler = (nr: number) => `<row r="${nr}">${Array.from({ length: 20 }, (_, i) => `<c r="${String.fromCharCode(65 + i)}${nr}" t="s"><v>0</v></c>`).join("")}</row>`;
+  const fil = await ark(Array.from({ length: 501 }, (_, i) => celler(i + 1)).join(""), { "xl/sharedStrings.xml": `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>${"a".repeat(100_000)}</t></si></sst>` });
+  assert.ok(fil.length < 100_000);
+  const { svar, stopp } = await mat(() => textUrListfil("laget.xlsx", fil));
+  assert.deepEqual(svar, { fel: "Filen innehåller för mycket. Spara bara listan i en egen fil." });
+  assert.ok(stopp < 3, `servern stod still ${stopp.toFixed(1)} s`);
+});
+
+test("en läsning som får slut på minnet stoppar bara sig själv", { timeout: 60_000 }, async () => {
+  // Rullistor i hela arket: exceljs gjorde en post per cell, och då stannade hela servern.
+  const rullista = await ark(rad(1, "Namn", "Storlek"), {}, `<dataValidations count="1"><dataValidation type="list" sqref="A1:XFD1048576"><formula1>"S,M,L"</formula1></dataValidation></dataValidations>`);
+  assert.deepEqual(await textUrListfil("laget.xlsx", rullista), { text: "Namn\tStorlek" });
+  const sammanslagen = await ark(rad(1, "Namn"), {}, `<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells>`);
+  assert.equal(await lasKalkylark(sammanslagen, { tak: 1_000_000, minneMb: 64, sekunder: 50, rader: 501, kolumner: 20, lista: true }), "stor");
+  assert.deepEqual(await textUrListfil("laget.xlsx", await ark(rad(1, "Namn"))), { text: "Namn" }, "nästa fil går att läsa");
 });
 
 test("största filen med lagets lista är den som når fram till servern", async () => {

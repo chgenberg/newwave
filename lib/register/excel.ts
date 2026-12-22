@@ -1,19 +1,21 @@
-import { Worker } from "node:worker_threads";
+import { spawn } from "node:child_process";
 
 /**
- * Raderna i ett kalkylark (.xlsx), lästa i en egen tråd. exceljs läser hela filen i ett svep utan att släppa fram något
- * annat, och en fil på några megabyte tar många sekunder: på servern stod då alla andra anrop still. Tråden har sitt
- * eget minne, så en fil som är för stor för det stoppar bara sin egen läsning.
+ * Raderna i ett kalkylark (.xlsx), lästa i en egen process. exceljs läser hela filen i ett svep utan att släppa fram
+ * något annat, och en fil på några megabyte tar många sekunder: på servern stod då alla andra anrop still. Det är en
+ * process och inte en tråd för att minnet tar slut i den ensam: när V8 inte får plats med en stor tabell i en tråd
+ * stannar hela servern, vilken gräns tråden än har.
  *
  * Ett kalkylark är en zip-fil, och en liten fil kan packas upp till flera gigabyte. Därför läses den uppackade storleken
- * ur zip-filens innehållsförteckning först, och sedan packas filerna upp för att räknas, eftersom siffran går att ljuga om.
+ * ur zip-filens innehållsförteckning först, och sedan packas filerna upp för att räknas, eftersom siffran går att ljuga
+ * om. Cellernas text har samma tak: en lång text som står en gång i filen kan visas i tusentals celler.
  */
 
 export type ExcelFel = "stor" | "trasig";
 export type Las = {
-  /** Högsta uppackade storlek i byte, för alla filer i kalkylarket tillsammans. */
+  /** Högsta uppackade storlek i byte för alla filer i kalkylarket tillsammans, och högsta antal tecken i cellerna. */
   tak: number;
-  /** Trådens minne i MB, och hur länge den får hålla på. */
+  /** Processens minne i MB, och hur länge den får hålla på. */
   minneMb: number;
   sekunder: number;
   /** Läsningen slutar efter så här många rader. */
@@ -23,13 +25,11 @@ export type Las = {
   lista?: boolean;
 };
 
-/** Körs i tråden. Skriven som text för att inte buntas: paketen läses ur node_modules, som när servern läser dem. */
+/** Körs i processen. Skriven som text för att inte buntas: paketen läses ur node_modules, som när servern läser dem. */
 const KOD = `
-const { parentPort, workerData } = require("node:worker_threads");
 const zlib = require("node:zlib");
 const JSZip = require("jszip");
 const Excel = require("exceljs");
-const { data, tak, rader: hogst, kolumner, lista } = workerData;
 class Stor extends Error {}
 
 /** Storleken filen verkligen får, eller Stor så fort den går över det som är kvar. */
@@ -52,27 +52,23 @@ const cell = (v) => {
   return "";
 };
 
-(async () => {
+async function las({ data, tak, rader: hogst, kolumner, lista }) {
   const filer = Object.values((await JSZip.loadAsync(data)).files).filter((f) => !f.dir).map((f) => f._data);
   if (filer.reduce((n, d) => n + d.uncompressedSize, 0) > tak) throw new Stor();
   let kvar = tak;
   for (const d of filer) if ((kvar -= await uppackad(d, kvar)) < 0) throw new Stor();
 
   const bok = new Excel.Workbook();
-  await bok.xlsx.load(data);
+  // En rullista på en hel kolumn blir annars en post per rad i arket, en miljon stycken.
+  await bok.xlsx.load(data, { ignoreNodes: ["dataValidations"] });
   // Raderna som finns, inte alla nummer: en enda cell på rad en miljon ger annars en miljon varv. Bredden räknas en gång.
   const ifyllda = (s) => Object.keys(s._rows).map(Number).filter((i) => s._rows[i].hasValues);
   const blad = (!lista && bok.worksheets.find((s) => ifyllda(s).length > 1)) || bok.worksheets[0];
   const plats = blad ? ifyllda(blad) : [];
   const bredd = Math.min(plats.reduce((n, i) => Math.max(n, blad._rows[i].cellCount), 0), kolumner);
-  let [bit, antal] = [[], 0];
+  let [bit, antal, tecken, skickat] = [[], 0, 0, 0];
   const tom = [];
-  const lagg = (r) => {
-    if (antal++ < hogst) bit.push(r);
-    if (bit.length < 5000) return;
-    parentPort.postMessage(bit);
-    bit = [];
-  };
+  const lagg = (r) => void (antal++ < hogst && bit.push(r));
   for (const i of plats) {
     while (!lista && antal < i && antal < hogst) lagg(tom);
     if (antal >= hogst) break;
@@ -80,33 +76,44 @@ const cell = (v) => {
     const ut = [];
     for (let k = 1; k <= (lista ? Math.min(rad.cellCount, kolumner) : bredd); k++) {
       const c = rad.findCell(k);
-      ut.push(!c ? "" : lista ? c.text.replace(/\\s+/g, " ").trim() : cell(c.value));
+      const text = !c ? "" : lista ? c.text : cell(c.value);
+      if ((tecken += text.length) > tak) throw new Stor();
+      ut.push(lista ? text.replace(/\\s+/g, " ").trim() : text);
     }
     lagg(ut);
+    if (bit.length < 5000 && tecken - skickat < 4e6) continue;
+    await new Promise((r) => process.send(bit, r));
+    [bit, skickat] = [[], tecken];
   }
-  parentPort.postMessage(bit);
-  parentPort.postMessage("klar");
-})().catch((e) => parentPort.postMessage(e instanceof Stor ? "stor" : "trasig"));
+  process.send(bit);
+  return "klar";
+}
+// Den som läser stänger processen när allt har kommit fram.
+process.on("message", (val) => las(val).catch((e) => (e instanceof Stor ? "stor" : "trasig")).then((slut) => process.send(slut)));
 `;
 
 function kor(b: Buffer, las: Las): Promise<string[][] | ExcelFel> {
   return new Promise((klar, fel) => {
     const { minneMb, sekunder, ...val } = las;
-    const data = new Uint8Array(b);
-    const trad = new Worker(KOD, { eval: true, execArgv: [], workerData: { ...val, data }, transferList: [data.buffer], resourceLimits: { maxOldGenerationSizeMb: minneMb } });
+    // Bara det läsningen behöver av miljön: tidszonen avgör hur ett datum skrivs i en lista.
+    const env = { NODE_ENV: process.env.NODE_ENV, TZ: process.env.TZ };
+    const barn = spawn(process.execPath, [`--max-old-space-size=${minneMb}`, "-e", KOD], { env, serialization: "advanced", stdio: ["ignore", "ignore", "inherit", "ipc"] });
     const rader: string[][] = [];
-    const klocka = setTimeout(() => slut("stor"), sekunder * 1000);
-    const slut = (svar: string[][] | ExcelFel) => {
+    const slut = (svar: string[][] | ExcelFel | Error) => {
       clearTimeout(klocka);
-      klar(svar);
-      void trad.terminate();
+      if (svar instanceof Error) fel(svar);
+      else klar(svar);
+      barn.kill("SIGKILL");
     };
-    trad.on("message", (m: string[][] | "klar" | ExcelFel) => {
+    const klocka = setTimeout(() => slut("stor"), sekunder * 1000);
+    barn.on("message", (m: string[][] | "klar" | ExcelFel) => {
       if (typeof m === "string") return slut(m === "klar" ? rader : m);
       for (const r of m) rader.push(r);
     });
-    trad.on("error", (e: NodeJS.ErrnoException) => (e.code === "ERR_WORKER_OUT_OF_MEMORY" ? slut("stor") : fel(e)));
-    trad.on("exit", () => (clearTimeout(klocka), fel(new Error("läsningen av Excelfilen avbröts"))));
+    barn.on("error", slut);
+    // Slut på minnet: Node avbryter sig själv, eller så stoppar systemet processen.
+    barn.on("exit", (kod, signal) => slut(signal ? "stor" : new Error(`läsningen av Excelfilen avbröts (${kod})`)));
+    barn.send({ ...val, data: b }, (e) => e && slut(e));
   });
 }
 
