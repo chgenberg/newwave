@@ -1,6 +1,7 @@
 import "./hjalp";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 import JSZip from "jszip";
@@ -19,6 +20,7 @@ import type { SparadRad } from "@/lib/halsduk/lager";
 import { pocClub, type ProductSpec, produktionsfiler, readSpec } from "@/lib/poc/build";
 import { SCARF_SKU } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { exportDel, exporten, startaExport, taBortExport, vantaExporter } from "@/lib/koppling/export";
 import { radera } from "@/lib/radering";
 import { CELLS, SCARF } from "@/lib/scarf";
 import { inloggadSom } from "./konton";
@@ -245,6 +247,27 @@ test("fel bolag, fel roll och avslagen halsduk nekas, och en trasig halsduk spar
   assert.equal((await spara(req(admin, "POST", { namn: "X", halsduk: { ...agent(), klubb: "reg:finns-inte-alls" } }))).status, 404);
   await sattHalsduken("craft", false, "u1");
   assert.deepEqual([(await lista(req(admin, "GET"))).status, (await spara(req(admin, "POST", { namn: "X", halsduk: agent() }))).status], [404, 404]);
+});
+
+test("exporten av bolaget har de sparade halsdukarna med stickfilerna", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  await query("TRUNCATE exporter, larm CASCADE");
+  const h = await nyHalsduk(agent());
+  const facit = await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id })));
+  const e = await startaExport("craft", null, { id: null, namn: "Elin" });
+  await vantaExporter();
+  try {
+    const filer = new Map<string, Uint8Array>();
+    for (const d of (await exporten(e.id, "craft"))!.delar) {
+      const zip = await JSZip.loadAsync(await readFile((await exportDel(e.id, "craft", d.nr))!.fil));
+      for (const [namn, f] of Object.entries(zip.files)) if (namn.startsWith("halsdukar/") && !f.dir) filer.set(namn.split("/").slice(2).join("/"), await f.async("uint8array"));
+    }
+    assert.ok(filer.has("halsduk.json") && filer.has("framsida.png") && [...filer.keys()].some((n) => n.endsWith("stickorder.pdf")), [...filer.keys()].join(", "));
+    const stick = [...filer].find(([n]) => n.endsWith("-240x1210.bmp"));
+    assert.equal(sha(stick![1]), facit);
+  } finally {
+    await taBortExport(e.id, "craft");
+  }
 });
 
 test("raderas klubbens uppgifter försvinner dess sparade halsdukar, men inte de andra klubbarnas", async (t) => {

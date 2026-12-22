@@ -48,13 +48,15 @@ export function synligast(hex: string, botten: string, garner: readonly Garn[]):
 
 export type Avvikelse = { farg: string; garn: Garn; avstand: number };
 
-/** Färgerna som ligger långt från sitt närmaste garn i paketet. */
+/** Färgerna som ligger långt från sitt närmaste garn i paketet. Klubbens färg och märkets nästan likadana räknas som en. */
 export function avvikelser(farger: readonly string[], garner: readonly Garn[]): Avvikelse[] {
-  return [...new Set(farger.map((f) => f.toUpperCase()))].flatMap((farg) => {
+  const ut: Avvikelse[] = [];
+  for (const farg of new Set(farger.map((f) => f.toUpperCase()))) {
     const garn = narmast(farg, garner);
     const avstand = Math.round(deltaE(garn.hex, farg) * 10) / 10;
-    return avstand > LANGT_IFRAN ? [{ farg, garn, avstand }] : [];
-  });
+    if (avstand > LANGT_IFRAN && !ut.some((a) => a.garn.hex === garn.hex && deltaE(a.farg, farg) < 6)) ut.push({ farg, garn, avstand });
+  }
+  return ut;
 }
 
 /** Klubbens färger som paketets garner, utan dubbletter, i samma ordning. */
