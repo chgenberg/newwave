@@ -37,7 +37,7 @@ export function KlubbValjare({ valda, forslag = [], hela, onAndra }: { valda: Kl
   const rad = (k: KlubbTraff, vald: boolean) => (
     <li key={k.id}>
       <label className="m-rad m-rad-klick min-h-[48px] grid-cols-[20px_minmax(0,1fr)_auto]">
-        <input type="checkbox" checked={vald} onChange={(e) => satt(k, e.target.checked)} />
+        <input type="checkbox" className="h-4 w-4 shrink-0 accent-[var(--m-ink)]" checked={vald} onChange={(e) => satt(k, e.target.checked)} />
         <span className="truncate">{k.namn}</span>
         <span className="m-dam truncate">{k.ort}</span>
       </label>

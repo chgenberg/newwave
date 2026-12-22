@@ -80,6 +80,7 @@ export function BolagetsProdukter({ rader }: { rader: { sku: string; namn: strin
             <label className="m-rad m-rad-klick grid-cols-[20px_48px_minmax(0,1fr)]">
               <input
                 type="checkbox"
+                className="h-4 w-4 shrink-0 accent-[var(--m-ink)]"
                 checked={pa.has(r.sku)}
                 onChange={(e) => {
                   setSvar(null);

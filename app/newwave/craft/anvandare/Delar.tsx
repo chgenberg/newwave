@@ -286,7 +286,7 @@ export function KundRuta({ kund, personer }: { kund?: KundRad; personer: { id: s
               {passar.map((p) => (
                 <li key={p.id}>
                   <label className="m-rad m-rad-klick min-h-[48px] grid-cols-[20px_minmax(0,1fr)]">
-                    <input type="checkbox" name="person" value={p.id} defaultChecked={kund?.anvandare.includes(p.id)} />
+                    <input type="checkbox" className="h-4 w-4 shrink-0 accent-[var(--m-ink)]" name="person" value={p.id} defaultChecked={kund?.anvandare.includes(p.id)} />
                     <span className="truncate">{p.namn}</span>
                   </label>
                 </li>
