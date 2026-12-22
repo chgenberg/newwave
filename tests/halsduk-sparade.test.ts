@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 import JSZip from "jszip";
+import sharp from "sharp";
 import { PATCH as andra, DELETE as taBort, GET as oppna } from "@/app/api/v1/craft/halsdukar/[id]/route";
 import { GET as bild } from "@/app/api/v1/craft/halsdukar/[id]/bild/[sida]/route";
 import { POST as koppla } from "@/app/api/v1/craft/halsdukar/[id]/koppla/route";
@@ -12,17 +13,21 @@ import { GET as stickfiler } from "@/app/api/v1/craft/halsdukar/[id]/stickfiler/
 import { GET as lista, POST as spara } from "@/app/api/v1/craft/halsdukar/route";
 import { POST as publicera } from "@/app/api/v1/craft/designs/[id]/publish/route";
 import { POST as nyVersion } from "@/app/api/v1/craft/designs/[id]/version/route";
+import { POST as laggTill } from "@/app/api/v1/craft/products/route";
 import { POST as forhandsvisa } from "@/app/api/v1/craft/preview/route";
 import { POST as agentensPaket } from "@/app/api/v1/scarf/agent/package/route";
 import { POST as generatornsPaket } from "@/app/api/v1/scarf/export/route";
 import { sattHalsduken } from "@/lib/halsduk/lage";
 import type { SparadRad } from "@/lib/halsduk/lager";
+import { packa } from "@/lib/halsduk/sparad";
 import { pocClub, type ProductSpec, produktionsfiler, readSpec } from "@/lib/poc/build";
 import { SCARF_SKU } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { insertDesign } from "@/lib/poc/store";
 import { exportDel, exporten, startaExport, taBortExport, vantaExporter } from "@/lib/koppling/export";
-import { radera } from "@/lib/radering";
+import { radera, raderingsplan } from "@/lib/radering";
 import { CELLS, SCARF } from "@/lib/scarf";
+import { loadFile, saveFile } from "@/lib/store";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -60,6 +65,13 @@ const maskor = (bred = 40) => {
 };
 const SIDA = { template: "klassisk", bg: 0, ink: 1, accent: 2, line1: "AIK FRIIDROTT", line2: "SEDAN 1891", number: "", roster: "", strokes: [], crest: true };
 const studio = (rutor = maskor()) => ({ sort: "studio", klubb: `reg:${KLUBB}`, palette: PALETT, rutor, framsida: "AIK FRIIDROTT / SEDAN 1891", baksida: "AIK / SOLNA", utkast: { v: 1, font: "block", front: SIDA, back: SIDA, portraitColor: false, portraitUrl: "/demo/portrait.jpg" } });
+
+/** En maska breda rutor: fler lösa trådar och ensamma maskor än stickeriet godkänner. */
+const prickig = () => {
+  const m = Buffer.from(maskor(), "base64");
+  for (let i = 0; i < m.length; i++) if (Math.floor(i / SCARF.needles) > 100 && Math.floor(i / SCARF.needles) < 1000) m[i] = ((i % SCARF.needles) + Math.floor(i / SCARF.needles)) % 3;
+  return m.toString("base64");
+};
 
 let admin = "";
 before(async () => {
@@ -198,10 +210,7 @@ test("en annan klubb än halsdukens syns i förhandsvisningen, och en halsduk tr
 
 test("en halsduk som inte går att sticka sparas med skälet och går inte att lägga i flödet", async (t) => {
   if (!(await finns())) return t.skip("klubben finns inte här");
-  // Två maskor breda rutor: fler lösa trådar och ensamma maskor än stickeriet godkänner.
-  const m = Buffer.from(maskor(), "base64");
-  for (let i = 0; i < m.length; i++) if (Math.floor(i / SCARF.needles) > 100 && Math.floor(i / SCARF.needles) < 1000) m[i] = ((i % SCARF.needles) + Math.floor(i / SCARF.needles)) % 3;
-  const h = await nyHalsduk(studio(m.toString("base64")), "Prickig");
+  const h = await nyHalsduk(studio(prickig()), "Prickig");
   assert.equal(h.rapport?.ok, false);
   assert.ok(h.rapport?.skal);
   const r = await koppla(req(admin, "POST", {}), med({ id: h.id }));
@@ -212,6 +221,26 @@ test("en halsduk som inte går att sticka sparas med skälet och går inte att l
   const liten = await nyHalsduk({ ...studio(), minTextMm: 9 }, "Små bokstäver");
   assert.equal(liten.rapport?.ok, false);
   assert.match(liten.rapport?.skal ?? "", /15 mm/);
+});
+
+test("en halsduk som inte går att sticka stoppas i förhandsvisningen, vid publiceringen och i shoppen, och går inte att häva", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  // En design som gjordes innan stickeriets regler skärptes: den går förbi `koppla`, men aldrig förbi kontrollen i flödet.
+  const halsduken = { sort: "studio" as const, klubb: `reg:${KLUBB}`, palette: PALETT, framsida: "PRICKAR", baksida: "PRICKAR" };
+  const design = await insertDesign({ name: "Prickig", source: { type: "fil", artUrl: "data:image/png;base64,iVBORw0KGgo=", halsduk: { ...halsduken, rutor: packa(Buffer.from(prickig(), "base64")) } }, companyId: "craft" });
+  const { items } = (await (await forhandsvisa(req(admin, "POST", { designId: design.id, clubIds: [KLUBB], skus: [SCARF_SKU] }))).json()) as { items: { review: { besked: string; skal?: string; regel?: boolean } }[] };
+  assert.deepEqual([items[0].review.besked, items[0].review.regel], ["stoppad", true]);
+  assert.match(items[0].review.skal ?? "", /\p{L}+.*\. ./u, "kontrollens egna ord, inte att något gick fel");
+  assert.doesNotMatch(items[0].review.skal ?? "", /gick inte att sticka/);
+  for (const extra of [{}, { havStopp: { stopp: [{ sku: SCARF_SKU, farg: "#000000", yta: "Halsduken", klubb: KLUBB }], motivering: "Vi stickar den ändå" } }]) {
+    const r = await publicera(req(admin, "POST", { clubIds: [KLUBB], skus: [SCARF_SKU], ...extra }), med({ id: design.id }));
+    const svar = (await r.json()) as { published: number; stoppade: { yta: string; besked: string; skal?: string }[] };
+    assert.deepEqual([r.status, svar.published, svar.stoppade.map((s) => [s.yta, s.besked, s.skal])], [200, 0, [["Halsduken", "stoppad", items[0].review.skal]]]);
+  }
+  const i = await laggTill(req(admin, "POST", { clubId: KLUBB, designId: design.id, sku: SCARF_SKU }));
+  assert.equal(i.status, 409);
+  assert.match(((await i.json()) as { error: string }).error, /^Halsduken går inte att sticka\. ./);
+  assert.equal((await query("SELECT 1 FROM club_products")).length, 0);
 });
 
 test("saknas halsdukens foto stickas inget annat ansikte: den sparas inte", async (t) => {
@@ -270,12 +299,45 @@ test("exporten av bolaget har de sparade halsdukarna med stickfilerna", async (t
   }
 });
 
-test("raderas klubbens uppgifter försvinner dess sparade halsdukar, men inte de andra klubbarnas", async (t) => {
+test("raderas klubbens uppgifter försvinner dess sparade halsdukar, designerna och fotona, men inte de andras", async (t) => {
   if (!(await finns())) return t.skip("klubben finns inte här");
-  await nyHalsduk(agent());
-  await nyHalsduk({ ...studio(), klubb: "asa-if" }, "Åsa");
-  await radera("craft", { typ: "klubb", clubId: KLUBB }, { id: "u1", namn: "Anna" });
+  const bild = await sharp({ create: { width: 400, height: 500, channels: 3, background: "#7A6A5A" } }).jpeg().toBuffer();
+  const [eget, delat] = await Promise.all([saveFile(bild, "jpg"), saveFile(bild, "jpg")]);
+  const ansikte = (fil: string) => agent({ recipe: "portratt" }, { photoFile: fil });
+  const h = await nyHalsduk(ansikte(eget.id), "Porträttet");
+  await nyHalsduk(ansikte(delat.id), "Delat");
+  await nyHalsduk({ ...ansikte(delat.id), klubb: "asa-if" }, "Åsa");
+  // Klubbens halsduk är lagd i flödet men inte publicerad: då har designen bara halsduken att vara till för.
+  const [d] = await query<{ id: string }>("INSERT INTO designs (id, name, source, company_id) SELECT 'dsg-portratt', namn, jsonb_build_object('type', 'fil', 'artUrl', '', 'halsduk', data), 'craft' FROM halsdukar WHERE id = $1 RETURNING id", [h.id]);
+  assert.ok(d);
+  const omfang = { typ: "klubb", clubId: KLUBB } as const;
+  const plan = await raderingsplan("craft", omfang);
+  assert.deepEqual([plan.produkter, plan.halsdukar, plan.halsduksdesigner], [0, 2, 1], "torrkörningen säger det innan");
+  assert.equal((await query("SELECT 1 FROM halsdukar")).length, 3);
+  await radera("craft", omfang, { id: "u1", namn: "Anna" });
   assert.deepEqual((await query<{ namn: string }>("SELECT namn FROM halsdukar")).map((r) => r.namn), ["Åsa"]);
+  assert.equal((await query("SELECT 1 FROM designs")).length, 0);
+  assert.deepEqual([await loadFile(eget.id), Boolean(await loadFile(delat.id))], [null, true], "fotot som en annan klubbs halsduk bär står kvar");
   await radera("craft", { typ: "allt" }, { id: "u1", namn: "Anna" });
   assert.equal((await query("SELECT 1 FROM halsdukar")).length, 0);
+  assert.equal(await loadFile(delat.id), null);
+});
+
+test("en halsduk som säljs i en order står kvar med sitt foto när klubbens uppgifter raderas", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  await nyHalsduk(agent());
+  const h = await nyHalsduk(agent(), "I ordern");
+  const { designId } = (await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string };
+  await publiceraDesign(designId);
+  const p = await produkten();
+  await query("INSERT INTO orders (id, number, channel, club_id, customer, total_sek, status, token, company_id) VALUES ('ord-hd', 'IS-HD', 'test', $1, '{}', 1, 'skickad', 't', 'craft')", [KLUBB]);
+  await query("INSERT INTO order_lines (id, order_id, pos, club_product_id, sku, kind, title, qty, unit_sek) VALUES ('ln-hd', 'ord-hd', 0, $1, $2, 'halsduk', 'X', 1, 1)", [p.id, SCARF_SKU]);
+  try {
+    const plan = await radera("craft", { typ: "klubb", clubId: KLUBB }, { id: "u1", namn: "Anna" });
+    assert.deepEqual([plan.produkter, plan.kvar.iOrder, plan.halsdukar, plan.halsduksdesigner], [0, 1, 2, undefined]);
+    assert.deepEqual([(await query("SELECT 1 FROM designs")).length, (await query("SELECT 1 FROM club_products")).length], [1, 1]);
+    assert.ok((await produktensBmp()).length, "stickfilen går fortfarande att göra");
+  } finally {
+    await query("DELETE FROM orders WHERE id = 'ord-hd'");
+  }
 });

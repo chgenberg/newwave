@@ -7,6 +7,7 @@ import { getDesign, insertDesign } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
 import { nyVersion } from "@/lib/poc/versioner";
 import { CELLS } from "@/lib/scarf";
+import { deleteFile } from "@/lib/store";
 import { type AgentHalsduk, AgentSchema, klubbensNamn, packa, saknadeFiler, type SparadHalsduk, StudioSchema } from "./sparad";
 
 /**
@@ -220,7 +221,52 @@ function utanUtkast(h: SparadHalsduk): SparadHalsduk {
   return rest;
 }
 
-/** Klubbens sparade halsdukar, vid en radering av klubbens uppgifter; utan klubb alla bolagets. */
-export async function raderaHalsdukar(bolag: string, klubb: string | null, db?: Db): Promise<number> {
-  return (await query("DELETE FROM halsdukar WHERE company_id = $1 AND ($2::text[] IS NULL OR klubb = ANY($2)) RETURNING id", [bolag, klubb ? [klubb, `reg:${klubb}`] : null], db)).length;
+const klubbens = (klubb: string | null) => (klubb ? [klubb, `reg:${klubb}`] : null);
+
+/** Fotot, namnteckningarna och motivet som laddats upp till en halsduk i agenten. */
+const uppladdat = (h: unknown): string[] => {
+  const { photoFile, signFile, artFile } = (h ?? {}) as { photoFile?: string | null; signFile?: string | null; artFile?: string | null };
+  return [photoFile, signFile, artFile].filter((f): f is string => Boolean(f));
+};
+
+/**
+ * Det en radering av klubbens uppgifter tar bort av halsdukarna, utan klubb alla bolagets: de sparade halsdukarna, och
+ * klubbens designer som är gjorda av en halsduk och som inga kvarvarande produkter (`utom` räknas bort) eller inget
+ * material behöver.
+ */
+export async function halsdukarAttRadera(bolag: string, klubb: string | null, utom: string[], db?: Db): Promise<{ halsdukar: string[]; designer: string[] }> {
+  const [h, d] = await Promise.all([
+    query<{ id: string }>("SELECT id FROM halsdukar WHERE company_id = $1 AND ($2::text[] IS NULL OR klubb = ANY($2))", [bolag, klubbens(klubb)], db),
+    klubb
+      ? query<{ id: string }>(
+          `SELECT id FROM designs d WHERE company_id = $1 AND source->'halsduk'->>'klubb' = ANY($2)
+             AND NOT EXISTS (SELECT 1 FROM club_products p WHERE p.design_id = d.id AND NOT (p.id = ANY($3)))
+             AND NOT EXISTS (SELECT 1 FROM poc_content_drafts u WHERE u.design_id = d.id AND u.club_id <> $4)`,
+          [bolag, klubbens(klubb), utom, klubb],
+          db,
+        )
+      : [],
+  ]);
+  return { halsdukar: h.map((r) => r.id), designer: d.map((r) => r.id) };
+}
+
+/** Tar bort halsdukarna ur listan, och ger deras uppladdade filer tillsammans med designernas och produkternas. */
+export async function raderaHalsdukar(ids: { halsdukar: string[]; designer: string[]; produkter: string[] }, db: Db): Promise<string[]> {
+  const design = await query<{ h: unknown }>("SELECT source->'halsduk' AS h FROM designs WHERE id = ANY($1) AND source ? 'halsduk'", [ids.designer], db);
+  const produkt = await query<{ h: unknown }>("SELECT spec->'pattern'->'halsduk' AS h FROM club_products WHERE id = ANY($1) AND kind = 'halsduk'", [ids.produkter], db);
+  const sparade = await query<{ h: unknown }>("DELETE FROM halsdukar WHERE id = ANY($1) RETURNING data AS h", [ids.halsdukar], db);
+  return [...new Set([...design, ...produkt, ...sparade].flatMap((r) => uppladdat(r.h)))];
+}
+
+/** Tar bort filerna från disken, utom dem som en annan halsduk, design eller produkt fortfarande bär. */
+export async function raderaHalsduksfiler(filer: string[]): Promise<void> {
+  for (const f of filer) {
+    const bars = await query(
+      `SELECT 1 FROM halsdukar WHERE strpos(data::text, $1) > 0
+       UNION ALL SELECT 1 FROM designs WHERE source ? 'halsduk' AND strpos((source->'halsduk')::text, $1) > 0
+       UNION ALL SELECT 1 FROM club_products WHERE kind = 'halsduk' AND strpos((spec->'pattern')::text, $1) > 0 LIMIT 1`,
+      [f],
+    );
+    if (!bars.length) await deleteFile(f).catch(() => false);
+  }
 }

@@ -11,7 +11,7 @@ import { type Kanal, kanalensProdukter } from "@/lib/koppling/kanaler";
 import { larma, larmKlart } from "@/lib/koppling/larm";
 import { kanPersonifieras, kontrolleraPersonlig, rensaPersonlig } from "./personlig";
 import { customerRemoved } from "./privacy";
-import { textStopp } from "@/lib/halsduk/ord";
+import { ORD_FEL, textStopp } from "@/lib/halsduk/ord";
 import { textPaRad } from "@/lib/halsduk/text";
 import { personligText, rensaNamnNummer } from "@/lib/namn/regler";
 import { produkternasNamnval, provaNamn } from "@/lib/namn/val";
@@ -279,7 +279,7 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
     const k = await kontrolleraPersonlig(produkt, l.personlig);
     if (!k.ok) issues.push({ path: `lines.${i}.personlig`, message: k.fel });
   }
-  if (issues.length) throw new PocError(lines.some((l, i) => l.kind === "halsduk" && issues.some((x) => x.path === `lines.${i}.personlig`)) ? (lines.some((l, i) => l.personlig?.text && issues.some((x) => x.path === `lines.${i}.personlig`)) ? "Texten går inte att sticka" : "Namnet går inte att sticka") : "Namnet går inte att trycka", 400, issues);
+  if (issues.length) throw new PocError(personligtFel(lines, issues), 400, issues);
   // En order hör till ett bolag: produkterna får inte komma från olika bolags designer.
   const bolagen = await query<{ company_id: string }>("SELECT DISTINCT company_id FROM designs WHERE id = ANY($1)", [[...new Set([...products.values()].map((p) => p.designId))]]);
   if (bolagen.length !== 1) throw new PocError("Ordern blandar produkter från olika bolag. Lägg en order per bolag.", 400);
@@ -343,6 +343,17 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
   const order = (await getOrderView(id, null))!;
   console.log("poc/orders", order.number, order.clubId, ref ?? "-", `${order.totalSek} kr`, `${order.lines.length} rader`);
   return { order, token, existing: false };
+}
+
+/**
+ * Rubriken över felen i namnen och texterna. Ett spärrat ord säger bara att texten inte kan användas – inte att den
+ * inte går att sticka eller trycka, som vore fel.
+ */
+function personligtFel(lines: OrderLine[], issues: { path: string; message: string }[]): string {
+  if (issues.every((i) => i.message === ORD_FEL)) return ORD_FEL.replace(/\.$/, "");
+  const med = lines.filter((_, i) => issues.some((x) => x.path === `lines.${i}.personlig` && x.message !== ORD_FEL));
+  if (!med.some((l) => l.kind === "halsduk")) return "Namnet går inte att trycka";
+  return med.some((l) => l.personlig?.text) ? "Texten går inte att sticka" : "Namnet går inte att sticka";
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -526,9 +537,16 @@ export async function cancelOrder(id: string, bolag: Bolag, reason?: string, o: 
 
 // ── Produktionsfilerna (del B bygger dem) ───────────────────────────────────
 
+/**
+ * Är jobbets filer borttagna med kundens uppgifter (lib/poc/privacy.ts)? Namnet på halsduken eller plagget är borta, så
+ * filerna går inte att bygga om: de skulle se riktiga ut men sakna namnet.
+ */
+export const filernaBorttagna = (job: Pick<JobView, "files" | "customer">) => !job.files.length && customerRemoved(job.customer);
+
 /** Bygger jobbets produktionsfiler ur klubbprodukternas specifikation, med del B:s `jobFiles`. Den laddas först när
  * filerna behövs, så att kassan och köerna slipper bildmotorerna. */
 export async function buildJobFiles(job: JobView): Promise<BuiltFile[]> {
+  if (filernaBorttagna(job)) throw new PocError("Filerna är borttagna med kundens uppgifter", 410);
   const { jobFiles } = await import("./build");
   const products = await listClubProducts({ ids: [...new Set(job.lines.map((l) => l.clubProductId))], bolag: null });
   const files = await jobFiles(job, job.lines, products);
@@ -570,7 +588,7 @@ export async function byggFilernaIgen(orderId: string, bolag: Bolag): Promise<{ 
 /** Fyller i jobbets fillista om den är tom eller ofullständig. */
 export async function ensureJobFiles(jobId: string): Promise<JobView | null> {
   const job = await getJob(jobId);
-  if (!job) return job;
+  if (!job || filernaBorttagna(job)) return job;
   // En lista som saknar filer, för att de inte gick att bygga förra gången, görs om.
   const trasig = job.files.length > 0 && (await trasigaFiler([jobId])).length > 0;
   if (job.files.length && !trasig) return job;

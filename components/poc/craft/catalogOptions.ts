@@ -22,12 +22,13 @@ import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
  * ingen bildgranskning. `bolag`: bara produkterna bolaget har valt (lib/bolag/produkter.ts).
  *
  * Bolagets egna produkter (lib/egna) följer med för `bolag`, eller för `egna` när avvalen inte ska gälla; andra bolags
- * egna produkter visas aldrig.
+ * egna produkter visas aldrig. Halsduken följer samma bolag: prislistorna läser med `egna`, och har den när bolaget har
+ * slagit på den.
  */
 export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; bolag?: string; egna?: string } = {}): Promise<ProductOption[]> {
   const bort = opts.bolag ? await avvaldaProdukter(opts.bolag) : new Set<string>();
   const egnas = opts.egna ?? opts.bolag;
-  const lage = await flodeslage(opts.bolag);
+  const lage = await flodeslage(egnas);
   const all = pocCatalog().filter((p) => !bort.has(p.sku) && (p.source !== "egen" || p.bolag === egnas));
   const nwgFinns = all.some((p) => {
     const b = baseProduct(p);

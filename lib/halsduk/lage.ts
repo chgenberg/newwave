@@ -1,3 +1,4 @@
+import { pocCatalog } from "@/lib/poc/catalog";
 import { type Db, query } from "@/lib/poc/db";
 import { BARA_API_PLAGG, type Flodeslage } from "@/lib/poc/urval";
 
@@ -23,7 +24,12 @@ export async function flodeslage(companyId: string | null | undefined): Promise<
   return { halsduk: await halsdukenPa(companyId).catch(() => false) };
 }
 
+/** Påslagen är den också valbar: ett äldre avval bland bolagets produkter (lib/bolag/produkter.ts) skulle annars dölja den. */
 export async function sattHalsduken(companyId: string, pa: boolean, av: string, db?: Db) {
+  if (pa) {
+    const skus = pocCatalog().filter((p) => p.kind === "halsduk" && p.source !== "egen").map((p) => p.sku);
+    await query("UPDATE bolag_produkter SET valbar = true, satt_av = $3, satt_at = now() WHERE company_id = $1 AND sku = ANY($2) AND NOT valbar", [companyId, skus, av], db);
+  }
   await query(
     `INSERT INTO halsduk_val (company_id, i_flodet, satt_av) VALUES ($1, $2, $3)
      ON CONFLICT (company_id) DO UPDATE SET i_flodet = EXCLUDED.i_flodet, satt_av = EXCLUDED.satt_av, satt_at = now()`,

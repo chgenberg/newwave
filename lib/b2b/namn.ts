@@ -47,6 +47,11 @@ export async function provaNamnen(companyId: string, clubId: string, rader: Ifyl
       ut.set(nyckel, await provaHalsduken(p, r, companyId));
       continue;
     }
+    if (p.kind === "halsduk") {
+      // Av för bolaget, eller en halsduk vars nivå eller mönster inte har plats för kundens rader.
+      ut.set(nyckel, { ok: false, fel: "Halsduken kan inte få namn eller egen text." });
+      continue;
+    }
     if (r.text?.trim()) {
       ut.set(nyckel, { ok: false, fel: "Egen text finns på halsduken, inte på plagget." });
       continue;

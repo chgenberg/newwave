@@ -8,13 +8,16 @@ import { GET as forhandsbild } from "@/app/api/v1/halsduk/personlig/route";
 import { GET as status, POST as lagg } from "@/app/api/v1/orders/route";
 import { GET as allaFiler } from "@/app/api/v1/producers/[producer]/jobs/[id]/files/route";
 import { GET as enFil } from "@/app/api/v1/producers/[producer]/jobs/[id]/files/[name]/route";
+import { GET as ettJobb } from "@/app/api/v1/producers/[producer]/jobs/[id]/route";
 import { GET as kon } from "@/app/api/v1/producers/[producer]/jobs/route";
 import { POST as rapportera } from "@/app/api/v1/producers/[producer]/jobs/[id]/status/route";
+import { queueView } from "@/components/poc/producer/data";
 import { namnzip } from "@/lib/b2b/namn";
 import { orderExcel } from "@/lib/b2b/excel";
 import { tillFlodet } from "@/lib/b2b/flode";
 import { bekrafta, hamtaOrder, sortiment, sparaUtkast } from "@/lib/b2b/order";
 import { sattHalsduken } from "@/lib/halsduk/lage";
+import { sattVal, sparaNiva } from "@/lib/halsduk/paket";
 import { ORD_FEL, sparaOrd, sparratOrd } from "@/lib/halsduk/ord";
 import { rensaText } from "@/lib/halsduk/text";
 import { skapaKanal } from "@/lib/koppling/kanaler";
@@ -48,7 +51,7 @@ before(async () => {
   if (await pocClub(KLUBB)) await clubProductDrafts({ id: "varm", name: "Varm", source: { type: "ordmall", template: "kapsel" }, createdAt: "" }, [KLUBB], [SCARF_SKU]);
 });
 beforeEach(async () => {
-  await query("TRUNCATE designs, club_products, orders, order_lines, production_jobs, order_events, hub_outbox, kanaler, sparrade_ord, halsduk_val, b2b_orders, b2b_order_lines CASCADE");
+  await query("TRUNCATE designs, club_products, orders, order_lines, production_jobs, order_events, hub_outbox, kanaler, sparrade_ord, halsduk_val, halsduk_nivaer, b2b_orders, b2b_order_lines CASCADE");
   await tomKonton();
 });
 after(async () => {
@@ -129,7 +132,7 @@ test("spärrade ord: hela ord utan hänsyn till versaler och accenter, bara i bo
   await sparaOrd("merch-mechanics", "ELLA", "u1");
   await createOrder(order(p.id, { namn: "Ella" }, "S-1"));
   await sparaOrd("craft", "rivalen\nstora rival", "u1");
-  const fel = (e: PocError) => e.status === 400 && e.issues?.[0].message === ORD_FEL && !/rival/i.test(JSON.stringify(e.issues) + e.message);
+  const fel = (e: PocError) => e.status === 400 && e.message === "Texten kan inte användas" && e.issues?.[0].message === ORD_FEL && !/rival/i.test(JSON.stringify(e.issues) + e.message);
   for (const personlig of [{ namn: "Rivalén" }, { text: "Heja RIVALEN!" }, { text: "Stora\nRival" }]) await assert.rejects(createOrder(order(p.id, personlig)), fel);
   // En order som redan finns läses som förut också när ordet spärrats efteråt.
   assert.deepEqual([(await createOrder(order(p.id, { text: "Heja\nRivalen" }, "S-0"))).existing, ok.existing], [true, false]);
@@ -141,12 +144,30 @@ test("spärrade ord: hela ord utan hänsyn till versaler och accenter, bara i bo
   assert.equal((await query("SELECT 1 FROM b2b_orders")).length, 0);
 });
 
+test("en nivå utan kundens rader: köprutan, kanalens flöde, ordern och beställningen säger alla nej", async (t) => {
+  if (!(await finns())) return t.skip("halsduken eller klubben finns inte här");
+  await sattHalsduken("craft", true, "u1");
+  const n = (await sparaNiva("craft", { namn: "Bas", ingar: ["wordmark"], paket: [] }, "u1")) as { id: string };
+  assert.deepEqual(await sattVal("craft", { paket: null, niva: n.id }, "u1"), { ok: true });
+  const p = await halsduk();
+  const { kanal } = await skapaKanal("craft", "flode", { namn: "Klubbshoppen", designer: [p.designId] }, "Elin");
+  const [produkt] = (await kanalensFlode(kanal, "http://localhost")).products;
+  assert.deepEqual([produkt.personalizable, produkt.personalization], [false, undefined], "shoppen lovar inget som ordern nekar");
+  await assert.rejects(createOrder(order(p.id, { namn: "Ella" })), (e: PocError) => e.status === 400 && /personifiera/.test(JSON.stringify(e.issues)));
+  assert.equal((await visa({ cp: p.id, namn: "Ella" }, { "x-api-key": "butikens-nyckel-i-testet" })).status, 400);
+  assert.equal((await sortiment("craft", KLUBB)).find((x) => x.clubProductId === p.id)?.personlig, undefined);
+  await assert.rejects(sparaUtkast({ companyId: "craft", clubId: KLUBB, kanal: "personal", anvandare: "u1", rader: [{ clubProductId: p.id, qty: 1, text: "Heja" }] }), /Halsduken kan inte få namn/);
+  // Nivån bestämmer när halsduken görs: tas valet bort gäller det nya halsdukar, inte den som redan säljs.
+  await sattVal("craft", { paket: null, niva: null }, "u1");
+  assert.equal((await kanalensFlode(kanal, "http://localhost")).products[0].personalizable, false);
+});
+
 test("från kanalens order till stickeriets filer: ett eget stickunderlag per personlig rad, och status tillbaka", async (t) => {
   if (!(await finns())) return t.skip("halsduken eller klubben finns inte här");
   const p = await halsduk();
   const { kanal, nyckel } = await skapaKanal("craft", "flode", { namn: "Klubbshoppen", designer: [p.designId] }, "Elin");
   const [produkt] = (await kanalensFlode(kanal, "http://localhost")).products;
-  assert.deepEqual(produkt.personalization, { name: true, number: true, text: true });
+  assert.deepEqual([produkt.personalizable, produkt.personalization], [true, { name: true, number: true, text: true }]);
   const h = { "x-api-key": nyckel!, "content-type": "application/json" };
   const kropp = { clubId: KLUBB, externalRef: "W-1", customer: KUND, lines: [{ clubProductId: p.id, qty: 1, personlig: { namn: "Ella", nummer: "7" } }, { clubProductId: p.id, qty: 2, personlig: { text: "Grattis\nFarmor" } }, { clubProductId: p.id, qty: 5 }] };
   const svar = await lagg(new Request("http://localhost/api/v1/orders", { method: "POST", headers: h, body: JSON.stringify(kropp) }));
@@ -195,12 +216,19 @@ test("från kanalens order till stickeriets filer: ett eget stickunderlag per pe
 
   // När kundens uppgifter tas bort är texten borta ur ordern och ur händelserna, och jobbet står kvar.
   await query("INSERT INTO order_events (order_id, actor, text) VALUES ($1, 'affärssystem', $2)", [o.id, `Fil 07 i ${o.number}: GRATTIS / FARMOR och ELLA 7, inte ELLA 70`]);
+  await query("UPDATE production_jobs SET note = 'Garnet gick av på ELLA 7' WHERE id = $1", [jobb[0].id]);
   await purgeCustomer(KUND.email);
   const [handelse] = await query<{ text: string }>("SELECT text FROM order_events WHERE text LIKE 'Fil 07%'");
   assert.equal(handelse.text.replace("ELLA 70", "NÅGON 70"), `Fil 07 i ${o.number}: [borttaget] och [borttaget], inte NÅGON 70`, "bara hela namn och texter tas bort");
   await query("DELETE FROM order_events WHERE text LIKE 'Fil 07%'");
   const spar = JSON.stringify([await query("SELECT * FROM orders"), await query("SELECT * FROM order_lines"), await query("SELECT * FROM production_jobs"), await query("SELECT * FROM order_events"), await query("SELECT * FROM hub_outbox"), await query("SELECT * FROM larm")]);
-  assert.ok(!/FARMOR|ELLA|farmor/.test(spar), "namnet och texten är borta ur ordern, fillistan, händelserna och utkorgen");
+  assert.ok(!/FARMOR|ELLA|farmor/.test(spar), "namnet och texten är borta ur ordern, fillistan, händelserna, anteckningarna och utkorgen");
+  // Filerna byggs inte om utan kundens namn: då skulle de se riktiga ut men vara fel. Kön och API:et säger att de är borta.
+  const { job } = (await (await ettJobb(new Request("http://localhost/x", { headers: s }), ctx({}))).json()) as { job: { files: unknown[] } };
+  assert.deepEqual(job.files, []);
+  await queueView("stickeri");
+  assert.deepEqual((await query<{ files: unknown[] }>("SELECT files FROM production_jobs"))[0].files, []);
+  for (const r of [await allaFiler(new Request("http://localhost/x", { headers: s }), ctx({})), await enFil(new Request("http://localhost/x", { headers: s }), ctx({ name: bmp[0] }))]) assert.deepEqual([r.status, await r.json()], [410, { error: "Filerna är borttagna med kundens uppgifter" }]);
 });
 
 test("beställningen: texter i lagets lista, ett stickpaket per rad, och av är som förut", async (t) => {
@@ -209,7 +237,7 @@ test("beställningen: texter i lagets lista, ett stickpaket per rad, och av är 
   const falt = async () => (await sortiment("craft", KLUBB)).find((x) => x.clubProductId === p.id)?.personlig;
   assert.equal(await falt(), undefined, "av: beställningen har inga fält för halsduken");
   const o = { companyId: "craft", clubId: KLUBB, kanal: "personal" as const, anvandare: "u1", leverans: { namn: "AIK", adress: "Gatan 1", postnr: "111 22", ort: "Solna" } };
-  await assert.rejects(sparaUtkast({ ...o, rader: [{ clubProductId: p.id, qty: 1, text: "Heja" }] }));
+  for (const rad of [{ text: "Heja" }, { namn: "Ella" }]) await assert.rejects(sparaUtkast({ ...o, rader: [{ clubProductId: p.id, qty: 1, ...rad }] }), /Halsduken kan inte få namn eller egen text/);
   await sattHalsduken("craft", true, "u1");
   assert.deepEqual(await falt(), { namn: true, nummer: true, stickas: true });
   await assert.rejects(sparaUtkast({ ...o, rader: [{ clubProductId: p.id, qty: 1, text: "A".repeat(75) }] }), /mm/);

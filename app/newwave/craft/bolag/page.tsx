@@ -38,7 +38,8 @@ export default async function Bolaget() {
       <BolagetsPublicering rader={KANALER.map((k) => ({ kanal: k, namn: KANAL_NAMN[k], pa: kanaler[k] }))} />
       <BolagetsHalsduk pa={halsduk} alltid={!BARA_API_PLAGG} garn={garn} />
       <SparradeOrd ord={ord} />
-      <BolagetsProdukter rader={produkter.map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
+      {/* Stickeriets halsduk styrs av brytaren ovanför. Med byggflaggan är den en produkt bland de andra, som förut. */}
+      <BolagetsProdukter rader={produkter.filter((p) => !BARA_API_PLAGG || p.kind !== "halsduk" || p.egen).map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
       <Kort rubrik="Gemensamt för alla bolag">
         <ul>
           {GEMENSAMT.map((g) => (

@@ -15,6 +15,8 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] }
     (!a && omfang.typ !== "material") || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
     !a || plan.utkast ? n(plan.utkast, "materialutkast", "materialutkast") : null,
     !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
+    plan.halsdukar ? n(plan.halsdukar, "sparad halsduk", "sparade halsdukar") : null,
+    plan.halsduksdesigner ? n(plan.halsduksdesigner, "design av en halsduk", "designer av halsdukar") : null,
     a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
     a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
     a?.egna ? n(a.egna, "egen produkt", "egna produkter") : null,
@@ -63,7 +65,7 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
     }
   };
   const { tas, kvar } = plan ? redovisa(plan, omfang) : { tas: [], kvar: [] };
-  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.design && !(plan.allt && tas.length);
+  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.design && !plan.halsdukar && !plan.halsduksdesigner && !(plan.allt && tas.length);
   return (
     <div className="grid gap-3" data-radera={omfang.typ}>
       {!plan ? (

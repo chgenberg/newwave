@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { type PrisAndring, sparaPriser } from "./actions";
 import { minOk, type PrisFalt, prisOk, type PrisRad, PrisRader, tal } from "./PrisRader";
 
-/** `tomt`: det som gäller utan pris i listan, när det inte är New Wave som sätter det (bolagets egna produkter). */
+/** `tomt`: det som gäller utan pris i listan, när det inte är New Wave som sätter det (bolagets egna produkter och den stickade halsduken). */
 type Rad = PrisRad & { pris: number | null; minQty: number; tomt?: string };
 
 /** Prislistan: ett tomt pris betyder att New Wave sätter det. Bara ändrade rader sparas. */

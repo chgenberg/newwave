@@ -169,12 +169,12 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
     if (text !== e.text) await query("UPDATE order_events SET text = $2 WHERE id = $1", [e.id, text], db);
   }
   for (const j of jobs) {
-    const note = j.note == null ? null : scrub(j.note, re);
+    const note = j.note == null ? null : rensa(j.note);
     if (note !== j.note || j.tracking) await query("UPDATE production_jobs SET note = $2, tracking = NULL WHERE id = $1", [j.id, note], db);
   }
   const removed: RemovedCustomer = { name: REMOVED_NAME, email: "", removedAt: new Date().toISOString(), removedBy: by };
   // updated_at lämnas: den visar när ordern senast ändrades i flödet.
-  await query("UPDATE orders SET customer = $2, cancel_reason = $3 WHERE id = $1", [o.id, JSON.stringify(removed), o.cancel_reason == null ? null : scrub(o.cancel_reason, re)], db);
+  await query("UPDATE orders SET customer = $2, cancel_reason = $3 WHERE id = $1", [o.id, JSON.stringify(removed), o.cancel_reason == null ? null : rensa(o.cancel_reason)], db);
   // Namnet på halsduken eller plagget är också en personuppgift.
   await query("UPDATE order_lines SET personlig = NULL WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db);
   if (personliga.length) {

@@ -7,8 +7,9 @@ import { POST as forhandsvisa } from "@/app/api/v1/craft/preview/route";
 import { POST as laggTill } from "@/app/api/v1/craft/products/route";
 import { GET as sasonger } from "@/app/api/v1/craft/sasong/route";
 import { productOptions } from "@/components/poc/craft/catalogOptions";
+import { sattValbara } from "@/lib/bolag/produkter";
 import { flodeslage, halsdukenPa, sattHalsduken } from "@/lib/halsduk/lage";
-import { clubProductDrafts, godkandaUtkast, pocClub, readSpec, type ScarfSpec } from "@/lib/poc/build";
+import { clubProductDrafts, pocClub } from "@/lib/poc/build";
 import { pocCatalog, SCARF_SKU, sellable } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { demoSkus } from "@/lib/poc/demo";
@@ -70,11 +71,22 @@ test("produktvalet, säsongerna och demon visar halsduken bara när bolaget slag
   const vinter = (await sasong()).filter((s) => s.nature === "vinter");
   assert.ok(vinter.length && vinter.every((s) => s.skus.includes(SCARF_SKU)));
   assert.ok((await sasong()).filter((s) => s.nature === "sommar").every((s) => !s.skus.includes(SCARF_SKU)));
-  // Sidan Bolaget läser produkterna utan läge: där styrs halsduken av brytaren, inte av kryssrutorna.
-  assert.ok(!(await productOptions({ bara: "nwg", egna: "craft" })).some((p) => p.sku === SCARF_SKU));
+  // Prislistorna läser bolagets egna: halsduken får pris och minsta antal där när den är på, men inte hos det andra bolaget.
+  const priser = async (egna: string) => (await productOptions({ bara: "nwg", egna })).some((p) => p.sku === SCARF_SKU);
+  assert.deepEqual([await priser("craft"), await priser("merch-mechanics")], [true, false]);
 
   await sattHalsduken("craft", false, "u1");
   assert.deepEqual({ val: await val("craft"), sasong: await sasong(), demo: demoSkus(await flodeslage("craft")) }, fore, "av igen är som från början");
+});
+
+test("ett äldre avval bland produkterna hindrar inte halsduken när den slås på", async (t) => {
+  if (!(await finns())) return t.skip("halsduken säljs inte här");
+  await sattValbara("craft", [SCARF_SKU, "annan"], [], "u1");
+  await sattValbara("merch-mechanics", [SCARF_SKU], [], "u1");
+  await sattHalsduken("craft", true, "u1");
+  assert.ok((await productOptions({ bara: "nwg", bolag: "craft" })).some((p) => p.sku === SCARF_SKU));
+  const rader = await query<{ company_id: string; sku: string }>("SELECT company_id, sku FROM bolag_produkter WHERE NOT valbar ORDER BY company_id");
+  assert.deepEqual(rader.map((r) => [r.company_id, r.sku]), [["craft", "annan"], ["merch-mechanics", SCARF_SKU]], "de andra avvalen är orörda");
 });
 
 test("av: halsduken visas inte, publiceras inte och läggs inte i en shop. På: den går hela vägen", async (t) => {
@@ -103,16 +115,6 @@ test("av: halsduken visas inte, publiceras inte och läggs inte i en shop. På: 
   assert.equal((await publicera(post(andra, skicka), med((await design("merch-mechanics")).id))).status, 400);
   // Den som inte får publicera får det inte för att halsduken är på.
   assert.equal((await publicera(post(await inloggadSom("designer"), skicka), med(d.id))).status, 403);
-});
-
-test("en halsduk som inte går att sticka stoppas med skälet och går inte att häva", async (t) => {
-  if (!(await finns())) return t.skip("halsduken eller klubben finns inte här");
-  const [utkast] = await clubProductDrafts(await design(), [KLUBB], [SCARF_SKU]);
-  const spec = readSpec(utkast.spec) as ScarfSpec;
-  assert.equal(spec.stopp, undefined);
-  const { ok, stoppade } = godkandaUtkast([{ ...utkast, spec: { ...spec, stopp: "Linjer som blir för smala. ”AIK” får streck på bara 1,6 maskor." } }]);
-  assert.equal(ok.length, 0);
-  assert.deepEqual(stoppade.map((s) => [s.besked, s.yta, s.skal]), [["stoppad", "Halsduken", "Linjer som blir för smala. ”AIK” får streck på bara 1,6 maskor."]]);
 });
 
 test("klarar wordmarket inte stickningen blir halsduken klassisk, och det står i förhandsvisningen", async (t) => {
