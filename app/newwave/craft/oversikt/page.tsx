@@ -63,7 +63,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
     { href: "/newwave/craft/bestallningar?status=att_godkanna", namn: "Beställningar", rad: "Att godkänna", n: ordrar?.att_godkanna ?? 0 },
     { href: "/newwave/craft/oversikt/shoppar?lage=%C3%A5tg%C3%A4rd", namn: "Kräver åtgärd", rad: "Produkter som New Wave sagt nej till eller som har ändrats", n: shoppar.perLage["åtgärd"] },
     { href: "/newwave/craft/oversikt/shoppar?lage=godk%C3%A4nd", namn: "Godkända", rad: "Väntar på uppladdning till New Wave", n: shoppar.perLage["godkänd"] },
-    { href: "/newwave/craft/register?status=andrad", namn: "Ändrade klubbar", rad: "Klubbregistret", n: register?.perStatus.andrad ?? 0 },
+    { href: "/newwave/craft/register?status=andrad", namn: "Ändrade klubbar", rad: "Klubbregistret", n: far(vem, "register") ? (register?.perStatus.andrad ?? 0) : 0 },
   ].filter((v) => v.n > 0);
   const idag = new Date().toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" });
   const ord = ["Inget", "En sak", "Två saker", "Tre saker", "Fyra saker"];

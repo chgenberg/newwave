@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { aktivtBolag } from "@/lib/konto/bolag";
+import { behorigPersonal } from "@/lib/konto/atkomst";
+import { arPersonalMed } from "@/lib/konto/roller";
 import { isKategori, KATEGORI_NAMN, KATEGORIER, type Kategori } from "@/lib/oversikt/kategori";
 import { isShopLage, LAGE_NAMN, LAGEN, type ShopLage, shopOversikt } from "@/lib/oversikt/shoppar";
-import { requireRole } from "@/lib/poc/auth";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Shopparna · Next Wave" };
 
 const SIDA = "/newwave/craft/oversikt/shoppar";
 const PER_SIDA = 50;
+const RAD = "m-rad grid-cols-[minmax(0,1fr)_36px] gap-y-1 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px_130px_80px_36px]";
 const CLUB = /^[a-z0-9-]{1,80}$/;
 
 const MARKE: Record<ShopLage, string> = { utkast: "m-gra", godkänd: "m-bla", publicerad: "m-gron", avpublicerad: "m-orange", åtgärd: "m-rod" };
@@ -35,8 +36,11 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const q = en(p.q)?.slice(0, 80) || undefined;
   const sida = Math.max(1, Number(en(p.sida)) || 1);
   const har = new URLSearchParams(Object.entries({ lage, kategori: kat, klubb, q }).filter((e): e is [string, string] => Boolean(e[1])));
-  await requireRole("craft", `${SIDA}${har.size ? `?${har}` : ""}`);
-  const bolag = await aktivtBolag(SIDA);
+  // En översikt som de andra: läsaren ser den också, men bara personalen går vidare till klubbens shop.
+  const vem = await behorigPersonal("rapporter", `${SIDA}${har.size ? `?${har}` : ""}`);
+  const bolag = vem.companyId;
+  const oppna = arPersonalMed(vem.behorigheter);
+  const Rad = ({ klubb: k, children }: { klubb: string; children: React.ReactNode }) => (oppna ? <Link href={`/newwave/craft/shoppar?klubb=${k}`} className={`m-rad-klick ${RAD}`}>{children}</Link> : <div className={RAD}>{children}</div>);
   const o = await shopOversikt({ bolag, lage, kategori: kat, clubId: klubb, q, limit: PER_SIDA * sida });
 
   // Adressen med ett filter ändrat (och sidindelningen nollställd).
@@ -120,7 +124,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
           <ul>
             {o.rader.map((r) => (
               <li key={r.clubProductId}>
-                <Link href={`/newwave/craft/shoppar?klubb=${r.clubId}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px] gap-y-1 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px_130px_80px_36px]">
+                <Rad klubb={r.clubId}>
                   <span className="min-w-0 truncate font-semibold">{r.clubName}</span>
                   <span className="col-start-1 min-w-0 md:col-start-auto">
                     <span className="block truncate">{r.title}</span>
@@ -132,10 +136,12 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
                     <span className={`m-marke ${MARKE[r.lage]}`}>{LAGE_NAMN[r.lage]}</span>
                   </span>
                   <span className="m-dam hidden md:block">{datum(r.synkadAt)}</span>
-                  <span className="m-rund col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">
-                    <Pil />
-                  </span>
-                </Link>
+                  {oppna ? (
+                    <span className="m-rund col-start-2 row-start-1 justify-self-end md:col-start-auto md:row-start-auto">
+                      <Pil />
+                    </span>
+                  ) : null}
+                </Rad>
               </li>
             ))}
           </ul>
