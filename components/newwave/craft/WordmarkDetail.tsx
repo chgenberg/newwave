@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Kryss } from "@/components/newwave/mall/Ruta";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { artZone, maxCmIn, METHOD_INFO, methodsFor } from "@/lib/newwave/marking";
-import { type SocialKind, SMALL_PRINT_CM, type WordmarkSpec, wordmarkExportUrl, wordmarkSocialUrl, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { type SocialKind, SMALL_PRINT_CM, type WordmarkSpec, wordmarkExportUrl, wordmarkSocialUrl, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { isBackTemplate } from "@/lib/newwave/wordmark/templates";
 import type { LabClub } from "./WordmarkLab";
 
@@ -87,9 +87,9 @@ export function WordmarkDetail({ spec, name, club, onClose }: { spec: WordmarkSp
           <h3 className={rubrik}>Versioner</h3>
           <div className="grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-4">
             {[
-              { label: "Ljust plagg", bg: "bg-[var(--m-bild)]", src: wordmarkUrl(spec, club.id, "light", 800) },
-              { label: "Mörkt plagg", bg: "bg-[#1C1C1E]", src: wordmarkUrl(spec, club.id, "dark", 800) },
-              { label: `Litet tryck · ${SMALL_PRINT_CM} cm`, bg: "bg-[var(--m-bild)]", src: wordmarkUrl(spec, club.id, "light", 800, "png", SMALL_PRINT_CM) },
+              { label: "Ljust plagg", bg: "bg-[var(--m-bild)]", src: wordmarkUrlNu(spec, club.id, "light", 800) },
+              { label: "Mörkt plagg", bg: "bg-[#1C1C1E]", src: wordmarkUrlNu(spec, club.id, "dark", 800) },
+              { label: `Litet tryck · ${SMALL_PRINT_CM} cm`, bg: "bg-[var(--m-bild)]", src: wordmarkUrlNu(spec, club.id, "light", 800, "png", SMALL_PRINT_CM) },
               { label: "Klubbfärg", bg: "bg-[var(--m-bild)]", src: wordmarkSocialUrl(spec, club.id, "profil") },
             ].map((v) => (
               <figure key={v.label} className="min-w-0">

@@ -3,8 +3,9 @@ import path from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import { readAsset } from "@/lib/newwave/asset";
+import { arEgetMarke } from "@/lib/register/profil";
 import { CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
-import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { nwgFoto } from "@/lib/nwg/foto";
 import { sortiment } from "@/lib/nwg/sortiment";
 import type { Ruta } from "@/lib/nwg/types";
@@ -185,6 +186,7 @@ export async function importeraNwg(companyId: string, anvandare: string, opts: {
 export type Design = { wordmark?: string };
 
 async function marke(clubId: string, logo: string): Promise<Buffer | null> {
+  if (arEgetMarke(logo)) return readAsset(logo);
   for (const dir of ["logos-hd", "logos"]) {
     const f = await readFile(path.join(CLUBS_DIR, dir, `${clubId}.png`)).catch(() => null);
     if (f) return f;
@@ -216,13 +218,13 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
     } else if (y.motiv === "marke") {
       motiv[y.id] = await marke(clubId, club.logo);
       if (!motiv[y.id]) undantag.push("Klubbens märke saknas.");
-      else if (vektor?.k !== "godkand") undantag.push("Märket är inte omritat som vektor och kan bli otydligt i stora format.");
+      else if (vektor?.k !== "godkand" && !arEgetMarke(club.logo)) undantag.push("Märket är inte omritat som vektor och kan bli otydligt i stora format.");
     } else {
       if (!design.wordmark) {
         undantag.push("Ingen design är vald för wordmarket.");
         continue;
       }
-      motiv[y.id] = await readAsset(wordmarkUrl({ template: design.wordmark, icon: true, ornament: true }, clubId, y.mork ? "dark" : "light", 2400)).catch(() => null);
+      motiv[y.id] = await readAsset(wordmarkUrlNu({ template: design.wordmark, icon: true, ornament: true }, clubId, y.mork ? "dark" : "light", 2400)).catch(() => null);
       if (!motiv[y.id]) undantag.push("Wordmarket gick inte att rita för klubben.");
     }
   }

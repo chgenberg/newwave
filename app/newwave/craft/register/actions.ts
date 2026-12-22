@@ -2,12 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { behorig } from "@/lib/konto/atkomst";
+import { kan } from "@/lib/konto/roller";
 import { CLUB_ID } from "@/lib/newwave/clubRegistry";
-import { type Andring, avvisaKlubb, godkannKlubb, importeraCsv, isLand, isTyp, laggTillKlubb, sparaKlubb, sparaLogga } from "@/lib/register/klubbar";
+import { bolagetsKlubb } from "@/lib/register/granskning";
+import { type Andring, godkannKlubb, isLand, isTyp, laggTillKlubb, regKlubb, sparaKlubb, synkaRegister, vantarPaGranskning } from "@/lib/register/klubbar";
 
 const SIDA = "/newwave/craft/register";
+const UNDANTAG = `${SIDA}/undantag`;
 
-export type Svar = { ok: string } | { fel: string } | null;
+/** `id` är klubben som lades till: märket läggs till på den i nästa steg. */
+export type Svar = { ok: string; id?: string } | { fel: string } | null;
 
 const falt = (form: FormData, k: string) => (form.has(k) ? String(form.get(k) ?? "") : undefined);
 
@@ -33,59 +37,51 @@ function andring(form: FormData): Andring {
   };
 }
 
+/**
+ * Sparar klubbens uppgifter. Kräver behörigheten att ändra registret; ändringen väntar sedan på granskning. Märket
+ * laddas upp för sig (app/api/v1/register/[id]/marke), och godkännandet görs av granskaren (./granska).
+ */
 export async function spara(_prev: Svar, form: FormData): Promise<Svar> {
   const vem = await behorig("register", SIDA);
   const id = String(form.get("id") ?? "");
-  if (!CLUB_ID.test(id)) return { fel: "Okänd klubb." };
-  const k = await sparaKlubb(id, andring(form), vem.userId);
-  if (!k) return { fel: "Klubben finns inte." };
-  const logga = form.get("logga");
-  if (logga instanceof File && logga.size) {
-    if (form.get("ratt") !== "1") return { fel: "Bekräfta att klubben har gett er rätt att använda märket." };
-    if (!(await sparaLogga(id, Buffer.from(await logga.arrayBuffer()), logga.type, vem.userId))) return { fel: "Märket ska vara PNG, JPG, WEBP eller SVG, högst 4 MB." };
-  }
-  revalidatePath(SIDA);
+  if (!CLUB_ID.test(id) || !(await bolagetsKlubb(vem.companyId, id))) return { fel: "Klubben finns inte." };
+  const nu = await regKlubb(id);
+  if (!nu) return { fel: "Klubben finns inte." };
+  const a = andring(form);
+  if (a.namn !== undefined && !a.namn.trim()) return { fel: "Skriv ett namn." };
+  // Bara det som ändrats sparas: en godkänd klubb ska inte granskas om för att någon öppnat och sparat den.
+  const fore: Andring = { ...nu, typsnitt: nu.typsnitt ?? null };
+  const lika = (x: unknown, y: unknown) => JSON.stringify(x || null) === JSON.stringify(y || null);
+  const andrat = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== undefined && !lika(v, fore[k as keyof Andring]))) as Andring;
+  if (!Object.keys(andrat).length) return { ok: "Inget är ändrat." };
+  await sparaKlubb(id, andrat, vem.userId);
+  revalidatePath(SIDA, "layout");
   return { ok: "Sparat." };
 }
 
-export async function godkann(form: FormData): Promise<void> {
-  const vem = await behorig("register", SIDA);
-  const id = String(form.get("id") ?? "");
-  if (CLUB_ID.test(id)) await godkannKlubb(id, vem.userId);
-  revalidatePath(SIDA);
-}
-
-export async function avvisa(form: FormData): Promise<void> {
-  const vem = await behorig("register", SIDA);
-  const id = String(form.get("id") ?? "");
-  if (CLUB_ID.test(id)) await avvisaKlubb(id, vem.userId, String(form.get("skal") ?? ""));
-  revalidatePath(SIDA);
-}
-
+/** Lägger till en klubb, ett lag, ett förbund eller ett event i bolagets register. */
 export async function laggTill(_prev: Svar, form: FormData): Promise<Svar> {
   const vem = await behorig("register", SIDA);
   const a = andring(form);
   if (!a.namn?.trim()) return { fel: "Skriv ett namn." };
-  const k = await laggTillKlubb({ ...a, namn: a.namn }, vem.userId);
-  const logga = form.get("logga");
-  if (logga instanceof File && logga.size && !(await sparaLogga(k.id, Buffer.from(await logga.arrayBuffer()), logga.type, vem.userId)))
-    return { fel: `${k.namn} är tillagd, men märket ska vara PNG, JPG, WEBP eller SVG, högst 4 MB.` };
-  revalidatePath(SIDA);
-  return { ok: `${k.namn} är tillagd.` };
+  const k = await laggTillKlubb({ ...a, namn: a.namn }, vem.userId, "manuell", undefined, vem.companyId);
+  revalidatePath(SIDA, "layout");
+  return { ok: `${k.namn} är tillagd.`, id: k.id };
 }
 
-export async function importera(_prev: Svar, form: FormData): Promise<Svar> {
-  const vem = await behorig("register", SIDA);
-  const fil = form.get("fil");
-  const text = fil instanceof File && fil.size ? await fil.text() : String(form.get("text") ?? "");
-  if (text.length > 2_000_000) return { fel: "Filen är för stor (högst 2 MB)." };
-  if (!text.trim()) return { fel: "Välj en CSV-fil eller klistra in raderna." };
-  try {
-    const { inlagda, hoppade } = await importeraCsv(text, vem.userId);
-    revalidatePath(SIDA);
-    return inlagda ? { ok: `${inlagda} importerade${hoppade ? `, ${hoppade} rader utan namn hoppades över` : ""}.` } : { fel: "Inga rader med namn hittades. Första raden ska namnge kolumnerna (namn, typ, smeknamn, land …)." };
-  } catch (e) {
-    console.error("register/importera", e instanceof Error ? e.message : e);
-    return { fel: "Importen gick inte. Inget lades in." };
-  }
+/**
+ * Fyller i en uppgift direkt på raden i listan över undantag: smeknamnet eller färgerna. Den som också får godkänna
+ * godkänner den samtidigt, om inget annat på klubben väntar på granskning.
+ */
+export async function fyllI(id: string, a: { smeknamn?: string; farger?: string[] }): Promise<Svar> {
+  const vem = await behorig("register", UNDANTAG);
+  if (!CLUB_ID.test(id) || !(await bolagetsKlubb(vem.companyId, id))) return { fel: "Klubben finns inte." };
+  const [smeknamn, farger] = [typeof a.smeknamn === "string" ? a.smeknamn.trim() : "", Array.isArray(a.farger) ? a.farger.map(String) : []];
+  if (!smeknamn && !farger.length) return { fel: "Skriv något först." };
+  // Registrets klubbar läggs in i databasen när registret synkas: från flödet kan det vara första gången.
+  if (!(await regKlubb(id))) await synkaRegister();
+  const godkanns = (!vem.roll || kan(vem.roll, "godkanna")) && !(await vantarPaGranskning(id));
+  if (!(await sparaKlubb(id, { ...(smeknamn ? { smeknamn } : {}), ...(farger.length ? { farger } : {}) }, vem.userId))) return { fel: "Klubben finns inte." };
+  if (godkanns) await godkannKlubb(id, vem.userId);
+  return { ok: godkanns ? "Klart" : "Väntar på granskning" };
 }

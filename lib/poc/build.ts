@@ -9,7 +9,7 @@ import { readAsset } from "@/lib/newwave/asset";
 import { isSoft, type NwProduct, printOf } from "@/lib/newwave/catalog";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import { type ClubItem, CLUBS_DIR, queryClubs } from "@/lib/newwave/clubRegistry";
-import { avvisade, godkandaProfiler, loggaAdress } from "@/lib/register/profil";
+import { avvisade, godkandaProfiler, vantande, loggaAdress } from "@/lib/register/profil";
 import { aktuellKlubb, fryst, frystKlubb, type RitKlubb, ritklubb } from "@/lib/register/ritklubb";
 import { klubbensTypsnitt, medTypsnitt, typsnittParam, type TypsnittVal } from "@/lib/register/typsnitt";
 import type { Typ } from "@/lib/register/typer";
@@ -122,6 +122,19 @@ export async function registryClubs(): Promise<RegistryRow[]> {
   const kanda = new Set(fran.map((r) => r[0]));
   const egna = [...profiler.values()].filter((p) => !kanda.has(p.id) && p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", p.marke ? "1" : "", p.smeknamn ?? "", p.marke || p.logga ? loggaAdress(p.id, p.marke) : "", ...slut(p.id)]);
   return [...fran, ...egna];
+}
+
+/**
+ * Klubbarna som väntar på granskning i klubbregistret, för klubbvalet: `rader` är de som inte finns bland `registryClubs`
+ * än, och `lage` varför en klubb inte går att välja – "vantar" när märket är klart att granska, "bild" när filen inte
+ * gick att göra till vektor.
+ */
+export async function ogranskadeKlubbar(kanda: Set<string>): Promise<{ rader: RegistryRow[]; lage: Record<string, "vantar" | "bild"> }> {
+  const alla = await vantande();
+  return {
+    rader: alla.filter((p) => p.egen && p.namn && !kanda.has(p.id)).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", "", p.smeknamn ?? "", p.marke || p.logga ? loggaAdress(p.id, p.marke) : "", p.typ, p.land, "", ""]),
+    lage: Object.fromEntries(alla.flatMap((p) => (p.marke ? [[p.id, p.vektor ? "vantar" : "bild"]] : []))),
+  };
 }
 
 export async function pocClub(id: string): Promise<PocClub | null> {
@@ -799,6 +812,12 @@ export function readSpec(spec: Record<string, unknown>): ProductSpec | null {
   if (s.v !== 1 || !s.club || (s.kind !== "plagg" && s.kind !== "halsduk")) return null;
   return s as ProductSpec;
 }
+
+/** Är produkten gjord med klubbens typsnitt i stället för mallens? Då görs den också om och får syskon med det. */
+export const harKlubbensTypsnitt = (spec: Record<string, unknown>): boolean => {
+  const s = readSpec(spec);
+  return s?.kind === "plagg" && s.design.type === "ordmall" && Boolean(s.design.typsnitt);
+};
 
 // ── Konstverket ─────────────────────────────────────────────────────────────
 

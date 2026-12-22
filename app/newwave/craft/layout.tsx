@@ -26,11 +26,11 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
   const admin = kan(inne?.role, "anvandare");
   // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
-  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna") }}>{children}</BehorighetGivare>;
-  // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
+  const innehall = <BehorighetGivare far={{ publicera: !inne || kan(inne.role, "publicera"), godkanna: !inne || kan(inne.role, "godkanna"), register: !inne || kan(inne.role, "register") }}>{children}</BehorighetGivare>;
   // Bulk- och B2B-beställningarna, för den som får beställa (och för Crafts lösenord).
   const bestallningar: MenyDel[] = !inne || kan(inne.role, "bestalla") ? [v("bestallningar", "Beställningar", "truck")] : [];
-  const register: MenyDel[] = !inne || kan(inne.role, "register") ? [v("register", "Klubbregistret", "doc")] : [];
+  // Klubbregistret: för den som ändrar det (designern) och den som godkänner (granskaren), och för Crafts lösenord.
+  const register: MenyDel[] = !inne || kan(inne.role, "register") || kan(inne.role, "godkanna") ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
   const bildmallar: MenyDel[] = !inne || kan(inne.role, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
   // Produkterna (ytor och hinder per plagg): administratören, och Crafts gemensamma inloggning som når allt.

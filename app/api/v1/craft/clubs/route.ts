@@ -1,9 +1,28 @@
-import { registryClubs } from "@/lib/poc/build";
+import { createHash } from "node:crypto";
+import { bolagFran, utanBolag } from "@/lib/konto/bolag";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
+import { roleFromRequest } from "@/lib/poc/auth";
+import { ogranskadeKlubbar, registryClubs } from "@/lib/poc/build";
 
-/** Hela klubbregistret i kort form, för Crafts klubbval: en rad per klubb (se RegistryRow i lib/poc/build.ts). */
+/**
+ * Klubbregistret i kort form, för Crafts klubbval: en rad per klubb (se RegistryRow i lib/poc/build.ts). Bolaget ser sina
+ * klubbar. Personalen får också klubbarna som väntar på granskning (`vantar`), och varför en klubb inte går att välja
+ * (`lage`). Webbläsaren frågar varje gång men får bara listan när något ändrats, så att ett godkänt märke syns direkt.
+ */
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const clubs = await registryClubs();
-  return Response.json({ clubs }, { headers: { "Cache-Control": "private, max-age=300" } });
+export async function GET(req: Request) {
+  const bolag = await bolagFran(req);
+  if (!bolag) return utanBolag();
+  const alla = await registryClubs();
+  const personal = Boolean(await roleFromRequest(req, "craft"));
+  // Utan databas fungerar klubbvalet som innan klubbregistret fanns.
+  const { rader, lage } = personal ? await ogranskadeKlubbar(new Set(alla.map((r) => r[0]))).catch(() => ({ rader: [], lage: {} })) : { rader: [], lage: {} };
+  const idn = [...alla, ...rader].map((r) => r[0]);
+  const far = new Set(await tillatnaKlubbar(bolag, idn).catch(() => idn));
+  const text = JSON.stringify({ clubs: alla.filter((r) => far.has(r[0])), vantar: rader.filter((r) => far.has(r[0])), lage: Object.fromEntries(Object.entries(lage).filter(([id]) => far.has(id))) });
+  const etag = `"${createHash("sha256").update(text).digest("base64url").slice(0, 22)}"`;
+  const headers = { "Cache-Control": "private, no-cache", ETag: etag };
+  if (req.headers.get("if-none-match")?.includes(etag)) return new Response(null, { status: 304, headers });
+  return new Response(text, { headers: { ...headers, "Content-Type": "application/json" } });
 }

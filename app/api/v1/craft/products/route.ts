@@ -3,7 +3,7 @@ import { z } from "zod";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
+import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, harKlubbensTypsnitt, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
 import { andradeProdukter, faltText } from "@/lib/poc/gorOm";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
@@ -68,7 +68,8 @@ export async function POST(req: Request) {
     if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
     if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
     if (!tillaten.length) return Response.json({ error: "Klubben hör inte till bolaget." }, { status: 403 });
-    const [draft] = await clubProductDrafts(design, [clubId], [sku], { colors: colors?.data, variants: variant ? { [clubId]: [variant] } : undefined });
+    const syskon = await listClubProducts({ clubId, designId, bolag });
+    const [draft] = await clubProductDrafts(design, [clubId], [sku], { colors: colors?.data, variants: variant ? { [clubId]: [variant] } : undefined, klubbensTypsnitt: syskon.some((p) => harKlubbensTypsnitt(p.spec ?? {})) });
     if (!draft) return Response.json({ error: "Produkten gick inte att göra för klubben." }, { status: 400 });
     // Bildgranskaren har sista ordet om tryckets yta i plaggets färg: är den stoppad skapas produkten inte.
     const [stopp] = godkandaUtkast([draft]).stoppade;
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
         { error: stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
         { status: 409 },
       );
-    const before = (await listClubProducts({ clubId, designId, bolag })).find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
+    const before = syskon.find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
     const [product] = await upsertClubProducts((await medSparadeJusteringar([draft])).utkast.map((d) => ({ ...d, status: "publicerad" as const })));
     return Response.json({ product: shopProductView(product, design), existed: before?.status ?? null });
   } catch (e) {

@@ -11,7 +11,7 @@ import type { MatchOption } from "@/lib/newwave/wordmark/match";
 import type { ReadResult } from "@/lib/newwave/wordmark/memory";
 import type { ClubCheck, Note } from "@/lib/newwave/wordmark/render";
 import type { ColorSlot, Made, TemplateInput, TextSlot } from "@/lib/newwave/wordmark/schema";
-import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { type WordmarkVariant, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { AgentLoader } from "../shop/AgentLoader";
 import { ClubPicker } from "./ClubPicker";
 import { kontrollDelar, summera, worthSeeing } from "./kontroll";
@@ -1055,7 +1055,7 @@ export function ClubBatch({ template, variant, onNew, newLabel = "Ladda upp en n
                 <li key={c.id} className="m-kort flex min-w-0 flex-col gap-1.5 p-3">
                   <button type="button" onClick={() => setDetail(c)} aria-label={`${template.name} för ${c.name}: tryckfiler, pris och digitalt`} className={`${tile(variant)} w-full`}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                    <img src={wordmarkUrl(spec, c.id, variant, 480)} alt={`${template.name} för ${c.name}`} loading="lazy" className={IMG} />
+                    <img src={wordmarkUrlNu(spec, c.id, variant, 480)} alt={`${template.name} för ${c.name}`} loading="lazy" className={IMG} />
                   </button>
                   <p className="truncate px-0.5 text-[13.5px] font-bold">{c.name}</p>
                   {worthSeeing(notes[c.id] ?? []).map((n) => (

@@ -6,10 +6,13 @@ import { Handelser } from "./Handelser";
 import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
+import { KlubbMarke } from "@/components/newwave/register/KlubbMarke";
+import { NyKlubb } from "@/components/newwave/register/NyKlubb";
+import { Saknade } from "@/components/newwave/register/Saknade";
 import { AgentLoader } from "@/components/newwave/shop/AgentLoader";
 import { Produkt3D } from "@/components/nwg/Produkt3D";
 import type { Tre } from "@/lib/nwg/tre";
@@ -17,9 +20,10 @@ import { Crest, fmtN } from "@/components/newwave/craft/parts";
 import { summera, worthSeeing } from "@/components/newwave/craft/kontroll";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import type { ClubCheck } from "@/lib/newwave/wordmark/render";
-import { wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
 import type { CatalogProduct } from "@/lib/poc/types";
+import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
@@ -79,9 +83,12 @@ export type PresetSeason = { id: string; label?: string; date?: string; hook?: s
 export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
 
 /** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret och "1" när märket är godkänt som vektor. */
-type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?];
+type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?, Typ?, Land?, string?, string?];
+/** Varför en klubb inte går att välja: märket väntar på granskning, eller filen gick inte att göra till vektor. */
+type Lage = "vantar" | "bild";
+type Klubblista = { clubs: Row[]; vantar?: Row[]; lage?: Record<string, Lage> };
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
-type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string };
+type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string; typ: Typ; land: Land; shortName?: string; /** Klubbens typsnitt: finns, saknas hos oss, eller inget angivet. */ typsnitt: "finns" | "saknas" | ""; lage?: Lage };
 type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
@@ -93,6 +100,8 @@ type Run = {
   colors: Record<string, string>;
   zones: Record<string, string>;
   variants: Record<string, VariantChoice[]>;
+  /** Klubbens typsnitt i stället för wordmarkets. */
+  klubbensTypsnitt?: boolean;
   content: boolean;
   published: number;
   /** Produkter som inte skapades: bildgranskaren stoppade tryckets yta i plaggets färg. */
@@ -145,7 +154,7 @@ const fold = (s: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
 
-const toClub = ([id, name, county, municipality, sport, colors, v, founded, vector, nickname, logo]: Row): Club => ({
+const toClub = ([id, name, county, municipality, sport, colors, v, founded, vector, nickname, logo, typ, land, shortName, typsnitt]: Row): Club => ({
   id,
   name,
   county,
@@ -156,9 +165,15 @@ const toClub = ([id, name, county, municipality, sport, colors, v, founded, vect
   nickname: nickname || undefined,
   founded: Number(founded) || undefined,
   vector: vector === "1",
-  text: fold(`${name} ${municipality} ${county} ${sport} ${nickname ?? ""}`),
+  typ: typ ?? "klubb",
+  land: land ?? "SE",
+  shortName: shortName || undefined,
+  typsnitt: typsnitt === "1" ? "finns" : typsnitt === "0" ? "saknas" : "",
+  text: fold(`${name} ${municipality} ${county} ${sport} ${nickname ?? ""} ${shortName ?? ""}`),
 });
-const factsOf = (c: Club | undefined): ClubFacts | undefined => (c ? { name: c.name, municipality: c.municipality, sport: c.sport, founded: c.founded, nickname: c.nickname } : undefined);
+/** Registret som klubbar att välja bland, och de som väntar på granskning efter dem. */
+const tillKlubbar = ({ clubs, vantar = [], lage = {} }: Klubblista): Club[] => [...clubs, ...vantar].map((r) => ({ ...toClub(r), ...(lage[r[0]] ? { lage: lage[r[0]] } : {}) }));
+const factsOf = (c: Club | undefined): ClubFacts | undefined => (c ? { name: c.name, municipality: c.municipality, sport: c.sport, founded: c.founded, nickname: c.nickname, shortName: c.shortName } : undefined);
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -250,7 +265,7 @@ function Swatches({ colors }: { colors: string[] }) {
   );
 }
 
-function Select({ label, value, onChange, options, all }: { label: string; value: string; onChange: (v: string) => void; options: { name: string; n: number }[]; all: string }) {
+function Select({ label, value, onChange, options, all, namn }: { label: string; value: string; onChange: (v: string) => void; options: { name: string; n: number }[]; all: string; /** Valens namn, när värdet är en kod. */ namn?: Record<string, string> }) {
   return (
     <label className="relative min-w-0 flex-1 sm:w-[190px] sm:flex-none">
       <span className="sr-only">{label}</span>
@@ -258,7 +273,7 @@ function Select({ label, value, onChange, options, all }: { label: string; value
         <option value="">{all}</option>
         {options.map((o) => (
           <option key={o.name} value={o.name}>
-            {o.name} ({fmtN(o.n)})
+            {namn?.[o.name] ?? o.name} ({fmtN(o.n)})
           </option>
         ))}
       </select>
@@ -275,7 +290,7 @@ export function Chevron() {
   );
 }
 
-const facet = (clubs: Club[], key: "sport" | "county" | "municipality") => {
+const facet = (clubs: Club[], key: "sport" | "county" | "municipality" | "typ" | "land") => {
   const m = new Map<string, number>();
   for (const c of clubs) if (c[key]) m.set(c[key], (m.get(c[key]) ?? 0) + 1);
   return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => a.name.localeCompare(b.name, "sv"));
@@ -580,12 +595,18 @@ export function CollectionBuilder({
   const [sport, setSport] = useState(preset.sport ?? "");
   const [county, setCounty] = useState(preset.county ?? "");
   const [municipality, setMunicipality] = useState(preset.municipality ?? "");
+  const [typ, setTyp] = useState("");
+  const [land, setLand] = useState("");
+  /** Klubben vars märke läggs till eller granskas i rutan. */
+  const [markeFor, setMarkeFor] = useState<Club | null>(null);
   const [onlyPicked, setOnlyPicked] = useState(false);
   const [picked, setPicked] = useState<string[]>(preset.clubIds ?? []);
   const [limit, setLimit] = useState(PAGE);
   // 4. Texterna och fördelningen
   const [variants, setVariants] = useState<VariantChoice[]>([STANDARD_VARIANT]);
   const [clubVariants, setClubVariants] = useState<Record<string, VariantChoice[]>>({});
+  /** Klubbens typsnitt i stället för wordmarkets, för klubbarna som har ett. */
+  const [typsnitt, setTypsnitt] = useState(false);
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<string | null>(null);
   const [distLimit, setDistLimit] = useState(DIST_PAGE);
@@ -618,23 +639,26 @@ export function CollectionBuilder({
   const [havOppen, setHavOppen] = useState(false);
   const router = useRouter();
 
-  useEffect(() => {
-    let live = true;
-    fetch("/api/v1/craft/clubs?v=3")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((json: { clubs: Row[] }) => {
-        if (!live) return;
-        const list = json.clubs.map(toClub);
-        setClubs(list);
-        // Förvalda klubbar som inte finns i registret, eller vars märke inte är vektoriserat än, faller bort.
-        const known = new Set(list.filter((c) => c.vector).map((c) => c.id));
-        setPicked((p) => (p.every((id) => known.has(id)) ? p : p.filter((id) => known.has(id))));
-      })
-      .catch(() => live && setLoadError(true));
-    return () => {
-      live = false;
-    };
+  /** Läser klubbvalet, och igen när en klubb lagts till eller godkänts. */
+  const lasKlubbar = useCallback(async () => {
+    const res = await fetch("/api/v1/craft/clubs?v=4");
+    if (!res.ok) throw new Error();
+    const list = tillKlubbar(await res.json());
+    setClubs(list);
+    // Förvalda klubbar som inte finns i registret, eller vars märke inte är godkänt än, faller bort.
+    const known = new Set(list.filter((c) => c.vector).map((c) => c.id));
+    setPicked((p) => (p.every((id) => known.has(id)) ? p : p.filter((id) => known.has(id))));
+    return known;
   }, []);
+  useEffect(() => {
+    lasKlubbar().catch(() => setLoadError(true));
+  }, [lasKlubbar]);
+  /** En klubb som just godkänts väljs direkt. */
+  const godkand = async (id: string, valbar: boolean) => {
+    setMarkeFor(null);
+    const known = await lasKlubbar().catch(() => null);
+    if (valbar && known?.has(id)) setPicked((p) => (p.includes(id) ? p : [...p, id]));
+  };
 
   const byId = useMemo(() => new Map((clubs ?? []).map((c) => [c.id, c])), [clubs]);
   const pickedSet = useMemo(() => new Set(picked), [picked]);
@@ -647,14 +671,20 @@ export function CollectionBuilder({
   const byCounty = (c: Club) => !county || c.county === county;
   const byTown = (c: Club) => !municipality || c.municipality === municipality;
   // De valbara först: klubbar utan vektoriserat märke visas gråa efter dem.
-  const matching = base.filter((c) => bySport(c) && byCounty(c) && byTown(c));
-  const filtered = [...matching.filter((c) => c.vector), ...matching.filter((c) => !c.vector)];
+  const byTyp = (c: Club) => !typ || c.typ === typ;
+  const byLand = (c: Club) => !land || c.land === land;
+  const matching = base.filter((c) => bySport(c) && byCounty(c) && byTown(c) && byTyp(c) && byLand(c));
+  // Bland dem kommer de som väntar på granskning först.
+  const filtered = [...matching.filter((c) => c.vector), ...matching.filter((c) => !c.vector && c.lage), ...matching.filter((c) => !c.vector && !c.lage)];
   const selectable = filtered.filter((c) => c.vector);
-  const sports = facet(base.filter((c) => byCounty(c) && byTown(c)), "sport");
-  const counties = facet(base.filter((c) => bySport(c) && byTown(c)), "county");
-  const towns = facet(base.filter((c) => bySport(c) && byCounty(c)), "municipality");
+  const slag = base.filter((c) => byTyp(c) && byLand(c));
+  const sports = facet(slag.filter((c) => byCounty(c) && byTown(c)), "sport");
+  const counties = facet(slag.filter((c) => bySport(c) && byTown(c)), "county");
+  const towns = facet(slag.filter((c) => bySport(c) && byCounty(c)), "municipality");
+  const typer = facet(base.filter((c) => byLand(c) && bySport(c) && byCounty(c) && byTown(c)), "typ");
+  const lander = facet(base.filter((c) => byTyp(c) && bySport(c) && byCounty(c) && byTown(c)), "land");
   const allFiltered = selectable.length > 0 && selectable.every((c) => pickedSet.has(c.id));
-  const filtering = Boolean(q.trim() || sport || county || municipality || onlyPicked);
+  const filtering = Boolean(q.trim() || sport || county || municipality || typ || land || onlyPicked);
 
   const toggleClub = (id: string) => byId.get(id)?.vector && setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pickFiltered = () => {
@@ -678,6 +708,12 @@ export function CollectionBuilder({
   const appliesTo = (id: string) => chosenBy.get(assigned[id])?.type === "ordmall";
   const anyWordmark = chosen.some((c) => c.type === "ordmall");
 
+  // Klubbarna som har ett eget typsnitt, de vars typsnitt vi saknar, och de som ska få sitt smeknamn men inte har något.
+  const medTypsnitt = picked.filter((id) => appliesTo(id) && byId.get(id)?.typsnitt === "finns");
+  const utanTypsnitt = picked.filter((id) => appliesTo(id) && byId.get(id)?.typsnitt === "saknas");
+  const villHaSmeknamn = (v: VariantChoice) => v.main.from === "smeknamn" || v.sub.from === "smeknamn";
+  const utanSmeknamn = picked.filter((id) => appliesTo(id) && !byId.get(id)?.nickname && usable(variantsOf(id)).some(villHaSmeknamn));
+
   /** Klubbens varianter med texterna ifyllda, utan dubbletter – som servern gör dem. */
   const resolved = (id: string) => {
     if (!appliesTo(id)) return [{ key: "", label: "" }];
@@ -700,7 +736,7 @@ export function CollectionBuilder({
   const previewBodies = chosen.length && skus.length && previewClubs.length
     ? chosen.flatMap((c) => {
         const ids = previewClubs.filter((id) => assigned[id] === c.key);
-        return ids.length ? [{ designId: c.designId, template: c.designId ? undefined : c.template, clubIds: ids, skus, colors: chosenColors, zones: chosenZones, variants: variantPayload(ids) }] : [];
+        return ids.length ? [{ designId: c.designId, template: c.designId ? undefined : c.template, clubIds: ids, skus, colors: chosenColors, zones: chosenZones, variants: variantPayload(ids), ...(typsnitt && medTypsnitt.length ? { klubbensTypsnitt: true } : {}) }] : [];
       })
     : [];
   const valKey = JSON.stringify(previewBodies);
@@ -808,6 +844,7 @@ export function CollectionBuilder({
         colors: chosenColors,
         zones: chosenZones,
         variants: variantPayload(picked),
+        ...(typsnitt && medTypsnitt.length ? { klubbensTypsnitt: true } : {}),
         content,
         published: 0,
         stopped: 0,
@@ -840,6 +877,7 @@ export function CollectionBuilder({
             colors: job.colors,
             ...(Object.keys(job.zones).length ? { zones: job.zones } : {}),
             ...(Object.keys(vars).length ? { variants: vars } : {}),
+            ...(job.klubbensTypsnitt ? { klubbensTypsnitt: true } : {}),
             ...(job.hav ? { havStopp: job.hav } : {}),
           });
           group = { ...group, done: group.done + part.length };
@@ -1015,7 +1053,7 @@ export function CollectionBuilder({
     </p>
   ) : null;
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
-  const thumb = (c: Pick<Chosen, "art" | "template">) => c.art ?? (c.template ? wordmarkUrl({ template: c.template, icon: true, ornament: true }, sample, "light", 480) : undefined);
+  const thumb = (c: Pick<Chosen, "art" | "template">) => c.art ?? (c.template ? wordmarkUrlNu({ template: c.template, icon: true, ornament: true }, sample, "light", 480) : undefined);
   const perDesign = chosen.map((c) => ({ c, n: picked.filter((id) => assigned[id] === c.key).length }));
   // Fördelningen kommun för kommun, så att grannarna står bredvid varandra.
   const distRows = [...picked].sort((a, b) => (byId.get(a)?.municipality ?? "").localeCompare(byId.get(b)?.municipality ?? "", "sv") || (byId.get(a)?.name ?? a).localeCompare(byId.get(b)?.name ?? b, "sv"));
@@ -1103,7 +1141,7 @@ export function CollectionBuilder({
                     <button type="button" onClick={() => toggleChosen({ key: `t:${t.id}`, name: t.name, type: "ordmall", template: t.id })} aria-pressed={on} className={tile(on)}>
                       <span className="m-bild aspect-[4/3]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- ritas av servern för klubben */}
-                        <img src={wordmarkUrl({ template: t.id, icon: true, ornament: true }, sample, "light", 480)} alt="" loading="lazy" className="absolute inset-0 p-[10%]" />
+                        <img src={wordmarkUrlNu({ template: t.id, icon: true, ornament: true }, sample, "light", 480)} alt="" loading="lazy" className="absolute inset-0 p-[10%]" />
                       </span>
                       <span className="mt-1 block truncate px-1.5 text-[14px] font-bold tracking-[-0.01em]">{t.name}</span>
                       <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">{t.own ? "Egen" : t.style}</span>
@@ -1361,6 +1399,9 @@ export function CollectionBuilder({
           <div className="w-full sm:w-auto sm:flex-1">
             <SearchBox mall value={q} onChange={setQ} placeholder="Sök klubb, ort eller sport" />
           </div>
+          {/* Typen och landet visas när registret har mer än en att välja på. */}
+          {new Set(all.map((c) => c.typ)).size > 1 || typ ? <Select label="Typ" value={typ} onChange={setTyp} options={typer} all="Alla typer" namn={TYP_NAMN} /> : null}
+          {new Set(all.map((c) => c.land)).size > 1 || land ? <Select label="Land" value={land} onChange={setLand} options={lander} all="Alla länder" namn={LAND_NAMN} /> : null}
           <Select label="Sport" value={sport} onChange={setSport} options={sports} all="Alla sporter" />
           <Select
             label="Län"
@@ -1379,7 +1420,7 @@ export function CollectionBuilder({
             {clubs ? (
               <>
                 <span className="font-bold tabular-nums text-[var(--m-ink)]">{fmtN(selectable.length)}</span> {selectable.length === 1 ? "klubb" : "klubbar"} att välja
-                {filtered.length > selectable.length ? ` · ${fmtN(filtered.length - selectable.length)} utan vektoriserad logga` : ""}
+                {filtered.length > selectable.length ? ` · ${fmtN(filtered.length - selectable.length)} utan godkänt märke` : ""}
               </>
             ) : loadError ? (
               <span className="m-fel" role="alert">
@@ -1402,6 +1443,8 @@ export function CollectionBuilder({
                 setSport("");
                 setCounty("");
                 setMunicipality("");
+                setTyp("");
+                setLand("");
                 setOnlyPicked(false);
               }}
               className={chip(false)}
@@ -1417,7 +1460,11 @@ export function CollectionBuilder({
           <button type="button" disabled={!selectable.length} onClick={pickFiltered} className="m-lank m-dam px-1 text-[12.5px] underline underline-offset-4 disabled:opacity-50">
             {allFiltered ? "Avmarkera alla" : `Välj alla ${fmtN(selectable.length)}`}
           </button>
+          {far.register ? <NyKlubb knapp="m-knapp-tyst m-liten" etikett="Lägg till klubb" onAndrad={() => void lasKlubbar().catch(() => null)} onGodkand={godkand} /> : null}
         </div>
+        <Ruta titel={markeFor?.name ?? ""} bred oppen={Boolean(markeFor)} onStang={() => setMarkeFor(null)}>
+          {markeFor ? <KlubbMarke id={markeFor.id} onAndrad={() => void lasKlubbar().catch(() => null)} onGodkand={(valbar) => godkand(markeFor.id, valbar)} /> : null}
+        </Ruta>
         {picked.length ? (
           <section className="m-kort px-5 py-4" aria-label="Valda klubbar">
             <p className="m-oga-utan mb-2.5">
@@ -1453,18 +1500,23 @@ export function CollectionBuilder({
             {filtered.slice(0, limit).map((c, i) => {
               const on = pickedSet.has(c.id);
               const forst = i === 0 ? "border-t-0" : "";
-              // Än så länge går bara klubbar med vektoriserat märke att välja: de övriga visas gråa, med skälet utskrivet.
+              // Bara klubbar med godkänt märke går att välja: de övriga visas gråa, med skälet och vägen till ett märke.
               if (!c.vector)
                 return (
                   <li key={c.id}>
-                    <div aria-disabled className={`m-rad min-h-[58px] cursor-not-allowed grid-cols-[34px_minmax(0,1fr)] py-2 ${forst}`}>
+                    <div className={`m-rad min-h-[58px] grid-cols-[34px_minmax(0,1fr)_auto] py-2 ${forst}`} data-gra={c.id}>
                       <span className="opacity-35 grayscale">
                         <Crest name={c.name} logo={c.logo} colors={[c.colors[0], c.colors[1] ?? "#FFFFFF"]} size={34} />
                       </span>
                       <span className="min-w-0 opacity-60">
                         <span className="block truncate font-semibold text-[var(--m-muted)]">{c.name}</span>
-                        <span className="m-dam block truncate text-[12.5px]">Ej vektoriserad logga ännu</span>
+                        <span className="m-dam block truncate text-[12.5px]">{c.lage === "vantar" ? "Märket väntar på granskning" : c.lage === "bild" ? "Märket gick inte att göra till vektor" : "Saknar godkänt märke"}</span>
                       </span>
+                      {far.register || (far.godkanna && c.lage === "vantar") ? (
+                        <button type="button" onClick={() => setMarkeFor(c)} aria-haspopup="dialog" className="m-knapp-tyst m-liten">
+                          {c.lage === "vantar" ? (far.godkanna ? "Granska" : "Visa") : "Lägg till märke"}
+                        </button>
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -1501,6 +1553,19 @@ export function CollectionBuilder({
             <div className="grid gap-2 px-6 pb-6">
               {sampleFacts ? <p className="m-dam -mt-1 truncate sm:hidden">Exempel: {sampleFacts.name}</p> : null}
               <VariantRows value={variants} onChange={setVariants} sample={sampleFacts} empty="Skrivs per klubb nedan" />
+              {medTypsnitt.length || utanTypsnitt.length ? (
+                <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 pt-2">
+                  <span id="kollektion-typsnitt" className="text-[14px] font-semibold">
+                    Klubbens typsnitt{" "}
+                    <span className="m-dam font-normal">
+                      {fmtN(medTypsnitt.length)} av {plural(picked.filter(appliesTo).length, "klubb", "klubbar")}
+                    </span>
+                  </span>
+                  <button type="button" role="switch" aria-checked={typsnitt && medTypsnitt.length > 0} aria-labelledby="kollektion-typsnitt" disabled={!medTypsnitt.length} onClick={() => setTypsnitt((v) => !v)} className="m-brytare" data-klubbens-typsnitt />
+                </div>
+              ) : null}
+              {typsnitt && utanTypsnitt.length ? <Saknade vad="typsnitt" klubbar={utanTypsnitt.map((id) => ({ id, namn: byId.get(id)?.name ?? id }))} onAndrad={() => void lasKlubbar().catch(() => null)} /> : null}
+              {utanSmeknamn.length ? <Saknade vad="smeknamn" klubbar={utanSmeknamn.map((id) => ({ id, namn: byId.get(id)?.name ?? id }))} onAndrad={() => void lasKlubbar().catch(() => null)} /> : null}
             </div>
           </Kort>
         ) : chosen.length ? (

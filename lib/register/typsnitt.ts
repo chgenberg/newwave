@@ -37,15 +37,16 @@ for (const [id, f] of Object.entries(FONTS)) {
   if (utan.length > 2 && !EGNA.has(utan)) EGNA.set(utan, id);
 }
 
-let filer: { at: number; map: Promise<Map<string, string>> } | null = null;
+/** Delas mellan modulens kopior, som profilerna (./profil.ts). */
+const delat = globalThis as { registerTypsnitt?: { at: number; map: Promise<Map<string, string>> } | null };
 /** De uppladdade filernas namn → fingeravtryck; det senast uppladdade gäller. */
 function uppladdade(): Promise<Map<string, string>> {
-  if (!filer || Date.now() - filer.at > 30_000) {
+  if (!delat.registerTypsnitt || Date.now() - delat.registerTypsnitt.at > 30_000) {
     const map = query<{ key: string; hash: string }>("SELECT key, hash FROM club_fonts ORDER BY rights_at").then((r) => new Map(r.map((x) => [x.key, x.hash])));
-    filer = { at: Date.now(), map };
-    map.catch(() => (filer = null));
+    delat.registerTypsnitt = { at: Date.now(), map };
+    map.catch(() => (delat.registerTypsnitt = null));
   }
-  return filer.map;
+  return delat.registerTypsnitt.map;
 }
 
 /** Typsnittet med namnet, eller null när vi varken har det själva eller har fått det. */
@@ -127,11 +128,11 @@ export async function sparaTypsnitt(namn: string, bytes: Buffer, vem: { userId: 
      ON CONFLICT (key, hash) DO UPDATE SET name = EXCLUDED.name, rights_by = EXCLUDED.rights_by, rights_at = now()`,
     [nyckel, namn.trim().slice(0, 80), hash, bytes, vem.userId],
   );
-  filer = null;
+  delat.registerTypsnitt = null;
   return { ok: true };
 }
 
 /** Glömmer listan över uppladdade filer (i proven). */
 export const glomTypsnitt = () => {
-  filer = null;
+  delat.registerTypsnitt = null;
 };

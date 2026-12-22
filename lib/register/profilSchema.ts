@@ -5,6 +5,9 @@
  * - `club_registry.approved`: uppgifterna som de såg ut när de senast godkändes. En ändring som väntar på granskning
  *   påverkar därför ingenting förrän den är godkänd, och den förra godkända profilen gäller under tiden. Saknas värdet
  *   (godkänt innan kolumnen fanns) gäller raden själv när läget är "godkand", precis som förut.
+ * - `club_registry.company_id`: bolaget som lagt till eller importerat klubben. Då ser bara det bolaget den. Utan bolag är
+ *   klubben gemensam, som registrets index och allt som lagts till innan kolumnen fanns.
+ * - `club_registry.mark_url`: märkets adress ur en importerad fil. Den hämtas bara när någon klickar (./hamta.ts).
  * - `club_marks`: klubbmärkena som laddats upp, med originalet, vektorn som trycks och vem som bekräftade rätten.
  * - `club_profile_versions`: klubben som en produkt ritades med. Innehållet är sin egen nyckel, så en rad ändras aldrig.
  * - `club_fonts`: typsnittsfiler som klubbarna har rätt till, på namnet som står i klubbens profil.
@@ -15,6 +18,8 @@ export const KLUBBPROFIL_SCHEMA = `
 ALTER TABLE club_registry ADD COLUMN IF NOT EXISTS approved jsonb;
 ALTER TABLE club_registry ADD COLUMN IF NOT EXISTS mark_hash text;
 ALTER TABLE club_registry ADD COLUMN IF NOT EXISTS mark_url text;
+ALTER TABLE club_registry ADD COLUMN IF NOT EXISTS company_id text;
+CREATE INDEX IF NOT EXISTS club_registry_company ON club_registry (company_id) WHERE company_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS club_marks (
   hash text NOT NULL,

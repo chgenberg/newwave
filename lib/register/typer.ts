@@ -31,9 +31,28 @@ export type RegKlubb = {
   farger: string[];
   typsnitt?: { heading?: string; body?: string };
   harLogga: boolean;
+  /** Det uppladdade märkets nyckel (lib/register/marke.ts), och om det gick att göra till vektor. */
+  marke?: string;
+  vektor?: boolean;
+  /** Märkets adress ur en importerad fil, som inte är hämtad än. */
+  markesAdress?: string;
   anteckning?: string;
   status: RegStatus;
   godkandAv?: string;
   godkandAt?: string;
   uppdateradAt: string;
+};
+
+/** Märket som granskaren ser det: originalet, vektorn och hur den gjordes. */
+export type GranskaMarke = { hash: string; vektor: boolean; metod: "vektor" | "omritad" | ""; avvikelse: number | null; farger: string[]; problem?: string; godkant: boolean };
+/** En uppgift som ändrats sedan klubben godkändes. */
+export type Skillnad = { falt: string; fore: string; efter: string };
+/** Klubben som den granskas, i registret och direkt i klubbflödet (GET /api/v1/register/<id>). */
+export type Granskning = {
+  klubb: RegKlubb;
+  marke: GranskaMarke | null;
+  /** Registrets eget märke går att rita om till vektor: adressen, och varför det inte är godkänt. */
+  registrets: { bild: string; skal: string } | null;
+  andringar: Skillnad[];
+  far: { andra: boolean; godkanna: boolean };
 };

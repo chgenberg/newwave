@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { behorig } from "@/lib/konto/atkomst";
+import { behorigNagon } from "@/lib/konto/atkomst";
 import { isLand, isRegStatus, isTyp, LAND_NAMN, LANDER, listaRegister, type RegStatus, STATUS_NAMN, synkaRegister, TYP_NAMN, TYPER } from "@/lib/register/klubbar";
-import { Importera, KlubbRad, NyKlubb } from "./Delar";
+import { GodkannVisade, KlubbRad, Knappar } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Klubbregistret · Next Wave" };
@@ -24,9 +24,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
   const q = en(p.q)?.slice(0, 80) || undefined;
   const sida = Math.max(1, Number(en(p.sida)) || 1);
   const har = new URLSearchParams(Object.entries({ status: flik === "ny" ? undefined : flik, typ, land, q }).filter((e): e is [string, string] => Boolean(e[1])));
-  await behorig("register", `${SIDA}${har.size ? `?${har}` : ""}`);
+  const vem = await behorigNagon(["register", "godkanna"], `${SIDA}${har.size ? `?${har}` : ""}`);
   await synkaRegister().catch((e) => console.error("register/synk", e instanceof Error ? e.message : e));
-  const r = await listaRegister({ status: flik === "alla" ? undefined : flik, typ: typ as never, land: land as never, q, limit: PER_SIDA * sida });
+  const r = await listaRegister({ bolag: vem.companyId, status: flik === "alla" ? undefined : flik, typ: typ as never, land: land as never, q, limit: PER_SIDA * sida });
 
   const med = (andra: Partial<Record<keyof Params, string | undefined>>) => {
     const u = new URLSearchParams(har);
@@ -42,8 +42,10 @@ export default async function Register({ searchParams }: { searchParams: Promise
   return (
     <div className="m-sida">
       <Sidhuvud oga="Klubbar" titel={attGranska ? <>{attGranska.toLocaleString("sv-SE")} klubbar <em>att granska.</em></> : <>Registret är <em>granskat.</em></>}>
-        <Importera />
-        <NyKlubb />
+        <Link href={`${SIDA}/undantag`} className="m-knapp-tyst">
+          Att åtgärda
+        </Link>
+        <Knappar />
       </Sidhuvud>
 
       <div className="m-verktyg justify-between">
@@ -78,6 +80,11 @@ export default async function Register({ searchParams }: { searchParams: Promise
         ))}
       </nav>
 
+      {flik === "ny" || flik === "andrad" ? (
+        <div className="-mt-1 flex justify-end">
+          <GodkannVisade klubbar={r.klubbar.map((k) => ({ id: k.id, sedd: k.uppdateradAt }))} />
+        </div>
+      ) : null}
       <Kort>
         <div className="m-rad m-th hidden grid-cols-[44px_minmax(0,1.6fr)_90px_90px_80px_110px_36px] md:grid">
           <span />

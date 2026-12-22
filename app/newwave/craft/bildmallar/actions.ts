@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
 import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
 import { behorig } from "@/lib/konto/atkomst";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { registryClubs } from "@/lib/poc/build";
 
 const SIDA = "/newwave/craft/bildmallar";
@@ -53,7 +54,7 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
   const wordmark = String(form.get("wordmark") ?? "");
   let klubbar: string[];
   if (urval === "produkter") klubbar = await klubbarMedProdukter(vem.companyId);
-  else if (urval === "alla") klubbar = (await registryClubs()).map((r) => r[0]);
+  else if (urval === "alla") klubbar = await tillatnaKlubbar(vem.companyId, (await registryClubs()).map((r) => r[0]));
   else klubbar = form.getAll("klubb").map(String);
   let id: string;
   try {

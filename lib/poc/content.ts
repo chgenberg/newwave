@@ -9,6 +9,7 @@ import QRCode from "qrcode";
 import sharp from "sharp";
 import { envInt } from "@/lib/demoLimit";
 import { intersportPath } from "@/lib/intersport";
+import { arEgetMarke } from "@/lib/register/profil";
 import { readAsset } from "@/lib/newwave/asset";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { costSek, usageOf } from "@/lib/newwave/derby";
@@ -1079,6 +1080,7 @@ function lookOf(colors: string[]) {
 }
 
 async function crestOf(club: PocClub): Promise<Buffer | null> {
+  if (arEgetMarke(club.logo)) return readAsset(club.logo);
   for (const dir of ["logos-hd", "logos"]) {
     const f = await readFile(path.join(CLUBS_DIR, dir, `${club.id}.png`)).catch(() => null);
     if (f) return f;

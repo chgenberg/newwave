@@ -1,5 +1,5 @@
 import { valetForYta } from "@/lib/nwg/val";
-import { clubProductDrafts, godkandaUtkast, readSpec, type StoppatUtkast } from "./build";
+import { clubProductDrafts, godkandaUtkast, harKlubbensTypsnitt, readSpec, type StoppatUtkast } from "./build";
 import { query, tx } from "./db";
 import { medSparadeJusteringar } from "./justering";
 import { type Bolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
@@ -95,7 +95,7 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
   }
   const klubbar = [...new Set(gamla.map((g) => g.clubId))];
   const skus = [...new Set(gamla.map((g) => g.sku))];
-  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants });
+  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants, klubbensTypsnitt: gamla.some((g) => harKlubbensTypsnitt(g.spec)) });
   const { ok: godkanda, stoppade } = godkandaUtkast(utkast);
   const { utkast: ok, tappade } = await medSparadeJusteringar(godkanda, franId);
   const nya = ok.length ? await upsertClubProducts(ok.map((d) => ({ ...d, status: "publicerad" as const }))) : [];

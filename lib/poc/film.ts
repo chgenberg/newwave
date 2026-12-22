@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Font, PathCommand } from "opentype.js";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { arEgetMarke } from "@/lib/register/profil";
 import { readAsset } from "@/lib/newwave/asset";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { hexToRgb } from "@/lib/scarf";
@@ -114,6 +115,7 @@ function lookOf(colors: string[]) {
 type Look = ReturnType<typeof lookOf>;
 
 async function crestOf(club: PocClub): Promise<Buffer | null> {
+  if (arEgetMarke(club.logo)) return readAsset(club.logo);
   for (const dir of ["logos-hd", "logos"]) {
     const f = await readFile(path.join(CLUBS_DIR, dir, `${club.id}.png`)).catch(() => null);
     if (f) return f;

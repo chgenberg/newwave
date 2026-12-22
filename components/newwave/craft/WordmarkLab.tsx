@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { TemplateInput } from "@/lib/newwave/wordmark/schema";
-import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { type WordmarkVariant, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { readLogoFile } from "../studio/readLogoFile";
 import { Draft, type FromImport, IMG, ImportPanel, post, type SavedTemplate, tile } from "./DesignImport";
 import { Kryss } from "@/components/newwave/mall/Ruta";
@@ -202,7 +202,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
           <figure key={c.id} className="min-w-0">
             <div className={tile(v)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-              <img src={wordmarkUrl(spec(t.id), c.id, v, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
+              <img src={wordmarkUrlNu(spec(t.id), c.id, v, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
             </div>
             <figcaption className="m-dam mt-1.5 truncate px-0.5 text-[12.5px]">{c.name}</figcaption>
           </figure>
@@ -288,7 +288,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
               <li key={t.id} className="m-kort m-upp flex min-w-0 flex-col gap-2 p-3" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <button type="button" onClick={() => setDetail(t)} aria-label={`${t.name}: tryckfiler, pris och digitalt`} className={`${tile(variant)} w-full`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                  <img src={wordmarkUrl(spec(t.id), focus.id, variant, 480)} alt={`${t.name} med ${focus.name}`} loading="lazy" className={IMG} />
+                  <img src={wordmarkUrlNu(spec(t.id), focus.id, variant, 480)} alt={`${t.name} med ${focus.name}`} loading="lazy" className={IMG} />
                   {favs.has(t.id) ? <span className="m-marke m-rosa absolute right-1.5 top-1.5">♥ Klubbens favorit</span> : null}
                 </button>
                 <div className="flex items-center gap-1.5">
@@ -300,7 +300,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
                     label={`Fler val för ${t.name}`}
                     val={[
                       { label: "Redigera i studion", onClick: () => void edit(t) },
-                      { label: "Ladda ner PNG", href: wordmarkUrl(spec(t.id), focus.id, variant, 3543), ladda: `${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png` },
+                      { label: "Ladda ner PNG", href: wordmarkUrlNu(spec(t.id), focus.id, variant, 3543), ladda: `${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png` },
                     ]}
                   />
                 </div>

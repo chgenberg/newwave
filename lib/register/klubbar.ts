@@ -35,6 +35,8 @@ function tillKlubb(r: Record<string, unknown>): RegKlubb {
     farger,
     ...(r.fonts ? { typsnitt: r.fonts as RegKlubb["typsnitt"] } : {}),
     harLogga: Boolean(r.har_logga),
+    ...(r.mark_hash ? { marke: String(r.mark_hash), vektor: Boolean(r.vektor) } : {}),
+    ...(r.mark_url ? { markesAdress: String(r.mark_url) } : {}),
     ...(text(r.note) ? { anteckning: text(r.note) } : {}),
     status: r.status as RegStatus,
     ...(r.approved_by ? { godkandAv: String(r.approved_by) } : {}),
@@ -43,7 +45,12 @@ function tillKlubb(r: Record<string, unknown>): RegKlubb {
   };
 }
 
-const KOLUMNER = `club_id, source, reg_name, reg_sport, reg_county, reg_municipality, reg_host, reg_colors, kind, name, nickname, short_name, country, sport, city, website, colors, fonts, note, status, approved_by, approved_at, updated_at, (logo IS NOT NULL) AS har_logga`;
+const KOLUMNER = `club_id, source, reg_name, reg_sport, reg_county, reg_municipality, reg_host, reg_colors, kind, name, nickname, short_name, country, sport, city, website, colors, fonts, note, status, approved_by, approved_at, updated_at, (logo IS NOT NULL) AS har_logga,
+  mark_hash, mark_url, EXISTS (SELECT 1 FROM club_marks m WHERE m.club_id = club_registry.club_id AND m.hash = club_registry.mark_hash AND m.svg IS NOT NULL) AS vektor`;
+
+/** Klubbarna bolaget ser: de gemensamma (ur bolagets lista, om det har en) och dess egna. `p` är bolagets parameter; null = alla. */
+export const BOLAGETS = (p: string) =>
+  `(${p}::text IS NULL OR club_registry.company_id = ${p} OR (club_registry.company_id IS NULL AND (NOT EXISTS (SELECT 1 FROM company_clubs WHERE company_id = ${p}) OR club_registry.club_id IN (SELECT club_id FROM company_clubs WHERE company_id = ${p}))))`;
 
 /**
  * Synkar registrets index till databasen när indexet är nytt: nya klubbar läggs in som "ny", grunduppgifterna
@@ -79,7 +86,7 @@ export async function synkaRegister(opts: { tvinga?: boolean } = {}): Promise<nu
   return index.items.length;
 }
 
-export type RegFilter = { q?: string; typ?: Typ; land?: Land; status?: RegStatus; limit?: number; offset?: number };
+export type RegFilter = { /** Bolaget som ser listan; utan bolag alla klubbar. */ bolag?: string; q?: string; typ?: Typ; land?: Land; status?: RegStatus; limit?: number; offset?: number };
 export type RegLista = { klubbar: RegKlubb[]; totalt: number; perStatus: Record<RegStatus, number>; perLand: Partial<Record<Land, number>>; perTyp: Partial<Record<Typ, number>> };
 
 const NAMN = "coalesce(name, reg_name, club_id)";
@@ -90,17 +97,18 @@ export async function listaRegister(f: RegFilter): Promise<RegLista> {
   const offset = Math.max(0, f.offset ?? 0);
   const sok = f.q?.trim() ? `%${f.q.trim().toLowerCase()}%` : null;
   const villkor = `($1::text IS NULL OR lower(${NAMN}) LIKE $1 OR lower(coalesce(nickname, '')) LIKE $1 OR lower(coalesce(city, reg_municipality, '')) LIKE $1 OR club_id LIKE $1)
-    AND ($2::text IS NULL OR kind = $2) AND ($3::text IS NULL OR country = $3)`;
-  const p = [sok, f.typ ?? null, f.land ?? null];
+    AND ($2::text IS NULL OR kind = $2) AND ($3::text IS NULL OR country = $3) AND ${BOLAGETS("$4")}`;
+  const bolag = f.bolag ?? null;
+  const p = [sok, f.typ ?? null, f.land ?? null, bolag];
   const [rader, status, land, typ] = await Promise.all([
     query(
-      `SELECT ${KOLUMNER}, count(*) OVER () AS totalt FROM club_registry WHERE ${villkor} AND ($4::text IS NULL OR status = $4)
+      `SELECT ${KOLUMNER}, count(*) OVER () AS totalt FROM club_registry WHERE ${villkor} AND ($5::text IS NULL OR status = $5)
        ORDER BY (status = 'andrad') DESC, (source <> 'register') DESC, lower(${NAMN}) LIMIT ${limit} OFFSET ${offset}`,
       [...p, f.status ?? null],
     ),
     query<{ status: RegStatus; n: string }>(`SELECT status, count(*) AS n FROM club_registry WHERE ${villkor} GROUP BY status`, p),
-    query<{ country: Land; n: string }>(`SELECT country, count(*) AS n FROM club_registry WHERE ($1::text IS NULL OR lower(${NAMN}) LIKE $1) GROUP BY country`, [sok]),
-    query<{ kind: Typ; n: string }>(`SELECT kind, count(*) AS n FROM club_registry WHERE ($1::text IS NULL OR lower(${NAMN}) LIKE $1) AND ($2::text IS NULL OR country = $2) GROUP BY kind`, [sok, f.land ?? null]),
+    query<{ country: Land; n: string }>(`SELECT country, count(*) AS n FROM club_registry WHERE ($1::text IS NULL OR lower(${NAMN}) LIKE $1) AND ${BOLAGETS("$2")} GROUP BY country`, [sok, bolag]),
+    query<{ kind: Typ; n: string }>(`SELECT kind, count(*) AS n FROM club_registry WHERE ($1::text IS NULL OR lower(${NAMN}) LIKE $1) AND ($2::text IS NULL OR country = $2) AND ${BOLAGETS("$3")} GROUP BY kind`, [sok, f.land ?? null, bolag]),
   ]);
   const perStatus = Object.fromEntries(STATUSAR.map((s) => [s, 0])) as Record<RegStatus, number>;
   for (const r of status) perStatus[r.status] = Number(r.n);
@@ -142,7 +150,7 @@ const FALT: Record<keyof Andring, string> = {
   anteckning: "note",
 };
 
-function rensa(a: Andring): Record<string, unknown> {
+export function rensa(a: Andring): Record<string, unknown> {
   const ut: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(a) as [keyof Andring, unknown][]) {
     if (v === undefined) continue;
@@ -160,11 +168,11 @@ function rensa(a: Andring): Record<string, unknown> {
  * Ändrar en klubb. En godkänd klubb blir "andrad" och behöver granskas igen; en ny eller avvisad står kvar som den är.
  * Ändringen loggas med vem som gjorde den.
  */
-export async function sparaKlubb(id: string, andring: Andring, anvandare: string): Promise<RegKlubb | null> {
+export async function sparaKlubb(id: string, andring: Andring, anvandare: string, idb?: Db): Promise<RegKlubb | null> {
   const ut = rensa(andring);
   const kol = Object.keys(ut);
-  if (!kol.length) return regKlubb(id);
-  const svar = await tx(async (db) => {
+  if (!kol.length) return regKlubb(id, idb);
+  const run = async (db: Db) => {
     const [fore] = await query<{ status: RegStatus }>("SELECT status FROM club_registry WHERE club_id = $1 FOR UPDATE", [id], db);
     if (!fore) return null;
     await frysGodkant(id, db);
@@ -173,7 +181,8 @@ export async function sparaKlubb(id: string, andring: Andring, anvandare: string
     await query(`UPDATE club_registry SET ${satt}, status = $${kol.length + 2}, updated_by = $${kol.length + 3}, updated_at = now() WHERE club_id = $1`, [id, ...kol.map((k) => ut[k]), status, anvandare], db);
     await query("INSERT INTO club_registry_log (club_id, action, user_id, changes) VALUES ($1, 'andrad', $2, $3)", [id, anvandare, JSON.stringify(andring)], db);
     return regKlubb(id, db);
-  });
+  };
+  const svar = await (idb ? run(idb) : tx(run));
   glomProfiler();
   return svar;
 }
@@ -202,6 +211,16 @@ export async function godkannKlubb(id: string, anvandare: string, sedd?: string)
   });
   glomProfiler();
   return svar;
+}
+
+/** Har klubben något som en granskare inte har sett? En klubb ur registret som ingen har rört räknas inte. */
+export async function vantarPaGranskning(id: string): Promise<boolean> {
+  const [r] = await query(
+    `SELECT 1 FROM club_registry WHERE club_id = $1 AND (status IN ('andrad', 'avvisad') OR (status = 'ny' AND (source <> 'register'
+       OR coalesce(name, nickname, short_name, sport, city, website, mark_hash) IS NOT NULL OR colors IS NOT NULL OR fonts IS NOT NULL OR logo IS NOT NULL)))`,
+    [id],
+  );
+  return Boolean(r);
 }
 
 /** Tar bort ändringarna som väntar på granskning: klubben får tillbaka uppgifterna som godkändes senast. */
@@ -238,7 +257,7 @@ export async function avvisaKlubb(id: string, anvandare: string, skal?: string):
   return svar;
 }
 
-const slug = (s: string) =>
+export const klubbSlug = (s: string) =>
   s
     .toLowerCase()
     .replace(/[åä]/g, "a")
@@ -251,12 +270,15 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 60) || "klubb";
 
-/** Lägger till en klubb, ett lag, ett förbund eller ett event som inte finns i registrets index. */
-export async function laggTillKlubb(ny: Andring & { namn: string }, anvandare: string, source: "manuell" | "import" = "manuell", db?: Db): Promise<RegKlubb> {
+/** Nyckeln för en egen klubb: namnet, med landet framför när det inte är Sverige, och sex slumpade tecken. */
+export const nyttKlubbId = (namn: string, land: Land) => `${land === "SE" ? "" : `${land.toLowerCase()}-`}${klubbSlug(namn)}-${randomBytes(3).toString("hex")}`;
+
+/** Lägger till en klubb, ett lag, ett förbund eller ett event som inte finns i registrets index. Med `bolag` ser bara det bolaget den. */
+export async function laggTillKlubb(ny: Andring & { namn: string }, anvandare: string, source: "manuell" | "import" = "manuell", db?: Db, bolag?: string): Promise<RegKlubb> {
   const run = async (d: Db) => {
     const land = isLand(ny.land) ? ny.land : "SE";
-    const id = `${land === "SE" ? "" : `${land.toLowerCase()}-`}${slug(ny.namn)}-${randomBytes(3).toString("hex")}`;
-    await query("INSERT INTO club_registry (club_id, source, name, updated_by) VALUES ($1, $2, $3, $4)", [id, source, ny.namn.trim().slice(0, 200), anvandare], d);
+    const id = nyttKlubbId(ny.namn, land);
+    await query("INSERT INTO club_registry (club_id, source, name, updated_by, company_id) VALUES ($1, $2, $3, $4, $5)", [id, source, ny.namn.trim().slice(0, 200), anvandare, bolag ?? null], d);
     const ut = rensa(ny);
     delete ut.name;
     const kol = Object.keys(ut);
@@ -267,65 +289,8 @@ export async function laggTillKlubb(ny: Andring & { namn: string }, anvandare: s
   return db ? run(db) : tx(run);
 }
 
-/** Klubbens egna märke, uppladdat för hand (PNG, JPG, WEBP eller SVG). */
-export async function sparaLogga(id: string, bytes: Buffer, typ: string, anvandare: string): Promise<boolean> {
-  if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(typ) || bytes.length > 4_000_000) return false;
-  const svar = await tx(async (db) => {
-    await frysGodkant(id, db);
-    const r = await query("UPDATE club_registry SET logo = $2, logo_type = $3, mark_hash = NULL, status = CASE WHEN status = 'godkand' THEN 'andrad' ELSE status END, updated_by = $4, updated_at = now() WHERE club_id = $1 RETURNING club_id", [id, bytes, typ, anvandare], db);
-    if (!r.length) return false;
-    await query("INSERT INTO club_registry_log (club_id, action, user_id) VALUES ($1, 'logga', $2)", [id, anvandare], db);
-    return true;
-  });
-  glomProfiler();
-  return svar;
-}
-
+/** Klubbens senast uppladdade märke som det laddades upp. */
 export async function logga(id: string): Promise<{ bytes: Buffer; typ: string } | null> {
   const [r] = await query<{ logo: Buffer | null; logo_type: string | null }>("SELECT logo, logo_type FROM club_registry WHERE club_id = $1", [id]);
   return r?.logo && r.logo_type ? { bytes: r.logo, typ: r.logo_type } : null;
-}
-
-/**
- * Importerar klubbar ur en CSV (krav 2.2, t.ex. tyska klubbar): rubrikraden namnger kolumnerna namn, typ, smeknamn,
- * land, sport, ort, webb och färger (färgerna som #RRGGBB med mellanslag eller | emellan). Semikolon eller komma som
- * avgränsare. Rader utan namn hoppas över. Allt i en transaktion: ett fel och inget läggs in.
- */
-export async function importeraCsv(csv: string, anvandare: string): Promise<{ inlagda: number; hoppade: number }> {
-  const rader = csv.replace(/^\uFEFF/, "").split(/\r?\n/).filter((r) => r.trim());
-  if (rader.length < 2) return { inlagda: 0, hoppade: 0 };
-  const sep = rader[0].includes(";") ? ";" : ",";
-  const delar = (r: string) => r.split(sep).map((x) => x.trim().replace(/^"|"$/g, ""));
-  const huvud = delar(rader[0]).map((h) => h.toLowerCase());
-  const col = (namn: string) => huvud.indexOf(namn);
-  let inlagda = 0;
-  let hoppade = 0;
-  await tx(async (db) => {
-    for (const r of rader.slice(1, 5001)) {
-      const v = delar(r);
-      const namn = v[col("namn")];
-      if (!namn) {
-        hoppade++;
-        continue;
-      }
-      const get = (k: string) => (col(k) >= 0 ? v[col(k)] : undefined);
-      await laggTillKlubb(
-        {
-          namn,
-          typ: isTyp(get("typ")) ? (get("typ") as Typ) : "klubb",
-          smeknamn: get("smeknamn"),
-          land: isLand(get("land")?.toUpperCase()) ? (get("land")!.toUpperCase() as Land) : "SE",
-          sport: get("sport"),
-          ort: get("ort"),
-          webb: get("webb"),
-          farger: get("färger")?.split(/[\s|]+/).filter(Boolean) ?? get("farger")?.split(/[\s|]+/).filter(Boolean),
-        },
-        anvandare,
-        "import",
-        db,
-      );
-      inlagda++;
-    }
-  });
-  return { inlagda, hoppade };
 }

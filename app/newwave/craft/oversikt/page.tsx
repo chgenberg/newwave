@@ -46,7 +46,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const [d, shoppar, register] = await Promise.all([
     dashboard({ bolag: vem.companyId, period: period(val), kategori: kat }),
     shopOversikt({ bolag: vem.companyId, limit: 1 }),
-    listaRegister({ limit: 1 }).catch(() => null),
+    listaRegister({ bolag: vem.companyId, limit: 1 }).catch(() => null),
   ]);
   const med = (andra: Record<string, string | undefined>) => {
     const u = new URLSearchParams(har);

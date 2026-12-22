@@ -34,8 +34,11 @@ export type Profil = {
 };
 
 const TTL = 30_000;
+/** En klubb vars märke, eller hela profil, väntar på granskning. `vektor`: märket går att trycka så fort det godkänns. */
+export type Vantande = Pick<Profil, "id" | "typ" | "land" | "sport" | "ort" | "smeknamn"> & { namn?: string; farger: string[]; egen: boolean; marke?: string; logga: boolean; vektor: boolean };
 type Laddat = { profiler: Map<string, Profil>; avvisade: Set<string> };
-let cache: { at: number; allt: Promise<Laddat> } | null = null;
+/** Delas av sidorna, serveråtgärderna och routes (som kan ha var sin kopia av modulen), så att ett godkännande syns direkt överallt. */
+const delat = globalThis as { registerProfiler?: { at: number; allt: Promise<Laddat> } | null };
 
 /** Uppgifterna som sparas i `approved` när en klubb godkänns: raden som den ser ut just då. */
 export const GODKANT_JSON = `jsonb_build_object('typ', kind, 'namn', name, 'smeknamn', nickname, 'kortnamn', short_name, 'land', country, 'sport', sport,
@@ -91,15 +94,15 @@ async function ladda(): Promise<Laddat> {
 }
 
 function allt(): Promise<Laddat> {
-  if (!cache || Date.now() - cache.at > TTL) {
+  if (!delat.registerProfiler || Date.now() - delat.registerProfiler.at > TTL) {
     const p = ladda().catch((e) => {
       console.error("register/profil", e instanceof Error ? e.message : e);
-      cache = null;
+      delat.registerProfiler = null;
       return { profiler: new Map<string, Profil>(), avvisade: new Set<string>() };
     });
-    cache = { at: Date.now(), allt: p };
+    delat.registerProfiler = { at: Date.now(), allt: p };
   }
-  return cache.allt;
+  return delat.registerProfiler.allt;
 }
 
 /** De godkända profilerna. Ett fel (t.ex. ingen databas) ger en tom karta: flödet fungerar då som innan registret fanns. */
@@ -108,10 +111,26 @@ export const godkandaProfiler = async (): Promise<Map<string, Profil>> => (await
 /** Klubbarna som avvisats i registret: de går inte att välja, förhandsvisa eller publicera för. */
 export const avvisade = async (): Promise<Set<string>> => (await allt()).avvisade;
 
+/**
+ * Klubbarna som väntar på granskning och därför inte går att välja i flödet än: de som lagts till eller importerats men
+ * inte godkänts, och registrets klubbar som fått ett märke uppladdat. Frågas bara av klubbvalet.
+ */
+export async function vantande(): Promise<Vantande[]> {
+  const rader = await query<{ club_id: string; source: string; kind: Typ; name: string | null; nickname: string | null; country: string; sport: string | null; city: string | null; colors: string[] | null; mark_hash: string | null; logga: boolean; vektor: boolean }>(
+    `SELECT r.club_id, r.source, r.kind, r.name, r.nickname, r.country, r.sport, r.city, r.colors, r.mark_hash, (r.logo IS NOT NULL) AS logga, (m.svg IS NOT NULL) AS vektor
+     FROM club_registry r LEFT JOIN club_marks m ON m.club_id = r.club_id AND m.hash = r.mark_hash
+     WHERE r.status IN ('ny', 'andrad') AND (r.mark_hash IS NOT NULL OR (r.source <> 'register' AND r.approved IS NULL))`,
+  );
+  return rader.map((r) => ({ id: r.club_id, typ: r.kind, land: r.country, farger: r.colors ?? [], egen: r.source !== "register", logga: r.logga, vektor: r.vektor, ...(r.name ? { namn: r.name } : {}), ...(r.nickname ? { smeknamn: r.nickname } : {}), ...(r.sport ? { sport: r.sport } : {}), ...(r.city ? { ort: r.city } : {}), ...(r.mark_hash ? { marke: r.mark_hash } : {}) }));
+}
+
 /** Glömmer profilerna, så att nästa fråga läser om dem (efter ett godkännande, och i proven). */
 export const glomProfiler = () => {
-  cache = null;
+  delat.registerProfiler = null;
 };
+
+/** Är märket uppladdat och godkänt i klubbregistret? Då är det en vektor, och den går före registrets bild. */
+export const arEgetMarke = (logo: string) => /^\/api\/v1\/register\/[^?]+\/logga\?v=/.test(logo);
 
 /** Märkets adress. Med `marke` är det just det märket (./marke.ts), och adressen kan sparas för alltid. */
 export const loggaAdress = (id: string, marke?: string) => `/api/v1/register/${id}/logga${marke ? `?v=${marke}` : ""}`;
