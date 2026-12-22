@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { sortiment } from "@/lib/b2b/order";
+import { feltext } from "@/lib/fel";
 import { hamtaForslag, farForslag } from "@/lib/forslag/forslag";
 import { logga } from "@/lib/handelser/logg";
 import { behorigPersonal, far } from "@/lib/konto/atkomst";
@@ -20,10 +21,7 @@ import { query } from "@/lib/poc/db";
 export type Svar<T = object> = ({ ok: true } & T) | { fel: string };
 
 const TILL = "/portal/saljmaterial";
-const fel = (e: unknown): { fel: string } => {
-  console.error("salj/atgard", e instanceof Error ? e.message : e);
-  return { fel: e instanceof Error && e.message.length < 160 ? e.message : "Det gick inte just nu. Försök igen." };
-};
+const fel = (e: unknown): { fel: string } => ({ fel: feltext(e, "salj/atgard") });
 const SAKNAS = { fel: "Materialet finns inte, eller hör inte till dina klubbar." };
 const rita = () => {
   revalidatePath("/portal/saljmaterial", "layout");

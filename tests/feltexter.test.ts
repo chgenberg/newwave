@@ -108,8 +108,8 @@ test("en plan som inte går att publicera: databasens fel sparas inte på planen
   await query("DELETE FROM poc_season_plans WHERE id = $1", [plan.id]);
 });
 
-/** Visar felets text på annat sätt. Klubbagentens flöde ändras inte; säljmaterialets egna fel kastas som vanliga fel. */
-const UNDANTAG = ["app/api/v1/newwave/klubbagent/route.ts", "components/salj/actions.ts"];
+/** Visar felets text på annat sätt. Klubbagentens flöde ändras inte. */
+const UNDANTAG = ["app/api/v1/newwave/klubbagent/route.ts"];
 
 test("ingen adress eller serveråtgärd visar ett fels text utan att veta att den är vår", () => {
   const under = (dir: string): string[] => readdirSync(path.join(ROT, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? under(`${dir}/${d.name}`) : /^(?:route|actions)\.ts$/.test(d.name) ? [`${dir}/${d.name}`] : []));

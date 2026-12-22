@@ -1,6 +1,7 @@
 import type { Insyn } from "@/lib/b2b/insyn";
 import { klubbarMedSortiment, sortiment } from "@/lib/b2b/order";
 import { doldaEgna } from "@/lib/egna/lager";
+import { VisaFel } from "@/lib/fel";
 import { kunder } from "@/lib/konto/kund";
 import { newId, query } from "@/lib/poc/db";
 import { farForslag, forslagetsUnderlag, hamtaForslag } from "@/lib/forslag/forslag";
@@ -58,8 +59,8 @@ async function giltiga(companyId: string, val: Klubbval[]): Promise<Klubbval[]> 
 /** Ett nytt dokument ur klubbarnas produkter. Den som anropar har kontrollerat att klubbarna är personens. */
 export async function skapaDokument(d: { companyId: string; slag: Dokumentslag; titel?: string; klubbar: Klubbval[]; pris: Prisslag; av: Skapare }): Promise<Dokument> {
   const klubbar = await giltiga(d.companyId, d.klubbar);
-  if (!klubbar.length) throw new Error("Välj minst en produkt.");
-  if (d.slag === "blad" && klubbar.length > 1) throw new Error("Ett säljblad gäller en klubb. Välj katalog för flera.");
+  if (!klubbar.length) throw new VisaFel("Välj minst en produkt.");
+  if (d.slag === "blad" && klubbar.length > 1) throw new VisaFel("Ett säljblad gäller en klubb. Välj katalog för flera.");
   const u = await klubbarnasUnderlag(d.companyId, [{ ...klubbar[0], produkter: klubbar[0].produkter.slice(0, 1) }], "inga", { namn: "", epost: "" });
   const titel = d.titel?.trim().slice(0, 120) || (klubbar.length === 1 ? (u.klubbar[0]?.namn ?? SLAG_NAMN[d.slag]) : saljTexter(u.sprak).kollektioner);
   return spara({ companyId: d.companyId, slag: d.slag, titel, klubbar: klubbar.map((k) => k.id), kalla: { klubbar }, pris: d.pris, av: d.av });
@@ -68,7 +69,7 @@ export async function skapaDokument(d: { companyId: string; slag: Dokumentslag; 
 /** En presentation eller ett blad ur ett förslag. Priserna är förslagets: visas de inte där visas de inte här. `priser`: den som gör det får se dem. */
 export async function dokumentUrForslag(companyId: string, forslagId: string, slag: Dokumentslag, av: Skapare, priser = true): Promise<Dokument> {
   const f = await hamtaForslag(forslagId);
-  if (!f || f.companyId !== companyId) throw new Error("Förslaget finns inte.");
+  if (!f || f.companyId !== companyId) throw new VisaFel("Förslaget finns inte.");
   return spara({ companyId, slag, titel: f.rubrik, klubbar: [f.clubId], kalla: { forslag: f.id }, pris: f.visaPriser && priser ? "lista" : "inga", av, forslag: f.id });
 }
 
@@ -145,12 +146,12 @@ export async function listaDokument(companyId: string, insyn: Insyn | undefined,
 /** Ändrar dokumentet: titeln, sidorna, priserna och produkterna. Det som inte är med lämnas orört. */
 export async function sparaDokument(d: Dokument, a: { titel?: string; sidor?: unknown; pris?: Prisslag; klubbar?: Klubbval[] }): Promise<Dokument> {
   const klubbar = a.klubbar && "klubbar" in d.kalla ? await giltiga(d.companyId, a.klubbar.filter((k) => d.klubbar.includes(k.id))) : null;
-  if (klubbar && !klubbar.length) throw new Error("Välj minst en produkt.");
+  if (klubbar && !klubbar.length) throw new VisaFel("Välj minst en produkt.");
   const [r] = await query(
     `UPDATE sales_docs SET titel = coalesce($3, titel), sidor = coalesce($4::jsonb, sidor), pris = coalesce($5, pris), kalla = coalesce($6::jsonb, kalla), updated_at = now() WHERE id = $1 AND company_id = $2 RETURNING *`,
     [d.id, d.companyId, a.titel?.trim().slice(0, 120) || null, a.sidor === undefined ? null : JSON.stringify(rensaSidval(a.sidor)), a.pris ?? null, klubbar ? JSON.stringify({ klubbar }) : null],
   );
-  if (!r) throw new Error("Dokumentet finns inte längre.");
+  if (!r) throw new VisaFel("Dokumentet finns inte längre.");
   return till(r);
 }
 
