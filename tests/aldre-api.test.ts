@@ -32,7 +32,11 @@ beforeEach(async () => {
   egen = (await laggTillKlubb({ namn: "Provklubben" }, "u1", "manuell", undefined, "merch-mechanics")).id;
   glomEgnaKlubbar();
 });
-after(stang);
+after(async () => {
+  // Bolagets egen klubb ska inte ligga kvar till nästa testfil: klubblistan räknar klubbarna per bolag.
+  await query("TRUNCATE designs, club_products, club_registry CASCADE");
+  await stang();
+});
 
 const req = (cookie?: string, rubriker: Record<string, string> = {}, adress = "http://localhost/api/v1/newwave/wordmark") => new Request(adress, { headers: { ...(cookie ? { cookie } : {}), ...rubriker } });
 const lank = async (id: string) => `${LINK_COOKIE.club}=${id}.${new URL(await clubLink(id)).searchParams.get("k")}`;
