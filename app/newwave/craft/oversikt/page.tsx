@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Larm } from "@/components/koppling/Larm";
 import { Kurva } from "@/components/newwave/mall/Kurva";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
@@ -13,10 +14,10 @@ import { andelIhopparat, datastatus } from "@/lib/forsaljning/status";
 import { KALLA_NAMN, KALLOR } from "@/lib/forsaljning/rader";
 import { far } from "@/lib/konto/atkomst";
 import { har } from "@/lib/konto/session";
-import { dashboard } from "@/lib/oversikt/dashboard";
+import { dashboard, type DashFilter } from "@/lib/oversikt/dashboard";
 import type { Fraga } from "@/lib/oversikt/filter";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
-import { mojligheter, SLAG, SLAG_NAMN } from "@/lib/oversikt/mojligheter";
+import { mojligheter, SLAG, type Slag, SLAG_NAMN } from "@/lib/oversikt/mojligheter";
 import { PERIOD_NAMN, periodText } from "@/lib/oversikt/period";
 import { shopOversikt } from "@/lib/oversikt/shoppar";
 import { excelfil, oversiktssida } from "@/lib/oversikt/sida";
@@ -31,13 +32,12 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const { rapport: r, filter, urval, med } = sida;
   const { vem, bolag, eget } = r;
   const f = filter;
-  const [d, shoppar, register, ordrar, status, chanser] = await Promise.all([
+  const [d, shoppar, register, ordrar, status] = await Promise.all([
     dashboard(urval),
     eget ? shopOversikt({ bolag: bolag.id, limit: 1 }) : null,
     eget && far(vem, "register") ? listaRegister({ bolag: bolag.id, limit: 1 }).catch(() => null) : null,
     eget && far(vem, "godkanna") ? antalPerLage(bolag.id) : null,
     datastatus(bolag.id),
-    mojligheter(urval),
   ]);
 
   const vantar = [
@@ -53,7 +53,6 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const rubriken = bolag.belopp ? "Försäljning exkl. moms" : "Sålda artiklar";
   const periodNamn = f.period === "egen" ? periodText(urval.period) : PERIOD_NAMN[f.period].toLowerCase();
   const fil = (vad: string) => excelfil(sida, vad);
-  const antalPerSlag = SLAG.map((s) => ({ slag: s, n: chanser.filter((c) => c.slag === s).length })).filter((s) => s.n);
 
   return (
     <div className="m-sida">
@@ -210,24 +209,34 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
           )}
         </Kort>
       </div>
-      {antalPerSlag.length ? (
-        <Kort rubrik="Möjligheter">
-          <ul>
-            {antalPerSlag.map((s) => (
-                <li key={s.slag}>
-                  <Link href={med(flikens("mojligheter"), {}, { slag: s.slag })} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
-                    <span className="font-semibold">{SLAG_NAMN[s.slag]}</span>
-                    <span className="m-tal text-[20px]">{tal(s.n)}</span>
-                    <span className="m-rund">
-                      <Pil />
-                    </span>
-                  </Link>
-                </li>
-            ))}
-          </ul>
-        </Kort>
-      ) : null}
+      {/* Räknas på ett helt år och får komma efteråt, så att siffrorna ovanför inte väntar på dem. */}
+      <Suspense>
+        <Mojligheter urval={urval} href={(slag) => med(flikens("mojligheter"), {}, { slag })} />
+      </Suspense>
     </div>
+  );
+}
+
+async function Mojligheter({ urval, href }: { urval: DashFilter; href: (slag: Slag) => string }) {
+  const chanser = await mojligheter(urval);
+  const antal = SLAG.map((s) => ({ slag: s, n: chanser.filter((c) => c.slag === s).length })).filter((s) => s.n);
+  if (!antal.length) return null;
+  return (
+    <Kort rubrik="Möjligheter">
+      <ul>
+        {antal.map((s) => (
+          <li key={s.slag}>
+            <Link href={href(s.slag)} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
+              <span className="font-semibold">{SLAG_NAMN[s.slag]}</span>
+              <span className="m-tal text-[20px]">{tal(s.n)}</span>
+              <span className="m-rund">
+                <Pil />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Kort>
   );
 }
 

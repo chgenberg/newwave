@@ -22,7 +22,7 @@ export async function ohopparat(bolag: string, limit = 100): Promise<{ rader: Oh
   const fraga = (typ: "klubb" | "artikel", kol: string, text: string, under: string) =>
     query<{ nyckel: string; text: string; under: string | null; rader: number; antal: number; belopp: number | null; totalt: number }>(
       `SELECT s.${kol} AS nyckel, min(s.${text}) AS text, ${under} AS under, count(*)::int AS rader, sum(s.antal)::int AS antal, sum(s.belopp)::float8 AS belopp, (count(*) OVER ())::int AS totalt
-       FROM salj_rader s WHERE s.company_id = $1 AND s.aktiv AND NOT s.hoppad AND s.${typ === "klubb" ? "club_id" : "sku"} IS NULL
+       FROM salj_rader s WHERE s.company_id = $1 AND s.aktiv AND NOT s.avbruten AND NOT s.hoppad AND s.${typ === "klubb" ? "club_id" : "sku"} IS NULL
          AND NOT EXISTS (SELECT 1 FROM salj_par p WHERE p.company_id = s.company_id AND p.typ = '${typ}' AND p.nyckel = s.${kol})
        GROUP BY 1 ORDER BY sum(abs(coalesce(s.belopp, 0))) DESC, count(*) DESC, 1 LIMIT ${Math.floor(limit)}`,
       [bolag],

@@ -7,6 +7,7 @@ import { inlasningar, ohopparat } from "@/lib/forsaljning/lista";
 import { datastatus } from "@/lib/forsaljning/status";
 import { arAvbruten, decimaltecken, gissaKolumner, hittaRubriker, klubbNyckel, manadForst, type Saljrad, tolkaDag, tolkaTabell, tolkaTal } from "@/lib/forsaljning/tolka";
 import { dashboard, svenskMidnatt } from "@/lib/oversikt/dashboard";
+import { artikelnamn, harSiffror, sokArtikel, sokRapportKlubb } from "@/lib/oversikt/sok";
 import { query } from "@/lib/poc/db";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
 import { lasCsv } from "@/lib/register/tabell";
@@ -171,6 +172,11 @@ test("en avbruten order i en senare fil tar bort den ur siffrorna", async () => 
   await fil([rad()]);
   await fil([rad({ avbruten: true })]);
   assert.deepEqual(await siffror(), [0, 0, 0]);
+  // Den räknas aldrig: då finns inget att para ihop, och den drar inte ned andelen.
+  await fil([rad({ ordernr: "S-9", klubb: "Okända klubben", artikel: "OKÄND-9", avbruten: true })]);
+  const o = await ohopparat("craft");
+  assert.deepEqual([o.klubbar, o.artiklar, o.rader.length], [0, 0, 0]);
+  assert.deepEqual((await datastatus("craft")).rader, 0);
 });
 
 test("klubben: exakt namn eller id, aldrig en gissning, och den med sortiment när två heter lika", async () => {
@@ -197,6 +203,17 @@ test("att rätta en klubb räknar om nycklarna: raden som fanns under rätt namn
   assert.deepEqual(await siffror(), [2, 4, 400]);
   await ratta("craft", "klubb", klubbNyckel("Allmänna Idrottsklubben"), null, null, null);
   assert.deepEqual(await siffror(), [1, 2, 200]);
+});
+
+test("filtret väljer bland det som räknas, och artikeln heter som i Next Wave", async () => {
+  await produkt("merch-mechanics", "aik", "9000", "Annat bolags tröja");
+  await produkt("craft", "aik", "3410010", "Basic T-shirt");
+  await fil([rad({ artikel: "3410010-100-4", titel: "0 Tee vit stl M" }), rad({ artikel: "Frakt", titel: "Frakt" }), rad({ artikel: "MUGG-1", titel: "Mugg", ordernr: "S-2", klubb: "Bollnäs IK", avbruten: true })]);
+  await ratta("craft", "artikel", "frakt", "hoppa", null, null);
+  assert.deepEqual(await sokArtikel("craft", ""), [{ id: "3410010", namn: "Basic T-shirt" }]);
+  assert.equal(await artikelnamn("craft", "3410010"), "Basic T-shirt");
+  assert.deepEqual((await sokRapportKlubb("craft", "")).map((k) => k.id), ["aik"]);
+  assert.deepEqual([await harSiffror("craft", "aik"), await harSiffror("craft", "bik"), await harSiffror("tomt", "aik")], [true, false, false]);
 });
 
 test("artikeln: numret, storlekens nummer och namnet; frakt hoppas över och ett eget namn behålls", async () => {

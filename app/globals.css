@@ -328,7 +328,7 @@ html[data-protect] img {
 
   /* ---------- Rutan från höger ---------- */
   .m-skugga { position: fixed; inset: 0; z-index: 60; background: var(--m-skugga); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: m-tona 0.3s both; }
-  .m-ruta { position: fixed; z-index: 61; top: 12px; right: 12px; bottom: 12px; width: min(430px, calc(100vw - 24px)); padding: 28px; border-radius: 24px; background: var(--m-surface); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 90px -20px var(--m-djup); overflow-y: auto; animation: m-in-hoger 0.45s var(--m-ease) both; }
+  .m-ruta { font-family: var(--m-sans); position: fixed; z-index: 61; top: 12px; right: 12px; bottom: 12px; width: min(430px, calc(100vw - 24px)); padding: 28px; border-radius: 24px; background: var(--m-surface); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 90px -20px var(--m-djup); overflow-y: auto; animation: m-in-hoger 0.45s var(--m-ease) both; }
   .m-ruta-bred { width: min(620px, calc(100vw - 24px)); }
   .m-rut-huvud { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 26px; }
   .m-rut-titel { margin: 0; font-family: var(--m-sans); font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -0.045em; }

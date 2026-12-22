@@ -85,7 +85,7 @@ export async function mojligheter(f: MojlighetFilter): Promise<Mojlighet[]> {
     shopensPlagg({ bolag: f.bolag }),
     query<Salt>(`WITH ${cte} SELECT club_id, sku, min(titel) AS titel, farg, min(kategori) AS kategori, sum(antal)::int AS antal FROM rad GROUP BY club_id, sku, farg`, P.varden),
     dashboard({ bolag: f.bolag, period: f.period, klubbar: f.klubbar, kategori: f.kategori, belopp: f.belopp }),
-    senasteOrder(f.bolag),
+    senasteOrder(f.bolag, f.klubbar),
   ]);
   const med = f.klubbar ? new Set(f.klubbar) : null;
   const galler = (id: string) => !med || med.has(id);
@@ -106,10 +106,10 @@ export async function mojligheter(f: MojlighetFilter): Promise<Mojlighet[]> {
   ];
 }
 
-/** Klubbens senaste order någonsin, oavsett källa. */
-async function senasteOrder(bolag: string): Promise<Map<string, string>> {
+/** Klubbarnas senaste order någonsin, oavsett källa. */
+async function senasteOrder(bolag: string, klubbar?: string[]): Promise<Map<string, string>> {
   const P = new Parametrar();
-  const cte = raderSql({ bolag }, { fran: new Date("2000-01-01T00:00:00Z"), till: new Date(Date.now() + 86_400_000) }, P);
+  const cte = raderSql({ bolag, klubbar }, { fran: new Date("2000-01-01T00:00:00Z"), till: new Date(Date.now() + 86_400_000) }, P);
   return new Map((await query<{ club_id: string; senast: Date }>(`WITH ${cte} SELECT club_id, max(datum) AS senast FROM ra GROUP BY club_id`, P.varden)).map((r) => [r.club_id, new Date(r.senast).toISOString()]));
 }
 

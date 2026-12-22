@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { Andring, belopp as beloppet, dag, Flikar, flikens, kr, OVERSIKT, Pil, st, tal, Talkort } from "@/components/oversikt/delar";
 import { Diagram } from "@/components/oversikt/Diagram";
@@ -9,10 +10,10 @@ import { Urval } from "@/components/oversikt/Urval";
 import { SER_ORDRAR } from "@/lib/b2b/insyn";
 import { KALLA_NAMN } from "@/lib/forsaljning/rader";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
-import { arPersonalMed } from "@/lib/konto/roller";
+import { arPersonalMed, type Behorighet } from "@/lib/konto/roller";
 import { har } from "@/lib/konto/session";
 import { forslaget, kollektionen } from "@/lib/oversikt/atgard";
-import { dashboard, klubbnamn, ordrarna } from "@/lib/oversikt/dashboard";
+import { dashboard, type DashFilter, klubbnamn, ordrarna } from "@/lib/oversikt/dashboard";
 import type { Fraga } from "@/lib/oversikt/filter";
 import { mojligheter, SLAG } from "@/lib/oversikt/mojligheter";
 import { excelfil, oversiktssida } from "@/lib/oversikt/sida";
@@ -33,11 +34,10 @@ export default async function Klubben({ params, searchParams }: { params: Promis
   const { rapport, filter, med } = sida;
   const { vem, bolag, eget } = rapport;
   const urval = { ...sida.urval, klubbar: [id] };
-  const [d, shop, ordrar, chanser, namnen, tillaten, finns] = await Promise.all([
+  const [d, shop, ordrar, namnen, tillaten, finns] = await Promise.all([
     dashboard(urval),
     shopOversikt({ bolag: bolag.id, clubId: id, kategori: filter.kategori, sku: filter.artikel, allt: true }),
     ordrarna(urval, VISA),
-    mojligheter(urval),
     klubbnamn([id], bolag.id),
     tillatnaKlubbar(bolag.id, [id]),
     harSiffror(bolag.id, id),
@@ -196,11 +196,19 @@ export default async function Klubben({ params, searchParams }: { params: Promis
           )}
         </Kort>
       </div>
-      {chanser.length ? (
-        <Kort rubrik="Möjligheter" slut={<SaRaknat slag={SLAG} />}>
-          <MojlighetRader rader={chanser} far={eget ? vem.behorigheter : []} klubb={(k) => med(`${OVERSIKT}/klubb/${k}`)} utanKlubb />
-        </Kort>
-      ) : null}
+      <Suspense>
+        <Mojligheter urval={urval} far={eget ? vem.behorigheter : []} klubb={(k) => med(`${OVERSIKT}/klubb/${k}`)} />
+      </Suspense>
     </div>
   );
+}
+
+/** Räknas mot alla andra klubbar på ett helt år och får komma efteråt, så att klubbens siffror inte väntar på dem. */
+async function Mojligheter({ urval, far, klubb }: { urval: DashFilter; far: readonly Behorighet[]; klubb: (id: string) => string }) {
+  const chanser = await mojligheter(urval);
+  return chanser.length ? (
+    <Kort rubrik="Möjligheter" slut={<SaRaknat slag={SLAG} />}>
+      <MojlighetRader rader={chanser} far={far} klubb={klubb} utanKlubb />
+    </Kort>
+  ) : null;
 }
