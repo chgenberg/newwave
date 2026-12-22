@@ -61,6 +61,17 @@ test("New Waves miljö är stängd för den som inte är inloggad, också utan D
   assert.equal(plats(await oppna("/newwave/craft/oversikt", await inloggadSom("designer"))).pathname, "/slapptes-in");
 });
 
+test("New Waves miljö: serverns egna hämtningar släpps in med sin nyckel, och bara de", async () => {
+  process.env.NWG_MILJO = "1";
+  const { SERVER_RUBRIK, serverNyckel } = await import("@/lib/koppling/servern");
+  const { bildSignatur } = await import("@/lib/koppling/bildatkomst");
+  const hamta = async (nyckel: string) => (await (await import("@/proxy")).proxy(new NextRequest("https://klubb.exempel.se/api/v1/newwave/wordmark?c=aik", { headers: { [SERVER_RUBRIK]: nyckel } }))).status;
+  assert.equal(await hamta(serverNyckel()), 200);
+  // En signerad bildadress, som vem som helst kan få, är ingen servernyckel.
+  assert.equal(await hamta(bildSignatur("p1", 1)), 401);
+  assert.equal(await hamta("1"), 401);
+});
+
 test("New Waves miljö: stickeriet och tryckeriet når sin inloggning och sin kö utan personligt konto", async () => {
   process.env.NWG_MILJO = "1";
   for (const p of ["/logga-in", "/logga-in?roll=stickeri&next=%2Fproducent%2Fstickeri", "/producent", "/producent/stickeri", "/producent/tryckeri/filer/j1/x.pdf"]) {

@@ -9,6 +9,9 @@ import { clubAccess } from "@/lib/newwave/clubLink";
 import { keyOk, roleFromRequest, shopKey } from "@/lib/poc/auth";
 import { query } from "@/lib/poc/db";
 import { kanalensProdukter, kanalMedNyckel, nyckelUr } from "./kanaler";
+import { arServern } from "./servern";
+
+export { arServern, SERVER_RUBRIK, serverNyckel } from "./servern";
 
 /**
  * Vem som får se en klubbprodukts bilder: trycket, mockupen, 3D-vyn och förhandsbilden av en halsduk med namn.
@@ -169,10 +172,3 @@ export async function filensProdukter(filId: string): Promise<Bildprodukt[]> {
   );
 }
 
-/**
- * Servern hämtar bilderna från sina egna adresser utan inloggning (mejlen, filmerna, PDF:erna i lib/poc). De anropen
- * bär en egen nyckel som bara servern kan göra.
- */
-export const SERVER_RUBRIK = "x-nw-server";
-export const serverNyckel = () => signera(nyckel(), { server: true }, Date.now() + 5 * 60_000);
-export const arServern = (req: Request) => lasSignerad<{ server?: boolean }>(nyckel(), req.headers.get(SERVER_RUBRIK))?.server === true;

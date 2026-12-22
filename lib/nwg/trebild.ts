@@ -3,6 +3,7 @@ import type { Browser } from "playwright-core";
 import sharp from "sharp";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { bildSignatur } from "@/lib/koppling/bildatkomst";
+import { SERVER_RUBRIK, serverNyckel } from "@/lib/koppling/servern";
 import { AI_ETIKETT_3D } from "@/lib/ai/etikett";
 import { marktBild } from "@/lib/ai/etikettBild";
 import { aiXmp, arAiMarkt } from "@/lib/ai/markning";
@@ -205,6 +206,9 @@ async function taBild(id: string): Promise<Buffer> {
     viewport: { width: FONSTER, height: FONSTER },
     deviceScaleFactor: TATHET,
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    extraHTTPHeaders: { [SERVER_RUBRIK]: serverNyckel() },
+    // Sidans CSP (lib/sakerhetsrubriker.ts) gäller besökarna; Playwrights egna kontroller i sidan ska inte stoppas av den.
+    bypassCSP: true,
   });
   try {
     // Sajtlösenordets kaka, när sajten har ett lösenord: servern släpper in sin egen webbläsare.

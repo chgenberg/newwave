@@ -4,6 +4,7 @@ import { ACCESS_COOKIE, hasAccess, isOpen, LOGIN_PATH } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
 import { KAKA, kontonKravs } from "@/lib/konto/kaka";
 import { iPortalen, kontoLage } from "@/lib/konto/sparr";
+import { arServern } from "@/lib/koppling/servern";
 import { iNwgMiljo, nwgMiljo, producentsida } from "@/lib/miljo";
 import { CLUB_MAX_AGE, clubAccess } from "@/lib/newwave/clubLink";
 import { ALIAS_HOSTS, SITE } from "@/lib/newwave/site";
@@ -17,7 +18,8 @@ import { isVisitorId, newVisitorId, VISITOR_COOKIE, VISITOR_MAX_AGE } from "@/li
  * släpper bara kontot in, och producenterna når sin egen inloggning.
  */
 async function atkomst(request: NextRequest): Promise<"ja" | "portal" | "nej"> {
-  if (isOpen(request.nextUrl.pathname)) return "ja";
+  // Serverns egna hämtningar (bilderna till mejlen, 3D-bilden) har ingen inloggning men en nyckel som bara servern gör.
+  if (isOpen(request.nextUrl.pathname) || arServern(request)) return "ja";
   if (nwgMiljo() && producentsida(request.nextUrl.pathname)) return "ja";
   const oppen = !nwgMiljo() && (await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value));
   if (oppen && process.env.DEMO_PASSWORD) return "ja";
