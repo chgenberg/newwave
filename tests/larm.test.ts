@@ -84,3 +84,27 @@ test("en produktionsfil som inte går att bygga ger ett larm, och filerna går a
   assert.equal((await trasigaFiler([jobb])).length, 0);
   assert.ok((await getOrderView(order.id, "craft"))!.jobs[0].files.length > 0);
 });
+
+test("saknas stickordern i stickpaketet, för att webbläsaren inte startade, larmar det och filerna görs om", async (t) => {
+  if (!sellable(SCARF_SKU) || !(await pocClub(KLUBB))) return t.skip("halsduken eller klubben finns inte här");
+  const fore = process.env.CHROMIUM_PATH;
+  const d = await insertDesign({ name: "Kapseln", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  const [p] = await upsertClubProducts((await clubProductDrafts(d, [KLUBB], [SCARF_SKU])).map((u) => ({ ...u, status: "publicerad" as const })));
+  const namnen = async (id: string) => (await getOrderView(id, "craft"))!.jobs[0]?.files.map((f) => f.name) ?? [];
+  process.env.CHROMIUM_PATH = "/finns/inte";
+  let order: { id: string; number: string };
+  try {
+    ({ order } = await createOrder({ clubId: KLUBB, customer: { name: "Kim", email: "kim@exempel.se" }, lines: [{ clubProductId: p.id, qty: 1 }] }));
+    for (let i = 0; i < 300 && !(await namnen(order.id)).length; i++) await new Promise((r) => setTimeout(r, 200));
+  } finally {
+    if (fore === undefined) delete process.env.CHROMIUM_PATH;
+    else process.env.CHROMIUM_PATH = fore;
+  }
+  // Stickfilen och resten finns: stickeriet kan börja, men den som sköter ordern får veta vad som saknas.
+  const utan = await namnen(order.id);
+  assert.ok(utan.some((n) => n.endsWith("-240x1210.bmp")) && !utan.some((n) => n.endsWith("stickorder.pdf")), utan.join(", "));
+  assert.match((await oppnaLarm("craft")).larm[0]?.text ?? "", /Stickordern \(PDF\) saknas/);
+  assert.deepEqual(await byggFilernaIgen(order.id, "craft"), []);
+  assert.ok((await namnen(order.id)).some((n) => n.endsWith("stickorder.pdf")));
+  assert.equal((await oppnaLarm("craft")).antal, 0);
+});

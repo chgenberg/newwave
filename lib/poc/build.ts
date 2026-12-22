@@ -1900,7 +1900,7 @@ export function cachedImage(parts: unknown[], make: () => Promise<Buffer | null>
 
 /** `fel` står på arbetsordern: produkterna vars filer inte gick att bygga (lib/poc/orders.ts larmar om dem). */
 export type BuiltFile = { name: string; label: string; data: Buffer; /** Orderraderna filen hör till, när den inte gäller hela produkten: namn och nummer (lib/namn/filer.ts). */ lineIds?: string[]; fel?: { clubProductId: string; title: string; text: string }[] };
-type Made = { files: BuiltFile[]; about: string[] };
+type Made = { files: BuiltFile[]; about: string[]; /** Något som saknas i filerna fast resten gick att bygga: ger ett larm, och filerna görs om nästa gång. */ fel?: string };
 
 const SCARF_LABELS: [RegExp, string][] = [
   [/\.bmp$/, "Stickfil, BMP 240 × 1 210"],
@@ -1926,8 +1926,13 @@ export async function scarfPackage(spec: ScarfSpec, date: string) {
 }
 
 async function scarfFiles(spec: ScarfSpec, date: string): Promise<Made> {
-  const { r, pack } = await scarfPackage(spec, date);
+  // Stickordern ritas av serverns webbläsare. Startar den inte lämnas paketet utan PDF: ett försök till, annars ett larm.
+  const harOrder = (p: Awaited<ReturnType<typeof scarfPackage>>) => p.pack.files.some((f) => f.name === "stickorder.pdf");
+  let paket = await scarfPackage(spec, date);
+  if (!harOrder(paket)) paket = await scarfPackage(spec, date);
+  const { r, pack } = paket;
   return {
+    ...(harOrder(paket) ? {} : { fel: "Stickordern (PDF) saknas" }),
     files: pack.files.map((f) => ({ name: f.name, label: SCARF_LABELS.find(([re]) => re.test(f.name))?.[1] ?? f.what, data: f.data })),
     about: [
       `Jacquardstickad halsduk, ${r.knit.palette.length} garner: ${r.garner ? r.garner.map((g) => `${g.namn}${g.kod ? ` ${g.kod}` : ""} (${g.hex})`).join(", ") : r.knit.palette.join(", ")}`,
@@ -2077,6 +2082,10 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
         const name = `${nr}-${f.name}`;
         files.push({ name, label: `${title}: ${f.label}`, data: f.data });
         sheet.push(`      ${name}`);
+      }
+      if (made.fel) {
+        sheet.push(`      ${made.fel}`);
+        fel.push({ clubProductId: cpId, title: product?.title ?? mineLines[0]?.title ?? cpId, text: made.fel });
       }
     } catch (e) {
       console.error("poc/build jobFiles", cpId, e instanceof Error ? e.message : e);
