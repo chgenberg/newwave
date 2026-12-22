@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { anmalningar, ANMALAN_SIDOR, egenAiKontakt, markningFor } from "@/lib/ai/bolag";
-import { AI_FUNKTIONSLISTA, AI_LEVERANTOR, type AiFunktion, aiUppgift } from "@/lib/ai/funktioner";
+import { AI_FUNKTIONSLISTA, AI_LEVERANTOR, AI_RISK, type AiFunktion, aiUppgift } from "@/lib/ai/funktioner";
 import { aiLage } from "@/lib/ai/lage";
 import { aiSumma } from "@/lib/historik/rader";
 import { behorigPersonal } from "@/lib/konto/atkomst";
@@ -45,8 +45,10 @@ export default async function Ai() {
             { namn: "Får", varde: u.far },
             { namn: "Modell", varde: `${MODELLER[u.modell]} (${AI_LEVERANTOR})` },
             ...(g ? [{ namn: "Godkänd", varde: `${g.av}, ${datum(g.at)}` }] : []),
+            ...(g?.risk && !andra ? [{ namn: "Riskklass", varde: AI_RISK[g.risk] }] : []),
+            ...(g?.villkor && !andra ? [{ namn: "Villkor", varde: g.villkor }] : []),
           ]}
-          godkandAv={g?.av ?? ""}
+          godkand={g ?? null}
           andra={andra}
         />
         <AiBrytare pa={ai.funktioner[f]} last={!andra || ai.iMiljon || !ai.pa} funktion={f} etikett={u.namn} />

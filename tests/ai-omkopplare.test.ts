@@ -156,11 +156,15 @@ test("det gemensamma l채get som redan st책r i databasen g채ller tills bolaget v�
 
 test("vem som godk채nt funktionen skrivs in per bolag och loggas", async () => {
   const f: AiFunktion = "bilder";
-  await sattAiGodkand(f, " Elin Exempel ", vem);
+  await sattAiGodkand(f, { av: " Elin Exempel ", risk: "begransad", villkor: " Bara publika uppgifter " }, vem);
   assert.equal((await aiLage("craft")).godkanda[f]?.av, "Elin Exempel");
+  assert.deepEqual([(await aiLage("craft")).godkanda[f]?.risk, (await aiLage("craft")).godkanda[f]?.villkor], ["begransad", "Bara publika uppgifter"]);
   assert.equal((await aiLage("merch-mechanics")).godkanda[f], undefined);
   const [h] = await query<{ action: string; detail: { godkandAv: string } }>("SELECT action, detail FROM audit_events WHERE target = 'ai' ORDER BY id DESC LIMIT 1");
   assert.deepEqual([h.action, h.detail.godkandAv], ["ai_godkand", "Elin Exempel"]);
-  await sattAiGodkand(f, "", vem);
+  // En ok채nd riskklass sparas inte.
+  await sattAiGodkand(f, { av: "Elin Exempel", risk: "p책hittad" }, vem);
+  assert.equal((await aiLage("craft")).godkanda[f]?.risk, undefined);
+  await sattAiGodkand(f, { av: "" }, vem);
   assert.equal((await aiLage("craft")).godkanda[f], undefined);
 });

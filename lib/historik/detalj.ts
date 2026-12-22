@@ -1,4 +1,4 @@
-import { aiNamn } from "@/lib/ai/funktioner";
+import { AI_RISK, aiNamn } from "@/lib/ai/funktioner";
 import { KANAL_NAMN } from "@/lib/bolag/publicering";
 import { RATT_NAMN, ROLL_NAMN } from "@/lib/konto/roller";
 import { nwgData } from "@/lib/nwg/bas";
@@ -21,6 +21,8 @@ export function detaljText(r: Pick<HistorikRad, "handelse" | "typ" | "galler" | 
           ur(RATT_NAMN, "ratt"),
           str("funktion") ? aiNamn(str("funktion")!) : null,
           str("godkandAv"),
+          str("risk") ? `riskklass ${(ur(AI_RISK, "risk") ?? "").toLowerCase()}` : null,
+          str("villkor"),
           ur(KANAL_NAMN, "kanal"),
           paAv,
           str("namn"),

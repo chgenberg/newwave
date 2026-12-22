@@ -1,6 +1,6 @@
 import { Readable } from "node:stream";
 import JSZip from "jszip";
-import { AI_FUNKTIONSLISTA, AI_LEVERANTOR, AI_REGISTER } from "@/lib/ai/funktioner";
+import { AI_FUNKTIONSLISTA, AI_LEVERANTOR, AI_REGISTER, AI_RISK } from "@/lib/ai/funktioner";
 import { aiLage } from "@/lib/ai/lage";
 import { OMKOPPLARHANDELSER, ROLLHANDELSER } from "@/lib/konto/handelser";
 import { bolagetsAnvandare } from "@/lib/konto/repo";
@@ -84,8 +84,8 @@ export async function revisionsunderlag(v: Revisionsval): Promise<ReadableStream
   );
   zip.file(
     "ai-funktioner.csv",
-    csvHuvud(["funktion", "namn", "pa", "gor", "far", "leverantor", "godkand_av", "godkand_utc"]) +
-      AI_FUNKTIONSLISTA.map((f) => csvRad([f, AI_REGISTER[f].namn, jaNej(ai.pa && ai.funktioner[f]), AI_REGISTER[f].gor, AI_REGISTER[f].far, AI_LEVERANTOR, ai.godkanda[f]?.av, ai.godkanda[f]?.at])).join(""),
+    csvHuvud(["funktion", "namn", "pa", "gor", "far", "leverantor", "godkand_av", "godkand_utc", "riskklass", "villkor"]) +
+      AI_FUNKTIONSLISTA.map((f) => csvRad([f, AI_REGISTER[f].namn, jaNej(ai.pa && ai.funktioner[f]), AI_REGISTER[f].gor, AI_REGISTER[f].far, AI_LEVERANTOR, ai.godkanda[f]?.av, ai.godkanda[f]?.at, ai.godkanda[f]?.risk ? AI_RISK[ai.godkanda[f].risk] : null, ai.godkanda[f]?.villkor])).join(""),
   );
 
   const nu = new Date();

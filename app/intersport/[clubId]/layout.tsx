@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CartLink } from "@/components/newwave/clubshop/ShopParts";
 import { ShopBeacon } from "@/components/newwave/clubshop/track";
 import { intersportClub, intersportPath } from "@/lib/intersport";
+import { AI_UPPLYSNING } from "@/lib/ai/etikett";
 import { nwgMiljo } from "@/lib/miljo";
 import { shopVars } from "@/lib/newwave/theme";
 
@@ -65,7 +66,7 @@ export default async function IntersportLayout({ params, children }: Props) {
             <span>kundservice@intersport.se</span>
           </p>
         </div>
-        <p className="mx-auto max-w-[1320px] border-t border-[#E5E5EA] px-4 py-4 text-[12px] text-[#6E6E73] sm:px-6">Demo – det här är inte Intersports riktiga butik. Inga pengar dras; bara beställningar ur klubbkollektionen skickas vidare, till demots tillverkning.</p>
+        <p className="mx-auto max-w-[1320px] border-t border-[#E5E5EA] px-4 py-4 text-[12px] text-[#6E6E73] sm:px-6">{AI_UPPLYSNING} Demo – det här är inte Intersports riktiga butik. Inga pengar dras; bara beställningar ur klubbkollektionen skickas vidare, till demots tillverkning.</p>
       </footer>
     </div>
   );

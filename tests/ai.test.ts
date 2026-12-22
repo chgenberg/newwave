@@ -33,7 +33,8 @@ test("omkopplaren: på från början, av stänger nyckeln och klienten, och hän
     assert.equal(aiPa(), false);
     assert.equal(hasOpenAIKey(), false);
     assert.throws(() => openai(), /avstängd/);
-    assert.deepEqual([(await aiLage()).pa, (await aiLage()).andradAv], [false, "test"]);
+    // Den som ändrade har inget konto här: då visas inget namn, aldrig ett id.
+    assert.deepEqual([(await aiLage()).pa, (await aiLage()).andradAv, Boolean((await aiLage()).andradAt)], [false, undefined, true]);
     const [h] = await query<{ action: string }>("SELECT action FROM audit_events WHERE target = 'ai' ORDER BY id DESC LIMIT 1");
     assert.equal(h.action, "ai_av");
     await sattAiLage(true, vem);

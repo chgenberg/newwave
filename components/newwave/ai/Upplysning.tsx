@@ -1,3 +1,4 @@
+import { AI_UPPLYSNING } from "@/lib/ai/etikett";
 import { aiKontakt, type AnmalanSida } from "@/lib/ai/bolag";
 import { Anmalan } from "./Anmalan";
 
@@ -6,7 +7,7 @@ export async function Upplysning({ sida, nyckel, bolag, epost }: { sida: Anmalan
   const kontakt = await aiKontakt(bolag);
   return (
     <footer className="m-dam flex flex-wrap items-center gap-x-4 gap-y-1 pt-6">
-      <span>Bilder, texter och mönster kan vara gjorda med AI. AI-bilderna är märkta.</span>
+      <span>{AI_UPPLYSNING}</span>
       <Anmalan sida={sida} nyckel={nyckel} epost={epost} />
       {kontakt ? (
         <a href={`mailto:${kontakt}`} className="m-lank underline">

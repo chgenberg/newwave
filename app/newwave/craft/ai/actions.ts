@@ -29,11 +29,13 @@ export async function sattAiFunk(funktion: string, pa: boolean): Promise<AiSvar>
   return { ok: "Sparat." };
 }
 
-/** Vem hos New Wave som har godkänt funktionen (AI-riktlinjerna §7). Tomt tar bort uppgiften. */
+/** Vem hos New Wave som har godkänt funktionen, riskklassen och villkoren (AI-riktlinjerna §7 och §12). Tomt namn tar bort uppgiften. */
 export async function sparaGodkand(funktion: string, _prev: AiSvar, form: FormData): Promise<AiSvar> {
   const vem = await administratoren();
   if (!isAiFunktion(funktion)) return { fel: "Okänd funktion." };
-  await sattAiGodkand(funktion, String(form.get("av") ?? ""), vem);
+  const falt = (n: string) => String(form.get(n) ?? "");
+  if (!falt("av").trim() && (falt("risk") || falt("villkor").trim())) return { fel: "Skriv vem som godkänt." };
+  await sattAiGodkand(funktion, { av: falt("av"), risk: falt("risk"), villkor: falt("villkor") }, vem);
   revalidatePath(SIDA);
   return { ok: "Sparat." };
 }

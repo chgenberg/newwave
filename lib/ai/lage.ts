@@ -1,6 +1,6 @@
 import { query } from "@/lib/poc/db";
 import { type Sprak, texter } from "@/lib/sprak";
-import { AI_FUNKTIONSLISTA, type AiFunktion } from "./funktioner";
+import { AI_FUNKTIONSLISTA, type AiFunktion, type AiRisk, isAiRisk } from "./funktioner";
 
 export { AI_FUNKTIONER, type AiFunktion, isAiFunktion } from "./funktioner";
 
@@ -92,8 +92,8 @@ export async function laddaAiLage(): Promise<void> {
   return g.nwAiLaddar;
 }
 
-/** Godkännandet av en funktion: vem hos New Wave som sa ja, och när det skrevs in. */
-export type AiGodkand = { av: string; at: string };
+/** Godkännandet av en funktion: vem hos New Wave som sa ja, när det skrevs in, riskklassen och villkoren. */
+export type AiGodkand = { av: string; at: string; risk?: AiRisk; villkor?: string };
 export type AiLage = {
   pa: boolean;
   iMiljon: boolean;
@@ -153,9 +153,11 @@ export const sattAiLage = (pa: boolean, vem: VemAndrar) => sattBolagsval(vem, "a
 export const sattAiFunktion = (f: AiFunktion, pa: boolean, vem: VemAndrar) => sattBolagsval(vem, "funktioner = funktioner || jsonb_build_object($2::text, $3::boolean)", [f, pa], pa ? "ai_pa" : "ai_av", { funktion: f });
 
 /** Skriver in vem hos New Wave som har godkänt funktionen, eller tar bort det (tom text). */
-export async function sattAiGodkand(f: AiFunktion, av: string, vem: VemAndrar): Promise<void> {
-  const namn = av.trim().slice(0, 120);
-  if (namn) await sattBolagsval(vem, "godkanda = godkanda || jsonb_build_object($2::text, $3::jsonb)", [f, JSON.stringify({ av: namn, at: new Date().toISOString() } satisfies AiGodkand)], "ai_godkand", { funktion: f, godkandAv: namn });
+export async function sattAiGodkand(f: AiFunktion, g: { av: string; risk?: string; villkor?: string }, vem: VemAndrar): Promise<void> {
+  const namn = g.av.trim().slice(0, 120);
+  const villkor = g.villkor?.trim().slice(0, 500);
+  const ny: AiGodkand = { av: namn, at: new Date().toISOString(), ...(isAiRisk(g.risk) ? { risk: g.risk } : {}), ...(villkor ? { villkor } : {}) };
+  if (namn) await sattBolagsval(vem, "godkanda = godkanda || jsonb_build_object($2::text, $3::jsonb)", [f, JSON.stringify(ny)], "ai_godkand", { funktion: f, godkandAv: namn, ...(ny.risk ? { risk: ny.risk } : {}), ...(villkor ? { villkor } : {}) });
   else await sattBolagsval(vem, "godkanda = godkanda - $2::text", [f], "ai_godkand", { funktion: f, godkandAv: null });
 }
 

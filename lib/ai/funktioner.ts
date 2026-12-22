@@ -45,5 +45,10 @@ export const aiUppgift = (f: AiFunktion): Uppgift => AI_REGISTER[f];
 /** Funktionens namn, också för en funktion som inte längre finns i registret. */
 export const aiNamn = (f: string) => (isAiFunktion(f) ? AI_REGISTER[f].namn : f);
 
+/** Riskklassen i EU:s AI-förordning, som New Waves centrala IT sätter i sitt register (AI-riktlinjerna §7 och §12). */
+export const AI_RISK = { minimal: "Minimal", begransad: "Begränsad", hog: "Hög" } as const;
+export type AiRisk = keyof typeof AI_RISK;
+export const isAiRisk = (v: unknown): v is AiRisk => typeof v === "string" && Object.hasOwn(AI_RISK, v);
+
 /** Leverantören av modellerna, som står i registret och i revisionen. */
 export const AI_LEVERANTOR = "OpenAI";

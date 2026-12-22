@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { AiMarke } from "@/components/newwave/AiMarke";
 import { Punkter, Ruta } from "@/components/newwave/mall/Ruta";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
+import { AI_RISK } from "@/lib/ai/funktioner";
 import { type AiSvar, sattAi, sattAiFunk, sattAnmalanKlar, sparaGodkand, sparaMarkning } from "./actions";
 
 function Besked({ s }: { s: AiSvar }) {
@@ -20,7 +21,7 @@ function Besked({ s }: { s: AiSvar }) {
 }
 
 /** Funktionens uppgifter i registret (AI-riktlinjerna §3, §7 och §12): vad den gör, vad modellen får, och vem hos New Wave som godkänt den. */
-export function AiUppgifter({ funktion, namn, rader, godkandAv, andra }: { funktion: string; namn: string; rader: { namn: string; varde: string }[]; godkandAv: string; /** Får skriva in godkännandet. */ andra: boolean }) {
+export function AiUppgifter({ funktion, namn, rader, godkand, andra }: { funktion: string; namn: string; rader: { namn: string; varde: string }[]; godkand: { av: string; risk?: string; villkor?: string } | null; /** Får skriva in godkännandet. */ andra: boolean }) {
   const [s, action, pending] = useActionState<AiSvar, FormData>(sparaGodkand.bind(null, funktion), null);
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Om ${namn}` }} titel={namn}>
@@ -37,7 +38,22 @@ export function AiUppgifter({ funktion, namn, rader, godkandAv, andra }: { funkt
           <form action={action} className="grid gap-4">
             <div className="m-falt">
               <label htmlFor={`godkand-${funktion}`}>Godkänd av</label>
-              <input id={`godkand-${funktion}`} name="av" defaultValue={godkandAv} maxLength={120} autoComplete="off" />
+              <input id={`godkand-${funktion}`} name="av" defaultValue={godkand?.av ?? ""} maxLength={120} autoComplete="off" />
+            </div>
+            <div className="m-falt">
+              <label htmlFor={`risk-${funktion}`}>Riskklass</label>
+              <select key={godkand?.risk ?? ""} id={`risk-${funktion}`} name="risk" defaultValue={godkand?.risk ?? ""}>
+                <option value="">Inte satt</option>
+                {Object.entries(AI_RISK).map(([id, n]) => (
+                  <option key={id} value={id}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="m-falt">
+              <label htmlFor={`villkor-${funktion}`}>Villkor</label>
+              <textarea id={`villkor-${funktion}`} name="villkor" defaultValue={godkand?.villkor ?? ""} maxLength={500} rows={3} />
             </div>
             <button type="submit" className="m-knapp m-bred" disabled={pending}>
               {pending ? "Sparar…" : "Spara"}
