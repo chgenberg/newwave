@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { pmsNamn, tryckfarger } from "@/lib/nwg/tryckfarger";
-import { banor, innehall, kontur, type Rutnat, skillnad, smalaLinjer, spara, tillEnTon, tillRutnat } from "./bild";
+import { banor, innehall, kontur, motivetsRadie, type Rutnat, skillnad, smalaLinjer, spara, tillEnTon, tillRutnat } from "./bild";
 import type { EgenYta, Form, Regel, Teknik } from "./typer";
 import { TEKNIK_NAMN } from "./typer";
 
@@ -62,12 +62,11 @@ const ram = (m: Matt) => {
   return { kant: Math.max(1.5, Math.min(3, s * 0.04)), luft: Math.max(1, s * 0.06) };
 };
 
-/** Motivets största mått i ytan, för formen. `prop` är motivets bredd genom höjd. */
-function rymmer(m: Matt, form: Form, prop: number): Matt {
+/** Motivets största mått i ytan, för formen. `prop` är motivets bredd genom höjd, `radie` avståndet till dess yttersta punkt genom höjden. */
+function rymmer(m: Matt, form: Form, { prop, radie }: Pick<Ritat, "prop" | "radie">): Matt {
   const { kant, luft } = ram(m);
   if (form === "rund") {
-    const d = Math.min(m.breddMm, m.hojdMm) - 2 * (kant + luft / 2);
-    const h = d / Math.hypot(prop, 1);
+    const h = (Math.min(m.breddMm, m.hojdMm) / 2 - kant - luft) / radie;
     return { breddMm: h * prop, hojdMm: h };
   }
   const in2 = form === "fri" ? 0 : 2 * (kant + luft);
@@ -104,13 +103,13 @@ function enFarg(v: Tryckval, klubbfarger: string[]): string {
   return klubbfarger.map((f) => f.toUpperCase()).find((f) => skillnad(f, v.botten) >= 40) ?? (morkt(v.botten) ? "#FFFFFF" : "#111111");
 }
 
-type Ritat = { png: Buffer; svg?: string; prop: number; liten: boolean };
+type Ritat = { png: Buffer; svg?: string; prop: number; radie: number; liten: boolean };
 
 /** Motivet och dess proportioner. */
 async function ritat(v: Tryckval, k: Kallor, botten: string, liten: boolean, px: number, marke: Buffer | null): Promise<Ritat | null> {
   const a = v.motiv === "marke" ? (marke ? { png: marke } : null) : await k.design(botten, liten, px);
   const r = a && (await innehall(a.png));
-  return a && r ? { ...a, prop: r.width / r.height, liten } : null;
+  return a && r ? { ...a, prop: r.width / r.height, radie: await motivetsRadie(a.png, r), liten } : null;
 }
 
 type Anpassad = { bild: Ritat; matt: Matt; m: Matt; form: Form; lapp: { botten: string; kant: string } | null; anpassat: string[]; stopp?: string };
@@ -134,7 +133,7 @@ async function anpassa(v: Tryckval, k: Kallor, fin: boolean): Promise<Anpassad |
   for (const liten of m.breddMm <= LITEN_MM ? [true] : [false, true]) {
     const b = await ritat(v, k, botten, liten, px, marke);
     if (!b) break;
-    const bredd = rymmer(m, form, b.prop).breddMm;
+    const bredd = rymmer(m, form, b).breddMm;
     const lag = v.motiv === "marke" ? undefined : (await k.texter(liten)).map((t) => ({ ...t, mm: t.andel * bredd })).filter((t) => t.mm < regel.minTextMm - 0.05).sort((x, y) => x.mm - y.mm)[0];
     if (bild && lag) break;
     bild = b;
@@ -145,7 +144,7 @@ async function anpassa(v: Tryckval, k: Kallor, fin: boolean): Promise<Anpassad |
     }
   }
   if (!bild) return "Motivet gick inte att rita.";
-  const matt = rymmer(m, form, bild.prop);
+  const matt = rymmer(m, form, bild);
   return { bild, matt, m, form, lapp, anpassat, ...(stopp ? { stopp } : {}) };
 }
 

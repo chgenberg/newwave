@@ -61,6 +61,6 @@ export async function egnaFiler(input: { basId: string; zon: string; garment: st
   files.push({ name: `${start}-placering.pdf`, label: "Placeringsbild", data: placering });
   return {
     files,
-    about: [`${namn}, ${yta.namn.toLocaleLowerCase("sv")}, ${matt}`, ...(u.lapp ? [`Emblem: ${u.lapp.form === "rektangel" ? "rektangel" : u.lapp.form === "rund" ? "rund" : "formen följer motivet"}, botten ${u.lapp.botten}, kant ${u.lapp.kant}`] : []), ...(fargrad ? [fargrad] : []), ...u.anpassat, ...input.regler],
+    about: [[namn, yta.namn.toLocaleLowerCase("sv") === namn.toLocaleLowerCase("sv") ? null : yta.namn.toLocaleLowerCase("sv"), matt].filter(Boolean).join(", "), ...(u.lapp ? [`Emblem: ${u.lapp.form === "rektangel" ? "rektangel" : u.lapp.form === "rund" ? "rund" : "formen följer motivet"}, botten ${u.lapp.botten}, kant ${u.lapp.kant}`] : []), ...(fargrad ? [fargrad] : []), ...u.anpassat, ...input.regler],
   };
 }

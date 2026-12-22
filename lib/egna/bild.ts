@@ -96,6 +96,16 @@ export async function innehall(png: Buffer): Promise<{ left: number; top: number
   return x1 < 0 ? null : { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 };
 }
 
+/** Avståndet från motivets mitt till dess yttersta synliga punkt, genom motivets höjd: ett runt märke fyller ett runt emblem bättre än ett fyrkantigt. */
+export async function motivetsRadie(png: Buffer, ruta: { left: number; top: number; width: number; height: number }): Promise<number> {
+  const { data, info } = await sharp(png).extract(ruta).resize(240, 240, { fit: "inside" }).ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  const [cx, cy] = [info.width / 2, info.height / 2];
+  let langst = 0;
+  for (let y = 0; y < info.height; y++)
+    for (let x = 0; x < info.width; x++) if (data[y * info.width + x] > 40) langst = Math.max(langst, Math.hypot(Math.abs(x + 0.5 - cx) + 0.5, Math.abs(y + 0.5 - cy) + 0.5));
+  return (langst || Math.hypot(cx, cy)) / info.height;
+}
+
 const KANT = 2;
 
 /** Bilden i sitt innehåll, i `breddPx` punkters bredd, som råa punkter med en tom kant runt. */

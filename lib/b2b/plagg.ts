@@ -90,5 +90,6 @@ export function tryckText(p: RadPlagg): string {
   const t = p.tryck;
   if (!t) return "";
   const matt = t.breddCm && t.hojdCm ? `${cm(t.breddCm)} × ${cm(t.hojdCm)} cm` : t.storlekCm ? `${cm(t.storlekCm)} cm` : null;
-  return [t.design, t.yta, t.metod, matt].filter(Boolean).join(" · ");
+  // En ytas namn på en egen produkt kan vara tekniken ("Vävt emblem"): då sägs det en gång.
+  return [t.design, t.yta, t.metod === t.yta ? null : t.metod, matt].filter(Boolean).join(" · ");
 }

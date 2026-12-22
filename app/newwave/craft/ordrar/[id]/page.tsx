@@ -185,7 +185,9 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
                         <ul className="mt-2 grid gap-1">
                           {j.files.map((f) => (
                             <li key={f.name} className="m-dam truncate font-mono text-[12.5px]" title={f.name}>
-                              {f.label}
+                              <a className="hover:text-[var(--m-ink)] hover:underline" href={`/api/v1/orders/${encodeURIComponent(order.id)}/filer?jobb=${encodeURIComponent(j.id)}&namn=${encodeURIComponent(f.name)}`} download={f.name}>
+                                {f.label}
+                              </a>
                             </li>
                           ))}
                         </ul>

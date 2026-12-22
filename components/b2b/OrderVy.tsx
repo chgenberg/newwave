@@ -72,6 +72,11 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
                     <span className="block font-semibold">{r.title}</span>
                     <span className="m-dam block font-[family-name:var(--m-mono)] text-[12px]">{plaggText(r.plagg, r.sku)}</span>
                     {tryckText(r.plagg) ? <span className="m-dam block text-[12.5px]">{tryckText(r.plagg)}</span> : null}
+                    {far.personal && r.plagg.egen ? (
+                      <a href={`/api/v1/craft/egna/underlag/${encodeURIComponent(r.clubProductId)}`} className="m-lank text-[12.5px]" download>
+                        Produktionsfiler
+                      </a>
+                    ) : null}
                     {r.saknas ? <span className="m-fel block text-[12.5px]">{r.saknas} st restnoteras</span> : null}
                   </span>
                   <span className="hidden sm:block">{r.size ?? "–"}</span>
