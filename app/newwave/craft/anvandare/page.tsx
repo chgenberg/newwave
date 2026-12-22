@@ -41,6 +41,7 @@ const HANDELSE: Record<string, string> = {
   villkor: "ändrade villkoren",
   "bolagets-klubbar": "ändrade bolagets klubbar",
   "bolagets-produkter": "ändrade bolagets produkter",
+  "bolagets-publicering": "ändrade vart bolaget publicerar",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
 };

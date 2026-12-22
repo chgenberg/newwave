@@ -67,6 +67,15 @@ export async function skapaAnvandare(input: { email: string; name?: string }, db
   return toUser(r);
 }
 
+/** Finns det någon med ett personligt konto i något bolag? Först då visar inloggningssidorna vägen dit. */
+export async function finnsKonton(db?: Db): Promise<boolean> {
+  try {
+    return (await query("SELECT 1 FROM memberships LIMIT 1", [], db)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function sattStatus(userId: string, status: "aktiv" | "avstangd", db?: Db) {
   await query("UPDATE users SET status = $2 WHERE id = $1", [userId, status], db);
   if (status === "avstangd") await query("DELETE FROM sessions WHERE user_id = $1", [userId], db);

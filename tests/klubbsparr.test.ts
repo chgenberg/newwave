@@ -68,6 +68,7 @@ test("proxyn: personalen, läsaren och den med demots lösenord når sajten som 
   assert.equal((await till("/newwave/klubbar", `${(await kaka("klubb")).cookie}; ${demo}`)).status, 200, "klubbkonto med demots lösenord");
   assert.equal((await till("/api/v1/newwave/registry")).status, 401);
   assert.equal(plats(await till("/newwave/craft")), "/newwave/las");
+  assert.equal(plats(await till("/portal")), "/konto/logga-in", "portalen är bara för den med konto");
   process.env.KONTON = "pa";
   assert.equal(plats(await till("/newwave/craft")), "/konto/logga-in");
   assert.equal(plats(await till("/newwave")), "/newwave/las");

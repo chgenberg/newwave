@@ -1,7 +1,7 @@
 import "./hjalp";
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
-import { forstaAdminer, geForstaAdmin, vantandeBolag } from "@/lib/konto/forstaAdmin";
+import { farLank, forstaAdminer, geForstaAdmin, vantandeBolag } from "@/lib/konto/forstaAdmin";
 import { medlemskap, sattRoll, sattStatus, senasteHandelser, skapaAnvandare, taBortUrBolag } from "@/lib/konto/repo";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -71,4 +71,17 @@ test("två adresser som loggar in samtidigt: bara en blir den första", async ()
   const [anna, bo] = [await skapaAnvandare({ email: "anna@exempel.se" }), await skapaAnvandare({ email: "bo@exempel.se" })];
   const ut = await Promise.all([geForstaAdmin(anna.id), geForstaAdmin(bo.id)]);
   assert.equal(ut.flat().length, 1);
+});
+
+test("en inloggningslänk ges bara till den som har ett bolag eller är den första administratören", async () => {
+  assert.equal(await farLank("okand@exempel.se"), null);
+  const utan = await skapaAnvandare({ email: "utan@exempel.se" });
+  assert.equal(await farLank("utan@exempel.se"), null, "ett konto utan bolag");
+  await sattRoll(utan.id, "craft", "designer");
+  assert.equal((await farLank("UTAN@exempel.se"))?.id, utan.id);
+  await sattStatus(utan.id, "avstangd");
+  assert.equal(await farLank("utan@exempel.se"), null, "avstängd");
+  process.env.FORSTA_ADMIN = "anna@exempel.se:craft";
+  assert.equal((await farLank("anna@exempel.se"))?.email, "anna@exempel.se", "skapas när den ber om sin första länk");
+  assert.equal(await farLank("bo@exempel.se"), null);
 });

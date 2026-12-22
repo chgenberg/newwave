@@ -1,5 +1,5 @@
 import { type Db, query, tx } from "@/lib/poc/db";
-import { anvandare, logga, normEpost, sattRoll } from "./repo";
+import { type Anvandare, anvandare, anvandareMedEpost, logga, medlemskap, normEpost, sattRoll, skapaAnvandare } from "./repo";
 
 /**
  * Den första administratören i ett bolag. `FORSTA_ADMIN` i miljön är en eller flera "e-post:bolag", åtskilda med
@@ -31,6 +31,17 @@ export async function vantandeBolag(epost: string, db?: Db): Promise<string[]> {
     db,
   );
   return rader.map((r) => r.id);
+}
+
+/**
+ * Användaren som får en inloggningslänk på adressen, eller null: en aktiv användare i något bolag, eller den första
+ * administratören – som inte finns än, eller saknar roll, när den ber om sin första länk.
+ */
+export async function farLank(epost: string): Promise<Anvandare | null> {
+  const forsta = (await vantandeBolag(epost)).length > 0;
+  const user = (await anvandareMedEpost(epost)) ?? (forsta ? await skapaAnvandare({ email: epost }) : null);
+  if (!user || user.status !== "aktiv") return null;
+  return forsta || (await medlemskap(user.id)).length ? user : null;
 }
 
 /** Ger den inloggade rollen i de bolag som väntar på en första administratör. Ger bolagen. */

@@ -53,7 +53,8 @@ export async function proxy(request: NextRequest) {
   if (!insider && !club) {
     if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Logga in med lösenordet först." }, { status: 401 });
     // Sidorna för den med konto leder till kontots inloggning när konton krävs, och alltid i New Waves egen miljö.
-    const medKonto = nwgMiljo() || (kontonKravs() && /^\/(?:newwave\/craft|portal|konto)(?:\/|$)/.test(request.nextUrl.pathname));
+    // Portalen och kontot är bara för den med konto, också innan konton krävs av personalen.
+    const medKonto = nwgMiljo() || (kontonKravs() ? /^\/(?:newwave\/craft|portal|konto)(?:\/|$)/ : /^\/(?:portal|konto)(?:\/|$)/).test(request.nextUrl.pathname);
     const login = new URL(medKonto ? "/konto/logga-in" : LOGIN_PATH, request.url);
     const next = request.nextUrl.pathname + request.nextUrl.search;
     if (next !== "/" && next !== "/newwave") login.searchParams.set("till", next);

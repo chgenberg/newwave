@@ -17,7 +17,7 @@ export function LoginForm({ roles, initial, next }: { roles: { id: Role; name: s
       <input type="hidden" name="next" value={next} />
       <fieldset className="m-falt mt-1.5 min-w-0 border-0 p-0">
         <legend className="m-falt-namn mb-2 p-0">Roll</legend>
-        <div className="m-filter grid w-full grid-cols-3">
+        <div className="m-filter grid w-full auto-cols-fr grid-flow-col">
           {roles.map((r) => (
             <label
               key={r.id}

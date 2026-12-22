@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { KontoKort, knappLjus, lank, MicrosoftMark, oga, rubrik } from "@/components/konto/KontoKort";
 import { entraFinns } from "@/lib/konto/entra";
-import { efterInloggning, inloggad, intern, kontonKravs } from "@/lib/konto/session";
+import { efterInloggning, inloggad, intern, kontonKravs, PORTAL } from "@/lib/konto/session";
 import { LankForm } from "./LankForm";
 
 export const metadata: Metadata = { title: "Logga in · Next Wave", robots: { index: false } };
@@ -27,7 +27,7 @@ export default async function LoggaIn({ searchParams }: { searchParams: Promise<
   return (
     <KontoKort
       under={
-        !kontonKravs() ? (
+        !kontonKravs() && !till?.startsWith(PORTAL) ? (
           <Link href={`/logga-in?${new URLSearchParams({ roll: "craft", ...(till ? { next: till } : {}) })}`} className={lank}>
             Logga in med Crafts gemensamma lösenord
           </Link>

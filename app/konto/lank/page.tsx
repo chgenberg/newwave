@@ -19,7 +19,7 @@ export default async function Lank({ searchParams }: { searchParams: Promise<{ n
       <KontoKort>
         <p className={oga}>Konto</p>
         <h1 className={rubrik}>Länken gäller inte längre</h1>
-        <p className={ledtext}>Den har använts eller är äldre än 20 minuter.</p>
+        <p className={ledtext}>Den har använts eller gått ut.</p>
         <Link href={LOGIN_SIDA} className={`mt-1.5 ${knapp}`}>
           Be om en ny länk
         </Link>
