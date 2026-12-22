@@ -100,11 +100,12 @@ test("en export som avbryts fortsätter efter den senaste färdiga delen", async
   const hel = await filerna(e.id);
   assert.equal(hel.e.status, "klar");
   // Som om servern startats om innan den sista delen skrevs: låset har gått ut och delarna är kvar.
-  await query("UPDATE exporter SET status = 'bygger', klara = 3, delar = '[]', last_till = now() - interval '1 minute' WHERE id = $1", [e.id]);
+  await query("UPDATE exporter SET status = 'bygger', klara = 3, delar = '[]', last_till = now() - interval '1 minute', fel = jsonb_set(fel, '{0,text}', '\"Ett gammalt fel\"') WHERE id = $1", [e.id]);
   await fortsattExport(e.id, "craft");
   await vantaExporter();
   const igen = await filerna(e.id);
   assert.deepEqual([igen.e.status, igen.namn.sort()], ["klar", hel.namn.sort()]);
+  assert.deepEqual(igen.e.fel, hel.e.fel, "felet på en produkt som görs om skrivs om, och står inte kvar från förra gången");
 
   // Delarna är borta från disken (en ny server utan samma volym): exporten görs om från början i stället för att stanna.
   await rm(path.join(process.cwd(), ".data", "exporter", e.id), { recursive: true, force: true });

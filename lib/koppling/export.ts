@@ -206,7 +206,9 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
   // den första som inte finns kvar på disken (en ny server utan samma volym).
   const { delar, rader } = await fardigaDelar(mapp, r.delar);
   const fran = delar.at(-1)?.till ?? 0;
-  const fel = r.fel.slice(0, 500);
+  // Ett fel på en produkt som görs om gäller inte längre: går den att göra nu ska den inte stå som ett fel.
+  const omgors = new Set(r.arbete.slice(fran).map((e) => e.slice(e.indexOf(":") + 1)));
+  const fel = r.fel.filter((f) => !omgors.has(f.produkt)).slice(0, 500);
   const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
   const [bolaget] = await query<{ name: string }>("SELECT name FROM companies WHERE id = $1", [r.company_id]);
   const design = r.design_id ? await getDesign(r.design_id, r.company_id) : null;
