@@ -411,6 +411,8 @@ export function ImportPanel({
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Så många omräkningar som pågår efter en ändring i tolkningen: mallen sparas inte förrän den sista är klar. */
+  const [raknar, setRaknar] = useState(0);
   /** När Craft bekräftade rätten att använda designen; utan den skapas ingen design för klubbarna. */
   const [rights, setRights] = useState<string | null>(null);
   const [like, setLike] = useState<number | null>(null);
@@ -493,6 +495,7 @@ export function ImportPanel({
     }
     setStep({ ...step, read });
     setError("");
+    setRaknar((n) => n + 1);
     try {
       const draft = await importSvg(read.described.svg, step.file, reading);
       const matches = await matchFonts(draft.original.glyphs).catch(() => ({}));
@@ -500,6 +503,8 @@ export function ImportPanel({
       setName((n) => n || draft.template.name);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kunde inte läsa om designen.");
+    } finally {
+      setRaknar((n) => n - 1);
     }
   };
   /** Det Craft ändrat i tolkningen sparas med filen och blir exempel för agenten; misslyckas det stoppar det inget. */
@@ -776,7 +781,7 @@ export function ImportPanel({
             </div>
           </section>
           <div className="m-kort sticky bottom-4 z-10 flex items-center gap-2 p-2 shadow-[inset_0_0_0_1px_var(--m-line),0_24px_50px_-24px_var(--m-djup)]">
-            <button type="button" disabled={busy} onClick={() => void create()} className="m-knapp">
+            <button type="button" disabled={busy || raknar > 0} onClick={() => void create()} className="m-knapp">
               {busy ? (
                 "Skapar…"
               ) : enkel ? (
@@ -798,6 +803,7 @@ export function ImportPanel({
             </button>
             <button
               type="button"
+              disabled={raknar > 0}
               onClick={() => {
                 // Studion sparar designen med bekräftelsen: den måste vara gjord innan, som när designen sparas härifrån.
                 if (!rights) return setError("Bekräfta att ni har rätt att använda designen innan den öppnas i designstudion.");
