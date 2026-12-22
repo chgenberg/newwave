@@ -100,6 +100,21 @@ test("originalet följer med när bilden tas bort eller raderas", async () => {
   }
 });
 
+test("samma fotografi på två produkter: originalet till den enas beskärning finns kvar när den andras bild tas bort", async () => {
+  const [a, b] = [await utkast(), await utkast()];
+  await aiBild(a);
+  await aiBild(b);
+  const [ena, andra] = [a.products[0].id, b.products[0].id];
+  const fore = await tvafargad(ena);
+  await query("UPDATE poc_scene_photos SET url = $2 WHERE club_product_id = $1", [andra, fore]);
+  const efter = (await beskarAiBild("miljo", ena, fore, { x: 0, y: 0, del: 0.6 })) as string;
+  assert.equal(await taBortFoto("miljo", andra), true);
+  assert.ok(await loadFile(URL_FIL(fore)), "originalet finns kvar");
+  assert.equal(await angraBeskarning("miljo", ena, efter), fore);
+  assert.equal(await taBortFoto("miljo", ena), true);
+  assert.equal(await loadFile(URL_FIL(fore)), null, "ingen använder bilden längre");
+});
+
 test("beskär: godkännandet faller, och en bild som bytts under tiden skrivs inte över", async () => {
   const d = await utkast();
   await aiBild(d);

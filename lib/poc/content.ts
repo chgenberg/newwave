@@ -31,7 +31,7 @@ import { loadFontFile } from "@/lib/scarfEngine";
 import { FAITHFUL, references, scarfReferences, SNAPSHOT, UPRIGHT, worn } from "@/lib/scarfPhoto";
 import { klubbensBildstil } from "@/lib/newwave/clubStyle";
 import { personFor, type Season, settingOf } from "@/lib/scarfScene";
-import { deleteFile, loadFile, saveFile } from "@/lib/store";
+import { loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
 import { SERVER_RUBRIK, serverNyckel } from "@/lib/koppling/bildatkomst";
@@ -39,7 +39,7 @@ import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { bildlank } from "./delning";
 import { type Identitet, identitetAv } from "./identitet";
-import { glomOriginal } from "./original";
+import { glomOriginal, slappFil } from "./original";
 import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { prisIValutan, type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
@@ -317,10 +317,6 @@ export async function fetchImage(url: string, ctx: FetchCtx): Promise<Buffer | n
   }
 }
 
-const taBortFil = async (url: string) => {
-  const file = FILE_URL.exec(url);
-  if (file) await deleteFile(file[1]);
-};
 const fileExists = async (url: string) => {
   const file = FILE_URL.exec(url);
   return Boolean(file && (await loadFile(file[1])));
@@ -578,15 +574,14 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
 
 /**
  * Tar bort AI-bilden för en klubbprodukt före utskicket (leverantörssvaret 5.5.1). Raden tas bort; filen ligger kvar
- * bara om en annan produkt använder samma bild. Ger false när det inte fanns någon bild.
+ * bara om en annan produkt använder samma bild, eller har den som original. Ger false när det inte fanns någon bild.
  */
 export async function taBortFoto(kind: PhotoKind, clubProductId: string): Promise<boolean> {
   const table = PHOTO_TABLE[kind];
   const [r] = await q(`DELETE FROM ${table} WHERE club_product_id = $1 RETURNING url`, [clubProductId]);
   if (!r) return false;
-  const [annan] = await q(`SELECT 1 FROM ${table} WHERE url = $1 LIMIT 1`, [r.url]);
-  if (!annan) await taBortFil(r.url as string).catch(() => {});
   await glomOriginal(kind, clubProductId);
+  await slappFil(r.url as string);
   return true;
 }
 
