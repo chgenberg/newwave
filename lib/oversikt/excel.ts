@@ -45,6 +45,7 @@ const dagen = (d: string | null | undefined) => (d ? new Date(`${svenskDag(new D
 
 const STEG: Record<Steg, { blad: string; rubrik: string }> = { dag: { blad: "Per dag", rubrik: "Dag" }, vecka: { blad: "Per vecka", rubrik: "Vecka från" }, manad: { blad: "Per månad", rubrik: "Månad från" } };
 
+const ATGARDA: Kolumn<KlubbRad> = { rubrik: "Kräver åtgärd (nu)", bredd: 12, varde: (k) => k.atgard };
 const KLUBBAR: Kolumn<KlubbRad>[] = [
   { rubrik: "Klubb", bredd: 34, varde: (k) => k.namn },
   { rubrik: "Id", bredd: 24, varde: (k) => k.clubId },
@@ -60,7 +61,7 @@ const KLUBBAR: Kolumn<KlubbRad>[] = [
   { rubrik: "Senaste ordern", bredd: 13, format: DAG, varde: (k) => dagen(k.senast) },
   { rubrik: "Publicerade artiklar (nu)", bredd: 13, varde: (k) => k.publicerade },
   { rubrik: "Väntar på uppladdning (nu)", bredd: 13, varde: (k) => k.vantar },
-  { rubrik: "Kräver åtgärd (nu)", bredd: 12, varde: (k) => k.atgard },
+  ATGARDA,
 ];
 
 const ARTIKLAR: Kolumn<ProduktTal>[] = [
@@ -132,7 +133,7 @@ const skapad = () => `Skapad ${new Date().toLocaleString("sv-SE", { timeZone: "E
 const saRaknat = () => ["Så är det räknat", ...SLAG.map((s) => `${SLAG_NAMN[s]}: ${SA_RAKNAT[s]}`)];
 
 /** Bladen som en portalanvändare också får: siffrorna, artiklarna, klubbarna och orderraderna för det urvalet. */
-export async function siffrorna(b: Bok, f: DashFilter, d: Dashboard, rubrik: string, klubbar: KlubbRad[]) {
+async function siffrorna(b: Bok, f: DashFilter, d: Dashboard, rubrik: string, klubbar: KlubbRad[]) {
   const belopp = f.belopp !== false;
   await b.blad(
     "Nyckeltal",
@@ -156,11 +157,22 @@ export async function siffrorna(b: Bok, f: DashFilter, d: Dashboard, rubrik: str
     d.serie,
   );
   await b.blad("Artiklar", ARTIKLAR, d.produkter);
-  await b.blad("Klubbar", KLUBBAR, klubbar);
+  // Det som bara personalen kan åtgärda står inte i portalens fil.
+  await b.blad("Klubbar", f.insyn ? KLUBBAR.filter((k) => k !== ATGARDA) : KLUBBAR, klubbar);
 }
 
-export async function orderbladet(b: Bok, f: DashFilter, klubbar: { clubId: string; namn: string }[]) {
+async function orderbladet(b: Bok, f: DashFilter, klubbar: { clubId: string; namn: string }[]) {
   await b.blad("Orderrader", ORDERRADER, allaRader(f, new Map(klubbar.map((k) => [k.clubId, k.namn]))));
+}
+
+/** Portalens fil: siffrorna och raderna för personens egna klubbar och beställningar (`f.insyn`). */
+export function portalExcel(f: DashFilter, rubrik: string): Response {
+  return excelStrom(`forsaljning-${svenskDag(new Date())}.xlsx`, f.belopp !== false, async (b) => {
+    const d = await dashboard(f);
+    const klubbar = sorteraKlubbar(await klubbrader(f, d), "forsaljning");
+    await siffrorna(b, f, d, rubrik, klubbar);
+    await orderbladet(b, f, klubbar);
+  });
 }
 
 /** Filen `vad` med filtret `f`. `rubrik` är filtret i ord och står längst ner på första bladet. `lista` är shopplistans eget läge och sökning. */

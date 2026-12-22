@@ -325,6 +325,8 @@ async function laddaOrder(where: string, params: unknown[], db?: Db): Promise<B2
   const ordrar = await query(`SELECT o.*, (SELECT k.namn FROM kunder k WHERE k.id = o.kund_id) AS kund_namn FROM b2b_orders o WHERE ${where}`, params, db);
   if (!ordrar.length) return [];
   const rader = await query("SELECT * FROM b2b_order_lines WHERE order_id = ANY($1::text[]) ORDER BY order_id, pos", [ordrar.map((o) => o.id)], db);
+  const perOrder = new Map<unknown, typeof rader>();
+  for (const r of rader) (perOrder.get(r.order_id) ?? perOrder.set(r.order_id, []).get(r.order_id)!).push(r);
   return ordrar.map((o) => ({
     id: String(o.id),
     number: String(o.number),
@@ -342,8 +344,7 @@ async function laddaOrder(where: string, params: unknown[], db?: Db): Promise<B2
     ...(o.notering ? { notering: String(o.notering) } : {}),
     netto: Number(o.netto),
     prisSaknas: Boolean(o.pris_saknas),
-    rader: rader
-      .filter((r) => r.order_id === o.id)
+    rader: (perOrder.get(o.id) ?? [])
       .map((r) => ({
         clubProductId: String(r.club_product_id),
         sku: String(r.sku),
@@ -382,6 +383,17 @@ export async function hamtaOrder(id: string, companyId: string, insyn?: Insyn | 
 
 export async function listaOrdrar(f: { companyId: string; klubbar?: Insyn | string[]; status?: B2bStatus; limit?: number }): Promise<B2bOrder[]> {
   return laddaOrder(`company_id = $1 AND ($2::text IS NULL OR status = $2) AND ${insynSql(3)} ORDER BY created_at DESC LIMIT ${Math.min(Math.max(f.limit ?? 100, 1), 5000)}`, [f.companyId, f.status ?? null, ...insynParam(f.klubbar)]);
+}
+
+/**
+ * Alla ordrar som listan gäller, i delar och utan tak, för Excel. Numren läses en gång först, så att två genomgångar
+ * (ett blad för ordrarna och ett för raderna) ger samma ordrar.
+ */
+export async function ordrarIDelar(f: { companyId: string; klubbar?: Insyn | string[]; status?: B2bStatus }, del = 1000): Promise<() => AsyncGenerator<B2bOrder>> {
+  const ids = (await query<{ id: string }>(`SELECT id FROM b2b_orders WHERE company_id = $1 AND ($2::text IS NULL OR status = $2) AND ${insynSql(3)} ORDER BY created_at DESC, id`, [f.companyId, f.status ?? null, ...insynParam(f.klubbar)])).map((r) => r.id);
+  return async function* () {
+    for (let i = 0; i < ids.length; i += del) yield* await laddaOrder("o.id = ANY($1::text[]) AND company_id = $2 ORDER BY created_at DESC, id", [ids.slice(i, i + del), f.companyId]);
+  };
 }
 
 /** Antalet ordrar i varje läge, för filtren över listan. */

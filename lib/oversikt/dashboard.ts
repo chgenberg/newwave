@@ -1,4 +1,4 @@
-import { KALLOR, type Kalla, Parametrar, type Period, raderSql, type Urval } from "@/lib/forsaljning/rader";
+import { KALLOR, type Kalla, Parametrar, type Period, raderSql, type Urval, urvaletsKlubbar } from "@/lib/forsaljning/rader";
 import { query } from "@/lib/poc/db";
 import { svenskDag, svenskMidnatt } from "./datum";
 import type { Kategori } from "./kategori";
@@ -92,7 +92,7 @@ export async function dashboard(f: DashFilter): Promise<Dashboard> {
          (SELECT coalesce(json_agg(t), '[]') FROM (SELECT club_id, kalla, ${TAL} FROM r WHERE nu GROUP BY club_id, kalla) t) AS klubb_kalla`,
       P.varden,
     ),
-    shopPerKlubb({ bolag: f.bolag, klubbar: f.insyn ? (f.klubbar ?? f.insyn.klubbar).filter((k) => f.insyn!.klubbar.includes(k)) : f.klubbar, kategori: f.kategori, sku: f.sku }),
+    shopPerKlubb({ bolag: f.bolag, klubbar: urvaletsKlubbar(f), kategori: f.kategori, sku: f.sku }),
   ]);
   const rad = (nu: boolean, kalla: Kalla | null) => svar.tal.find((t) => t.nu === nu && t.kalla === kalla);
   const nyckeltal = (nu: boolean): Nyckeltal => {

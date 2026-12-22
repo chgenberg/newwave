@@ -1,3 +1,4 @@
+import { urvaletsKlubbar } from "@/lib/forsaljning/rader";
 import { type DashFilter, type Dashboard, dashboard, type KlubbTal, klubbnamn } from "./dashboard";
 import { sporterna } from "./mojligheter";
 import { shopPerKlubb, type ShopTal } from "./shoppar";
@@ -15,7 +16,7 @@ export const isSortering = (v: unknown): v is Sortering => SORTERING.includes(v 
 const NOLL = { ordrar: 0, antal: 0 };
 
 export async function klubbrader(f: DashFilter, d?: Dashboard): Promise<KlubbRad[]> {
-  const [siffror, shop] = await Promise.all([d ?? dashboard(f), shopPerKlubb({ bolag: f.bolag, klubbar: f.klubbar, kategori: f.kategori, sku: f.sku })]);
+  const [siffror, shop] = await Promise.all([d ?? dashboard(f), shopPerKlubb({ bolag: f.bolag, klubbar: urvaletsKlubbar(f), kategori: f.kategori, sku: f.sku })]);
   const salt = new Map(siffror.klubbar.map((k) => [k.clubId, k]));
   const utan = [...shop].filter(([id, s]) => !salt.has(id) && s.publicerade + s.vantar + s.atgard > 0).map(([id]) => id);
   const [namn, sport] = await Promise.all([klubbnamn(utan, f.bolag), sporterna([...salt.keys(), ...utan])]);

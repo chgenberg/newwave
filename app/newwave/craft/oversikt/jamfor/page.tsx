@@ -30,7 +30,7 @@ const RADER: Rad[] = [
   { namn: "Klubbar med shop", varde: (d) => tal(d.shop.klubbar) },
   { namn: "Publicerade artiklar", varde: (d) => tal(d.shop.publicerade) },
   { namn: "Väntar på uppladdning", varde: (d) => tal(d.shop.vantar) },
-  { namn: "Mest beställt", varde: (d) => (d.produkter[0]?.antal ? `${d.produkter[0].titel}, ${st(d.produkter[0].antal)}` : "–") },
+  { namn: "Mest beställt", varde: (d) => (d.produkter[0]?.antal ? `${d.produkter[0].titel} (${st(d.produkter[0].antal)})` : "–") },
 ];
 
 /** Jämförelsen (krav U2 13.2): klubbar bredvid varandra, perioden mot en tidigare, och bolagen för den som hör till flera. */

@@ -34,6 +34,9 @@ export type Urval = {
   insyn?: Insyn;
 };
 
+/** Klubbarna urvalet gäller: de valda, och i portalen aldrig andra än personens egna. Undefined är alla i bolaget. */
+export const urvaletsKlubbar = (u: Pick<Urval, "klubbar" | "insyn">): string[] | undefined => (u.insyn ? (u.klubbar ? u.klubbar.filter((k) => u.insyn!.klubbar.includes(k)) : u.insyn.klubbar) : u.klubbar);
+
 /** Beställningarnas lägen som inte är en försäljning. */
 const EJ_B2B = "('utkast', 'nekad', 'avbruten')";
 /** Shoppens priser är med moms (MOMS i lib/b2b/order.ts). */
@@ -61,7 +64,7 @@ const REDAN_HAR = [
 export const REDAN_I_NEXT_WAVE = `(s.ordernr IS NOT NULL AND (${REDAN_HAR.join(" OR ")}))`;
 const INTE_REDAN = REDAN_HAR.map((v) => `NOT ${v}`).join(" AND ");
 
-/** När ingen källa är med (en partner som filtrerar på shoppen): samma kolumner, inga rader. */
+/** Kolumnerna, utan rader. Står alltid först, så att namnen och typerna är desamma vilka källor som än är med. */
 const TOM = "SELECT ''::text AS kalla, ''::text AS order_id, ''::text AS nummer, ''::text AS club_id, now() AS datum, ''::text AS sku, ''::text AS titel, ''::text AS kategori, ''::text AS farg, ''::text AS storlek, 0 AS antal, 0::numeric AS belopp, ''::text AS status WHERE false";
 
 /**
@@ -73,7 +76,7 @@ const TOM = "SELECT ''::text AS kalla, ''::text AS order_id, ''::text AS nummer,
 export function raderSql(u: Urval, period: Period, P: Parametrar): string {
   const bolag = P.p(u.bolag);
   const [fran, till] = [P.p(period.fran), P.p(period.till)];
-  const lista = u.insyn ? (u.klubbar ? u.klubbar.filter((k) => u.insyn!.klubbar.includes(k)) : u.insyn.klubbar) : u.klubbar;
+  const lista = urvaletsKlubbar(u);
   const klubbar = lista ? P.p(lista) : null;
   const iKlubb = (k: string) => (klubbar ? ` AND ${k} = ANY(${klubbar}::text[])` : "");
   const sku = u.sku ? P.p(u.sku) : null;
@@ -115,5 +118,5 @@ export function raderSql(u: Urval, period: Period, P: Parametrar): string {
     rad AS MATERIALIZED (
       SELECT x.kalla, x.order_id, x.nummer, x.club_id, x.datum, x.sku, x.titel, x.kategori, x.farg, x.storlek, x.antal, x.status,
         x.belopp, coalesce(x.belopp, 0) AS summa, CASE WHEN x.belopp IS NULL THEN x.antal ELSE 0 END AS utan_pris
-      FROM (${delar.length ? delar.join("\n UNION ALL ") : `${TOM} AND ${fran}::timestamptz < ${till}::timestamptz`}) x${kategori})`;
+      FROM (${[`${TOM} AND ${fran}::timestamptz < ${till}::timestamptz`, ...delar].join("\n UNION ALL ")}) x${kategori})`;
 }

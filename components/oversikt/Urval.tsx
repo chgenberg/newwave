@@ -65,7 +65,7 @@ export function Urval({
         )}
         <div className="m-verktyg">
           {children}
-          <FilterRuta sida={sida} filter={filter} falt={falt} valdaKlubbar={klubbar} valdArtikel={artikel} bolagen={rapport.bolagen} bolag={rapport.bolag.id} andra={andra} maxKlubbar={maxKlubbar} />
+          <FilterRuta {...(falt.length === 1 && falt[0] === "datum" ? { knapp: "Datum", titel: "Datum" } : {})} sida={sida} filter={filter} falt={falt} valdaKlubbar={klubbar} valdArtikel={artikel} bolagen={rapport.bolagen} bolag={rapport.bolag.id} andra={andra} maxKlubbar={maxKlubbar} />
         </div>
       </div>
       {utanKategori ? null : (

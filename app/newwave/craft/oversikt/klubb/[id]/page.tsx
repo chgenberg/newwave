@@ -16,12 +16,11 @@ import { dashboard, klubbnamn, ordrarna } from "@/lib/oversikt/dashboard";
 import type { Fraga } from "@/lib/oversikt/filter";
 import { mojligheter, SLAG } from "@/lib/oversikt/mojligheter";
 import { excelfil, oversiktssida } from "@/lib/oversikt/sida";
-import { LAGE_NAMN, shopOversikt, type ShopLage } from "@/lib/oversikt/shoppar";
+import { shopOversikt } from "@/lib/oversikt/shoppar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Klubben · Next Wave" };
 
-const MARKE: Record<ShopLage, string> = { utkast: "m-gra", godkänd: "m-bla", publicerad: "m-gron", avpublicerad: "m-orange", åtgärd: "m-rod" };
 const VISA = 12;
 
 /** En klubb (krav U2 13.2, 13.3): försäljningen och utvecklingen, sortimentet, ordrarna och möjligheterna. */
@@ -35,7 +34,7 @@ export default async function Klubben({ params, searchParams }: { params: Promis
   const urval = { ...sida.urval, klubbar: [id] };
   const [d, shop, ordrar, chanser, namnen, tillaten] = await Promise.all([
     dashboard(urval),
-    shopOversikt({ bolag: bolag.id, clubId: id, kategori: filter.kategori, allt: true }),
+    shopOversikt({ bolag: bolag.id, clubId: id, kategori: filter.kategori, sku: filter.artikel, allt: true }),
     ordrarna(urval, VISA),
     mojligheter(urval),
     klubbnamn([id], bolag.id),
@@ -45,8 +44,24 @@ export default async function Klubben({ params, searchParams }: { params: Promis
   if (!namnen.has(id) || (!tillaten.length && !shop.totalt && !d.klubbar.length)) notFound();
   const namn = namnen.get(id)!;
   const belopp = bolag.belopp;
+  // En rad per artikel: det klubben har i shoppen eller på väg dit, och det som sålts utan att finnas där.
   const salt = new Map(d.produkter.map((p) => [p.sku, p]));
-  const sortiment = shop.rader.filter((r) => r.lage !== "avpublicerad").sort((a, b) => (salt.get(b.sku)?.antal ?? 0) - (salt.get(a.sku)?.antal ?? 0));
+  const lagen = new Map<string, { titel: string; publicerade: number; vantar: number; atgard: number }>();
+  for (const r of shop.rader) {
+    if (r.lage === "avpublicerad" || r.lage === "utkast") continue;
+    const l = lagen.get(r.sku) ?? { titel: salt.get(r.sku)?.titel ?? r.title, publicerade: 0, vantar: 0, atgard: 0 };
+    if (r.lage === "publicerad") l.publicerade++;
+    else if (r.lage === "åtgärd") l.atgard++;
+    else l.vantar++;
+    lagen.set(r.sku, l);
+  }
+  const sortiment = [...new Set([...lagen.keys(), ...salt.keys()])]
+    .map((sku) => ({ sku, titel: lagen.get(sku)?.titel ?? salt.get(sku)!.titel, lage: lagen.get(sku), salt: salt.get(sku) }))
+    .sort((x, y) => (y.salt?.antal ?? 0) - (x.salt?.antal ?? 0) || (y.lage?.publicerade ?? 0) - (x.lage?.publicerade ?? 0) || x.titel.localeCompare(y.titel, "sv"));
+  // Två artiklar kan heta lika: då säger artikelnumret vilken det är.
+  const likaNamn = new Set(sortiment.map((r) => r.titel).filter((t, i, alla) => alla.indexOf(t) !== i));
+  const lagetext = (l: (typeof sortiment)[number]["lage"]) =>
+    !l ? "Inte i shoppen" : [l.publicerade ? `${tal(l.publicerade)} ${l.publicerade === 1 ? "publicerad" : "publicerade"}` : "", l.vantar ? `${tal(l.vantar)} väntar` : "", l.atgard ? `${tal(l.atgard)} att åtgärda` : ""].filter(Boolean).join(" · ");
   const matt = belopp ? "forsaljning" : "antal";
   const orderlank = (o: (typeof ordrar.ordrar)[number]) =>
     !eget ? null : o.kalla === "bestallning" ? (har(vem, SER_ORDRAR) ? `/newwave/craft/bestallningar/${o.id}` : null) : o.kalla === "shop" && arPersonalMed(vem.behorigheter) ? `/newwave/craft/ordrar/${o.id}` : null;
@@ -110,15 +125,23 @@ export default async function Klubben({ params, searchParams }: { params: Promis
           {sortiment.length ? (
             <ul>
               {sortiment.slice(0, VISA).map((r) => (
-                <li key={r.clubProductId} className="m-rad grid-cols-[minmax(0,1fr)_auto]">
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">{r.title}</span>
-                    <span className="m-dam block truncate">{r.designName}</span>
-                  </span>
-                  <span className="grid justify-items-end gap-1">
-                    <span className={`m-marke ${MARKE[r.lage]}`}>{LAGE_NAMN[r.lage]}</span>
-                    {salt.get(r.sku)?.antal ? <span className="m-dam">{st(salt.get(r.sku)!.antal)} av artikeln</span> : null}
-                  </span>
+                <li key={r.sku}>
+                  <Link href={med(SIDA, { artikel: filter.artikel === r.sku ? undefined : r.sku })} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{r.titel}</span>
+                      <span className="m-dam block truncate">{[likaNamn.has(r.titel) ? r.sku : "", lagetext(r.lage)].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    <span className="grid justify-items-end">
+                      <span className="flex items-center gap-2 font-semibold tabular-nums">
+                        {r.salt ? <Andring kort nu={r.salt.antal} fore={r.salt.fore.antal} /> : null}
+                        {st(r.salt?.antal ?? 0)}
+                      </span>
+                      {r.salt && r.salt.forsaljning !== null ? <span className="m-dam tabular-nums">{beloppet(r.salt)}</span> : null}
+                    </span>
+                    <span className="m-rund">
+                      <Pil />
+                    </span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -171,32 +194,6 @@ export default async function Klubben({ params, searchParams }: { params: Promis
           )}
         </Kort>
       </div>
-      {d.produkter.length ? (
-        <Kort rubrik="Artiklar">
-          <ul>
-            {d.produkter.slice(0, VISA).map((p) => (
-              <li key={p.sku}>
-                <Link href={med(SIDA, { artikel: filter.artikel === p.sku ? undefined : p.sku })} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px] md:grid-cols-[minmax(0,1fr)_120px_100px_36px]">
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">{p.titel}</span>
-                    <span className="m-dam block truncate">{p.sku}</span>
-                  </span>
-                  <span className="text-right">
-                    <span className="block font-semibold tabular-nums">{st(p.antal)}</span>
-                    {p.forsaljning !== null ? <span className="m-dam tabular-nums">{beloppet(p)}</span> : null}
-                  </span>
-                  <span className="hidden justify-self-end md:block">
-                    <Andring kort nu={p.antal} fore={p.fore.antal} />
-                  </span>
-                  <span className="m-rund">
-                    <Pil />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Kort>
-      ) : null}
       {chanser.length ? (
         <Kort rubrik="Möjligheter" slut={<SaRaknat slag={SLAG} />}>
           <MojlighetRader rader={chanser} far={eget ? vem.behorigheter : []} klubb={(k) => med(`${OVERSIKT}/klubb/${k}`)} utanKlubb />

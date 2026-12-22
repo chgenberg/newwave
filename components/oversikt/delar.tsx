@@ -26,7 +26,7 @@ export function Andring({ nu, fore, mork, kort, mot = "perioden innan" }: { nu: 
   return (
     <span className={`m-marke ${upp ? "m-gron" : mork ? "" : "m-orange"}`} style={mork && !upp ? { background: "var(--m-stor-line)", color: "var(--m-stor-ink)" } : undefined}>
       {upp ? "+" : "−"}
-      {Math.abs(Math.round(a * 100)).toLocaleString("sv-SE")} %{kort ? "" : ` mot ${mot}`}
+      {Math.abs(Math.round(a * 100)).toLocaleString("sv-SE")} %{kort ? null : <span className={mork ? "" : "max-sm:hidden"}>&nbsp;mot {mot}</span>}
     </span>
   );
 }
