@@ -6,6 +6,7 @@ import { GruppKort } from "@/components/newwave/mall/Grupp";
 import { Punkter, Ruta } from "@/components/newwave/mall/Ruta";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import type { Lank } from "@/lib/salj/delning";
+import type { Sidval } from "@/lib/salj/sidor";
 import { aterkallaLank, delaLank, spara, taBort } from "./actions";
 import { Sidan } from "./Sidan";
 
@@ -38,6 +39,8 @@ export function Redigera(p: P) {
   const [vald, setVald] = useState<string | null>(null);
   const [fel, setFel] = useState("");
   const [vantar, start] = useTransition();
+  /** Sidorna som de sparas: bara det som skiljer sig från förslaget. */
+  const sidval = sidor.map((s) => ({ id: s.id, med: s.med, ...(s.rubrik !== s.forslag.rubrik ? { rubrik: s.rubrik } : {}), ...(s.text !== s.forslag.text ? { text: s.text } : {}) }));
   const visning = useRef<HTMLDivElement>(null);
   const andrat = JSON.stringify(sidor) !== JSON.stringify(p.sidor);
   const flera = p.klubbar.length > 1;
@@ -69,7 +72,7 @@ export function Redigera(p: P) {
       <Sidhuvud oga={p.oga} titel={p.dokument.titel}>
         <Filer bas={p.filer} ppt={p.dokument.slag === "presentation"} sparat={!andrat} />
         <Dela id={p.dokument.id} lankar={p.lankar} />
-        <Mer {...p} kor={kor} vantar={vantar} />
+        <Mer {...p} sidval={andrat ? sidval : undefined} kor={kor} vantar={vantar} />
       </Sidhuvud>
       {fel ? (
         <p role="alert" className="m-fel">
@@ -80,7 +83,7 @@ export function Redigera(p: P) {
         <section className="m-kort m-lista lg:sticky lg:top-6 lg:max-h-[calc(100dvh-48px)] lg:overflow-y-auto">
           <div className="m-list-huvud sticky top-0 z-10 bg-[var(--m-surface)]">
             <h2 className="m-rubrik2">Sidor</h2>
-            <button type="button" className="m-knapp m-liten" disabled={!andrat || vantar} onClick={() => kor(() => spara(p.dokument.id, { sidor: sidor.map((s) => ({ id: s.id, med: s.med, ...(s.rubrik !== s.forslag.rubrik ? { rubrik: s.rubrik } : {}), ...(s.text !== s.forslag.text ? { text: s.text } : {}) })) }))}>
+            <button type="button" className="m-knapp m-liten" disabled={!andrat || vantar} onClick={() => kor(() => spara(p.dokument.id, { sidor: sidval }))}>
               {vantar ? "Sparar…" : "Spara"}
             </button>
           </div>
@@ -236,7 +239,7 @@ function Dela({ id, lankar }: { id: string; lankar: Lank[] }) {
 }
 
 /** Det som ändras sällan: titeln, priserna, produkterna, och att ta bort materialet. */
-function Mer({ dokument, klubbar, priser, bas, kor, vantar }: P & { kor: (g: () => Promise<{ fel: string } | { ok: true }>, sedan?: () => void) => void; vantar: boolean }) {
+function Mer({ dokument, klubbar, priser, bas, sidval, kor, vantar }: P & { /** Ändringar i sidorna som inte är sparade än: de sparas tillsammans med det här. */ sidval?: Sidval[]; kor: (g: () => Promise<{ fel: string } | { ok: true }>, sedan?: () => void) => void; vantar: boolean }) {
   const router = useRouter();
   const [oppen, setOppen] = useState(false);
   const [titel, setTitel] = useState(dokument.titel);
@@ -310,7 +313,7 @@ function Mer({ dokument, klubbar, priser, bas, kor, vantar }: P & { kor: (g: () 
             type="button"
             className="m-knapp m-bred"
             disabled={vantar || !titel.trim() || (klubbar.length > 0 && !val.size)}
-            onClick={() => kor(() => spara(dokument.id, { titel, pris, ...(klubbar.length ? { klubbar: klubbar.map((k) => ({ id: k.id, produkter: k.produkter.filter((r) => val.has(r.id)).map((r) => r.id) })) } : {}) }), stang)}
+            onClick={() => kor(() => spara(dokument.id, { titel, ...(pris !== dokument.pris ? { pris } : {}), ...(sidval ? { sidor: sidval } : {}), ...(klubbar.length ? { klubbar: klubbar.map((k) => ({ id: k.id, produkter: k.produkter.filter((r) => val.has(r.id)).map((r) => r.id) })) } : {}) }), stang)}
           >
             {vantar ? "Sparar…" : "Spara"}
           </button>

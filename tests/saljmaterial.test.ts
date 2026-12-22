@@ -5,6 +5,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { GET as bildRoute } from "@/app/api/v1/salj/[token]/bild/route";
 import { GET as filRoute } from "@/app/api/v1/salj/[token]/[fil]/route";
 import { sattPris } from "@/lib/b2b/order";
+import sharp from "sharp";
 import type { Insyn } from "@/lib/b2b/insyn";
 import { sparaKundprislista } from "@/lib/b2b/kundpris";
 import { sparaKund } from "@/lib/konto/kund";
@@ -15,13 +16,16 @@ import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { glomProfiler } from "@/lib/register/profil";
 import { argumentUtkast, faktaUrNamnet, sparaArgument } from "@/lib/salj/argument";
 import { aterkalla, bildadress, dela, lankar, lasBild, oppna, raknaVisning, visning } from "@/lib/salj/delning";
-import { type Dokument, farDokument, filunderlag, hamtaDokument, innehallet, listaDokument, skapaDokument, sparaDokument, taBortDokument } from "@/lib/salj/dokument";
-import { saljfil } from "@/lib/salj/fil";
+import { butikerna, type Dokument, farDokument, filunderlag, hamtaDokument, innehallet, listaDokument, skapaDokument, sparaDokument, taBortDokument } from "@/lib/salj/dokument";
+import { minaDokument, mittDokument, type Saljare } from "@/lib/salj/atkomst";
+import { utanMarginal } from "@/lib/salj/bild";
+import { filnamn, saljfil } from "@/lib/salj/fil";
+import { delaText, radbryt } from "@/lib/salj/matt";
 import { rita } from "@/lib/salj/rita";
 import { dokumentsidor, rensaSidval, sidforslag } from "@/lib/salj/sidor";
 import { sparaUppgifter } from "@/lib/salj/uppgifter";
 import { klubbarnasUnderlag, saljtitel, villkorTill } from "@/lib/salj/underlag";
-import { FORMAT, type Yta } from "@/lib/salj/yta";
+import { FORMAT, type TextDel, type Yta } from "@/lib/salj/yta";
 import { aiBild, bildfil, stadaFiler, tomMaterial, utkast } from "./aihjalp";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -156,6 +160,93 @@ test("inget hamnar utanför sidan: långa namn, många produkter och många klub
     assert.ok(slag === "presentation" || klubbar.every((k) => k.varor.every((v) => !v.artikelnr || visade.has(v.artikelnr))), "alla produkter är med");
     if (slag === "katalog") for (const k of klubbar) assert.ok(text(ytor.slice(0, 3)).includes(k.namn.slice(0, 20)), "innehållsförteckningen har klubben");
   }
+});
+
+/** Texterna på sidorna ihopsatta, så att en text som delats mellan två sidor går att jämföra. */
+const hopsatt = (ytor: Yta[]) => ytor.flatMap((y) => y.delar.flatMap((d) => (d.t === "text" ? d.stycken.map((s) => s.t) : []))).join(" ").replace(/\s+/g, " ");
+/** Texten ryms i sin ruta, med måtten som sidan ritas efter. */
+const ryms = (d: TextDel) => d.stycken.reduce((n, s) => n + radbryt(s.t, d.w - (s.punkt ? 20 : 0), s.storlek ?? d.storlek, { fet: s.fet ?? d.fet, sparr: d.sparr }).length * (s.storlek ?? d.storlek) * (d.rad ?? 1.35) + (s.efter ?? 0), 0) <= d.h + 8;
+
+test("långa meddelanden, villkor och idéer är med i sin helhet, och ryms på sina sidor", async () => {
+  const k = await klubb("Provstads IF");
+  const ids = await produkter(k, 3, { pris: 299 });
+  const mening = (ord: string, n: number) => Array.from({ length: n }, (_, i) => `${ord} nummer ${i + 1} som någon har skrivit för hand och räknar med att kunden får läsa.`);
+  const u = await klubbarnasUnderlag("craft", [{ id: k, produkter: ids }], "butik", AV);
+  for (const antal of [2, 12, 45]) {
+    const [medd, vill] = [mening("Meddelande", antal), mening("Villkor", antal)];
+    const under = { ...u, bestallning: { ...u.bestallning, sv: { ...u.bestallning.sv, villkor: vill.join(" ") } } };
+    for (const slag of ["blad", "presentation"] as const) {
+      const ytor = rita(dokumentsidor(sidforslag(under, { slag, titel: "Förslag", datum: new Date(), avsandare: "Sara Säljare, Craft", forslag: true, meddelande: medd.join("\n\n") }), []), slag);
+      const t = hopsatt(ytor);
+      for (const m of [...medd, ...vill]) assert.ok(t.includes(m), `${slag}/${antal}: ${m}`);
+      const { w, h } = FORMAT[slag === "presentation" ? "bred" : "a4"];
+      for (const y of ytor)
+        for (const d of y.delar) {
+          assert.ok(d.x >= -0.5 && d.y >= -0.5 && d.x + d.w <= w + 0.5 && d.y + d.h <= h + 0.5, `${slag}/${antal}/${y.sida}: ${JSON.stringify(d).slice(0, 160)}`);
+          if (d.t === "text") assert.ok(ryms(d), `${slag}/${antal}/${y.sida} rinner över: ${d.stycken[0].t.slice(0, 80)}`);
+        }
+      if (slag === "blad") assert.match(hopsatt([ytor[0]]), /Sara Säljare, Craft · /, "vem förslaget kommer från, och när");
+      if (antal === 2 && slag === "blad") assert.equal(ytor.length, 1, "korta texter får plats på samma blad");
+    }
+  }
+});
+
+test("texten delas mellan orden och tar alltid slut", () => {
+  for (const t of ["", "ett", `${"långtord".repeat(400)}`, Array.from({ length: 300 }, (_, i) => `ord${i}`).join(" "), "a\n\nb\n\n".repeat(80)]) {
+    const bitar = delaText(t, 300, 14, 5, 2);
+    assert.equal(bitar.join(" ").replace(/\s+/g, ""), t.replace(/\s+/g, ""), "inget försvinner");
+    bitar.forEach((b, i) => assert.ok(radbryt(b, 300, 14).length <= (i ? 5 : 2)));
+  }
+});
+
+test("översikten i en presentation fördelar produkterna jämnt, och designen skiljer två likadana plagg i säljbladet", async () => {
+  const k = await klubb("Provstads IF");
+  const ids = await produkter(k, 10, { pris: 299 });
+  const u = await klubbarnasUnderlag("craft", [{ id: k, produkter: ids }], "butik", AV);
+  const sidor = (und: typeof u, slag: "blad" | "presentation") => rita(dokumentsidor(sidforslag(und, { slag, titel: "T", datum: new Date(), avsandare: "Craft" }), []), slag);
+  const bilder = sidor(u, "presentation").filter((y) => y.sida === "oversikt").map((y) => y.delar.filter((d) => d.t === "bild").length);
+  assert.deepEqual(bilder, [5, 5]);
+  const [a, b, c] = u.klubbar[0].varor;
+  const lika = [{ ...a, titel: "T-shirt", design: "Retro", designId: "d1" }, { ...b, titel: "T-shirt", design: "Kapseln", designId: "d2" }, { ...c, titel: "Keps", design: "Kapseln", designId: "d2" }];
+  const t = text(sidor({ ...u, klubbar: [{ ...u.klubbar[0], varor: lika }] }, "blad"));
+  assert.match(t, /Retro/);
+  assert.equal(t.match(/Kapseln/g)?.length, 1, "designen står bara där den skiljer produkterna");
+});
+
+test("mockupens vita marginal tas bort utan att plagget beskärs, och filnamnen klarar ü och é", async () => {
+  const plagg = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#1B4F9C" } }).png().toBuffer();
+  const mockup = (bg: string) => sharp({ create: { width: 800, height: 800, channels: 3, background: bg } }).composite([{ input: plagg, left: 250, top: 200 }]).jpeg({ quality: 90 }).toBuffer();
+  const utan = await sharp(await utanMarginal(await mockup("#FFFFFF"))).metadata();
+  assert.ok(utan.width! >= 300 && utan.width! < 370 && utan.height! >= 400 && utan.height! < 470, `${utan.width} × ${utan.height}`);
+  const halsduk = await sharp(await utanMarginal(await mockup("#F2F2F0"))).metadata();
+  assert.deepEqual([halsduk.width, halsduk.height], [800, 800], "en bild med egen botten rörs inte");
+  const tom = await sharp({ create: { width: 200, height: 200, channels: 3, background: "#FFFFFF" } }).png().toBuffer();
+  assert.equal((await sharp(await utanMarginal(tom)).metadata()).width, 200);
+  assert.equal(filnamn("Vereinskollektion für FC Öståker Café"), "vereinskollektion-fur-fc-ostaker-cafe");
+});
+
+test("prislistans priser ser bara den som får se dem, också i en kollegas material", async () => {
+  const k = await klubb("Provstads IF");
+  const ids = await produkter(k, 1, { pris: 299 });
+  const [butik, lista] = [await dok("blad", [{ id: k, produkter: ids }]), await dok("blad", [{ id: k, produkter: ids }], "lista")];
+  const s = (behorigheter: Saljare["v"]["behorigheter"]): Saljare => ({ v: { userId: "s2", companyId: "craft", roll: "saljare", namn: "S", behorigheter }, insyn: { roll: "saljare", userId: "s2", klubbar: [k], kundId: null }, av: AV });
+  const far = async (x: Saljare) => [(await minaDokument(x)).length, (await mittDokument(x, butik.id)) !== null, (await mittDokument(x, lista.id)) !== null];
+  assert.deepEqual(await far(s(["salj", "priser"])), [2, true, true]);
+  assert.deepEqual(await far(s(["salj"])), [1, true, false]);
+});
+
+test("en butiks alla klubbar väljs på en gång, och en partner ser bara sitt eget företag", async () => {
+  const klubbar = [await klubb("Provstads IF"), await klubb("Grannbyns SK"), await klubb("Tredje IK")];
+  const spara = async (namn: string, vilka: string[], typ: "partner" | "klubb" = "partner", bolag = "craft") => (await sparaKund({ companyId: bolag, typ, namn, klubbar: vilka, av: "u1" }))!.id;
+  const a = await spara("Butiken i Provstad", klubbar);
+  await spara("En enda klubb", [klubbar[0]]);
+  await spara("Klubbens eget konto", klubbar, "klubb");
+  await spara("Annat bolags butik", klubbar, "partner", "merch-mechanics");
+  const visas = async (valbara: string[], insyn?: Insyn) => (await butikerna("craft", valbara, insyn)).map((b) => [b.id, b.klubbar.length]);
+  assert.deepEqual(await visas(klubbar), [[a, 3]]);
+  assert.deepEqual(await visas(klubbar.slice(1)), [[a, 2]], "bara klubbarna man når");
+  assert.deepEqual(await visas(klubbar, { roll: "partner", userId: "p", klubbar, kundId: "annan" }), []);
+  assert.deepEqual(await visas(klubbar, { roll: "partner", userId: "p", klubbar, kundId: a }), [[a, 3]]);
 });
 
 test("en tysk klubb får allt på tyska, med europris eller inget pris", async () => {

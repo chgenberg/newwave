@@ -37,14 +37,35 @@ function minns(nyckel: string, gor: () => Promise<Buffer | null>): Promise<Buffe
   return hit;
 }
 
-/** Mockupen med ordet "Förslag" i hörnet. */
+/**
+ * Mockupen utan den vita marginalen runt plagget, så att produkten syns stor i sin ram. Bara tom vit yta tas bort, med
+ * luft kvar runt om: plagget beskärs aldrig. En bild med en annan botten (halsduken) lämnas som den är.
+ */
+export async function utanMarginal(bild: Buffer): Promise<Buffer> {
+  const { width, height } = await sharp(bild).metadata();
+  if (!width || !height) return bild;
+  const t = await sharp(bild).flatten({ background: "#FFFFFF" }).trim({ background: "#FFFFFF", threshold: 8 }).toBuffer({ resolveWithObject: true }).catch(() => null);
+  if (!t) return bild;
+  const luft = Math.round(Math.max(width, height) * 0.03);
+  const [left, top] = [Math.max(0, -(t.info.trimOffsetLeft ?? 0) - luft), Math.max(0, -(t.info.trimOffsetTop ?? 0) - luft)];
+  const ruta = { left, top, width: Math.min(width - left, t.info.width + luft * 2), height: Math.min(height - top, t.info.height + luft * 2) };
+  // En nästan tom bild är ingen produkt: då tas inget bort.
+  if (ruta.width < width * 0.1 || ruta.height < height * 0.1) return bild;
+  return sharp(bild).extract(ruta).png().toBuffer();
+}
+
+/** Mockupen med ordet "Förslag". Det står under plagget, aldrig på det; på en bild med egen botten i hörnet. */
 async function somForslag(bild: Buffer, text: string): Promise<Buffer> {
   const { width = 800, height = 800 } = await sharp(bild).metadata();
   const e = await etikett({ text, ikon: false, placering: "i" }, "komposit", Math.max(30, Math.round(width * 0.062)), width * 0.6);
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(e.w)}" height="${Math.ceil(e.h)}">${e.svg}</svg>`)).png().toBuffer();
   const kant = Math.round(width * 0.028);
+  const horn = await sharp(bild).extract({ left: 0, top: height - 1, width: 1, height: 1 }).flatten({ background: "#FFFFFF" }).removeAlpha().raw().toBuffer();
+  const under = horn.every((v) => v >= 250) ? Math.ceil(e.h) + kant : 0;
   return sharp(bild)
-    .composite([{ input: png, left: kant, top: Math.max(0, height - kant - Math.ceil(e.h)) }])
+    .flatten({ background: "#FFFFFF" })
+    .extend({ bottom: under, background: "#FFFFFF" })
+    .composite([{ input: png, left: kant, top: Math.max(0, height + under - kant - Math.ceil(e.h)) }])
     .jpeg({ quality: 92 })
     .toBuffer();
 }
@@ -56,7 +77,8 @@ async function las(b: Bildkalla, companyId: string, sprakAv?: string): Promise<B
     return klubb ? crestOf(klubb).catch(() => null) : null;
   }
   if (b.k === "mockup") {
-    const bild = await fetchImage(b.url, await internCtx());
+    const hel = await fetchImage(b.url, await internCtx());
+    const bild = hel && (await utanMarginal(hel));
     return bild && b.forslag ? somForslag(bild, saljTexter(sprakFor(sprakAv)).forslag) : bild;
   }
   if (b.k === "mall") {

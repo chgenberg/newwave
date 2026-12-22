@@ -10,17 +10,26 @@ type Bild = (b: Bildkalla, bredd: number) => string;
 /** Säljmaterialet på en telefon: samma sidor och texter, i läsbar storlek under varandra. */
 export function Smal({ sidor, lank }: { sidor: Dokumentsida[]; lank: { token: string; dokument: string; utgar: number; land?: string } }) {
   const src: Bild = (b, w) => `${bildadress(lank.token, lank.dokument, b, w, lank.utgar)}${lank.land ? `&land=${lank.land}` : ""}`;
-  // Produkten har redan sitt kort i översikten: den egna sidan behövs inte igen. Finns ingen översikt visas den.
+  // Produkten visas en gång, med den egna sidans rubrik och text när den har en. Översikten, uppgifterna och priserna
+  // handlar om samma produkter: de ger ett kort var för dem som inte redan har ett.
+  const egna = new Map(sidor.flatMap((s) => (s.slag === "produkt" ? [[s.vara.id, { rubrik: s.rubrik, text: s.text }] as const] : [])));
   const oversikt = new Set(sidor.flatMap((s) => (s.slag === "produkter" ? s.varor.map((v) => v.id) : [])));
+  const visade = new Set([...oversikt, ...egna.keys()]);
   return (
     <div className="grid gap-[14px]">
-      {sidor.map((s) => (s.slag === "produkt" && oversikt.has(s.vara.id) ? null : <Del key={s.id} s={s} src={src} />))}
+      {sidor.map((s) => {
+        if (s.slag === "produkt" && oversikt.has(s.vara.id)) return null;
+        if (s.slag !== "detaljer" && s.slag !== "priser") return <Del key={s.id} s={s} src={src} egna={egna} />;
+        const kvar = s.varor.filter((v) => !visade.has(v.id));
+        kvar.forEach((v) => visade.add(v.id));
+        return kvar.length ? <Del key={s.id} s={{ ...s, varor: kvar }} src={src} egna={egna} /> : null;
+      })}
     </div>
   );
 }
 
 /* eslint-disable @next/next/no-img-element -- bilderna kommer genom den signerade länken */
-function Del({ s, src }: { s: Dokumentsida; src: Bild }) {
+function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas egna rubriker och texter. */ egna: Map<string, { rubrik: string; text: string }> }) {
   const t = saljTexter(s.sprak);
   const { scen } = scenen(s.farger);
   const text = s.text ? <p className="whitespace-pre-line text-[15px] leading-[1.55]">{s.text}</p> : null;
@@ -48,7 +57,7 @@ function Del({ s, src }: { s: Dokumentsida; src: Bild }) {
               {s.slag === "omslag" ? <p className="text-[13px] font-semibold" style={{ color: dovPa(farg) }}>{s.oga}</p> : null}
               <h2 className="text-[30px] font-bold leading-[1.1] [overflow-wrap:anywhere]">{s.rubrik}</h2>
               <p className="text-[14px]" style={{ color: dovPa(farg) }}>
-                {s.rad}
+                {(s.slag === "klubb" && s.text) || s.rad}
               </p>
             </div>
           </div>
@@ -99,6 +108,19 @@ function Del({ s, src }: { s: Dokumentsida; src: Bild }) {
             {s.prisnot ? <p className="m-dam">{s.prisnot}</p> : null}
           </div>
           {s.varor.map((v) => (
+            <Produkt key={v.id} v={v} s={s} src={src} {...egna.get(v.id)} />
+          ))}
+        </section>
+      );
+    case "detaljer":
+    case "priser":
+      return (
+        <section className="grid gap-[14px]">
+          <div className="grid gap-2 px-1 pt-4">
+            <h2 className="m-rubrik2 text-[22px]">{s.rubrik}</h2>
+            {s.slag === "priser" && s.prisnot ? <p className="m-dam">{s.prisnot}</p> : null}
+          </div>
+          {s.varor.map((v) => (
             <Produkt key={v.id} v={v} s={s} src={src} />
           ))}
         </section>
@@ -108,6 +130,7 @@ function Del({ s, src }: { s: Dokumentsida; src: Bild }) {
     case "bild":
       return (
         <section className="grid gap-2">
+          {s.rubrik ? <h2 className="m-rubrik2 px-1 pt-4 text-[22px]">{s.rubrik}</h2> : null}
           {s.bilder.map((b) => (
             <figure key={b.id} className="m-kort overflow-hidden">
               <img src={src(b.kalla, 960)} alt={b.alt} loading="lazy" className="w-full" />
@@ -117,10 +140,6 @@ function Del({ s, src }: { s: Dokumentsida; src: Bild }) {
           {text}
         </section>
       );
-    // Uppgifterna och priserna står redan på varje produkt.
-    case "detaljer":
-    case "priser":
-      return null;
     case "bestall": {
       const k = s.kontakt;
       return (

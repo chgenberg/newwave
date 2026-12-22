@@ -4,7 +4,7 @@ import { anvandarensKund } from "@/lib/konto/kund";
 import { anvandarensTillatna, tillatnaKlubbar } from "@/lib/konto/repo";
 import type { Behorighet } from "@/lib/konto/roller";
 import { inloggad } from "@/lib/konto/session";
-import { type Dokument, farDokument, hamtaDokument, type Skapare } from "./dokument";
+import { type Dokument, type Dokumentrad, farDokument, hamtaDokument, listaDokument, type Skapare } from "./dokument";
 import type { Prisslag } from "./underlag";
 
 /**
@@ -32,8 +32,14 @@ export const minaKlubbar = (s: Saljare, ids: string[]): Promise<string[]> => (s.
 /** Den som inte får se prislistan kan inte heller visa den för någon annan. Shoppens priser är öppna för alla. */
 export const tillatetPris = (s: Saljare, pris: Prisslag): Prisslag => (pris === "lista" && !far(s.v, "priser") ? "inga" : pris);
 
+/** Ett material med prislistans priser ser bara den som får se prislistan, också när en kollega har gjort det. */
+const farPriserna = (s: Saljare, d: Dokument) => tillatetPris(s, d.pris) === d.pris;
+
+/** Dokumenten som personen får se, de senast ändrade först. */
+export const minaDokument = async (s: Saljare): Promise<Dokumentrad[]> => (await listaDokument(s.v.companyId, s.insyn)).filter((d) => farPriserna(s, d));
+
 /** Dokumentet när personen får se det, annars null. */
 export async function mittDokument(s: Saljare, id: string): Promise<Dokument | null> {
   const d = await hamtaDokument(id, s.v.companyId);
-  return d && (await farDokument(d, s.insyn)) ? d : null;
+  return d && farPriserna(s, d) && (await farDokument(d, s.insyn)) ? d : null;
 }

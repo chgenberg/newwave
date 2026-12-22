@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { Ruta } from "@/components/newwave/mall/Ruta";
-import type { ValbarKlubb } from "@/lib/salj/dokument";
+import type { Butik, ValbarKlubb } from "@/lib/salj/dokument";
 import { skapa } from "./actions";
 
 type Slag = "blad" | "katalog" | "presentation";
@@ -13,11 +13,12 @@ const SLAG: [Slag, string][] = [
   ["katalog", "Katalog"],
   ["presentation", "Presentation"],
 ];
-/** Så många klubbar visas innan man söker. */
+/** Så många klubbar visas innan man söker, och så många ryms i ett material. */
 const VISAS = 40;
+const MAX = 60;
 
 /** Nytt säljmaterial: vad det ska bli, klubbarna, kollektionerna och priserna. Resten ändras på materialets egen sida. */
-export function NyttMaterial({ klubbar, priser, bas, forval }: { klubbar: ValbarKlubb[]; priser: boolean; bas: string; forval?: string }) {
+export function NyttMaterial({ klubbar, butiker, priser, bas, forval }: { klubbar: ValbarKlubb[]; butiker: Butik[]; priser: boolean; bas: string; forval?: string }) {
   const router = useRouter();
   const [oppen, setOppen] = useState(Boolean(forval));
   const [valda, setValda] = useState<string[]>(() => (forval && klubbar.some((k) => k.id === forval) ? [forval] : klubbar.length === 1 ? [klubbar[0].id] : []));
@@ -49,6 +50,16 @@ export function NyttMaterial({ klubbar, priser, bas, forval }: { klubbar: Valbar
           </div>
           <div className="m-falt min-w-0" role="group" aria-label="Klubbar">
             <span className="m-falt-namn">Klubbar{valda.length > 1 ? ` (${valda.length})` : ""}</span>
+            {butiker.length ? (
+              <select aria-label="Butik" value={butiker.find((b) => b.klubbar.length === valda.length && b.klubbar.every((k) => valda.includes(k)))?.id ?? ""} onChange={(e) => setValda(butiker.find((b) => b.id === e.target.value)?.klubbar ?? [])}>
+                <option value="">Välj butik</option>
+                {butiker.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.namn} ({b.klubbar.length})
+                  </option>
+                ))}
+              </select>
+            ) : null}
             {klubbar.length > 8 ? <SearchBox mall value={q} onChange={setQ} placeholder={`Sök bland ${klubbar.length} klubbar`} /> : null}
             <ul className="m-kort max-h-[300px] overflow-y-auto">
               {syns.map((k) => (
@@ -61,7 +72,7 @@ export function NyttMaterial({ klubbar, priser, bas, forval }: { klubbar: Valbar
               ))}
               {!syns.length ? <li className="m-tomt border-t-0">Ingen klubb matchar.</li> : null}
             </ul>
-            {klubbar.length > 1 && klubbar.length <= 60 ? (
+            {klubbar.length > 1 && klubbar.length <= MAX ? (
               <button type="button" className="m-knapp-tyst m-liten justify-self-start" onClick={() => setValda((v) => (v.length === klubbar.length ? [] : klubbar.map((k) => k.id)))}>
                 {valda.length === klubbar.length ? "Avmarkera alla" : "Välj alla"}
               </button>
@@ -90,10 +101,11 @@ export function NyttMaterial({ klubbar, priser, bas, forval }: { klubbar: Valbar
               <option value="inga">Inga</option>
             </select>
           </div>
+          {valda.length > MAX ? <p className="m-fel">Högst {MAX} klubbar i ett material.</p> : null}
           <button
             type="button"
             className="m-knapp m-bred"
-            disabled={vantar || !valda.length}
+            disabled={vantar || !valda.length || valda.length > MAX}
             onClick={() =>
               start(async () => {
                 setFel("");

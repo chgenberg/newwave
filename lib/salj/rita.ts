@@ -1,5 +1,5 @@
 import { dovPa, pa, scenen } from "./farg";
-import { bredd, korta, passa, radbryt } from "./matt";
+import { bredd, delaText, korta, passa, radbryt } from "./matt";
 import { designnamnet, type Dokumentsida, type Dokumentslag, type Innehall } from "./sidor";
 import { saljTexter } from "./texter";
 import type { Vara } from "./underlag";
@@ -118,17 +118,24 @@ function klubbBred(s: Extract<Innehall, { slag: "klubb" }>): Utkast {
   };
 }
 
-function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast {
+/** Idén. En text som inte får plats i läsbar storlek fortsätter på nästa sida, så att allt som någon skrivit är med. */
+function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast[] {
   const { scen, accent } = scenen(s.farger);
   const w = 520;
   const r = rubrik(M, 100, w, s.rubrik, { max: 52, min: 28, rader: 2 });
-  const y = 100 + r.h + 26;
-  // Texten blir mindre när den är lång, så att allt som någon skrivit får plats.
+  const y0 = 100 + r.h + 26;
+  const slut = B.h - M;
   const punkter = s.punkter.slice(0, 5);
+  const punktH = (z: number) => (punkter.length ? 24 + punkter.reduce((n, p) => n + h(radbryt(p, w - 20, z * 0.86), z * 0.86, 1.4) + 8, 0) : 0);
+  const textH = (t: string, z: number) => h(radbryt(t, w, z), z, 1.5);
   let storlek = 21;
-  const hojd = (z: number) => h(radbryt(s.text, w, z), z, 1.5) + (punkter.length ? 24 + punkter.reduce((n, p) => n + h(radbryt(p, w - 20, z * 0.86), z * 0.86, 1.4) + 8, 0) : 0);
-  while (storlek > 12 && y + hojd(storlek) > B.h - M) storlek -= 1;
-  const th = h(radbryt(s.text, w, storlek), storlek, 1.5);
+  while (storlek > 15 && y0 + textH(s.text, storlek) + punktH(storlek) > slut) storlek -= 1;
+  const rader = (y: number, z = storlek) => Math.floor((slut - y) / (z * 1.5));
+  const fortsatt = M + 40;
+  const bitar = y0 + textH(s.text, storlek) + punktH(storlek) > slut ? delaText(s.text, w, storlek, rader(fortsatt), rader(y0)) : [s.text];
+  const sista = bitar.at(-1) ?? "";
+  // Punkterna står efter texten: får de inte plats där blir de en egen sida.
+  if (punkter.length && (bitar.length > 1 ? fortsatt : y0) + textH(sista, storlek) + punktH(storlek) > slut) bitar.push("");
   // Klubbens färger, i hela sidans höjd: den starkaste är bredast.
   const farger = [scen, accent, ...s.farger.filter((f) => f !== scen && f !== accent)].slice(0, 4);
   const x0 = 672;
@@ -140,17 +147,22 @@ function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast {
     x += bw;
     return d;
   });
-  return {
-    bakgrund: VIT,
-    namn: s.rubrik,
-    delar: [
-      r.del,
-      text(M, y, w, th + 6, s.text, storlek, { rad: 1.5 }),
-      ...(punkter.length ? [text(M, y + th + 24, w, B.h - M - (y + th + 24), punkterna(punkter), storlek * 0.86, { farg: DOV, rad: 1.4 })] : []),
-      ...falt,
-      ...platta(x0 + (B.w - x0) / 2 - 104, B.h / 2 - 104, 208, s.marke, s.klubb),
-    ],
-  };
+  return bitar.map((bit, i) => {
+    const y = i ? fortsatt : y0;
+    const th = bit ? textH(bit, storlek) : 0;
+    const py = y + th + (bit ? 24 : 0);
+    return {
+      bakgrund: VIT,
+      namn: s.rubrik,
+      delar: [
+        ...(i ? [] : [r.del]),
+        ...(bit ? [text(M, y, w, th + 6, bit, storlek, { rad: 1.5 })] : []),
+        ...(punkter.length && i === bitar.length - 1 ? [text(M, py, w, slut - py, punkterna(punkter), storlek * 0.86, { farg: DOV, rad: 1.4 })] : []),
+        ...falt,
+        ...platta(x0 + (B.w - x0) / 2 - 104, B.h / 2 - 104, 208, s.marke, s.klubb),
+      ],
+    };
+  });
 }
 
 /** De andra produkterna med samma namn och färg. */
@@ -162,21 +174,26 @@ const skillnad = (v: Vara, varor: Vara[]) => designen(v, varor) || (lika(v, varo
 const namnet = (v: Vara, varor: Vara[]) => [v.titel, designen(v, varor)].filter(Boolean).join(" · ");
 
 function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
-  const perSida = s.varor.length <= 4 ? 4 : 8;
+  // Produkterna fördelas jämnt över sidorna: tio blir fem och fem, inte åtta och två.
+  const n = s.varor.length;
+  const perSida = n <= 4 ? 4 : Math.ceil(n / Math.ceil(n / 8));
   const delar = delat(s.varor, perSida);
   return delar.map((varor, nr) => {
     const t = topp(s, [s.prisnot, delar.length > 1 ? `${nr + 1}/${delar.length}` : ""].filter(Boolean).join(" · "));
     const ut = [...t.delar];
     let y = t.y;
     if (s.text && nr === 0) {
-      const rader = radbryt(s.text, B.w - M * 2, 17).slice(0, 2);
-      ut.push(text(M, y - 12, B.w - M * 2, h(rader, 17, 1.4), rader.join(" "), 17, { farg: DOV, rad: 1.4 }));
-      y += h(rader, 17, 1.4) + 6;
+      let z = 17;
+      while (z > 13 && radbryt(s.text, B.w - M * 2, z).length > 3) z -= 1;
+      const t_ = korta(s.text, B.w - M * 2, z, 8);
+      const th = h(radbryt(t_, B.w - M * 2, z), z, 1.4);
+      ut.push(text(M, y - 12, B.w - M * 2, th, t_, z, { farg: DOV, rad: 1.4 }));
+      y += th + 6;
     }
     // Fem eller sex produkter står tre i bredd, så att raderna blir jämna.
-    const kol = perSida === 4 ? Math.max(varor.length, 2) : s.varor.length <= 6 ? 3 : 4;
+    const kol = n <= 4 ? Math.max(varor.length, 2) : perSida <= 6 ? 3 : 4;
     const gap = 20;
-    const rader = perSida === 4 ? 1 : 2;
+    const rader = n <= 4 ? 1 : 2;
     const w = Math.min((B.w - M * 2 - gap * (kol - 1)) / kol, 460);
     const hojd = (B.h - 56 - y - gap * (rader - 1)) / rader;
     const x0 = M;
@@ -214,16 +231,35 @@ function produktBred(s: Extract<Innehall, { slag: "produkt" }>): Utkast {
   const w = B.w - x - M;
   const r = rubrik(x, 100, w, s.rubrik, { max: 42, min: 24, rader: 3 });
   const rader = fakta(v, s.sprak);
-  const radH = 38;
   const prisH = v.pris ? 76 : 0;
-  const y0 = B.h - M - prisH - rader.length * radH;
   const punkter = s.text.split("\n").map((p) => p.trim()).filter(Boolean);
-  const plats = y0 - 24 - (100 + r.h + 18);
   let z = 18;
   const hojd = (st: number, lista: string[]) => lista.reduce((n, p) => n + h(radbryt(p, w - 22, st), st, 1.4) + 8, 0);
+  // Texten blir mindre när den är lång, och sedan uppgifterna tätare. Det som ändå inte får plats kortas så att det syns.
+  let radH = 38;
+  let y0 = 0;
+  let plats = 0;
+  const matt = () => {
+    y0 = B.h - M - prisH - rader.length * radH;
+    plats = y0 - 24 - (100 + r.h + 18);
+  };
+  matt();
   while (z > 13 && hojd(z, punkter) > plats) z -= 1;
-  const visade = [...punkter];
-  while (visade.length && hojd(z, visade) > plats) visade.pop();
+  if (hojd(z, punkter) > plats) {
+    radH = 30;
+    matt();
+  }
+  const visade: string[] = [];
+  for (const p of punkter) {
+    if (hojd(z, [...visade, p]) <= plats) {
+      visade.push(p);
+      continue;
+    }
+    const kvar = Math.floor((plats - hojd(z, visade) - 8) / (z * 1.4));
+    if (kvar >= 1) visade.push(korta(`${p} …`, w - 22, z, kvar).replace(/ ?…+$/, "…"));
+    else if (visade.length) visade.push(visade.pop()!.replace(/[\s,.;:–-]*$/, "…"));
+    break;
+  }
   return {
     bakgrund: BOTTEN,
     namn: s.rubrik,
@@ -299,36 +335,62 @@ function innehallBred(s: Extract<Innehall, { slag: "innehall" }>, ctx: Ctx): Utk
   });
 }
 
+/** Stegen i beställningen, högst `max`: skriver någon fler hör resten till det sista, så att inget försvinner. */
+function stegen(s: Extract<Innehall, { slag: "bestall" }>, max: number): string[] {
+  const alla = s.text ? s.text.split("\n").map((p) => p.trim()).filter(Boolean) : s.steg;
+  return alla.length > max ? [...alla.slice(0, max - 1), alla.slice(max - 1).join(" ")] : alla;
+}
+
 const kontaktrader = (k: { namn: string; epost: string; telefon: string }) => [k.namn, k.epost, k.telefon].filter(Boolean);
 
-function bestallBred(s: Extract<Innehall, { slag: "bestall" }>): Utkast {
+/** Raderna som villkoren får ta på beställningssidan. Längre villkor står på en egen sida, hela. */
+const VILLKORSRADER = 5;
+
+/** Villkoren på egna sidor i 16:9, i två spalter när de är långa. */
+function villkorBred(s: Extract<Innehall, { slag: "bestall" }>): Utkast[] {
+  const { scen } = scenen(s.farger);
+  const z = 13.5;
+  const gap = 56;
+  const w = (B.w - M * 2 - gap) / 2;
+  const r = rubrik(M, 60, B.w - M * 2, saljTexter(s.sprak).villkor, { max: 42, min: 24, rader: 1 });
+  const y = 60 + r.h + 28;
+  const spalter = delaText(s.villkor, w, z, Math.floor((B.h - M - y) / (z * 1.5)));
+  return delat(spalter, 2).map((tva) => ({ bakgrund: VIT, namn: r.del.stycken[0].t, delar: [ruta(0, 0, B.w, 10, scen), r.del, ...tva.map((t, i) => text(M + i * (w + gap), y, w, B.h - M - y + 8, t, z, { rad: 1.5 }))] }));
+}
+
+function bestallBred(s: Extract<Innehall, { slag: "bestall" }>): Utkast[] {
   const { scen, accent } = scenen(s.farger);
   const x = 808;
   const w = B.w - x - M;
   const fw = 624;
   const r = rubrik(M, 100, fw, s.rubrik, { max: 52, min: 28, rader: 2 });
   let y = 100 + r.h + 40;
-  const steg = (s.text ? s.text.split("\n").filter(Boolean) : s.steg).slice(0, 6);
-  const vill = s.villkor ? korta(s.villkor, fw, 12.5, 5) : "";
+  const steg = stegen(s, 8);
+  const egenSida = radbryt(s.villkor, fw, 12.5).length > VILLKORSRADER;
+  const vill = egenSida ? "" : s.villkor;
   const villH = vill ? h(radbryt(vill, fw, 12.5), 12.5, 1.5) : 0;
   let z = 20;
-  const hojd = (st: number) => steg.reduce((n, p) => n + Math.max(40, h(radbryt(p, fw - 60, st), st, 1.4)) + 22, 0);
-  while (z > 13 && y + hojd(z) > B.h - M - villH - 30) z -= 1;
-  const stegen = steg.flatMap((p, i): Del[] => {
+  let luft = 22;
+  const hojd = (st: number) => steg.reduce((n, p) => n + Math.max(40, h(radbryt(p, fw - 60, st), st, 1.4)) + luft, 0);
+  const slut = B.h - M - (vill ? villH + 24 : 0);
+  while (z > 13 && y + hojd(z) - luft > slut) z -= 1;
+  if (y + hojd(z) - luft > slut) luft = 8;
+  while (z > 10 && y + hojd(z) - luft > slut) z -= 0.5;
+  const rader = steg.flatMap((p, i): Del[] => {
     const hh = Math.max(40, h(radbryt(p, fw - 60, z), z, 1.4));
     const d: Del[] = [ruta(M, y, 40, 40, scen, { radie: 20 }), text(M, y, 40, 40, String(i + 1), 17, { farg: pa(scen), fet: true, just: "m", lodrat: "m" }), text(M + 60, y + (hh > 40 ? 6 : 0), fw - 60, hh, p, z, { rad: 1.4, lodrat: hh > 40 ? "u" : "m" })];
-    y += hh + 22;
+    y += hh + luft;
     return d;
   });
   const kontakt = kontaktrader(s.kontakt);
   const t = saljTexter(s.sprak);
   const ky = s.lank ? 452 : 100;
-  return {
+  const sidan: Utkast = {
     bakgrund: VIT,
     namn: s.rubrik,
     delar: [
       r.del,
-      ...stegen,
+      ...rader,
       ...(vill ? [text(M, B.h - M - villH, fw, villH + 4, vill, 12.5, { farg: DOV, rad: 1.5 })] : []),
       ruta(x - 64, 0, B.w - x + 64, B.h, scen),
       ruta(x - 72, 0, 8, B.h, accent),
@@ -336,6 +398,7 @@ function bestallBred(s: Extract<Innehall, { slag: "bestall" }>): Utkast {
       ...(kontakt.length ? [oga(x, ky, w, t.kontakt, dovPa(scen)), text(x, ky + 28, w, B.h - M - ky - 28, kontakt.map((c, i) => ({ t: korta(c, w, i ? 16 : 22, 1, { fet: !i }), fet: !i, storlek: i ? 16 : 22, efter: 4 })), 22, { farg: pa(scen) })] : !s.lank ? platta(x, 100, 160, s.marke, s.klubb) : []),
     ],
   };
+  return [sidan, ...(egenSida ? villkorBred(s) : [])];
 }
 
 // ── A4 ──────────────────────────────────────────────────────────────────────
@@ -387,7 +450,7 @@ function innehallA4(s: Extract<Innehall, { slag: "innehall" }>, ctx: Ctx): Utkas
 const botten = (v: Vara) => (v.bild?.k === "mockup" && v.bild.url.includes("/craft/halsduk") ? "#F2F2F0" : VIT);
 
 /** Texten under produkten i säljbladet, mätt. */
-function kortText(v: Vara, s: Innehall, w: number, tat: boolean, punkter: number) {
+function kortText(v: Vara, varor: Vara[], s: Innehall, w: number, tat: boolean, punkter: number) {
   const t = saljTexter(s.sprak);
   const z = tat ? 12.5 : 15.5;
   const liten = tat ? 10.5 : 12;
@@ -395,6 +458,7 @@ function kortText(v: Vara, s: Innehall, w: number, tat: boolean, punkter: number
   // Två rader när namnet är långt: priset står då kvar på den första.
   const namn = passa(v.titel, { w: w - (prisW ? prisW + 10 : 0), max: z, min: z - 1.5, rader: 2, fet: true });
   const rader = [
+    designen(v, varor),
     [v.artikelnr ? `${t.artikelnr} ${v.artikelnr}` : "", v.farg].filter(Boolean).join(" · "),
     [v.storlekar, v.minst > 1 ? t.minst(v.minst) : ""].filter(Boolean).join(" · "),
     v.tryck ?? "",
@@ -406,8 +470,8 @@ function kortText(v: Vara, s: Innehall, w: number, tat: boolean, punkter: number
 }
 
 /** Produkterna i en rad i säljbladet: bilden i sin ram, namnet och priset, och uppgifterna den som säljer behöver. Ramarna är lika höga. */
-function radA4(varor: Vara[], s: Innehall, y: number, w: number, gx: number, hojd: number, tat: boolean, punkter: number): Del[] {
-  const m = varor.map((v) => kortText(v, s, w, tat, punkter));
+function radA4(varor: Vara[], s: Extract<Innehall, { slag: "produkter" }>, y: number, w: number, gx: number, hojd: number, tat: boolean, punkter: number): Del[] {
+  const m = varor.map((v) => kortText(v, s.varor, s, w, tat, punkter));
   const bh = hojd - Math.max(...m.map((k) => k.textH)) - 14;
   return varor.flatMap((v, i) => kortA4(v, m[i], P + i * (w + gx), y, w, bh, tat));
 }
@@ -423,63 +487,95 @@ function kortA4(v: Vara, { z, liten, prisW, namn, rader, arg, namnH, textH }: Re
   ];
 }
 
-/** Beställningen som ett fält i klubbens färg nederst på säljbladet. */
-function bestallFalt(s: Extract<Innehall, { slag: "bestall" }>, y: number, hojd: number): Del[] {
-  const { scen } = scenen(s.farger);
-  const t = saljTexter(s.sprak);
-  const [farg, dov] = [pa(scen), dovPa(scen)];
+/**
+ * Beställningen som ett fält i klubbens färg nederst på säljbladet, mätt. Null när villkoren eller stegen är för långa
+ * för fältet: då får beställningen en egen sida, där allt är med.
+ */
+function faltet(s: Extract<Innehall, { slag: "bestall" }>) {
   const q = s.lank ? 108 : 0;
   const kontakt = kontaktrader(s.kontakt);
   const kw = kontakt.length ? 172 : 0;
   const w = AW - 48 - (q ? q + 24 : 0) - (kw ? kw + 24 : 0);
-  const steg = (s.text ? s.text.split("\n").filter(Boolean) : s.steg).slice(0, 4);
-  const vill = s.villkor ? korta(s.villkor, AW, 9.5, 2) : "";
-  const falt = hojd - (vill ? 38 : 0);
+  const steg = stegen(s, 4);
+  const villkor = s.villkor ? radbryt(s.villkor, AW, 9.5) : [];
+  if (villkor.length > 4) return null;
+  const falt = villkor.length ? 160 : 198;
   let z = 12;
-  while (z > 9 && 24 + 30 + steg.reduce((n, p, i) => n + h(radbryt(`${i + 1}. ${p}`, w, z), z, 1.4) + 4, 0) > falt - 18) z -= 0.5;
+  const hojd = () => 54 + steg.reduce((n, p, i) => n + h(radbryt(`${i + 1}. ${p}`, w, z), z, 1.4) + 4, 0);
+  while (z > 9.5 && hojd() > falt - 12) z -= 0.5;
+  if (hojd() > falt - 12) return null;
+  return { q, kontakt, kw, w, steg, falt, z, hojd: Math.max(198, falt + (villkor.length ? 10 + h(villkor, 9.5, 1.4) : 0)) };
+}
+
+function bestallFalt(s: Extract<Innehall, { slag: "bestall" }>, m: NonNullable<ReturnType<typeof faltet>>, y: number): Del[] {
+  const { scen } = scenen(s.farger);
+  const t = saljTexter(s.sprak);
+  const [farg, dov] = [pa(scen), dovPa(scen)];
+  const { q, kontakt, kw, w, steg, falt, z } = m;
   return [
     ruta(P, y, AW, falt, scen, { radie: 18 }),
     text(P + 24, y + 22, w, 26, korta(s.rubrik, w, 19, 1, { fet: true }), 19, { farg, fet: true, sparr: -0.02, rad: 1.2 }),
     text(P + 24, y + 54, w, falt - 66, steg.map((p, i) => ({ t: `${i + 1}. ${p}`, efter: 4 })), z, { farg, rad: 1.4 }),
     ...(kontakt.length ? [oga(P + 24 + w + 24, y + 26, kw, t.kontakt, dov), text(P + 24 + w + 24, y + 54, kw, falt - 66, kontakt.map((c, i) => ({ t: korta(c, kw, i ? 11 : 13, i ? 2 : 1, { fet: !i }), fet: !i, storlek: i ? 11 : 13, efter: 3 })), 12, { farg, rad: 1.35 })] : []),
     ...(s.lank ? [...qr(P + AW - 24 - q, y + (falt - q - 20) / 2, q, s.lank), text(P + AW - 24 - q, y + (falt - q - 20) / 2 + q + 5, q, 16, s.skanna, 10.5, { farg, just: "m", lank: s.lank })] : []),
-    ...(vill ? [text(P, y + falt + 10, AW, 30, vill, 9.5, { farg: DOV, rad: 1.4 })] : []),
+    ...(s.villkor ? [text(P, y + falt + 10, AW, m.hojd - falt - 10, s.villkor, 9.5, { farg: DOV, rad: 1.4 })] : []),
   ];
 }
-const FALT_H = 198;
+
+/** Ett meddelande med fler rader än så får en egen sida före produkterna. */
+const MEDDELANDERADER = 9;
 
 function produkterA4(s: Extract<Innehall, { slag: "produkter" }>, ctx: Ctx): { sidor: Utkast[]; medBestall: boolean } {
   const { scen, accent } = scenen(s.farger);
   const t = saljTexter(s.sprak);
   const n = s.varor.length;
   const b = ctx.bestall;
+  const f = b ? faltet(b) : null;
   // Huvudet i klubbens färg på första sidan.
   // Koden står i huvudet när beställningen inte är på samma sida.
-  const q = s.lank && !(n <= 6 && b) ? 104 : 0;
+  const q = s.lank && !(n <= 6 && f) ? 104 : 0;
   const nx = P + (s.marke ? 108 : 0);
   const nw = AW - (s.marke ? 108 : 0) - (q ? q + 28 : 0);
   const r = rubrik(nx, 0, nw, s.rubrik, { max: 40, min: 22, rader: 2, farg: pa(scen) });
   const HH = 184;
+  const mitt = HH / 2 - (s.fran ? 9 : 0);
   const huvudet: Del[] = [
     ruta(0, 0, A.w, HH, scen),
     ruta(0, HH, A.w, 6, accent),
     ...platta(P, (HH - 88) / 2, 88, s.marke, s.klubb),
-    oga(nx, HH / 2 - r.h / 2 - 22, nw, s.utkast ? t.forslag : t.kollektion, dovPa(scen)),
-    { ...r.del, y: HH / 2 - r.h / 2 + 2 },
-    text(nx, HH / 2 + r.h / 2 + 8, nw, 18, korta([t.produkter(n), s.prisnot ? `${t.priser.toLocaleLowerCase("sv-SE")} ${s.prisnot}`.replace(/^preise/, "Preise") : ""].filter(Boolean).join(" · "), nw, 12.5, 1), 12.5, { farg: dovPa(scen) }),
+    oga(nx, mitt - r.h / 2 - 22, nw, s.utkast ? t.forslag : t.kollektion, dovPa(scen)),
+    { ...r.del, y: mitt - r.h / 2 + 2 },
+    ...(s.fran ? [text(nx, mitt + r.h / 2 + 26, nw, 18, korta(s.fran, nw, 12.5, 1), 12.5, { farg: dovPa(scen) })] : []),
+    text(nx, mitt + r.h / 2 + 8, nw, 18, korta([t.produkter(n), s.prisnot ? `${t.priser.toLocaleLowerCase("sv-SE")} ${s.prisnot}`.replace(/^preise/, "Preise") : ""].filter(Boolean).join(" · "), nw, 12.5, 1), 12.5, { farg: dovPa(scen) }),
     ...(q && s.lank ? qr(P + AW - q, (HH - q) / 2, q, s.lank) : []),
   ];
+  const sidor: Utkast[] = [];
   let topp1 = HH + 30;
-  const inledning = s.text ? radbryt(s.text, AW, 13).slice(0, 5) : [];
-  if (inledning.length) {
-    huvudet.push(text(P, topp1, AW, h(inledning, 13, 1.45) + 2, radbryt(s.text, AW, 13).length > 5 ? korta(s.text, AW, 13, 5) : s.text, 13, { rad: 1.45 }));
-    topp1 += h(inledning, 13, 1.45) + 18;
+  // Överst på sidorna efter den första: märket och klubbens namn.
+  const litet: Del[] = [
+    ...(s.marke ? [bild(P, 38, 30, 30, s.marke, s.klubb)] : []),
+    text(P + (s.marke ? 42 : 0), 38, AW - 60, 30, korta(s.klubb || s.rubrik, AW - 60, 14, 1, { fet: true }), 14, { fet: true, lodrat: "m" }),
+    ruta(P, 78, AW, 1, LINJE),
+  ];
+  const y0 = 92;
+  let overst = huvudet;
+  const meddelandet = s.text ? radbryt(s.text, AW, 13).length : 0;
+  if (meddelandet > MEDDELANDERADER) {
+    // Ett långt meddelande är ett eget brev: hela texten först, och sedan produkterna.
+    const [z, rad] = [14, 1.55];
+    const rader = (y: number) => Math.floor((NEDRE - y) / (z * rad));
+    delaText(s.text, AW, z, rader(y0 + 12), rader(topp1 + 6)).forEach((bit, i) => sidor.push({ bakgrund: VIT, namn: s.rubrik, delar: [...(i ? litet : huvudet), text(P, i ? y0 + 12 : topp1 + 6, AW, h(radbryt(bit, AW, z), z, rad) + 2, bit, z, { rad }), ...sidfot(s)] }));
+    overst = [...litet];
+    topp1 = y0;
+  } else if (meddelandet) {
+    overst.push(text(P, topp1, AW, Math.ceil(meddelandet * 13 * 1.45) + 2, s.text, 13, { rad: 1.45 }));
+    topp1 += Math.ceil(meddelandet * 13 * 1.45) + 18;
   }
   if (s.punkter.length) {
     const p = s.punkter.slice(0, 3);
     const w = (AW - (p.length - 1) * 20) / p.length;
     const rh = Math.max(...p.map((x) => radbryt(x, w - 14, 12.5, { fet: true }).slice(0, 2).length)) * 12.5 * 1.35;
-    p.forEach((x, i) => huvudet.push(ruta(P + i * (w + 20), topp1 + 2, 4, rh - 2, scen), text(P + i * (w + 20) + 14, topp1, w - 14, rh + 2, korta(x, w - 14, 12.5, 2, { fet: true }), 12.5, { fet: true, rad: 1.35 })));
+    p.forEach((x, i) => overst.push(ruta(P + i * (w + 20), topp1 + 2, 4, rh - 2, scen), text(P + i * (w + 20) + 14, topp1, w - 14, rh + 2, korta(x, w - 14, 12.5, 2, { fet: true }), 12.5, { fet: true, rad: 1.35 })));
     topp1 += rh + 22;
   }
   const tat = n > 16;
@@ -487,7 +583,6 @@ function produkterA4(s: Extract<Innehall, { slag: "produkter" }>, ctx: Ctx): { s
   const gx = 24;
   const gy = 26;
   const w = (AW - gx * (kol - 1)) / kol;
-  const sidor: Utkast[] = [];
   // Fem eller sex produkter: tre i bredd, så att allt får plats på ett blad.
   const enSida = n <= 6;
   const rutnat = (varor: Vara[], y: number, slut: number, r_: number, k_: number, punkter: number) => {
@@ -497,30 +592,27 @@ function produkterA4(s: Extract<Innehall, { slag: "produkter" }>, ctx: Ctx): { s
   };
   // Upp till sex produkter: allt på en sida, med beställningen nederst.
   if (enSida) {
-    const slut = NEDRE - (b ? FALT_H + 24 : 0);
-    sidor.push({ bakgrund: VIT, namn: s.rubrik, delar: [...huvudet, ...rutnat(s.varor, topp1, slut, n > 2 ? 2 : 1, n === 1 ? 1 : n > 4 ? 3 : 2, n > 2 ? 1 : 4), ...(b ? bestallFalt(b, NEDRE - FALT_H, FALT_H) : []), ...sidfot(s)] });
-    return { sidor, medBestall: Boolean(b) };
+    const slut = NEDRE - (f ? f.hojd + 24 : 0);
+    sidor.push({ bakgrund: VIT, namn: s.rubrik, delar: [...overst, ...rutnat(s.varor, topp1, slut, n > 2 ? 2 : 1, n === 1 ? 1 : n > 4 ? 3 : 2, n > 2 ? 1 : 4), ...(b && f ? bestallFalt(b, f, NEDRE - f.hojd) : []), ...sidfot(s)] });
+    return { sidor, medBestall: Boolean(f) };
   }
   const pa1 = tat ? 6 : 4;
-  sidor.push({ bakgrund: VIT, namn: s.rubrik, delar: [...huvudet, ...rutnat(s.varor.slice(0, pa1), topp1, NEDRE, 2, kol, 2), ...sidfot(s)] });
+  sidor.push({ bakgrund: VIT, namn: s.rubrik, delar: [...overst, ...rutnat(s.varor.slice(0, pa1), topp1, NEDRE, 2, kol, 2), ...sidfot(s)] });
   const resten = delat(s.varor.slice(pa1), kol * rader);
-  const y0 = 92;
   const hh = (NEDRE - y0 - gy * (rader - 1)) / rader;
   let medBestall = false;
   resten.forEach((varor, i) => {
     const anvanda = Math.ceil(varor.length / kol);
     const slutH = y0 + anvanda * hh + (anvanda - 1) * gy;
-    const plats = i === resten.length - 1 && b && NEDRE - slutH - 30 >= FALT_H;
+    const plats = i === resten.length - 1 && f && NEDRE - slutH - 30 >= f.hojd;
     if (plats) medBestall = true;
     sidor.push({
       bakgrund: VIT,
       namn: s.rubrik,
       delar: [
-        ...(s.marke ? [bild(P, 38, 30, 30, s.marke, s.klubb)] : []),
-        text(P + (s.marke ? 42 : 0), 38, AW - 60, 30, korta(s.klubb || s.rubrik, AW - 60, 14, 1, { fet: true }), 14, { fet: true, lodrat: "m" }),
-        ruta(P, 78, AW, 1, LINJE),
+        ...litet,
         ...delat(varor, kol).flatMap((rad, j) => radA4(rad, s, y0 + j * (hh + gy), w, gx, hh, tat, 3)),
-        ...(plats ? bestallFalt(b, NEDRE - FALT_H, FALT_H) : []),
+        ...(plats && b && f ? bestallFalt(b, f, NEDRE - f.hojd) : []),
         ...sidfot(s),
       ],
     });
@@ -528,13 +620,12 @@ function produkterA4(s: Extract<Innehall, { slag: "produkter" }>, ctx: Ctx): { s
   return { sidor, medBestall };
 }
 
-function bestallA4(s: Extract<Innehall, { slag: "bestall" }>): Utkast {
+function bestallA4(s: Extract<Innehall, { slag: "bestall" }>): Utkast[] {
   const { scen, accent } = scenen(s.farger);
   const t = saljTexter(s.sprak);
   const r = rubrik(P, P + 8, AW, s.rubrik, { max: 48, min: 28, rader: 2 });
   let y = P + 8 + r.h + 36;
-  const steg = (s.text ? s.text.split("\n").filter(Boolean) : s.steg).slice(0, 8);
-  const stegen = steg.flatMap((p, i): Del[] => {
+  const rader = stegen(s, 8).flatMap((p, i): Del[] => {
     const hh = Math.max(36, h(radbryt(p, AW - 56, 17), 17, 1.4));
     const d: Del[] = [ruta(P, y, 36, 36, scen, { radie: 18 }), text(P, y, 36, 36, String(i + 1), 15, { farg: pa(scen), fet: true, just: "m", lodrat: "m" }), text(P + 56, y, AW - 56, hh, p, 17, { rad: 1.4, lodrat: "m" })];
     y += hh + 20;
@@ -545,22 +636,28 @@ function bestallA4(s: Extract<Innehall, { slag: "bestall" }>): Utkast {
   const fh = s.lank ? 260 : 150;
   const kx = P + 36 + (s.lank ? 216 : 0);
   const kw = AW - 72 - (s.lank ? 216 : 0);
-  const vill = s.villkor ? radbryt(s.villkor, AW, 12) : [];
-  return {
+  // Villkoren står under, hela. Får de inte plats fortsätter de på nästa sida.
+  const vy = y + (kontakt.length || s.lank ? fh + 28 : 0);
+  const z = radbryt(s.villkor, AW, 12).length * 18 + 22 > NEDRE - vy ? 11 : 12;
+  const plats = (fran: number) => Math.floor((NEDRE - fran - 22) / (z * 1.5));
+  const [forst, ...sedan] = s.villkor ? (plats(vy) >= 3 ? delaText(s.villkor, AW, z, plats(P), plats(vy)) : ["", ...delaText(s.villkor, AW, z, plats(P))]) : [""];
+  const villkoren = (y1: number, t1: string): Del => text(P, y1, AW, h(radbryt(t1, AW, z), z, 1.5) + 22, [{ t: t.villkor, fet: true, farg: SVART, efter: 4 }, { t: t1 }], z, { farg: DOV, rad: 1.5 });
+  const sidan: Utkast = {
     bakgrund: VIT,
     namn: s.rubrik,
     delar: [
       ruta(0, 0, A.w, 10, scen),
       ruta(0, 10, A.w, 4, accent),
       r.del,
-      ...stegen,
+      ...rader,
       ...(kontakt.length || s.lank ? [ruta(P, y, AW, fh, scen, { radie: 20 })] : []),
       ...(s.lank ? [...qr(P + 36, y + 36, 188, s.lank), text(kx, y + 36, kw, 60, [{ t: s.skanna, fet: true }, { t: kortAdress(s.lank, kw, 12.5) ?? s.shop, storlek: 12.5, farg: dovPa(scen) }], 18, { farg: pa(scen), lank: s.lank })] : []),
       ...(kontakt.length ? [oga(kx, y + (s.lank ? 124 : 34), kw, t.kontakt, dovPa(scen)), text(kx, y + (s.lank ? 148 : 58), kw, 90, kontakt.map((c, i) => ({ t: korta(c, kw, i ? 14 : 18, 1, { fet: !i }), fet: !i, storlek: i ? 14 : 18, efter: 2 })), 16, { farg: pa(scen) })] : []),
-      ...(vill.length ? [text(P, y + (kontakt.length || s.lank ? fh + 28 : 0), AW, Math.min(260, h(vill, 12, 1.5) + 26), [{ t: t.villkor, fet: true, farg: SVART, efter: 4 }, { t: s.villkor }], 12, { farg: DOV, rad: 1.5 })] : []),
+      ...(forst ? [villkoren(vy, forst)] : []),
       ...sidfot(s),
     ],
   };
+  return [sidan, ...sedan.map((t1): Utkast => ({ bakgrund: VIT, namn: t.villkor, delar: [villkoren(P, t1), ...sidfot(s)] }))];
 }
 
 // ── Dokumentet ──────────────────────────────────────────────────────────────
@@ -571,20 +668,20 @@ function innehallet(s: Dokumentsida, format: Sidformat, ctx: Ctx): { sidor: Utka
     if (s.slag === "omslag") return ett(omslagA4(s));
     if (s.slag === "innehall") return { sidor: innehallA4(s, ctx) };
     if (s.slag === "produkter") return produkterA4(s, ctx);
-    if (s.slag === "bestall") return ett(bestallA4(s));
+    if (s.slag === "bestall") return { sidor: bestallA4(s) };
     return { sidor: [] };
   }
   switch (s.slag) {
     case "omslag": return ett(omslagBred(s));
     case "innehall": return { sidor: innehallBred(s, ctx) };
     case "klubb": return ett(klubbBred(s));
-    case "ide": return ett(ideBred(s));
+    case "ide": return { sidor: ideBred(s) };
     case "produkter": return { sidor: produkterBred(s) };
     case "produkt": return ett(produktBred(s));
     case "bild": return ett(bildBred(s));
     case "detaljer":
     case "priser": return { sidor: tabellBred(s) };
-    case "bestall": return ett(bestallBred(s));
+    case "bestall": return { sidor: bestallBred(s) };
   }
 }
 

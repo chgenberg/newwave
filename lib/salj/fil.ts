@@ -18,7 +18,7 @@ export const isFilslag = (v: unknown): v is Filslag => typeof v === "string" && 
 
 const MAPP = path.join(process.cwd(), ".data", "salj");
 /** Höjs när sidorna ritas annorlunda, så att sparade filer görs om. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** Tar bort de sparade filerna. De görs om när någon hämtar dem, så det går alltid att göra. */
 export const glomFiler = () => rm(MAPP, { recursive: true, force: true });
@@ -124,6 +124,7 @@ export const filnamn = (s: string) =>
     .replace(/ö/g, "o")
     .replace(/ß/g, "ss")
     .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 70) || "saljmaterial";

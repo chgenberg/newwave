@@ -32,7 +32,7 @@ export type Innehall = Bas &
     | { slag: "innehall"; rader: { mal: string; namn: string; rad: string; farger: string[]; marke: Bildkalla | null }[] }
     | { slag: "klubb"; rad: string; lank: string | null; bild: Bildkalla | null; alt: string }
     | { slag: "ide"; punkter: string[]; bilder: { kalla: Bildkalla; alt: string }[] }
-    | { slag: "produkter"; varor: Vara[]; prisnot: string; lank: string | null; punkter: string[] }
+    | { slag: "produkter"; varor: Vara[]; prisnot: string; lank: string | null; punkter: string[]; /** Vem ett förslag kommer från, och när. */ fran?: string }
     | { slag: "produkt"; vara: Vara; prisnot: string }
     | { slag: "bild"; bilder: Miljobild[] }
     | { slag: "detaljer"; varor: Vara[] }
@@ -124,7 +124,7 @@ export function sidforslag(u: Underlag, o: Uppdrag): Sidforslag[] {
     const punkter = k.kollektioner.flatMap((x) => x.argument).slice(0, 6);
     if (!presentation) {
       // Säljbladet och katalogen: klubben med alla uppgifter om varje produkt.
-      lagg({ ...bas, id: id("produkter"), slag: "produkter", rubrik: k.namn, text: o.meddelande ?? "", varor: k.varor, prisnot: prisnot(u, k), lank: k.lank, punkter });
+      lagg({ ...bas, id: id("produkter"), slag: "produkter", rubrik: k.namn, text: o.meddelande ?? "", varor: k.varor, prisnot: prisnot(u, k), lank: k.lank, punkter, ...(o.forslag ? { fran: [o.avsandare, datum].filter(Boolean).join(" · ") } : {}) });
       continue;
     }
     if (flera) lagg({ ...bas, id: id("klubb"), slag: "klubb", rubrik: k.namn, text: "", rad: [k.ort, kt.produkter(k.varor.length)].filter(Boolean).join(" · "), lank: k.lank, bild: k.varor[0]?.bild ?? null, alt: k.varor[0]?.titel ?? "" });

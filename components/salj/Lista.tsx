@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { far } from "@/lib/konto/atkomst";
-import { type Saljare, SKRIVER } from "@/lib/salj/atkomst";
-import { listaDokument, valbaraKlubbar } from "@/lib/salj/dokument";
+import { minaDokument, type Saljare, SKRIVER } from "@/lib/salj/atkomst";
+import { butikerna, valbaraKlubbar } from "@/lib/salj/dokument";
 import { SLAG_NAMN } from "@/lib/salj/sidor";
 import { NyttMaterial } from "./NyttMaterial";
 
@@ -17,7 +17,8 @@ export const Pil = () => (
 
 /** Säljmaterialet (krav 8.1 och 14.3): säljbladen, katalogerna och presentationerna, i portalen och i dashboarden. */
 export async function Saljmaterialet({ s, bas, oga, forval }: { s: Saljare; bas: string; oga?: string; forval?: string }) {
-  const [dokument, klubbar] = await Promise.all([listaDokument(s.v.companyId, s.insyn), valbaraKlubbar(s.v.companyId, s.insyn?.klubbar)]);
+  const [dokument, klubbar] = await Promise.all([minaDokument(s), valbaraKlubbar(s.v.companyId, s.insyn?.klubbar)]);
+  const butiker = await butikerna(s.v.companyId, klubbar.map((k) => k.id), s.insyn);
   const namn = new Map(klubbar.map((k) => [k.id, k.namn]));
   const personal = !bas.startsWith("/portal");
   return (
@@ -28,7 +29,7 @@ export async function Saljmaterialet({ s, bas, oga, forval }: { s: Saljare; bas:
             Säljargument
           </Link>
         ) : null}
-        <NyttMaterial key={forval ?? ""} klubbar={klubbar} priser={far(s.v, "priser")} bas={bas} forval={forval} />
+        <NyttMaterial key={forval ?? ""} klubbar={klubbar} butiker={butiker} priser={far(s.v, "priser")} bas={bas} forval={forval} />
       </Sidhuvud>
       <Kort>
         {dokument.length ? (

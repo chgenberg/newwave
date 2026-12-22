@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { sortiment } from "@/lib/b2b/order";
 import { hamtaForslag, farForslag } from "@/lib/forslag/forslag";
 import { logga } from "@/lib/handelser/logg";
-import { behorigPersonal } from "@/lib/konto/atkomst";
+import { behorigPersonal, far } from "@/lib/konto/atkomst";
 import { designensBolag } from "@/lib/koppling/bildatkomst";
 import { type Argument, argumentUtkast, isArgumentSlag, kollektionsUtkast, sparaArgument } from "@/lib/salj/argument";
 import { minaKlubbar, mittDokument, saljare, SKRIVER, tillatetPris } from "@/lib/salj/atkomst";
@@ -34,7 +34,8 @@ const rita = () => {
 export async function skapa(p: { slag: string; titel: string; klubbar: string[]; kollektioner: string[]; pris: string }): Promise<Svar<{ id: string }>> {
   const s = await saljare(TILL);
   if (!isDokumentslag(p.slag) || !isPrisslag(p.pris) || !Array.isArray(p.klubbar) || !Array.isArray(p.kollektioner)) return { fel: "Okänt val." };
-  const klubbar = await minaKlubbar(s, p.klubbar.filter((k) => typeof k === "string").slice(0, MAX_KLUBBAR));
+  if (new Set(p.klubbar).size > MAX_KLUBBAR) return { fel: `Högst ${MAX_KLUBBAR} klubbar i ett material.` };
+  const klubbar = await minaKlubbar(s, p.klubbar.filter((k) => typeof k === "string"));
   if (!klubbar.length || klubbar.length < new Set(p.klubbar).size) return { fel: "Klubben hör inte till dina klubbar." };
   try {
     const med = new Set(p.kollektioner);
@@ -56,8 +57,8 @@ export async function skapaUrForslag(forslagId: string, slag: string): Promise<S
   const f = typeof forslagId === "string" ? await hamtaForslag(forslagId) : null;
   if (!isDokumentslag(slag) || !f || f.companyId !== s.v.companyId || !farForslag(f, s.insyn)) return { fel: "Förslaget finns inte." };
   try {
-    const d = await dokumentUrForslag(s.v.companyId, f.id, slag, s.av);
-    await logga({ handelse: "saljmaterial_skapat", vem: { id: s.v.userId, namn: s.v.namn }, companyId: s.v.companyId, clubId: f.clubId, detalj: { id: d.id, slag, titel: d.titel, forslag: f.id } });
+    const d = await dokumentUrForslag(s.v.companyId, f.id, slag, s.av, far(s.v, "priser"));
+    await logga({ handelse: "saljmaterial_skapat", vem: { id: s.v.userId, namn: s.v.namn }, companyId: s.v.companyId, clubId: f.nyKund ? null : f.clubId, detalj: { id: d.id, slag, titel: d.titel, forslag: f.id } });
     rita();
     return { ok: true, id: d.id };
   } catch (e) {

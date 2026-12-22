@@ -78,3 +78,33 @@ export function korta(text: string, w: number, storlek: number, rader: number, o
   while (t.length > 1 && radbryt(`${t}…`, w, storlek, o).length > rader) t = t.slice(0, -1);
   return `${t}…`;
 }
+
+/** Texten i bitar om högst `rader` rader, delad mellan orden: det som inte får plats fortsätter på nästa sida. `forsta`: raderna i den första biten. */
+export function delaText(text: string, w: number, storlek: number, rader: number, forsta = rader, o: { fet?: boolean; sparr?: number } = {}): string[] {
+  const ut: string[] = [];
+  let rest = text.trim();
+  while (rest) {
+    const max = Math.max(1, ut.length ? rader : forsta);
+    if (radbryt(rest, w, storlek, o).length <= max) return [...ut, rest];
+    // Hellre ett helt stycke på nästa sida än ett som delas, när det ändå blir en rimligt full sida.
+    const delar = rest.split(/([ \t\r\n]+)/);
+    let [lag, hog] = [1, delar.length];
+    while (lag < hog) {
+      const mitt = Math.ceil((lag + hog) / 2);
+      if (radbryt(delar.slice(0, mitt).join("").trimEnd(), w, storlek, o).length <= max) lag = mitt;
+      else hog = mitt - 1;
+    }
+    let bit = delar.slice(0, lag).join("");
+    const stycke = bit.lastIndexOf("\n\n");
+    if (stycke > bit.length * 0.6) bit = bit.slice(0, stycke);
+    // Ett enda ord som är längre än hela sidan: då delas ordet, så att texten alltid tar slut.
+    if (!bit.trim() || radbryt(bit.trimEnd(), w, storlek, o).length > max) {
+      let n = rest.length;
+      while (n > 1 && radbryt(rest.slice(0, n), w, storlek, o).length > max) n = Math.floor(n * 0.9);
+      bit = rest.slice(0, n);
+    }
+    ut.push(bit.trim());
+    rest = rest.slice(bit.length).trim();
+  }
+  return ut;
+}
