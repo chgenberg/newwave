@@ -22,7 +22,7 @@ import { htmlToPdf } from "@/lib/pdf";
 import { lasRegelParam, regelParam } from "@/lib/egna/adress";
 import { egenAvBas, egenYta, giltigtYtval, TEKNIKENS_METOD } from "@/lib/egna/bas";
 import { egnaFiler } from "@/lib/egna/filer";
-import { isEgenBase, lasBasId, regelFor } from "@/lib/egna/lager";
+import { egenMedSku, isEgenBase, lasBasId, regelFor } from "@/lib/egna/lager";
 import { egenMockup } from "@/lib/egna/mockup";
 import { bedom, type Bedomning, type Kallor, type Underlag, underlaget } from "@/lib/egna/motiv";
 import { arMarkesval, type Regel, type Teknik, TEKNIK_NAMN, ytansId, YTVAL, type Ytval } from "@/lib/egna/typer";
@@ -301,7 +301,7 @@ export type ScarfSpec = Sparad & {
 export type ProductSpec = GarmentSpec | ScarfSpec;
 
 /** Produktens namn efter klubbens: "Storvreta IBK T-shirt". */
-const shortName = (p: CatalogProduct) => (p.kind === "halsduk" ? "Halsduk" : p.name.replace(/^Craft\s+/, ""));
+const shortName = (p: CatalogProduct) => (p.kind === "halsduk" && !egenMedSku(p.sku) ? "Halsduk" : p.name.replace(/^Craft\s+/, ""));
 
 /** Texten på halsduken: hela ord som ryms, i versaler. */
 function fit(text: string, max: number) {
@@ -580,8 +580,8 @@ export { pocDesign };
 /** Tryckkedjan klarar plagg i valfri färg: tryck och transfer – men inte sublimering eller gravyr. */
 export const recolorable = (base: NwProduct) => !["sublimering", "gravyr"].includes(pocDesign(base)?.method ?? "gravyr");
 
-/** Plaggets egna färger ur Crafts produktdata, när det finns flera. */
-const ownColors = (p: CatalogProduct) => (p.colors && p.colors.length >= 2 ? p.colors.map((c) => ({ name: c.name, hex: c.hex.toUpperCase() })) : null);
+/** Plaggets egna färger ur Crafts produktdata, när det finns flera. En egen produkt (lib/egna) finns bara i sina färger, också när det är en. */
+const ownColors = (p: CatalogProduct) => (p.colors && (p.colors.length >= 2 || (p.colors.length && isEgenBase({ id: p.baseId ?? "" }))) ? p.colors.map((c) => ({ name: c.name, hex: c.hex.toUpperCase() })) : null);
 
 /** Färgerna Craft kan välja för plagget: Crafts egna om katalogen har flera, annars vitt, svart och grått. */
 export function garmentOptions(p: CatalogProduct, base: NwProduct): Swatch[] {

@@ -17,6 +17,7 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] }
     !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
     a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
     a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
+    a?.egna ? n(a.egna, "egen produkt", "egna produkter") : null,
     a?.forslag ? n(a.forslag, "förslag", "förslag") : null,
     a?.planer ? n(a.planer, "säsongsplan", "säsongsplaner") : null,
     a?.exporter ? n(a.exporter, "export", "exporter") : null,

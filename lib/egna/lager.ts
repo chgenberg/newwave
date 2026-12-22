@@ -317,6 +317,27 @@ export async function taBortEgen(companyId: string, id: string, vem: string): Pr
   return svar;
 }
 
+/** Raderingen av allt i bolaget (lib/radering.ts): produkterna som inget längre använder när klubbprodukterna `bort` är borta. */
+export async function oanvandaEgna(companyId: string, bort: string[]): Promise<string[]> {
+  const rader = await query<{ id: string }>(
+    `SELECT p.id FROM egna_produkter p WHERE p.company_id = $1
+       AND NOT EXISTS (SELECT 1 FROM club_products c WHERE c.sku = p.sku AND NOT (c.id = ANY($2)))
+       AND NOT EXISTS (SELECT 1 FROM order_lines l WHERE l.sku = p.sku) AND NOT EXISTS (SELECT 1 FROM b2b_order_lines l WHERE l.sku = p.sku)`,
+    [companyId, bort],
+  );
+  return rader.map((r) => r.id);
+}
+/** Raderar produkterna med sina versioner, och fotona som inget längre använder. */
+export async function raderaEgna(companyId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await tx(async (db) => {
+    await query("DELETE FROM egna_produkt_versioner WHERE produkt_id IN (SELECT id FROM egna_produkter WHERE company_id = $1 AND id = ANY($2))", [companyId, ids], db);
+    await query("DELETE FROM egna_produkter WHERE company_id = $1 AND id = ANY($2)", [companyId, ids], db);
+    await query(`DELETE FROM egna_produkt_foton f WHERE f.company_id = $1 AND ${OANVANT}`, [companyId], db);
+  });
+  await laddaOm();
+}
+
 /** Fotot används inte av någon version av bolagets produkter. */
 const OANVANT = "NOT EXISTS (SELECT 1 FROM egna_produkt_versioner v WHERE position(f.id in v.data::text) > 0)";
 
