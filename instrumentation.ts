@@ -16,6 +16,7 @@ const g = globalThis as unknown as { pocHubTimer?: ReturnType<typeof setInterval
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NEXT_PHASE === "phase-production-build") return;
+  for (const fel of (await import("@/lib/miljo")).miljofel()) console.error(`miljön: ${fel}`);
   // AI-omkopplaren (lib/ai/lage.ts) läses innan servern tar emot anrop, så att en avstängd AI är avstängd från början.
   if (process.env.DATABASE_URL) {
     const ai = Promise.all([import("@/lib/ai/lage").then((m) => m.laddaAiLage()), import("@/lib/nwg/plaggAdmin").then((m) => m.laddaPlaggAdmin())]);
