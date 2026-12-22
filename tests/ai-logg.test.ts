@@ -251,6 +251,21 @@ test("historik-API:et: nyckeln visas en gång, sidorna täcker allt utan dubblet
   assert.deepEqual((await query<{ action: string }>("SELECT action FROM audit_events ORDER BY id")).map((a) => a.action), ["historik_nyckel", "historik_nyckel_bort"]);
 });
 
+test("vem som ändrade texten och markerade som skickat står i loggen, och ett annat bolag kan inte göra det", async () => {
+  const { PATCH } = await import("@/app/api/v1/craft/innehall/[id]/route");
+  const d = await utkast({ klubb: KLUBB });
+  const andra = async (cookie: string, body: unknown) => (await PATCH(new Request(`http://localhost/api/v1/craft/innehall/${d.id}`, { method: "PATCH", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) }), { params: Promise.resolve({ id: d.id }) })).status;
+  const designer = await kaka("designer");
+  assert.equal(await andra(designer, { mail: { subject: "Ny rubrik", body: "Hej! Vi har gjort färdigt material." } }), 200);
+  assert.equal(await andra(designer, { status: "skickat" }), 200);
+  assert.equal(await andra(designer, { status: "utkast" }), 200);
+  assert.equal(await andra(await kaka("lasare"), { status: "skickat" }), 403);
+  assert.equal(await andra(await kaka("admin", "merch-mechanics"), { status: "skickat" }), 404);
+  const { rader } = await historik("craft", { ordning: "aldst" });
+  assert.deepEqual(rader.filter((r) => r.typ === "design").map((r) => [r.handelse, r.vem, r.design !== null, r.klubb !== null]), [["texter_andrade", "Prov designer", true, true], ["markt_skickat", "Prov designer", true, true], ["markt_utkast", "Prov designer", true, true]]);
+  assert.ok(!JSON.stringify(rader).includes("Ny rubrik"), "texten själv står aldrig i loggen");
+});
+
 const las = async (svar: Response) => {
   const zip = await JSZip.loadAsync(Buffer.from(await svar.arrayBuffer()));
   return Object.fromEntries(await Promise.all(Object.keys(zip.files).map(async (n) => [n, await zip.file(n)!.async("string")] as const)));
