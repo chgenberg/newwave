@@ -50,9 +50,9 @@ export async function produktMockup(product: ClubProduct, size = 1200): Promise<
   if (!spec || spec.kind !== "plagg") return null;
   const garment = spec.product.garment;
   const { zone, justering } = spec.print;
-  if (spec.design.type === "ordmall") return garmentMockup({ template: spec.design.wordmark.template }, product.clubId, product.sku, garment, size, spec.design.variant, zone, justering, { profil: spec.profil, typsnitt: spec.design.typsnitt });
+  if (spec.design.type === "ordmall") return garmentMockup({ template: spec.design.wordmark.template }, product.clubId, product.sku, garment, size, spec.design.variant, zone, justering, { profil: spec.profil, typsnitt: spec.design.typsnitt, delar: spec.design.delar });
   const design = await designById(spec.design.id);
-  return design ? fileMockup(design, product.clubId, product.sku, size, garment, zone, justering, spec.profil, spec.club) : null;
+  return design ? fileMockup(design, product.clubId, product.sku, size, garment, zone, justering, spec.profil, spec.club, spec.design.delar) : null;
 }
 
 /**

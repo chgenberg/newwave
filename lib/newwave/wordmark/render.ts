@@ -38,7 +38,9 @@ export type WordmarkInput = {
 export type NoteKind = "shortened" | "small" | "weak-color" | "no-logo" | "double";
 export type Note = { kind: NoteKind; level: "varning" | "info"; text: string };
 export type ClubCheck = { id: string; name: string; notes: Note[] };
-export type Rendered = { svg: string; width: number; height: number; notes: Note[] };
+/** Var ett lager ligger i den färdiga bilden, i samma enheter som `width` och `height`, och för text raden och höjden på en versal. */
+export type Lagerplats = { index: number; x: number; y: number; w: number; h: number; versal?: number; text?: string };
+export type Rendered = { svg: string; width: number; height: number; notes: Note[]; lager: Lagerplats[] };
 
 type Pt = [number, number];
 type Cmd = { t: "M" | "L" | "Q" | "C" | "Z"; p: Pt[] };
@@ -534,7 +536,8 @@ async function fitText(layer: TextLayerT, text: string, room: Pick<Room, "box" |
   const font = await fontOf(layer.font);
   let best = await setText(font, layer, text);
   const usual = USUAL[layer.slot];
-  if (!usual) return { cmds: best.cmds, share: 1, short: null as string | null };
+  const versal = (scale: number) => scale * EM * (Number(font.tables?.os2?.sCapHeight) / font.unitsPerEm || 0.7);
+  if (!usual) return { cmds: best.cmds, share: 1, short: null as string | null, versal: versal(best.scale) };
   const size = (await setText(font, layer, usual)).scale;
   if (room && best.scale < size * room.full) {
     const roomy = await setText(font, { ...layer, box: room.box, size: Math.min(layer.size ?? Infinity, size * EM * room.full) }, text);
@@ -551,7 +554,7 @@ async function fitText(layer: TextLayerT, text: string, room: Pick<Room, "box" |
       share = set.scale / size;
     }
   }
-  return { cmds: best.cmds, share, short };
+  return { cmds: best.cmds, share, short, versal: versal(best.scale) };
 }
 
 /**
@@ -584,7 +587,7 @@ async function textLayer(layer: TextLayerT, text: string, notes: Note[], room: P
   const set = await fitText(layer, text, room);
   if (set.short) notes.push({ kind: "shortened", level: "info", text: `”${text}” kortades till ”${set.short}” för att få plats.` });
   if (set.share < SMALL) notes.push({ kind: "small", level: "varning", text: `”${text}” blir ${Math.round(set.share * 100)} % av den tänkta storleken – korta namnet för klubben.` });
-  return set.cmds;
+  return set;
 }
 
 // --- Former -----------------------------------------------------------------
@@ -826,13 +829,22 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
   let box: Box | null = null;
 
   const set = new Map<Layer, Cmd[]>();
+  const versaler = new Map<Layer, number>();
+  const platser = new Map<Layer, Box>();
+  /** Lagrets del av bilden: den räknas in i hela bildens ruta och sparas för sig. */
+  const tar = (layer: Layer, b: Box | null) => {
+    box = union(box, b);
+    const egen = union(platser.get(layer) ?? null, b);
+    if (egen) platser.set(layer, egen);
+  };
   const cuts = new Map<ArtLayerT, Map<number, [number, number]>>();
   const grown = new Map<ShapeLayerT, ShapeLayerT["box"]>();
   for (const layer of template.layers as Layer[]) {
     if (layer.kind !== "text" || !texts[layer.slot].trim()) continue;
     const room = layer.slot === "name1" ? roomFor(layer, template.layers as Layer[]) : null;
-    const cmds = await textLayer(layer, texts[layer.slot].trim(), notes, room);
+    const { cmds, versal } = await textLayer(layer, texts[layer.slot].trim(), notes, room);
     set.set(layer, cmds);
+    versaler.set(layer, versal);
     if (room?.flanks.length && input.ornament) cutsFor(room, cmds, cuts);
     if (room?.carriers.length && input.ornament) grownFor(room, cmds, grown);
   }
@@ -873,7 +885,7 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
         const steps = solid ? Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2.5)) : 1;
         for (let i = steps; i >= 1; i--) parts.push(copy(colors[color], total, (dx * i) / steps, (dy * i) / steps));
         const g = grow(b, total);
-        box = union(box, g && { x0: g.x0 + Math.min(0, dx), y0: g.y0 + Math.min(0, dy), x1: g.x1 + Math.max(0, dx), y1: g.y1 + Math.max(0, dy) });
+        tar(layer, g && { x0: g.x0 + Math.min(0, dx), y0: g.y0 + Math.min(0, dy), x1: g.x1 + Math.max(0, dx), y1: g.y1 + Math.max(0, dy) });
       }
       let width = total;
       for (const o of [...outlines].reverse()) {
@@ -881,14 +893,14 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
         width -= o.width;
       }
       parts.push(copy(textFill(colors, layer.color), 0));
-      box = union(box, grow(b, total));
+      tar(layer, grow(b, total));
     } else if (layer.kind === "shape") {
       if (!input.ornament) continue;
       // Kapseln eller plattan som bär den lilla raden ritas så bred som ordet kräver.
       const wider = grown.get(layer);
       for (const part of shapeCmds(wider ? { ...layer, box: wider } : layer)) {
         parts.push(`<path d="${toD(part.cmds)}" fill="${colors[layer.colors[part.color % layer.colors.length]]}"${part.evenodd ? ' fill-rule="evenodd"' : ""}/>`);
-        box = union(box, bboxOf(part.cmds));
+        tar(layer, bboxOf(part.cmds));
       }
     } else if (layer.kind === "icon") {
       if (!crest) {
@@ -899,7 +911,7 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
       const [w, h] = [crest.w * s, crest.h * s];
       const [x, y] = [layer.box.x + (layer.box.w - w) / 2, layer.box.y + (layer.box.h - h) / 2];
       parts.push(`<image href="${crest.href}" x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" preserveAspectRatio="xMidYMid meet"/>`);
-      box = union(box, { x0: x, y0: y, x1: x + w, y1: y + h });
+      tar(layer, { x0: x, y0: y, x1: x + w, y1: y + h });
     } else if (layer.kind === "art") {
       if (!input.ornament) continue;
       const cut = cuts.get(layer);
@@ -907,7 +919,7 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
       if (!art) continue;
       const [vx, vy, vw, vh] = layer.viewBox;
       parts.push(`<svg x="${layer.box.x}" y="${layer.box.y}" width="${layer.box.w}" height="${layer.box.h}" viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" overflow="visible">${art}</svg>`);
-      box = union(box, { x0: layer.box.x, y0: layer.box.y, x1: layer.box.x + layer.box.w, y1: layer.box.y + layer.box.h });
+      tar(layer, { x0: layer.box.x, y0: layer.box.y, x1: layer.box.x + layer.box.w, y1: layer.box.y + layer.box.h });
     }
     if (parts.length) out.push(parts.join(""));
   }
@@ -926,6 +938,10 @@ export async function renderWordmark(template: Template, club: WordmarkClub, inp
     width: vw,
     height: vh,
     notes,
+    lager: (template.layers as Layer[]).flatMap((l, index) => {
+      const p = platser.get(l);
+      return p ? [{ index, x: p.x0 - vx, y: p.y0 - vy, w: p.x1 - p.x0, h: p.y1 - p.y0, ...(versaler.has(l) ? { versal: versaler.get(l)! } : {}), ...(l.kind === "text" ? { text: caseOf(l, texts[l.slot].trim()) } : {}) }] : [];
+    }),
   };
 }
 

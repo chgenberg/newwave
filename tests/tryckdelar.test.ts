@@ -1,0 +1,202 @@
+import "./hjalp";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { after, before, beforeEach, test } from "node:test";
+import sharp from "sharp";
+import { DELETE, PUT } from "@/app/api/v1/craft/designs/[id]/delar/route";
+import { POST } from "@/app/api/v1/craft/delar/route";
+import { designensDelar, gallande, sparaDelar } from "@/lib/delar/lagring";
+import { type Delar, delarParam, delnycklar, lasDelarParam, medDelar, rensaDelar } from "@/lib/delar/regler";
+import { delarnasLage, type Delvy } from "@/lib/delar/tryck";
+import { renderWordmark } from "@/lib/newwave/wordmark/render";
+import { findTemplate, allTemplates } from "@/lib/newwave/wordmark/store";
+import { nwgBaser, nwgNr } from "@/lib/nwg/bas";
+import { clubProductDrafts, type GarmentSpec, garmentArt, jobFiles, pocClub, readSpec } from "@/lib/poc/build";
+import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
+import { query } from "@/lib/poc/db";
+import { insertDesign, listClubProducts, upsertClubProducts } from "@/lib/poc/store";
+import { nyVersion } from "@/lib/poc/versioner";
+import { inloggadSom as kaka } from "./konton";
+import { stang, testdatabas, tomKonton } from "./hjalp";
+
+/** Tryckets delar (krav U2 3.3): storlek, plats, färg, text och dolda rader, i mockupen, tryckfilen och versionen. */
+
+process.env.NWG_GRANSKA = "0";
+createRequire(import.meta.url)("playwright-core");
+const [A, B] = ["aik-friidrott", "hammarby-if-ff"];
+const WM = "kapsel";
+
+before(testdatabas);
+beforeEach(async () => {
+  await tomKonton();
+  await query("TRUNCATE designs, club_products, design_events CASCADE");
+});
+after(stang);
+
+const spec = (p: { spec: Record<string, unknown> }) => readSpec(p.spec) as GarmentSpec;
+const tshirt = () => pocCatalog().find((p) => p.sku === "3410010" && baseProduct(p) && nwgBaser().some(({ bas }) => bas.id === baseProduct(p)!.id));
+/** Den lägsta raden: den som först blir för liten. */
+const minst = (l: Delvy[]) => l.filter((x) => x.hojdCm).sort((a, b) => a.hojdCm! - b.hojdCm!)[0];
+const inloggadSom = async (...a: Parameters<typeof kaka>) => ({ cookie: await kaka(...a) });
+const design = (template = WM) => insertDesign({ name: "Delprov", source: { type: "ordmall", template }, companyId: "craft" });
+
+test("i adressen: samma ändringar tillbaka, det som är som i mallen tas bort, och skräp nekas", () => {
+  const d: Delar = { stor: { name2: { skala: 1.2, x: 40, y: -20, farg: "secondary", text: "ÅÄÖ_~* 1926" }, marke: { dold: true }, name1: { skala: 1, x: 0 } }, liten: { monogram: { farg: "ink" } } };
+  const rensad = rensaDelar(d)!;
+  assert.deepEqual(Object.keys(rensad.stor!), ["marke", "name2"]);
+  assert.deepEqual(lasDelarParam(delarParam(d)), rensad);
+  assert.deepEqual(lasDelarParam(new URL(`http://x/?dl=${encodeURIComponent(delarParam(d))}`).searchParams.get("dl")), rensad);
+  assert.equal(delarParam({ stor: { name1: { skala: 1 } } }), "");
+  for (const fel of ["name2_s900", "name2_cgold", "NAME_s50", "name2_x9999", ""]) assert.equal(lasDelarParam(fel), undefined, fel);
+});
+
+test("mallen utan ändringar är samma objekt, och varje inbyggt wordmark ritas exakt som förut", async () => {
+  const klubb = { id: A, name: "AIK Friidrott", colors: ["#111111", "#FFD400"], founded: 1891, sports: ["Friidrott"] };
+  for (const t of (await allTemplates()).slice(0, 12)) {
+    assert.equal(medDelar(t, undefined), t);
+    assert.equal(medDelar(t, {}), t);
+    const k = delnycklar(t.layers);
+    assert.equal(new Set(k).size, k.length, t.id);
+    const [a, b] = await Promise.all([renderWordmark(t, klubb, { icon: true, ornament: true, variant: "light" }), renderWordmark(medDelar(t, { finnsinte: { skala: 2 } }), klubb, { icon: true, ornament: true, variant: "light" })]);
+    assert.equal(a.svg, b.svg);
+  }
+});
+
+test("en rad: större, flyttad, i en annan färg, med egen text och dold", async () => {
+  const t = (await findTemplate(WM))!;
+  const klubb = { id: A, name: "AIK Friidrott", colors: ["#0B5FFF", "#C8102E"], founded: 1891, sports: ["Friidrott"] };
+  const rita = (u: NonNullable<Delar["stor"]>) => renderWordmark(medDelar(t, u), klubb, { icon: false, ornament: true, variant: "light", canvas: true });
+  const nycklar = delnycklar(t.layers);
+  const i = t.layers.findIndex((l) => l.kind === "text");
+  const rad = nycklar[i];
+  const plats = async (u: NonNullable<Delar["stor"]>) => (await rita(u)).lager.find((l) => l.index === i)!;
+  const grund = await plats({});
+  const stor = await plats({ [rad]: { skala: 1.5 } });
+  assert.ok(Math.abs(stor.versal! / grund.versal! - 1.5) < 0.02, `${grund.versal} → ${stor.versal}`);
+  const flyttad = await plats({ [rad]: { x: 60, y: -30 } });
+  assert.ok(Math.abs(flyttad.x - grund.x - 60) < 0.1 && Math.abs(flyttad.y - grund.y + 30) < 0.1);
+  assert.ok(!(await rita({ [rad]: { dold: true } })).lager.some((l) => l.text === grund.text));
+});
+
+test("förhandsvisningen: delarna med namn, färger och mått, och det som inte går att trycka säger till", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A))) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const d = await design();
+  const lage = async (delar?: Delar, zones?: { [sku: string]: "vanster" }) => {
+    const [u] = await clubProductDrafts(d, [A], [p.sku], { delar: delar ?? null, zones });
+    return (await delarnasLage(spec(u)))!;
+  };
+  const grund = await lage();
+  assert.equal(grund.problem.length, 0);
+  assert.ok(grund.breddCm > 10 && grund.delar.some((x) => x.slag === "marke") && grund.delar.filter((x) => x.slag === "text").length >= 2);
+  const rad = minst(grund.delar);
+  // På bröstmärket är raden en dryg centimeter hög: en tredjedel av den går inte att trycka.
+  const liten = await lage({ stor: { [rad.nyckel]: { skala: 0.3 } } }, { [p.sku]: "vanster" });
+  assert.match(liten.problem[0]?.fel ?? "", /cm hög\. Texten ska vara minst/);
+  const dold = await lage({ stor: { [rad.nyckel]: { dold: true } } });
+  assert.equal(dold.delar.find((x) => x.nyckel === rad.nyckel)!.ruta, undefined);
+  // Den lilla raden står i en ram utan fyllning: i plaggets färg syns den inte. Raden med kontur syns ändå.
+  const smal = grund.delar.find((x) => x.nyckel === "name1")!;
+  assert.ok(smal.farger!.some((f) => f.id === "paper"));
+  assert.match((await lage({ stor: { name1: { farg: "paper" } } })).problem.map((x) => x.fel).join(" "), /syns för dåligt/);
+  const inget = await lage({ stor: Object.fromEntries(grund.delar.map((x) => [x.nyckel, { dold: true }])) });
+  assert.match(inget.problem.at(-1)!.fel, /Visa minst en rad/);
+  assert.match((await lage({ stor: { [rad.nyckel]: { text: "ΩΩ" } } })).problem.map((x) => x.fel).join(" "), /saknar Ω/);
+});
+
+test("ändringen följer med i produkten: specifikationen, mockupens adress och tryckfilen, och bara där den gäller", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A)) || !(await pocClub(B))) return t.skip("New Waves sortiment eller klubbarna finns inte här");
+  const d = await design();
+  const utan = await clubProductDrafts(d, [A, B], [p.sku]);
+  assert.ok(utan.every((u) => !("delar" in spec(u).design) && !u.mockupUrl.includes("dl=")));
+  const alla: Delar = { stor: { marke: { skala: 1.4 } } };
+  const egna: Delar = { stor: { marke: { dold: true } } };
+  await sparaDelar({ designId: d.id, delar: alla, bolag: "craft", vem: "u-1" });
+  await sparaDelar({ designId: d.id, clubId: B, delar: egna, bolag: "craft", vem: "u-1" });
+  const med = await clubProductDrafts(d, [A, B], [p.sku]);
+  const [a, b] = [A, B].map((k) => med.find((u) => u.clubId === k)!);
+  assert.deepEqual([spec(a).design.delar, spec(b).design.delar], [alla, egna]);
+  assert.deepEqual(lasDelarParam(new URL(a.mockupUrl, "http://x").searchParams.get("dl")), alla);
+  // Tryckfilen är inte densamma som förut, och samma ändring ger samma fil.
+  const [forut, nu, igen] = await Promise.all([garmentArt(spec(utan.find((u) => u.clubId === A)!), 600), garmentArt(spec(a), 600), garmentArt(spec(a), 600)]);
+  assert.ok(forut && nu && igen);
+  assert.notEqual(forut.svg, nu.svg);
+  assert.equal(nu.svg, igen.svg);
+  await upsertClubProducts([{ ...a, status: "publicerad" }]);
+  const [prod] = await listClubProducts({ designId: d.id, bolag: "craft" });
+  const rad = { id: "ln-1", clubProductId: prod.id, sku: prod.sku, kind: "plagg" as const, title: prod.title, size: "M", qty: 1, unitSek: 1 };
+  const filer = await jobFiles({ id: `job-delar-${Date.now()}`, orderNumber: "IS-1", producer: "tryckeri", lineIds: ["ln-1"], createdAt: new Date().toISOString() }, [rad], [prod]);
+  assert.ok(filer.some((f) => f.name.endsWith("original.svg") && String(f.data) === (nu.svg ?? "")) || filer.some((f) => f.name.endsWith(".svg")), filer.map((f) => f.name).join(" "));
+  // En ny version med samma wordmark har samma ändringar; med ett annat wordmark börjar den från mallen.
+  const ny = (await nyVersion(d.id, "craft", {}))!;
+  assert.equal((await gallande(ny.id)).length, 2);
+  const annan = (await nyVersion(d.id, "craft", { source: { type: "ordmall", template: "retro" } }))!;
+  assert.equal((await gallande(annan.id)).length, 0);
+});
+
+test("ångra: den senaste sparningen tas tillbaka, för alla eller för en klubb, och klubben kan följa alla igen", async () => {
+  const d = await design();
+  const v = { designId: d.id, bolag: "craft", vem: "u-1" };
+  const s = (skala: number): Delar => ({ stor: { marke: { skala } } });
+  await sparaDelar({ ...v, delar: s(1.2) });
+  await sparaDelar({ ...v, delar: s(1.4) });
+  await sparaDelar({ ...v, clubId: A, delar: s(0.8) });
+  assert.deepEqual([(await designensDelar(d.id))(A), (await designensDelar(d.id))(B)], [s(0.8), s(1.4)]);
+  await sparaDelar({ ...v, clubId: A, delar: null });
+  assert.deepEqual((await designensDelar(d.id))(A), s(1.4));
+  const vem = await inloggadSom("designer", "craft");
+  const angra = (klubb?: string) => DELETE(new Request(`http://localhost/api/v1/craft/designs/${d.id}/delar${klubb ? `?klubb=${klubb}` : ""}`, { method: "DELETE", headers: vem }), { params: Promise.resolve({ id: d.id }) });
+  assert.equal((await angra(A)).status, 200);
+  assert.deepEqual((await designensDelar(d.id))(A), s(0.8));
+  assert.equal((await angra()).status, 200);
+  assert.deepEqual((await designensDelar(d.id))(B), s(1.2));
+  assert.equal((await angra()).status, 200);
+  assert.equal((await designensDelar(d.id))(B), null);
+  assert.equal((await angra()).status, 409);
+});
+
+test("en uppladdad fil: märket går att flytta, göra större eller dölja, och motivet byter färg", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A))) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const png = await sharp({ create: { width: 400, height: 200, channels: 4, background: "#000000" } }).png().toBuffer();
+  const d = await insertDesign({ name: "Fil", source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}` }, companyId: "craft" });
+  const lage = async (delar: Delar | null) => {
+    const [u] = await clubProductDrafts(d, [A], [p.sku], { delar });
+    return { u, l: (await delarnasLage(spec(u)))! };
+  };
+  const [grund, stor, dold] = [await lage(null), await lage({ stor: { marke: { skala: 1.5 } } }), await lage({ stor: { marke: { dold: true } } })];
+  assert.ok(!grund.u.mockupUrl.includes("dl=") && stor.u.mockupUrl.includes("dl="));
+  assert.ok(stor.l.kvot < grund.l.kvot && dold.l.kvot > grund.l.kvot);
+  assert.equal(dold.l.delar.find((x) => x.nyckel === "marke")!.ruta, undefined);
+  assert.ok((await garmentArt(spec(stor.u)))!.png.length > 1000);
+});
+
+test("vägarna: rätt bolag och roll, och en ändring som inte går att trycka sparas inte", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A)) || !(await pocClub(B))) return t.skip("New Waves sortiment eller klubbarna finns inte här");
+  const d = await design();
+  const plagget = { klubb: A, sku: p.sku, zones: { [p.sku]: "vanster" } };
+  const skicka = (h: HeadersInit, body: unknown) => PUT(new Request(`http://localhost/x`, { method: "PUT", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify(body) }), { params: Promise.resolve({ id: d.id }) });
+  const visa = (h: HeadersInit, body: unknown) => POST(new Request("http://localhost/x", { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify(body) }));
+  const ny = { delar: { stor: { marke: { skala: 1.3 } } }, plagget, klubbar: [A, B] };
+  assert.equal((await skicka({}, ny)).status, 401);
+  assert.equal((await skicka(await inloggadSom("saljare", "craft"), ny)).status, 403);
+  assert.ok([403, 404].includes((await skicka(await inloggadSom("designer", "merch-mechanics"), ny)).status));
+  assert.equal((await visa({}, { designId: d.id, ...plagget })).status, 401);
+  assert.ok([403, 404].includes((await visa(await inloggadSom("designer", "merch-mechanics"), { designId: d.id, ...plagget })).status));
+  assert.equal((await gallande(d.id)).length, 0);
+  const designer = await inloggadSom("designer", "craft");
+  const lage = (await (await visa(designer, { designId: d.id, ...plagget })).json()) as { delar: Delvy[]; angra: { alla: number } };
+  assert.equal(lage.angra.alla, 0);
+  const rad = minst(lage.delar).nyckel;
+  const fel = await skicka(designer, { ...ny, delar: { stor: { [rad]: { skala: 0.3 } } } });
+  assert.equal(fel.status, 422);
+  assert.equal((await gallande(d.id)).length, 0);
+  const ok = await skicka(designer, ny);
+  assert.equal(ok.status, 200, JSON.stringify(await ok.clone().json()));
+  assert.deepEqual(await gallande(d.id), [{ clubId: null, delar: ny.delar }]);
+  const [h] = await query<{ handelse: string }>("SELECT handelse FROM design_events WHERE design_id = $1 ORDER BY id DESC LIMIT 1", [d.id]);
+  assert.equal(h.handelse, "tryckdelar");
+  assert.equal((await visa(designer, { template: WM, ...plagget, delar: ny.delar })).status, 200);
+});

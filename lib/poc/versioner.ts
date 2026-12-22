@@ -1,3 +1,4 @@
+import { kopieraDelar } from "@/lib/delar/lagring";
 import { kopieraNamnval } from "@/lib/namn/val";
 import { valetForYta } from "@/lib/nwg/val";
 import { clubProductDrafts, godkandaUtkast, harKlubbensTypsnitt, readSpec, type StoppatUtkast } from "./build";
@@ -59,6 +60,9 @@ export async function nyVersion(designId: string, bolag: Bolag, andring: { name?
       db,
     );
     await kopieraNamnval(designId, r.id, db);
+    // Delarna hör till sitt wordmark: ett annat har andra rader. En ny fil har samma två delar, motivet och märket.
+    const kalla = andring.source ?? d.source;
+    if (kalla.type === "fil" ? d.source.type === "fil" : d.source.type === "ordmall" && kalla.template === d.source.template) await kopieraDelar(designId, r.id, db);
     return { id: r.id, name: andring.name?.trim() || d.name, source: andring.source ?? d.source, createdAt: new Date().toISOString() };
   });
 }

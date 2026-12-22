@@ -15,6 +15,7 @@ import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
 import { HANDELSE_SCHEMA } from "@/lib/handelser/schema";
 import { PLAGG_SCHEMA } from "@/lib/nwg/plaggSchema";
 import { KOPPLING_SCHEMA } from "@/lib/koppling/schema";
+import { DELAR_SCHEMA } from "@/lib/delar/schema";
 import { NAMN_SCHEMA } from "@/lib/namn/schema";
 
 /**
@@ -170,6 +171,7 @@ ${HANDELSE_SCHEMA}
 ${PLAGG_SCHEMA}
 ${KOPPLING_SCHEMA}
 ${NAMN_SCHEMA}
+${DELAR_SCHEMA}
 -- Steg 5: varje design hör till ett bolag (lib/konto). Allt som fanns innan konton infördes är Crafts.
 ALTER TABLE designs ADD COLUMN IF NOT EXISTS company_id text REFERENCES companies(id);
 UPDATE designs SET company_id = 'craft' WHERE company_id IS NULL;
