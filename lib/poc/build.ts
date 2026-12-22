@@ -47,6 +47,7 @@ import { facePreview, knitDesign } from "@/lib/scarfEngine";
 import { knitIdea, type KnitResult } from "@/lib/scarfFlow";
 import { type Avvikelse, avvikelser, garnlistan, garnParam, type GarnVal, type Granser, iPaketet, narmast, nivanHar, type Paket, somGarner, synligast } from "@/lib/halsduk/garn";
 import { garnvalet, paketversion } from "@/lib/halsduk/paket";
+import { personligText } from "@/lib/namn/regler";
 import { type SparadHalsduk, stickaSparad, type StickasSom } from "@/lib/halsduk/sparad";
 import { buildPackage, FAST_COLORS, inspect } from "@/lib/scarfProduction";
 import type { ScarfIdea } from "@/lib/scarfRecipes";
@@ -1740,11 +1741,13 @@ export async function scarfPreview(spec: ScarfSpec, size: number, sida: 0 | 1 = 
 }
 
 /**
- * Stick on demand (lib/poc/personlig.ts): den godkända halsduken med kundens namn och nummer på baksidan. Framsidan,
+ * Stick on demand (lib/poc/personlig.ts): den godkända halsduken med kundens namn och nummer, eller egna text, på baksidan. Framsidan,
  * märket, garnerna, typsnittet och mönstret är den godkända halsdukens; bara baksidans två rader byts.
  */
-export function personligSpec(spec: ScarfSpec, p: { namn: string; nummer?: string }): ScarfSpec {
-  return { ...spec, idea: { ...spec.idea, back: { main: p.namn, sub: p.nummer ?? "" } } };
+export function personligSpec(spec: ScarfSpec, p: { namn: string; nummer?: string; text?: string }): ScarfSpec {
+  // Kundens egen text: den första raden stor, den andra under den, som namnet och numret.
+  const [main, sub] = p.text ? p.text.split("\n") : [p.namn, p.nummer];
+  return { ...spec, idea: { ...spec.idea, back: { main, sub: sub ?? "" } } };
 }
 
 /**
@@ -2026,7 +2029,7 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
     const cpId = mineLines[0].clubProductId;
     const personlig = mineLines[0].kind === "halsduk" ? mineLines[0].personlig : undefined;
     const product = byId.get(cpId);
-    const title = `${product?.title ?? mineLines[0]?.title ?? cpId}${personlig ? ` · ${personlig.namn}${personlig.nummer ? ` ${personlig.nummer}` : ""}` : ""}`;
+    const title = `${product?.title ?? mineLines[0]?.title ?? cpId}${personlig ? ` · ${personligText(personlig)}` : ""}`;
     const qty = mineLines.reduce((n, l) => n + l.qty, 0);
     sheet.push("", `${nr}  ${title} (${mineLines[0]?.sku ?? product?.sku ?? ""}), ${qty} st`);
     for (const l of mineLines) sheet.push(`    ${l.qty} × ${l.size ?? "One size"}${l.personlig && !personlig ? `, ${[l.personlig.namn, l.personlig.nummer].filter(Boolean).join(" ")}` : ""}`);
@@ -2050,7 +2053,8 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       // Ett programfel säger inget för den som läser larmet; det står i serverns logg.
       const text = !(e instanceof Error) ? "okänt fel" : e instanceof TypeError ? "Produktens underlag går inte att läsa" : e.message;
       sheet.push(`    Filerna kunde inte byggas: ${text}`);
-      fel.push({ clubProductId: cpId, title, text });
+      // Felet sparas i larmet, som ligger kvar när kundens uppgifter gallras: produktens namn, utan kundens text.
+      fel.push({ clubProductId: cpId, title: product?.title ?? mineLines[0]?.title ?? cpId, text });
     }
   }
   // Namn och nummer på plaggen: en tryckfil per person, och ett blad för hela ordern med vem som får vad.

@@ -151,7 +151,7 @@ function PaketForm({ paket }: { paket?: Paket }) {
                 <input aria-label={`Namn på garn ${i + 1}`} value={g.namn} onChange={(e) => satt(i, { namn: e.target.value })} placeholder="Namn" maxLength={60} />
                 <input aria-label={`Kod för garn ${i + 1}`} value={g.kod} onChange={(e) => satt(i, { kod: e.target.value })} placeholder="Kod" maxLength={30} className="!px-3" />
                 <input aria-label={`Hex för garn ${i + 1}`} value={g.hex} onChange={(e) => satt(i, { hex: e.target.value })} placeholder="#000000" maxLength={7} className="col-start-2 !px-3 font-[family-name:var(--m-mono)] !text-[13px] sm:col-start-auto" />
-                <button type="button" className="m-rund m-kryss col-start-4 row-start-1 sm:col-start-auto" aria-label={`Ta bort garn ${i + 1}`} onClick={() => setGarner((l) => l.filter((_, k) => k !== i))}>
+                <button type="button" className="m-rund m-kryss col-start-4 row-start-1 sm:col-start-auto sm:row-start-auto" aria-label={`Ta bort garn ${i + 1}`} onClick={() => setGarner((l) => l.filter((_, k) => k !== i))}>
                   <Kryss />
                 </button>
               </li>

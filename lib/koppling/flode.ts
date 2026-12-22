@@ -42,7 +42,7 @@ export type FlodesProdukt = {
   /** Går att beställa med namn och nummer. Förhandsbilden: halsduken GET /api/v1/halsduk/personlig, plagget GET /api/v1/namn/bild, med samma nyckel. */
   personalizable: boolean;
   /** Vad som går att fylla i. Bara på produkter där det går. */
-  personalization?: { name: boolean; number: boolean };
+  personalization?: { name: boolean; number: boolean; /** Halsduken: kundens egen text på en eller två rader, i stället för namnet. */ text?: boolean };
   updatedAt: string;
 };
 
@@ -91,7 +91,7 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?
     variants,
     images: r.mockup_url ? [flodesBild(origin, String(r.id))] : [],
     personalizable: r.kind === "halsduk" || Boolean(namn),
-    ...(r.kind === "halsduk" ? { personalization: { name: true, number: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
+    ...(r.kind === "halsduk" ? { personalization: { name: true, number: true, text: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
     // Tillvalet namn och nummer ligger utanför produkten: ändras det ska shoppen också hämta produkten igen.
     updatedAt: new Date((r.andrad_at ?? r.updated_at) as Date).toISOString(),
   };

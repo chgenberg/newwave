@@ -36,9 +36,9 @@ export default async function Bolaget() {
       <Sidhuvud oga="Inställningar" titel={alla.find((b) => b.id === v.companyId)?.name ?? "Bolaget"} />
       <BolagetsKlubbar valda={ids.map((id) => namn.get(id) ?? { id, namn: id, ort: "" })} iRegistret={register.length} />
       <BolagetsPublicering rader={KANALER.map((k) => ({ kanal: k, namn: KANAL_NAMN[k], pa: kanaler[k] }))} />
-      <BolagetsProdukter rader={produkter.map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
       <BolagetsHalsduk pa={halsduk} alltid={!BARA_API_PLAGG} garn={garn} />
       <SparradeOrd ord={ord} />
+      <BolagetsProdukter rader={produkter.map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
       <Kort rubrik="Gemensamt för alla bolag">
         <ul>
           {GEMENSAMT.map((g) => (

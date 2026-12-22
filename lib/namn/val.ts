@@ -1,5 +1,6 @@
 import { baseProduct, catalogProduct } from "@/lib/poc/catalog";
 import { type Db, query } from "@/lib/poc/db";
+import { textStopp } from "@/lib/halsduk/ord";
 import { isNwgBase, nwgNr } from "@/lib/nwg/bas";
 import type { ClubProduct } from "@/lib/poc/types";
 import { type NamnNummer, NamnNummerSchema, type Personlig, type PersonligtTryck, rensaNamnNummer } from "./regler";
@@ -95,6 +96,8 @@ export async function provaNamn(produkt: Hel, personlig: { namn?: unknown; numme
   const p = rensaNamnNummer(personlig, v);
   if (!p) return null;
   if ("fel" in p) return { ok: false, fel: p.fel };
+  const sparrad = await textStopp(bolag, [p.namn, p.nummer]);
+  if (sparrad) return { ok: false, fel: sparrad };
   const k = await kontrolleraTryck(plagg, v, p, bolag);
   return k.ok ? { ok: true, personlig: { ...p, tryck: k.tryck } } : { ok: false, fel: k.fel };
 }
@@ -106,6 +109,8 @@ export async function namnetsBild(produkt: Hel, personlig: { namn?: unknown; num
   if (!v || !plagg) return { fel: "Produkten har inget namn eller nummer.", status: 404 };
   const p: Personlig | { fel: string } = rensaNamnNummer(personlig, v) ?? exempel(v);
   if ("fel" in p) return { fel: p.fel, status: 400 };
+  const sparrad = personlig ? await textStopp(bolag, [p.namn, p.nummer]) : null;
+  if (sparrad) return { fel: sparrad, status: 400 };
   const k = await kontrolleraTryck(plagg, v, p, bolag);
   if (!k.ok) return { fel: k.fel, status: 400 };
   const bild = await namnbild(plagg, k.ritade, size);

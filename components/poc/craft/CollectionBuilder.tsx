@@ -906,13 +906,15 @@ export function CollectionBuilder({
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
   const reviewed = (previewItems ?? []).filter((i) => i.review);
   // Bildgranskaren tittar på New Waves plagg. En egen produkt prövas mot teknikens mått och regler.
-  const godkandText = reviewed.length && reviewed.every((i) => i.review?.stickat)
-    ? `Stickeriets kontroll har godkänt ${reviewed.length === 1 ? "halsduken" : `alla ${fmtN(reviewed.length)} halsdukar`}`
-    : !reviewed.some((i) => i.review?.egen)
-    ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}`
-    : reviewed.length === 1
+  const tryckta = reviewed.filter((i) => !i.review?.stickat);
+  const stickade = reviewed.length - tryckta.length;
+  const trycktText = !tryckta.some((i) => i.review?.egen)
+    ? `Bildgranskaren har godkänt ${tryckta.length === 1 ? "trycket" : `alla ${fmtN(tryckta.length)} tryck`}`
+    : tryckta.length === 1
       ? "Motivet går att tillverka"
-      : `Alla ${fmtN(reviewed.length)} motiv går att tillverka`;
+      : `Alla ${fmtN(tryckta.length)} motiv går att tillverka`;
+  const stickText = stickade === 1 ? "alsduken går att sticka" : `alla ${fmtN(stickade)} halsdukar går att sticka`;
+  const godkandText = !stickade ? trycktText : tryckta.length ? `${trycktText}, och ${stickade === 1 ? "h" : ""}${stickText}` : stickade === 1 ? `H${stickText}` : `A${stickText.slice(1)}`;
   const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
   const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
   const havda = allaStopp.filter(arHavd);
@@ -1730,8 +1732,9 @@ export function CollectionBuilder({
           </ul>
         )}
         {classic.length ? (
-          <p className="m-dam" title={classic[0].note}>
-            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}.
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" title={classic[0].note} data-klassisk>
+            Halsduken blir klassisk för {list(classic.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {classic.length > 4 ? ` och ${fmtN(classic.length - 4)} till` : ""}: {classic.length === 1 ? classic[0].note : "designen går inte att sticka läsbart där."}
           </p>
         ) : null}
         {langtIfran.length ? (

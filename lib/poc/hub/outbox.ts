@@ -366,7 +366,7 @@ function hubLine(l: OrderLine, p: ClubProduct | undefined, files: HubFile[]): Hu
     method,
     design: { id: design?.id ?? p?.designId ?? "", name: design?.name ?? "", ...(p?.variant ? { variant: p.variant } : {}) },
     ...((specOf(p) as Partial<GarmentSpec>).print?.egen || egenMedSku(l.sku) ? { ownProduct: true as const } : {}),
-    ...(l.personlig ? { personalization: { ...(l.personlig.namn ? { name: l.personlig.namn } : {}), ...(l.personlig.nummer ? { number: l.personlig.nummer } : {}) } } : {}),
+    ...(l.personlig ? { personalization: { ...(l.personlig.namn ? { name: l.personlig.namn } : {}), ...(l.personlig.nummer ? { number: l.personlig.nummer } : {}), ...(l.personlig.text ? { text: l.personlig.text } : {}) } } : {}),
     files,
   };
 }

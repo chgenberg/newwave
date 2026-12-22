@@ -1,9 +1,11 @@
 import { doldaEgna, egenGrupp, egenMedSku } from "@/lib/egna/lager";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { type Namnfalt, namnfalten } from "@/lib/namn/installning";
 import { personligText, type PersonligtTryck } from "@/lib/namn/regler";
 import { kategori, type Kategori } from "@/lib/oversikt/kategori";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
+import { kanPersonifieras } from "@/lib/poc/personlig";
 import { stockMap } from "@/lib/poc/hub/stock";
 import { type SizeStock, sizeKey, sizeStock, specColor } from "@/lib/poc/hub/stock-rules";
 import { loggaOrder } from "./handelser";
@@ -165,6 +167,7 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
   const produkter = await klubbensProdukter(companyId, clubId);
   const skus = [...new Set(produkter.map((p) => p.sku))];
   const [v, lista, kund, lager, plagg] = await Promise.all([villkor(companyId), prislista(companyId, skus), gallandeLista(companyId, clubId, f), stockMap(skus).catch(() => new Map()), plaggFor(produkter.map((p) => p.id))]);
+  const { halsduk } = await flodeslage(companyId);
   const medNamn = await namnfalten(produkter.map((p) => ({ id: p.id, designId: p.design_id, clubId, sku: p.sku, kind: p.kind as "plagg" | "halsduk", spec: p.spec })), () => companyId);
   return produkter.map((p) => {
     const pr = prisFor(p.sku, Number(p.price_sek), lista, v, kund);
@@ -184,15 +187,15 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
       ...(pl?.farg ? { farg: pl.farg } : {}),
       ...(pl?.nw ? { nwNr: pl.nw.nr } : {}),
       ...(pl?.egen ? { egen: true as const } : {}),
-      ...(medNamn.has(p.id) ? { personlig: medNamn.get(p.id) } : {}),
+      ...(medNamn.has(p.id) ? { personlig: medNamn.get(p.id) } : halsduk && kanPersonifieras({ kind: p.kind as "plagg" | "halsduk", spec: p.spec, status: "publicerad" }) ? { personlig: { namn: true, nummer: true, stickas: true as const } } : {}),
     };
   });
 }
 
 // ── Sammanställningen ───────────────────────────────────────────────────────
 
-/** `namn` och `nummer`: det som trycks på plaggen på raden, som beställaren skrev det. */
-export type OrderRad = { clubProductId: string; size?: string; qty: number; namn?: string; nummer?: string };
+/** `namn` och `nummer`: det som trycks på plaggen på raden, som beställaren skrev det. `text`: den egna texten på halsduken i stället. */
+export type OrderRad = { clubProductId: string; size?: string; qty: number; namn?: string; nummer?: string; text?: string };
 type Lager = Awaited<ReturnType<typeof stockMap>>;
 
 /** Lagret för klubbens sortiment, före en transaktion (se `sammanstall`). */
@@ -261,7 +264,7 @@ export async function sammanstall(companyId: string, clubId: string, in_: OrderR
       }
       personlig = k.personlig;
     }
-    const key = `${r.clubProductId}\n${r.size ?? ""}${personlig ? `\n${personlig.namn}\n${personlig.nummer ?? ""}` : ""}`;
+    const key = `${r.clubProductId}\n${r.size ?? ""}${personlig ? `\n${personlig.namn}\n${personlig.nummer ?? ""}${personlig.text ? `\n${personlig.text}` : ""}` : ""}`;
     const fore = ihop.get(key);
     ihop.set(key, { clubProductId: r.clubProductId, size: r.size, qty: (fore?.qty ?? 0) + Math.min(qty, 100_000), ...(personlig ? { personlig } : {}) });
   }
@@ -419,14 +422,15 @@ export async function listaOrdrar(f: { companyId: string; klubbar?: Insyn | stri
  * Alla ordrar som listan gäller, i delar och utan tak, för Excel. Numren läses en gång först, så att två genomgångar
  * (ett blad för ordrarna och ett för raderna) ger samma ordrar.
  */
-export async function ordrarIDelar(f: { companyId: string; klubbar?: Insyn | string[]; status?: B2bStatus }, del = 1000): Promise<{ ordrar: () => AsyncGenerator<B2bOrder>; /** Någon rad har namn eller nummer, eller är bolagets egen produkt. */ namn: boolean; egna: boolean }> {
+export async function ordrarIDelar(f: { companyId: string; klubbar?: Insyn | string[]; status?: B2bStatus }, del = 1000): Promise<{ ordrar: () => AsyncGenerator<B2bOrder>; /** Någon rad har namn eller nummer, eller är bolagets egen produkt. */ namn: boolean; /** Någon halsduk har en egen text. */ text: boolean; egna: boolean }> {
   const ids = (await query<{ id: string }>(`SELECT id FROM b2b_orders WHERE company_id = $1 AND ($2::text IS NULL OR status = $2) AND ${insynSql(3)} ORDER BY created_at DESC, id`, [f.companyId, f.status ?? null, ...insynParam(f.klubbar)])).map((r) => r.id);
-  const [med] = await query<{ namn: boolean | null; egna: boolean | null }>("SELECT bool_or(personlig IS NOT NULL) AS namn, bool_or(plagg ? 'egen') AS egna FROM b2b_order_lines WHERE order_id = ANY($1::text[])", [ids]);
+  const [med] = await query<{ namn: boolean | null; text: boolean | null; egna: boolean | null }>("SELECT bool_or(personlig IS NOT NULL) AS namn, bool_or(personlig ? 'text') AS text, bool_or(plagg ? 'egen') AS egna FROM b2b_order_lines WHERE order_id = ANY($1::text[])", [ids]);
   return {
     ordrar: async function* () {
       for (let i = 0; i < ids.length; i += del) yield* await laddaOrder("o.id = ANY($1::text[]) AND company_id = $2 ORDER BY created_at DESC, id", [ids.slice(i, i + del), f.companyId]);
     },
     namn: med?.namn ?? false,
+    text: med?.text ?? false,
     egna: med?.egna ?? false,
   };
 }
@@ -454,7 +458,7 @@ async function kundOk(companyId: string, clubId: string, kundId: string, db: Db)
 }
 
 /** Orderraden som den beställdes, för att räkna och pröva den igen. */
-const medIfyllt = (r: B2bOrderRad): OrderRad => ({ clubProductId: r.clubProductId, size: r.size ?? undefined, qty: r.qty, ...(r.personlig ? { namn: r.personlig.namn, ...(r.personlig.nummer ? { nummer: r.personlig.nummer } : {}) } : {}) });
+const medIfyllt = (r: B2bOrderRad): OrderRad => ({ clubProductId: r.clubProductId, size: r.size ?? undefined, qty: r.qty, ...(r.personlig ? { namn: r.personlig.namn, ...(r.personlig.nummer ? { nummer: r.personlig.nummer } : {}), ...(r.personlig.text ? { text: r.personlig.text } : {}) } : {}) });
 
 async function skrivRader(orderId: string, s: Sammanstallning, plagg: Map<string, RadPlagg>, db: Db) {
   await query("DELETE FROM b2b_order_lines WHERE order_id = $1", [orderId], db);

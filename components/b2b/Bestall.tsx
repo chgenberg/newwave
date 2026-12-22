@@ -61,7 +61,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
   /** Plaggen med namn och nummer, en rad per person, per produkt. */
   const [lag, setLag] = useState<Record<string, Lagrad[]>>(() => {
     const ut: Record<string, Lagrad[]> = {};
-    for (const r of utkast?.rader ?? []) if (r.personlig) (ut[r.clubProductId] ??= []).push({ size: r.size ?? "One size", namn: r.personlig.namn, nummer: r.personlig.nummer ?? "", qty: r.qty });
+    for (const r of utkast?.rader ?? []) if (r.personlig) (ut[r.clubProductId] ??= []).push({ size: r.size ?? "One size", namn: r.personlig.namn, nummer: r.personlig.nummer ?? "", qty: r.qty, ...(r.personlig.text ? { text: r.personlig.text } : {}) });
     return ut;
   });
   /** Alla plagg per storlek, med och utan namn: det som räknas mot lagret, priset och minsta antal. */
@@ -112,7 +112,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
         const [clubProductId, size] = k.split("\n");
         return { clubProductId, size, qty };
       }),
-    ...Object.entries(lag).flatMap(([clubProductId, l]) => l.map((r) => ({ clubProductId, size: r.size, qty: r.qty, ...(r.namn ? { namn: r.namn } : {}), ...(r.nummer ? { nummer: r.nummer } : {}) }))),
+    ...Object.entries(lag).flatMap(([clubProductId, l]) => l.map((r) => ({ clubProductId, size: r.size, qty: r.qty, ...(r.namn ? { namn: r.namn } : {}), ...(r.nummer ? { nummer: r.nummer } : {}), ...(r.text ? { text: r.text } : {}) }))),
   ];
 
   const bytKund = (id: string) => {

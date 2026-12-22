@@ -1,5 +1,6 @@
 import { gallraLagnamn } from "@/lib/b2b/gallring";
 import { envInt } from "@/lib/demoLimit";
+import { personligText } from "@/lib/namn/regler";
 import { keyOk } from "./auth";
 import { query, tx, type Db } from "./db";
 import type { Customer } from "./types";
@@ -8,7 +9,7 @@ import type { Customer } from "./types";
  * Kundens personuppgifter i ordrarna tas bort när de inte behövs längre: namn, e-post, telefon och adress i
  * `orders.customer`, och namnen på raderna (`order_lines.personlig`). Ordern, raderna, beloppen och klubben finns kvar för statistiken (Crafts bokföring sker i deras
  * eget affärssystem). Samma uppgifter tas bort ur det som kan ha fått en kopia: tidslinjens texter, orsaken till att
- * ordern avbröts, producenternas anteckningar och spårningsnumren (som hos fraktbolaget leder till adressen).
+ * ordern avbröts, producenternas anteckningar, filernas namn när de har kundens namn eller text i sig, och spårningsnumren (som hos fraktbolaget leder till adressen).
  * Producenternas kö läser kunden ur ordern, så den visar inte heller något efteråt.
  *
  * - Med tiden: en order som är skickad eller avbruten rensas när den inte ändrats på `POC_KUNDUPPGIFTER_MANADER`
@@ -157,9 +158,11 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
   const events = await query<{ id: string; text: string }>("SELECT id, text FROM order_events WHERE order_id = $1", [o.id], db);
   const tracking = [...jobs.flatMap((j) => (j.tracking ? [j.tracking] : [])), ...trackingIn(events.map((e) => e.text))];
   const re = removalPatterns(o.customer ?? {}, tracking);
+  const personliga = (await query<{ p: { namn?: string; nummer?: string; text?: string } }>("SELECT personlig AS p FROM order_lines WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db)).map((r) => personligText(r.p)).filter((t) => t.length > 1);
+  const rensa = (text: string) => personliga.reduce((s, t) => s.split(t).join(REMOVED), scrub(text, re));
 
   for (const e of events) {
-    const text = scrub(e.text, re);
+    const text = rensa(e.text);
     if (text !== e.text) await query("UPDATE order_events SET text = $2 WHERE id = $1", [e.id, text], db);
   }
   for (const j of jobs) {
@@ -171,6 +174,11 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
   await query("UPDATE orders SET customer = $2, cancel_reason = $3 WHERE id = $1", [o.id, JSON.stringify(removed), o.cancel_reason == null ? null : scrub(o.cancel_reason, re)], db);
   // Namnet på halsduken eller plagget är också en personuppgift.
   await query("UPDATE order_lines SET personlig = NULL WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db);
+  if (personliga.length) {
+    // Fillistan har det i filernas namn och etiketter, och ett larm om en fil som inte gick att bygga har det i texten.
+    await query("UPDATE production_jobs SET files = '[]' WHERE order_id = $1", [o.id], db);
+    for (const l of await query<{ id: string; text: string }>("SELECT id, text FROM larm WHERE nyckel = ANY($1)", [jobs.map((j) => `produktionsfil:${j.id}`)], db)) await query("UPDATE larm SET text = $2 WHERE id = $1", [l.id, rensa(l.text)], db);
+  }
   await query("INSERT INTO order_events (order_id, actor, text) VALUES ($1, 'plattform', $2)", [o.id, WHY[by](months)], db);
   return true;
 }

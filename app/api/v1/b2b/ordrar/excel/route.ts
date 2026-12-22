@@ -12,6 +12,6 @@ export async function GET(req: Request) {
   if (!vem) return new Response("Logga in med behörighet att se beställningarna.", { status: 401 });
   const s = new URL(req.url).searchParams.get("status") as B2bStatus | null;
   const status = s && B2B_STATUSAR.includes(s) ? s : undefined;
-  const { ordrar, namn, egna } = await ordrarIDelar({ companyId: vem.v.companyId, klubbar: vem.insyn, status });
-  return orderStrom(ordrar, { priser: far(vem.v, "priser"), medNamn: namn, medEgna: egna, namn: `bestallningar-${new Date().toISOString().slice(0, 10)}.xlsx` });
+  const { ordrar, namn, text, egna } = await ordrarIDelar({ companyId: vem.v.companyId, klubbar: vem.insyn, status });
+  return orderStrom(ordrar, { priser: far(vem.v, "priser"), medNamn: namn, medText: text, medEgna: egna, namn: `bestallningar-${new Date().toISOString().slice(0, 10)}.xlsx` });
 }

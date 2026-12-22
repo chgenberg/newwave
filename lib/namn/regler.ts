@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { textPaRad } from "@/lib/halsduk/text";
 
 /**
  * Reglerna för namn och nummer på tryckta plagg (New Waves krav U1 2): vad designen kan ha, och hur beställarens namn
@@ -66,12 +67,14 @@ export type NamnNummer = z.infer<typeof NamnNummerSchema>;
 export type NamnDel = NonNullable<NamnNummer["namn"]>;
 
 /** Det beställaren skriver. Bara ett nummer ger ett tomt namn. */
-export type Personlig = { namn: string; nummer?: string };
+/** `text`: kundens egen text på en halsduk (lib/halsduk/text.ts), i stället för namnet och numret. */
+export type Personlig = { namn: string; nummer?: string; text?: string };
 /** Trycket som det var när ordern lades: ändras tillvalet senare trycks ordern ändå som den beställdes. */
 export type Trycktext = { yta: string; x: number; y: number; delar: { vad: "namn" | "nummer"; typsnitt: string; farg: string; hojdCm: number }[]; somSkrivet?: boolean };
 export type PersonligtTryck = Personlig & { tryck?: Trycktext[] };
 
-export const personligText = (p: { namn?: string; nummer?: string } | null | undefined) => [p?.namn, p?.nummer].filter(Boolean).join(" ");
+/** Namnet och numret, eller kundens egen text på en halsduk (lib/halsduk/text.ts), på en rad. */
+export const personligText = (p: { namn?: string; nummer?: string; text?: string } | null | undefined) => (p?.text ? textPaRad(p.text) : [p?.namn, p?.nummer].filter(Boolean).join(" "));
 
 const NAMN = /^[\p{L}][\p{L}\p{M} .'’-]*$/u;
 
@@ -121,6 +124,23 @@ function delaRad(r: string, delare: string): string[] {
     } else cell += t;
   }
   return [...ut, cell.trim()];
+}
+
+/**
+ * Egna texter till halsdukar, inklistrade eller ur en fil: en halsduk per rad med första och andra raden i var sin
+ * kolumn. Antalet läses ur en rubricerad kolumn (Antal), eftersom en ensam siffra också kan vara text.
+ */
+export function lasTexter(text: string): { text: string; qty: number }[] {
+  const rader = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((r) => r.trim());
+  const delare = ["\t", ";"].find((d) => rader.some((r) => r.includes(d)));
+  const celler = rader.map((r) => (delare ? delaRad(r, delare) : [r.trim()]));
+  const kol = { ett: celler[0]?.findIndex((c) => /^(text|rad 1|egen text)$/i.test(c)) ?? -1, tva: celler[0]?.findIndex((c) => /^rad 2$/i.test(c)) ?? -1, qty: celler[0]?.findIndex((c) => RUBRIK.qty.test(c)) ?? -1 };
+  const medRubrik = kol.ett >= 0;
+  return (medRubrik ? celler.slice(1) : celler).flatMap((c) => {
+    const text = (medRubrik ? [c[kol.ett], c[kol.tva]] : c.slice(0, 2)).filter(Boolean).join("\n");
+    const qty = medRubrik && kol.qty >= 0 ? Math.floor(Number(c[kol.qty])) : 1;
+    return text ? [{ text, qty: qty >= 1 && qty <= 100 ? qty : 1 }] : [];
+  });
 }
 
 /**
