@@ -4,19 +4,17 @@ import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { normalizeArt } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
+import { designfilUr, MAX_DESIGNFIL } from "@/lib/poc/designfil";
 import { getDesign, insertDesign, listDesigns, setClubProducts } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
-import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
+import { rattUr } from "@/lib/ratt";
 import { findTemplate, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
 
 export const maxDuration = 60;
 
-const MAX_BYTES = 10_000_000;
 const NAME = z.string().trim().min(1).max(60);
 const Wordmark = z.object({ name: NAME, template: z.string().regex(/^[a-z0-9-]{2,40}$/), demo: z.boolean().optional() });
-const IMAGE = /^image\/(png|jpeg|webp|svg\+xml)$/;
 
 /** Designen som listan visar den: konstverket som en adress i stället för hela bilden. */
 const view = (d: Design) => ({
@@ -55,23 +53,16 @@ export async function POST(req: Request) {
   if (!bolag) return utanBolag();
   try {
     if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
-      if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES + 100_000) return Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
+      if (Number(req.headers.get("content-length") ?? 0) > MAX_DESIGNFIL + 100_000) return Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
       const form = await req.formData().catch(() => null);
-      const file = form?.get("file");
       const name = NAME.safeParse(form?.get("name"));
-      if (!(file instanceof File) || !name.success) return Response.json({ error: "Välj en fil och ge designen ett namn." }, { status: 400 });
-      if (file.size > MAX_BYTES) return Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
-      if (!IMAGE.test(file.type) && !/\.(png|jpe?g|webp|svg)$/i.test(file.name)) return Response.json({ error: "Välj en PNG-, JPG-, WEBP- eller SVG-fil." }, { status: 400 });
+      if (!(form?.get("file") instanceof File) || !name.success) return Response.json({ error: "Välj en fil och ge designen ett namn." }, { status: 400 });
       // Rätten att använda filen (leverantörssvaret 5.4.3) prövas innan filen läses, och sparas med designen.
-      const fran = String(form?.get("fran") ?? "").slice(0, 40);
-      const forra = fran ? (await getDesign(fran, bolag))?.source : undefined;
-      const bekraftad = rattUr(form?.get("ratt"));
-      const igen = !bekraftad && forra?.type === "fil" ? forra : null;
-      if (!bekraftad && !igen) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
-      const ratt = bekraftad ?? igen?.rights;
-      const png = igen ? null : await normalizeArt(Buffer.from(await file.arrayBuffer())).catch(() => null);
-      const artUrl = igen?.artUrl ?? (png ? `data:image/png;base64,${png.toString("base64")}` : null);
-      if (!artUrl) return Response.json({ error: "Kunde inte läsa bilden." }, { status: 400 });
+      const fran = String(form.get("fran") ?? "").slice(0, 40);
+      const forra = fran && !rattUr(form.get("ratt")) ? (await getDesign(fran, bolag))?.source : undefined;
+      const fil = forra?.type === "fil" ? { source: forra } : await designfilUr(form);
+      if ("fel" in fil) return Response.json({ error: fil.fel }, { status: fil.status });
+      const { artUrl, rights: ratt } = fil.source;
       const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl, ...(ratt ? { rights: ratt } : {}) }, companyId: bolag });
       await logga({ handelse: "skapad", vem: await vemFran(req), companyId: bolag, designId: design.id, detalj: { namn: design.name, typ: "fil", ...(ratt ? { rattBekraftad: ratt } : {}) } });
       return Response.json({ design: view(design) });

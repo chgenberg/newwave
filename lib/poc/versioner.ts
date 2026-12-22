@@ -1,10 +1,11 @@
 import { valetForYta } from "@/lib/nwg/val";
 import { clubProductDrafts, godkandaUtkast, harKlubbensTypsnitt, readSpec, type StoppatUtkast } from "./build";
 import { query, tx } from "./db";
+import { medHavning } from "./havStopp";
 import { medSparadeJusteringar } from "./justering";
-import { type Bolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
+import { type Bolag, type ClubProductDraft, getDesign, setClubProducts, upsertClubProducts } from "./store";
 import type { ClubProduct, Design } from "./types";
-import { sameChoice, STANDARD_VARIANT, type TextChoice, type VariantChoice } from "@/components/poc/craft/variants";
+import { STANDARD_VARIANT, type TextChoice, type VariantChoice } from "@/components/poc/craft/variants";
 
 /**
  * Versionskedjan för en grunddesign (New Waves krav 4.4): en ny version är en egen design som pekar på kedjans första.
@@ -26,6 +27,16 @@ export async function versionskedja(designId: string, bolag: Bolag): Promise<Ver
     [designId, bolag],
   );
   return rader.map((r) => ({ id: String(r.id), name: String(r.name), version: Number(r.version), createdAt: new Date(r.created_at as string).toISOString(), publicerade: Number(r.publicerade), klubbar: Number(r.klubbar) }));
+}
+
+/** Klubbarna som har designen i sin shop nu, med antalet produkter. */
+export async function versionensKlubbar(designId: string, bolag: Bolag): Promise<{ id: string; name: string; produkter: number }[]> {
+  const rader = await query(
+    `SELECT p.club_id, max(coalesce(p.spec->'club'->>'name', p.club_id)) AS namn, count(*) AS antal FROM club_products p JOIN designs d ON d.id = p.design_id
+     WHERE p.design_id = $1 AND p.status = 'publicerad' AND ($2::text IS NULL OR d.company_id = $2) GROUP BY p.club_id`,
+    [designId, bolag],
+  );
+  return rader.map((r) => ({ id: String(r.club_id), name: String(r.namn), produkter: Number(r.antal) })).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
 /** En ny version av designen: samma bolag, kedjans nästa nummer, och det nya namnet eller den nya källan. */
@@ -51,28 +62,52 @@ export async function nyVersion(designId: string, bolag: Bolag, andring: { name?
 }
 
 /** Valen som en publicerad klubbprodukt gjordes med: färgen (om den valdes), tryckytan och wordmarkets texter. */
-function valen(p: ClubProduct) {
+function valen(p: Pick<ClubProduct, "spec">) {
   const spec = readSpec(p.spec);
-  const farg = spec?.kind === "plagg" && spec.color?.how === "vald" ? spec.color.hex : undefined;
-  const yta = spec?.kind === "plagg" ? valetForYta(spec.print.zone) : undefined;
-  const v = spec && "variant" in spec ? spec.variant : spec?.kind === "plagg" && spec.design.type === "ordmall" ? spec.design.variant : undefined;
+  const plagg = spec?.kind === "plagg" ? spec : null;
+  const farg = plagg?.color?.how === "vald" ? plagg.color.hex : undefined;
+  const yta = plagg ? valetForYta(plagg.print.zone) : undefined;
+  const v = spec && "variant" in spec ? spec.variant : plagg?.design.type === "ordmall" ? plagg.design.variant : undefined;
   // En rad utan egen text är mallens: en tom egen text räknas som oifylld, och varianten skulle falla bort.
   const rad = (text?: string): TextChoice => (text ? { from: "egen", text } : { from: "mall" });
   const variant: VariantChoice = v ? { main: rad(v.main), sub: rad(v.sub) } : STANDARD_VARIANT;
-  return { farg, yta, variant };
+  return { farg, yta, variant, plagg };
+}
+
+type Gammal = { id: string; clubId: string; sku: string; variant: string; egetPris: number | null; euro: number | null; spec: Record<string, unknown> };
+
+/**
+ * Den nya versionens utkast för en publicerad klubbprodukt: samma plagg, färg, tryckyta (också New Waves lägre yta,
+ * höger bröst och höger ärm), typsnitt och texter. Varje produkt har sina egna val: två klubbar kan ha samma plagg i
+ * olika färger och med trycket på olika ställen. Ett hävt stopp följer med när det gäller samma plagg, färg och yta.
+ */
+async function utkastFor(till: Design, g: Gammal, bolag: Bolag): Promise<ClubProductDraft | null> {
+  const { farg, yta, variant, plagg } = valen(g);
+  const [nytt] = await clubProductDrafts(till, [g.clubId], [g.sku], {
+    variants: { [g.clubId]: [variant] },
+    ...(farg ? { colors: { [g.sku]: farg } } : {}),
+    ...(yta ? { zones: { [g.sku]: yta } } : {}),
+    ...(plagg ? { behall: { [g.sku]: { garment: plagg.product.garment, zone: plagg.print.zone, klubbfarger: plagg.club.colors } } } : {}),
+    klubbensTypsnitt: harKlubbensTypsnitt(g.spec),
+    ...(bolag ? { bolag } : {}),
+  });
+  return nytt ? medHavning(nytt, plagg) : null;
 }
 
 export type Ersattning = { publicerade: number; klubbar: number; borttagna: number; stoppade: StoppatUtkast[]; /** Produkter vars justerade tryck inte fick plats i den nya versionen och ligger på standardplatsen. */ omjusteras?: number };
 
+/** Vilka klubbar som får den nya versionen (saknas = alla), och om den förra ligger kvar bredvid den i shoppen. */
+export type ErsattVal = { klubbar?: readonly string[]; behallGamla?: boolean };
+
 /**
  * Den nya versionen ersätter den förra i shopparna: klubbversionerna görs om och publiceras, och den förras produkter
  * tas bort ur shopparna – bara för klubbar och plagg där den nya produkten blev godkänd, så att ingen shop blir tom
- * för att bildgranskaren stoppade något.
+ * för att bildgranskaren stoppade något. Klubbar utanför `klubbar` har kvar den förra versionen.
  */
-export async function ersattIShopparna(franId: string, tillId: string, bolag: Bolag): Promise<Ersattning | null> {
+export async function ersattIShopparna(franId: string, tillId: string, bolag: Bolag, val: ErsattVal = {}): Promise<Ersattning | null> {
   const [fran, till] = await Promise.all([getDesign(franId, bolag), getDesign(tillId, bolag)]);
   if (!fran || !till) return null;
-  const gamla = (await query("SELECT * FROM club_products WHERE design_id = $1 AND status = 'publicerad'", [franId])).map((r) => ({
+  const gamla = (await query("SELECT * FROM club_products WHERE design_id = $1 AND status = 'publicerad' AND ($2::text[] IS NULL OR club_id = ANY($2)) ORDER BY club_id, sku, variant", [franId, val.klubbar ? [...val.klubbar] : null])).map((r): Gammal => ({
     id: String(r.id),
     clubId: String(r.club_id),
     sku: String(r.sku),
@@ -82,34 +117,21 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
     spec: r.spec as Record<string, unknown>,
   }));
   if (!gamla.length) return { publicerade: 0, klubbar: 0, borttagna: 0, stoppade: [] };
-  // Samma val som förut. Färgen och tryckytan gäller per artikelnummer; varianterna per klubb. Det justerade trycket och
-  // Crafts egna pris följer med produkt för produkt.
-  const colors: Record<string, string> = {};
-  const zones: Record<string, string> = {};
-  const variants: Record<string, VariantChoice[]> = {};
-  for (const g of gamla) {
-    const v = valen(g as unknown as ClubProduct);
-    if (v.farg) colors[g.sku] ??= v.farg;
-    if (v.yta) zones[g.sku] ??= v.yta;
-    const lista = (variants[g.clubId] ??= []);
-    if (!lista.some((x) => sameChoice(x, v.variant))) lista.push(v.variant);
-  }
-  const klubbar = [...new Set(gamla.map((g) => g.clubId))];
-  const skus = [...new Set(gamla.map((g) => g.sku))];
-  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants, klubbensTypsnitt: new Set(gamla.filter((g) => harKlubbensTypsnitt(g.spec)).map((g) => g.clubId)) });
+  const utkast: ClubProductDraft[] = [];
+  for (let i = 0; i < gamla.length; i += 8) utkast.push(...(await Promise.all(gamla.slice(i, i + 8).map((g) => utkastFor(till, g, bolag)))).flatMap((d) => (d ? [d] : [])));
   const { ok: godkanda, stoppade } = godkandaUtkast(utkast);
   const { utkast: ok, tappade } = await medSparadeJusteringar(godkanda, franId);
   const nya = ok.length ? await upsertClubProducts(ok.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
-  const priser = new Map(gamla.flatMap((g) => (g.egetPris === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.egetPris] as const])));
-  const euro = new Map(gamla.flatMap((g) => (g.euro === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.euro] as const])));
+  // Crafts egna pris i kronor och priset i euro följer med produkt för produkt.
+  const nyckel = (p: { clubId: string; sku: string; variant?: string }) => `${p.clubId}\n${p.sku}\n${p.variant ?? ""}`;
+  const forra = new Map(gamla.map((g) => [nyckel(g), g]));
   for (const n of nya) {
-    const pris = priser.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
-    const iEuro = euro.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
-    if (iEuro !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceEur: iEuro });
-    if (pris !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceSek: pris, customPrice: true });
+    const g = forra.get(nyckel(n));
+    if (g?.euro != null) await setClubProducts({ ids: [n.id], bolag }, { priceEur: g.euro });
+    if (g?.egetPris != null) await setClubProducts({ ids: [n.id], bolag }, { priceSek: g.egetPris, customPrice: true });
   }
-  const ersatta = new Set(nya.map((n) => `${n.clubId}\n${n.sku}`));
-  const bort = gamla.filter((g) => ersatta.has(`${g.clubId}\n${g.sku}`)).map((g) => g.id);
+  const ersatta = new Set(nya.map(nyckel));
+  const bort = val.behallGamla ? [] : gamla.filter((g) => ersatta.has(nyckel(g))).map((g) => g.id);
   const borttagna = bort.length ? await setClubProducts({ ids: bort, designId: franId, from: ["publicerad"], bolag }, { status: "borttagen" }) : [];
   return { publicerade: nya.length, klubbar: new Set(nya.map((n) => n.clubId)).size, borttagna: borttagna.length, stoppade, ...(tappade ? { omjusteras: tappade } : {}) };
 }

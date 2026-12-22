@@ -1,5 +1,5 @@
 import { cleanText, kortnamn, ortOf, STANDARD_VARIANT, type TextChoice, type VariantChoice } from "@/components/poc/craft/variants";
-import { beskedOk, valetForYta } from "@/lib/nwg/val";
+import { valetForYta } from "@/lib/nwg/val";
 import { godkandaProfiler } from "@/lib/register/profil";
 import { type Aktuell, aktuellKlubb, type Falt, FALTEN, frystKlubb, type RitKlubb, skillnad } from "@/lib/register/ritklubb";
 import { klubbensTypsnitt } from "@/lib/register/typsnitt";
@@ -7,8 +7,9 @@ import { CLUB_COLOR, clubColors, clubDark, clubProductDrafts, type DraftOptions,
 import { baseProduct, catalogProduct, sellable } from "./catalog";
 import { foljMedMaterialet } from "./content";
 import { query } from "./db";
+import { medHavning } from "./havStopp";
 import { medSparadeJusteringar } from "./justering";
-import { type Bolag, type ClubProductDraft, designensBolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
+import { type Bolag, designensBolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
 import type { ClubProduct } from "./types";
 
 /**
@@ -168,12 +169,4 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
   ut.klubbar = omgjorda.size;
   ut.designer = [...new Set([...omgjorda.values()].flat().map((p) => p.designId))];
   return ut;
-}
-
-/** Ett stopp som en person hävt gäller plagget, färgen och ytan: är de desamma följer hävningen med. */
-function medHavning(nytt: ClubProductDraft, da: GarmentSpec | null): ClubProductDraft {
-  const s = readSpec(nytt.spec);
-  if (!da?.review?.havd || s?.kind !== "plagg" || !s.review || beskedOk(s.review.besked) || s.review.regel) return nytt;
-  const samma = s.product.garment === da.product.garment && s.print.zone === da.print.zone;
-  return samma ? { ...nytt, spec: { ...s, review: { ...s.review, havd: da.review.havd } } } : nytt;
 }
