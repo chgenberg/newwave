@@ -1,3 +1,4 @@
+import { namnfil } from "@/lib/namn/filer";
 import { query, tx } from "@/lib/poc/db";
 import { mejlaBestallaren } from "./besked";
 import { loggaOrder } from "./handelser";
@@ -42,6 +43,8 @@ export type FlodeOrder = {
     product: { number: string | null; sku: string | null; styleReference: string | null; styleId: string | null };
     color: { code: string | null; name: string; hex: string | null } | null;
     print: { designId: string; design: string; version: number | null; texts: string | null; area: string | null; method: string | null; widthCm: number | null; heightCm: number | null; file: string | null; fileSha256: string | null } | null;
+    /** Namnet och numret på plaggen på raden, med en tryckfil per yta (zip-filen på ordern). Saknas på rader utan. */
+    personalization?: { name: string | null; number: string | null; files: string[] };
   }[];
   totals: { netSek: number; currency: "SEK"; pricesPending: boolean };
   /** Så många av orderns rader som är bolagets egna produkter och därför inte är med i `lines` och `totals`. */
@@ -49,6 +52,8 @@ export type FlodeOrder = {
   createdAt: string;
 };
 
+/** Radens plats bland raderna med namn: tryckfilernas nummer. */
+const namnplats = (o: B2bOrder, rad: B2bOrder["rader"][number]) => o.rader.slice(0, o.rader.indexOf(rad)).filter((r) => r.personlig).length;
 
 /** Ordern i det format vi föreslår New Wave (tills deras format är bestämt), utan raderna med egna produkter. */
 export function tillFlodet(o: B2bOrder): FlodeOrder {
@@ -80,6 +85,7 @@ export function tillFlodet(o: B2bOrder): FlodeOrder {
         print: tryck
           ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }
           : null,
+        ...(r.personlig ? { personalization: { name: r.personlig.namn || null, number: r.personlig.nummer ?? null, files: (r.personlig.tryck ?? []).filter((t) => t.delar.some((d) => (d.vad === "namn" ? r.personlig!.namn : r.personlig!.nummer))).map((t) => namnfil(namnplats(o, r), { size: r.size, personlig: r.personlig! }, t.yta)) } } : {}),
       };
     }),
     totals: { netSek: totals.netSek, currency: "SEK", pricesPending: totals.pricesPending },

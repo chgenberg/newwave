@@ -13,7 +13,8 @@ import { lasSessionskaka } from "./token";
  */
 
 const SIDOR = ["/portal", "/konto", "/logga-in"];
-const API = ["/api/v1/b2b/"];
+/** Bilden av ett plagg med namn kontrollerar själv klubben (lib/koppling/bildatkomst.ts). */
+const API = ["/api/v1/b2b/", "/api/v1/namn/bild"];
 const under = (p: string, bas: string) => p === bas || p.startsWith(bas.endsWith("/") ? bas : `${bas}/`);
 
 /** Får ett konto som bara når klubbarna i `klubbar` öppna adressen? Ren funktion. */

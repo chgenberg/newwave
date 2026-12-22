@@ -10,9 +10,12 @@ import { enqueue, later, lockItem, markSubmitDone, processOutboxItem, requeue, s
 import { type Kanal, kanalensProdukter } from "@/lib/koppling/kanaler";
 import { larma, larmKlart } from "@/lib/koppling/larm";
 import { kanPersonifieras, kontrolleraPersonlig, rensaPersonlig } from "./personlig";
+import { customerRemoved } from "./privacy";
+import { personligText, rensaNamnNummer } from "@/lib/namn/regler";
+import { produkternasNamnval, provaNamn } from "@/lib/namn/val";
 import { checkStock, releaseStock, reserveStock, type StockLine } from "./hub/stock";
 import type { HubOrderStatusData } from "./hub/types";
-import { addEvent, type Bolag, getJob, getOrderView, listClubProducts, type JobView } from "./store";
+import { addEvent, type Bolag, designensBolag, getJob, getOrderView, listClubProducts, type JobView } from "./store";
 import { PRODUCER_OF, type ClubProduct, type JobStatus, type NewOrder, type Order, type OrderLine, type OrderStatus, type OrderView, type Producer, type ProductionJob } from "./types";
 
 export { producerKeyOk };
@@ -63,8 +66,8 @@ export const NewOrderSchema = z.object({
         clubProductId: z.string().trim().min(1).max(80),
         size: blankless(20),
         qty: z.number().int().min(1).max(100),
-        /** Stick on demand: namnet (och numret) på halsduken (lib/poc/personlig.ts). */
-        personlig: z.object({ namn: z.string().max(40), nummer: z.string().max(4).optional() }).optional(),
+        /** Namnet och numret på halsduken (lib/poc/personlig.ts) eller plagget (lib/namn); plagget kan ha bara ett av dem. */
+        personlig: z.object({ namn: z.string().max(40).optional(), nummer: z.string().max(4).optional() }).optional(),
       }),
     )
     .min(1)
@@ -106,16 +109,23 @@ export const jobFileUrl = (job: Pick<ProductionJob, "id" | "producer">, name: st
 
 type ParsedOrder = z.infer<typeof NewOrderSchema>;
 
-/** Radens namn och nummer som de jämförs: som de stickas, så att "ella" och " Ella" är samma namn. Null utan namn. */
-function namnetPa(p: { namn?: unknown; nummer?: unknown } | null | undefined): string | null {
+/**
+ * Radens namn och nummer som de jämförs: som de stickas eller trycks, så att "ella" och " Ella" är samma namn. Null
+ * utan namn. `skrivet`: plagget trycks med namnet som det skrevs, och då skiljer också stora och små bokstäver.
+ */
+function namnetPa(p: { namn?: unknown; nummer?: unknown } | null | undefined, skrivet = false): string | null {
   if (!p || (!String(p.namn ?? "").trim() && !String(p.nummer ?? "").trim())) return null;
-  const r = rensaPersonlig(p);
-  return "fel" in r ? [String(p.namn ?? "").trim(), String(p.nummer ?? "").trim()].join(" ").trim() : [r.namn, r.nummer].filter(Boolean).join(" ");
+  const r = skrivet ? null : rensaPersonlig(p);
+  if (r && !("fel" in r)) return personligText(r);
+  // Halsdukens regler är snävare än plaggens: ett namn på ett plagg jämförs som det trycks där.
+  const v = {} as never;
+  const plagg = rensaNamnNummer(p, { namn: v, nummer: v, somSkrivet: skrivet });
+  return plagg && !("fel" in plagg) ? personligText(plagg) : [String(p.namn ?? "").trim(), String(p.nummer ?? "").trim()].join(" ").trim();
 }
 
 /**
  * Beställningens fingeravtryck: samma butiksordernummer med ett annat innehåll är en annan order (409), inte ett nytt
- * försök. Namnet och numret på en halsduk räknas med. En rad utan namn räknas som förut, så att ordrarna från innan
+ * försök. Namnet och numret på en halsduk eller ett plagg räknas med. En rad utan namn räknas som förut, så att ordrarna från innan
  * namnen räknades känns igen (`utanNamn` ger det gamla avtrycket för en order som har dem).
  */
 function fingerprint(n: ParsedOrder, utanNamn = false) {
@@ -133,7 +143,7 @@ export const SHOP_KANAL = "intersport";
 
 /**
  * Ordern med butikens ordernummer i kanalen, om den finns. Annat innehåll än förra gången ger 409 – också när det bara
- * är namnet på en halsduk som skiljer: då står det vilket, så att butiken kan rätta ordern. Den gamla ordern
+ * är namnet eller numret på en halsduk eller ett plagg som skiljer: då står det vilket, så att butiken kan rätta ordern. Den gamla ordern
  * återkommer aldrig tyst med fel namn.
  */
 async function orderWithRef(ref: string, n: ParsedOrder, kanal: string): Promise<{ order: OrderView; token: string; existing: true } | null> {
@@ -142,12 +152,14 @@ async function orderWithRef(ref: string, n: ParsedOrder, kanal: string): Promise
   const order = (await getOrderView(r.id, null))!;
   const finns = { order, token: r.token, existing: true as const };
   // Namnen jämförs mot orderraderna först: en order från innan namnen räknades har samma avtryck som en utan namn.
-  const andrade = order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig) === namnetPa(order.lines[i].personlig) ? [] : [i])) : [];
+  const skrivet = (i: number) => Boolean(order.lines[i].personlig?.tryck?.some((t) => t.somSkrivet));
+  // Är kunduppgifterna borttagna finns inga namn kvar att jämföra med: då gäller avtrycket.
+  const andrade = !customerRemoved(order.customer) && order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig, skrivet(i)) === namnetPa(order.lines[i].personlig, skrivet(i)) ? [] : [i])) : [];
   const sammaUtanNamn = r.request_hash === fingerprint(n, true);
   if ((sammaUtanNamn || r.request_hash === fingerprint(n)) && !andrade.length) return finns;
   if (andrade.length && (sammaUtanNamn || sammaOvrigt(n, order))) {
-    const rader = andrade.map((i) => ({ path: `lines.${i}.personlig`, message: `Ordern har ${namnetPa(order.lines[i].personlig) ?? "inget namn"}, nu skickades ${namnetPa(n.lines[i].personlig) ?? "inget namn"}` }));
-    throw new PocError(`Order ${order.number} (${ref}) finns redan med ett annat namn på halsduken. Inget är ändrat. Avbryt den ordern och lägg en ny med ett nytt ordernummer.`, 409, rader);
+    const rader = andrade.map((i) => ({ path: `lines.${i}.personlig`, message: `Ordern har ${namnetPa(order.lines[i].personlig, skrivet(i)) ?? "inget namn"}, nu skickades ${namnetPa(n.lines[i].personlig, skrivet(i)) ?? "inget namn"}` }));
+    throw new PocError(`Order ${order.number} (${ref}) finns redan med ett annat ${andrade.every((i) => order.lines[i].kind === "halsduk") ? "namn på halsduken" : "namn eller nummer"}. Inget är ändrat. Avbryt den ordern och lägg en ny med ett nytt ordernummer.`, 409, rader);
   }
   throw new PocError(`Butikens ordernummer ${ref} finns redan, med ett annat innehåll. Använd ett nytt nummer för en ny order.`, 409);
 }
@@ -204,6 +216,7 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
   const tillatna = opts.kanal ? await kanalensProdukter(opts.kanal, [...products.keys()]) : null;
   const issues: { path: string; message: string }[] = [];
   const lines: OrderLine[] = [];
+  const namnval = await produkternasNamnval([...products.values()]);
   n.lines.forEach((l, i) => {
     const p = products.get(l.clubProductId);
     const path = `lines.${i}`;
@@ -220,7 +233,14 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
       if (!size) return issues.push({ path: `${path}.size`, message: `Välj en av storlekarna: ${sizes.join(", ")}` });
     }
     let personlig: OrderLine["personlig"];
-    if (l.personlig) {
+    if (l.personlig && p.kind === "plagg") {
+      // Namn och nummer på plagget: tomma fält är ett plagg utan namn. Trycket prövas nedan.
+      const val = namnval.get(p.id);
+      const r = rensaNamnNummer(l.personlig, val ?? {});
+      if (r && !val) return issues.push({ path: `${path}.personlig`, message: "Produkten går inte att personifiera" });
+      if (r && "fel" in r) return issues.push({ path: `${path}.personlig`, message: r.fel });
+      if (r) personlig = r;
+    } else if (l.personlig) {
       if (!kanPersonifieras(p)) return issues.push({ path: `${path}.personlig`, message: "Produkten går inte att personifiera" });
       const r = rensaPersonlig(l.personlig);
       if ("fel" in r) return issues.push({ path: `${path}.personlig`, message: r.fel });
@@ -232,10 +252,18 @@ export async function createOrder(input: NewOrder, opts: { allowUnpriced?: boole
   // Stick on demand: stickeriets kontroll för varje namn innan ordern tas emot, så att ingen stickfil behöver ritas om.
   for (const [i, l] of lines.entries()) {
     if (!l.personlig) continue;
-    const k = await kontrolleraPersonlig(products.get(l.clubProductId)!, l.personlig);
+    const produkt = products.get(l.clubProductId)!;
+    if (l.kind === "plagg") {
+      // Tryckets kontroll, och trycket som det ser ut nu: ändras tillvalet senare trycks ordern ändå som den lades.
+      const k = await provaNamn(produkt, l.personlig, await designensBolag(produkt.designId), namnval.get(produkt.id) ?? null);
+      if (k?.ok) l.personlig = k.personlig;
+      else if (k) issues.push({ path: `lines.${i}.personlig`, message: k.fel });
+      continue;
+    }
+    const k = await kontrolleraPersonlig(produkt, l.personlig);
     if (!k.ok) issues.push({ path: `lines.${i}.personlig`, message: k.fel });
   }
-  if (issues.length) throw new PocError("Namnet går inte att sticka", 400, issues);
+  if (issues.length) throw new PocError(lines.some((l, i) => l.kind === "halsduk" && issues.some((x) => x.path === `lines.${i}.personlig`)) ? "Namnet går inte att sticka" : "Namnet går inte att trycka", 400, issues);
   // En order hör till ett bolag: produkterna får inte komma från olika bolags designer.
   const bolagen = await query<{ company_id: string }>("SELECT DISTINCT company_id FROM designs WHERE id = ANY($1)", [[...new Set([...products.values()].map((p) => p.designId))]]);
   if (bolagen.length !== 1) throw new PocError("Ordern blandar produkter från olika bolag. Lägg en order per bolag.", 400);

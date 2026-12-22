@@ -572,6 +572,10 @@ curl -fsS -A "NextWave-drift/1.0" -X POST -H "x-api-key: $POC_RENSA_KEY" -H "con
 Svaret är `{ dryRun, months, orders, numbers, more, kept? }`: hur många ordrar som rensades (eller skulle rensas) och
 deras nummer. `?torr=1` eller `{"torr":true}` räknar bara.
 
+Samma körning tar bort lagens namn och nummer ur beställningarna (`lib/b2b/gallring.ts`), lika många månader efter att
+beställningen levererats eller avbrutits. Svaret har då `lagnamn`: antalet orderrader. Storlekarna, antalen och beloppen
+finns kvar.
+
 Det som tas bort ur ordern: namnet (ersätts med "Kunduppgifterna är borttagna"), e-post, telefon och adress. Samma
 uppgifter byts mot "[borttaget]" i tidslinjens texter, i orsaken till att ordern avbröts och i producenternas
 anteckningar, och spårningsnumren tas bort (de leder till adressen hos fraktbolaget). Producenternas kö läser kunden ur

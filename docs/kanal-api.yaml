@@ -100,7 +100,7 @@ paths:
                       clubProductId: { type: string, description: Produktens id i flödet }
                       size: { type: string }
                       qty: { type: integer, minimum: 1, maximum: 100 }
-                      personlig: { type: object, description: Namnet och numret på en halsduk, properties: { namn: { type: string }, nummer: { type: string } } }
+                      personlig: { type: object, description: "Namnet och numret på en halsduk eller ett plagg som har det (`personalization` i flödet). Ett plagg kan ha bara ett av dem", properties: { namn: { type: string }, nummer: { type: string } } }
       responses:
         "201": { description: "Ordern är mottagen: `order` och `statusUrl`, kundens statussida" }
         "200": { description: Samma order fanns redan }
@@ -141,6 +141,19 @@ paths:
         "400": { description: "Namnet går inte att sticka: `error` säger varför" }
         "404": { description: Produkten finns inte i kanalen }
         "429": { description: Vänta så länge som `Retry-After` säger }
+  /api/v1/namn/bild:
+    get:
+      summary: Förhandsbilden av ett plagg med namn och nummer
+      description: Utan namn och nummer visas ett exempel.
+      parameters:
+        - { name: cp, in: query, required: true, description: Produktens id i flödet, schema: { type: string } }
+        - { name: namn, in: query, schema: { type: string, maxLength: 20 } }
+        - { name: nummer, in: query, schema: { type: string, pattern: "^[0-9]{1,2}$" } }
+      responses:
+        "200": { description: Bilden, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "400": { description: "Namnet går inte att trycka: `error` säger varför" }
+        "404": { description: Produkten finns inte i kanalen eller har inget namn eller nummer }
+        "429": { description: Vänta så länge som `Retry-After` säger }
 components:
   securitySchemes:
     nyckel: { type: apiKey, in: header, name: x-api-key }
@@ -164,4 +177,5 @@ components:
         variants: { type: array, items: { type: object, properties: { sku: { type: string }, size: { type: [string, "null"] }, barcode: { type: [string, "null"] } } } }
         images: { type: array, items: { type: string, format: uri } }
         personalizable: { type: boolean }
-        updatedAt: { type: string, format: date-time }
+        personalization: { type: object, description: Vad som går att fylla i. Saknas när produkten inte går att beställa med namn, properties: { name: { type: boolean }, number: { type: boolean } } }
+        updatedAt: { type: string, format: date-time, description: "Ändras också när tillvalet namn och nummer slås på, av eller ändras" }

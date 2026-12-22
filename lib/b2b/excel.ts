@@ -8,10 +8,10 @@ import { B2B_STATUS_NAMN, type B2bOrder, KANAL_NAMN, MOMS } from "./order";
  */
 const MORK = "FF1D1D1F";
 const KR = '#,##0.00 "kr"';
-type Kolumn<T> = { rubrik: string; bredd: number; format?: string; pris?: boolean; varde: (r: T) => ExcelJS.CellValue };
+type Kolumn<T> = { rubrik: string; bredd: number; format?: string; pris?: boolean; /** Bara när någon rad har namn eller nummer. */ namn?: boolean; varde: (r: T) => ExcelJS.CellValue };
 
 function flik<T>(bok: ExcelJS.Workbook, namn: string, kolumner: Kolumn<T>[], rader: T[], priser: boolean) {
-  const kol = kolumner.filter((k) => priser || !k.pris);
+  const kol = kolumner.filter((k) => (priser || !k.pris) && (!k.namn || rader.some((r) => k.varde(r) !== null)));
   const ark = bok.addWorksheet(namn, { views: [{ state: "frozen", ySplit: 1, xSplit: 0 }] });
   ark.columns = kol.map((k) => ({ header: k.rubrik, width: k.bredd, style: k.format ? { numFmt: k.format } : {} }));
   const r = ark.getRow(1);
@@ -38,6 +38,8 @@ const RADER: Kolumn<Orderrad>[] = [
   { rubrik: "Färgkod", bredd: 10, varde: ({ r }) => r.plagg.farg?.kod ?? null },
   { rubrik: "Storlek", bredd: 10, varde: ({ r }) => r.size },
   { rubrik: "Antal", bredd: 8, varde: ({ r }) => r.qty },
+  { rubrik: "Namn", bredd: 20, namn: true, varde: ({ r }) => r.personlig?.namn || null },
+  { rubrik: "Nummer", bredd: 9, namn: true, varde: ({ r }) => r.personlig?.nummer ?? null },
   { rubrik: "Restnoteras", bredd: 12, varde: ({ r }) => r.saknas || null },
   { rubrik: "À-pris exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => r.pris },
   { rubrik: "Summa exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => (r.pris === null ? null : Math.round(r.pris * r.qty * 100) / 100) },

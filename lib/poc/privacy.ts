@@ -1,3 +1,4 @@
+import { gallraLagnamn } from "@/lib/b2b/gallring";
 import { envInt } from "@/lib/demoLimit";
 import { keyOk } from "./auth";
 import { query, tx, type Db } from "./db";
@@ -5,7 +6,7 @@ import type { Customer } from "./types";
 
 /**
  * Kundens personuppgifter i ordrarna tas bort när de inte behövs längre: namn, e-post, telefon och adress i
- * `orders.customer`. Ordern, raderna, beloppen och klubben finns kvar för statistiken (Crafts bokföring sker i deras
+ * `orders.customer`, och namnen på raderna (`order_lines.personlig`). Ordern, raderna, beloppen och klubben finns kvar för statistiken (Crafts bokföring sker i deras
  * eget affärssystem). Samma uppgifter tas bort ur det som kan ha fått en kopia: tidslinjens texter, orsaken till att
  * ordern avbröts, producenternas anteckningar och spårningsnumren (som hos fraktbolaget leder till adressen).
  * Producenternas kö läser kunden ur ordern, så den visar inte heller något efteråt.
@@ -168,6 +169,8 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
   const removed: RemovedCustomer = { name: REMOVED_NAME, email: "", removedAt: new Date().toISOString(), removedBy: by };
   // updated_at lämnas: den visar när ordern senast ändrades i flödet.
   await query("UPDATE orders SET customer = $2, cancel_reason = $3 WHERE id = $1", [o.id, JSON.stringify(removed), o.cancel_reason == null ? null : scrub(o.cancel_reason, re)], db);
+  // Namnet på halsduken eller plagget är också en personuppgift.
+  await query("UPDATE order_lines SET personlig = NULL WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db);
   await query("INSERT INTO order_events (order_id, actor, text) VALUES ($1, 'plattform', $2)", [o.id, WHY[by](months)], db);
   return true;
 }
@@ -181,6 +184,8 @@ export type PurgeResult = {
   numbers: string[];
   /** Fler väntar: de tas nästa gång. */
   more: boolean;
+  /** Rader i lagens beställningar vars namn och nummer togs bort (lib/b2b/gallring.ts); saknas när det inte är några. */
+  lagnamn?: number;
   /** På begäran: kundens pågående ordrar, som rensas först när de är skickade eller avbrutna. */
   kept?: { number: string; status: string }[];
 };
@@ -192,11 +197,13 @@ export type PurgeResult = {
 export async function purgeExpired(opts: { dryRun?: boolean; months?: number; limit?: number; bolag?: string | null } = {}): Promise<PurgeResult> {
   const months = Math.max(1, Math.floor(opts.months ?? retentionMonths()));
   const { list, more } = await dueOrders(months, Math.min(Math.max(opts.limit ?? BATCH, 1), BATCH), opts.bolag ?? null);
-  if (opts.dryRun) return { dryRun: true, months, orders: list.length, numbers: list.map((o) => o.number), more };
+  const lagnamn = await gallraLagnamn(months, opts.bolag ?? null, opts.dryRun);
+  const lag = lagnamn ? { lagnamn } : {};
+  if (opts.dryRun) return { dryRun: true, months, orders: list.length, numbers: list.map((o) => o.number), more, ...lag };
   const done: string[] = [];
   for (const o of list) if (await tx((db) => removeFromOrder(db, o.id, "tid", months, false))) done.push(o.number);
   if (done.length) console.info(`poc/privacy: kunduppgifterna borttagna ur ${done.length} ordrar (${months} månader)`);
-  return { dryRun: false, months, orders: done.length, numbers: done, more };
+  return { dryRun: false, months, orders: done.length, numbers: done, more, ...lag };
 }
 
 /**

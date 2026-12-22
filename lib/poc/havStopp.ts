@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { readSpec } from "./build";
+import { beskedOk } from "@/lib/nwg/val";
+import { type GarmentSpec, readSpec } from "./build";
 import type { ClubProductDraft } from "./store";
 
 /**
@@ -29,4 +30,12 @@ export function havStopp<T extends ClubProductDraft>(utkast: T[], hav: HavStopp,
     return { ...d, spec: { ...s, review: { ...s.review, havd: { av, at, motivering: hav.motivering } } } };
   });
   return { utkast: ut, havda };
+}
+
+/** Ett stopp som en person hävt gäller plagget, färgen och ytan: är de desamma när produkten görs om följer hävningen med. En egen produkt stoppas för klubbens motiv, så där ska skälet också vara detsamma. */
+export function medHavning<T extends ClubProductDraft>(nytt: T, da: GarmentSpec | null): T {
+  const s = readSpec(nytt.spec);
+  if (!da?.review?.havd || s?.kind !== "plagg" || !s.review || beskedOk(s.review.besked) || s.review.regel) return nytt;
+  const samma = s.product.sku === da.product.sku && s.product.garment === da.product.garment && s.print.zone === da.print.zone && (!s.review.egen || s.review.skal === da.review.skal);
+  return samma ? { ...nytt, spec: { ...s, review: { ...s.review, havd: da.review.havd } } } : nytt;
 }

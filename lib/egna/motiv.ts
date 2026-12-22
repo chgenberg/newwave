@@ -153,6 +153,12 @@ async function anpassa(v: Tryckval, k: Kallor, fin: boolean): Promise<Anpassad |
   return { bild, matt, m, form, lapp, anpassat, ...(stopp ? { stopp } : {}) };
 }
 
+/** Det som designen ritas mot i ytan, och hur bred den blir: till redigeringen av tryckets delar (lib/delar/tryck.ts). */
+export async function motivetsRam(v: Tryckval, k: Kallor): Promise<{ botten: string; liten: boolean; breddMm: number } | null> {
+  const a = await anpassa(v, k, false);
+  return typeof a === "string" ? null : { botten: v.regel.enfargat ? "#FFFFFF" : (a.lapp?.botten ?? v.botten), liten: a.bild.liten, breddMm: a.matt.breddMm };
+}
+
 /** Bildpunkter per millimeter i rutnätet: fler för en fin gräns, färre för ett stort motiv. */
 const upplosning = (breddMm: number, regel: Regel, fin: boolean) => Math.min((fin ? 1500 : 900) / breddMm, Math.max(fin ? 10 : 6, (fin ? 6 : 4) / Math.max(0.1, regel.minLinjeMm)));
 

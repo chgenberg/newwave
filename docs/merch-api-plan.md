@@ -212,7 +212,7 @@ Kontrollen läser alltså våra PDF:er och hittar filerna på deras filnamn. Den
 | Ta bort en produkt | `active: false` | Det finns inget sätt att radera |
 | En ny produkt | `"active": false` i uppladdningen | Allt nytt laddas upp avstängt och slås på för sig |
 | Produkten i New Waves katalog | `styleId` = produktnumret + `configId` | Sparas per stil (`style_id`, `config_id`) och används i avstämningen |
-| Namn och nummer | `addons` | Senare |
+| Namn och nummer | `addons` | Byggt hos oss, inte i JSON:en: se avsnittet Namn och nummer |
 
 ## 4. Läget i koden
 
@@ -400,8 +400,23 @@ Mössor är inte med i New Waves första version. Broderat (kepsen) har ingen te
 
 - Flera tryck på ett plagg (bröst och rygg, eller bröst och ärm): en rad per tryck och en placeringsbild som visar
   alla.
-- Namn och nummer som `addons`.
+- Namn och nummer som `addons`, enligt avsnittet nedan.
 - `docs/poc-flode.md` och `docs/drift.md` skrivs om. Hubbens variabler och scheman utgår.
+
+### Namn och nummer
+
+Hos oss är namn och nummer ett tillval per design, plagg och klubb (`lib/namn`): plats, typsnitt, storlek och färg, med
+samma mått, hinder och kontrast som annat tryck. Tillvalet är av tills någon slår på det.
+
+- Varje person i en order får en egen tryckfil i PDF med vektorer, och ordern ett blad med vem som får vad.
+- Tillvalet ligger i en egen tabell (`namn_nummer_val`), inte i produktens underlag. Stilarnas JSON, filer och avtryck
+  är därför desamma med och utan tillval, och inget laddas upp på nytt.
+- `addons` är bara känt till namnet: vi har sett fältet i katalogens svar, men inte vad det innehåller. JSON:en har
+  därför inget `addons`. När formen är känd läggs den till i `lib/nwg/mappning.ts`, från `produktensNamnval` i `lib/namn/val.ts`,
+  och följer samma spärr som allt annat som skickas (`NWG_SEND`).
+
+Det här behövs från New Wave: ett exempel på `data.addons`, var kundens namn och nummer kommer i deras order, vad
+tillvalet kostar, och hur stort ett tryck på ryggen får vara. Vi räknar med högst 26 × 30 cm.
 
 ## 6. Frågorna till Robin
 

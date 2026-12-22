@@ -127,7 +127,7 @@ function Innehall({ produkt, tryck, onSparad }: { produkt: ShopProductView; tryc
   );
 }
 
-function Reglage({ etikett, min, max, steg, varde, visa, onVal }: { etikett: string; min: number; max: number; steg: number; varde: number; visa: string; onVal: (v: number) => void }) {
+export function Reglage({ etikett, min, max, steg, varde, visa, onVal }: { etikett: string; min: number; max: number; steg: number; varde: number; visa: string; onVal: (v: number) => void }) {
   const id = useId();
   return (
     <div className="m-falt">

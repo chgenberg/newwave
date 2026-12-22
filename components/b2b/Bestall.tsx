@@ -11,6 +11,7 @@ import { perKollektion, sok } from "@/components/newwave/mall/grupper";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { sparaBestallning } from "./actions";
+import { Laglista, type Lagrad } from "./Laglista";
 
 const MOMS = 0.25;
 const nyckel = (id: string, size: string) => `${id}\n${size}`;
@@ -56,7 +57,19 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
   const router = useRouter();
   const sokvag = usePathname();
   const parametrar = useSearchParams();
-  const [antal, setAntal] = useState<Record<string, number>>(() => Object.fromEntries((utkast?.rader ?? []).map((r) => [nyckel(r.clubProductId, r.size ?? "One size"), r.qty])));
+  const [utanNamn, setAntal] = useState<Record<string, number>>(() => Object.fromEntries((utkast?.rader ?? []).filter((r) => !r.personlig).map((r) => [nyckel(r.clubProductId, r.size ?? "One size"), r.qty])));
+  /** Plaggen med namn och nummer, en rad per person, per produkt. */
+  const [lag, setLag] = useState<Record<string, Lagrad[]>>(() => {
+    const ut: Record<string, Lagrad[]> = {};
+    for (const r of utkast?.rader ?? []) if (r.personlig) (ut[r.clubProductId] ??= []).push({ size: r.size ?? "One size", namn: r.personlig.namn, nummer: r.personlig.nummer ?? "", qty: r.qty });
+    return ut;
+  });
+  /** Alla plagg per storlek, med och utan namn: det som räknas mot lagret, priset och minsta antal. */
+  const antal = useMemo(() => {
+    const ut = { ...utanNamn };
+    for (const [id, l] of Object.entries(lag)) for (const r of l) ut[nyckel(id, r.size)] = (ut[nyckel(id, r.size)] ?? 0) + r.qty;
+    return ut;
+  }, [utanNamn, lag]);
   const [leverans, setLeverans] = useState<Partial<Leverans>>(utkast?.leverans ?? {});
   const [referens, setReferens] = useState(utkast?.referens ?? "");
   const [notering, setNotering] = useState(utkast?.notering ?? "");
@@ -92,13 +105,15 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
   const forsta = sortiment[0]?.designId;
   const arOppen = (id: string) => (q.trim() || baraValda ? true : (oppna[id] ?? (id === forsta || sam.valda.some((x) => x.p.designId === id))));
 
-  const rader = () =>
-    Object.entries(antal)
+  const rader = () => [
+    ...Object.entries(utanNamn)
       .filter(([, q]) => q > 0)
       .map(([k, qty]) => {
         const [clubProductId, size] = k.split("\n");
         return { clubProductId, size, qty };
-      });
+      }),
+    ...Object.entries(lag).flatMap(([clubProductId, l]) => l.map((r) => ({ clubProductId, size: r.size, qty: r.qty, ...(r.namn ? { namn: r.namn } : {}), ...(r.nummer ? { nummer: r.nummer } : {}) }))),
+  ];
 
   const bytKund = (id: string) => {
     const q = new URLSearchParams(parametrar);
@@ -151,7 +166,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
                 <GruppKort key={g.id} namn={g.namn} antal={`${g.rader.length} ${g.rader.length === 1 ? "produkt" : "produkter"}`} slut={valda ? <span className="m-antal">{valda} st</span> : null} oppen={arOppen(g.id)} onVaxla={() => setOppna((o) => ({ ...o, [g.id]: !arOppen(g.id) }))}>
                   <ul>
                     {g.rader.map((p) => (
-                      <Produkt key={p.clubProductId} p={p} priser={priser} antal={antal} styck={styck.get(p.clubProductId) ?? 0} oppen={oppna[p.clubProductId] ?? false} onVaxla={() => setOppna((o) => ({ ...o, [p.clubProductId]: !o[p.clubProductId] }))} onAntal={(k, n) => setAntal((x) => ({ ...x, [k]: n }))} />
+                      <Produkt key={p.clubProductId} p={p} priser={priser} antal={utanNamn} lag={p.personlig ? <Laglista clubId={klubb.id} sida={sida} p={p} rader={lag[p.clubProductId] ?? []} onSpara={(r) => setLag((l) => ({ ...l, [p.clubProductId]: r }))} /> : null} styck={styck.get(p.clubProductId) ?? 0} oppen={oppna[p.clubProductId] ?? false} onVaxla={() => setOppna((o) => ({ ...o, [p.clubProductId]: !o[p.clubProductId] }))} onAntal={(k, n) => setAntal((x) => ({ ...x, [k]: n }))} />
                     ))}
                   </ul>
                 </GruppKort>
@@ -299,7 +314,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
 }
 
 /** En produkt: raden med priset och antalet, och storlekarna när den är öppen. */
-function Produkt({ p, priser, antal, styck, oppen, onVaxla, onAntal }: { p: SortimentRad; priser: boolean; antal: Record<string, number>; styck: number; oppen: boolean; onVaxla: () => void; onAntal: (nyckel: string, n: number) => void }) {
+function Produkt({ p, priser, antal, lag, styck, oppen, onVaxla, onAntal }: { p: SortimentRad; priser: boolean; antal: Record<string, number>; /** Knappen för namn och nummer, på plagg som har det. */ lag?: React.ReactNode; styck: number; oppen: boolean; onVaxla: () => void; onAntal: (nyckel: string, n: number) => void }) {
   const under = styck > 0 && styck < p.minQty;
   const slut = p.storlekar.length > 0 && p.storlekar.every((s) => s.state === "slut");
   return (
@@ -344,6 +359,7 @@ function Produkt({ p, priser, antal, styck, oppen, onVaxla, onAntal }: { p: Sort
               </label>
             );
           })}
+          {lag ? <div className="w-full pt-1">{lag}</div> : null}
         </div>
       ) : null}
     </li>

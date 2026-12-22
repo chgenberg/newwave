@@ -33,8 +33,8 @@ export type HubOrderLine = {
   design: { id: string; name: string; variant?: string };
   /** Bolagets egen produkt (lib/egna): artikelnumret finns inte i New Waves sortiment. */
   ownProduct?: true;
-  /** Stick on demand: namnet och numret som stickas (stickfilen i `files` har dem redan). */
-  personalization?: { name: string; number?: string };
+  /** Namnet och numret som stickas på halsduken eller trycks på plagget (filerna i `files` har dem redan). Ett plagg kan ha bara ett nummer. */
+  personalization?: { name?: string; number?: string };
   /** Produktionsfilerna som tidsbegränsade länkar som hubben eller producenten kan hämta. Tom i det simulerade läget. */
   files: HubFile[];
 };

@@ -27,6 +27,9 @@ import type { CatalogProduct } from "@/lib/poc/types";
 import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
+import { NamnNummer } from "./NamnNummer";
+import { TryckDelar } from "./TryckDelar";
+import { type VersionBytt, Versioner } from "./Versioner";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
 
 /**
@@ -65,7 +68,7 @@ export type PrintZoneOption = {
 };
 type Ytfoto = { url: string; vy: "fram" | "bak" | "vanster" | "hoger" | "sida"; x: number; y: number; w: number; h: number };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean } };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean; marke?: boolean }; /** Det ändrade trycket går inte att tillverka på plagget: det rättas i Ändra trycket. */ tryckdel?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -217,6 +220,7 @@ function reviewText(r: Review, color?: string): string {
   if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}${forenklad(r) ? " Titta på bilden innan produkten skapas." : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
+  if (r.tryckdel) return `${r.skal ?? "Trycket går inte att tillverka."} Produkten skapas inte.`;
   // En egen produkt prövas mot teknikens regler, inte mot plaggets färg.
   if (r.egen) return `Stoppad: ${r.skal ?? "motivet går inte att tillverka."} Produkten skapas inte – välj en annan yta eller design.`;
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
@@ -327,11 +331,14 @@ function SeasonBanner({ season }: { season: PresetSeason }) {
  * Tre punkter vid en sparad design: rutan med versionerna, AI:n, händelserna och uppgifterna, och – för en design som
  * finns i klubbarnas shoppar – knappen som tar bort den ur alla (frågan före ställs av `onTaBort`).
  */
-function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, onNyVersion }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void; design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
+function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, onBytt }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void; design: SavedDesign; templates: TemplateOption[]; onBytt: (b: VersionBytt) => void }) {
   const far = useFar();
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
-      <Versioner design={design} templates={templates} onNyVersion={onNyVersion} />
+      <Versioner design={design} templates={templates} onBytt={onBytt} />
+      <div className="mb-8">
+        <NamnNummer designId={design.id} />
+      </div>
       <Handelser designId={design.id} />
       <dl className="m-uppgifter mb-6">
         <div>
@@ -348,106 +355,6 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
         <Radera omfang={{ typ: "design", designId: design.id }} etikett="Radera designen" onKlar={(p) => p.design && window.location.reload()} />
       </div>
     </Ruta>
-  );
-}
-
-type Version = { id: string; name: string; version: number; createdAt: string; publicerade: number; klubbar: number };
-type Ersatt = { omjusteras?: number; publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
-
-/**
- * Designens versioner (krav 4.4): kedjan med varje versions klubbar och produkter, och en ny version – ett annat
- * wordmark eller namn – som kan ersätta den förra i shopparna direkt. Bildgranskaren ser varje ny produkt.
- */
-function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
-  const [kedja, setKedja] = useState<Version[] | null>(null);
-  const [mall, setMall] = useState(design.template ?? "");
-  const [namn, setNamn] = useState(design.name);
-  const far = useFar();
-  const [ersattVal, setErsatt] = useState(true);
-  const ersatt = !far.hinder.shoppar && ersattVal;
-  const [busy, setBusy] = useState(false);
-  const [besked, setBesked] = useState<{ ok?: string; fel?: string } | null>(null);
-  useEffect(() => {
-    let av = false;
-    void fetch(`/api/v1/craft/designs/${design.id}/version`)
-      .then((r) => (r.ok ? r.json() : { versioner: [] }))
-      .then((j: { versioner?: Version[] }) => !av && setKedja(j.versioner ?? []));
-    return () => {
-      av = true;
-    };
-  }, [design.id]);
-  const skapa = async () => {
-    setBusy(true);
-    setBesked(null);
-    try {
-      const r = await post<{ design: { id: string; name: string; source: { type: "ordmall" | "fil"; template?: string }; createdAt: string }; ersatt?: Ersatt }>(`/api/v1/craft/designs/${design.id}/version`, {
-        name: namn.trim() || undefined,
-        template: design.type === "ordmall" && mall && mall !== design.template ? mall : undefined,
-        ersatt,
-      });
-      const ny: SavedDesign = { id: r.design.id, name: r.design.name, type: r.design.source.type, template: r.design.source.template, art: design.art, createdAt: r.design.createdAt, published: r.ersatt?.publicerade ?? 0, clubs: r.ersatt?.klubbar ?? 0 };
-      onNyVersion(ny);
-      setKedja((k) => [...(k ?? []), { id: ny.id, name: ny.name, version: (k?.at(-1)?.version ?? 1) + 1, createdAt: ny.createdAt, publicerade: ny.published ?? 0, klubbar: ny.clubs ?? 0 }]);
-      setBesked({
-        ok: r.ersatt
-          ? `${fmtN(r.ersatt.publicerade)} produkter i ${fmtN(r.ersatt.klubbar)} klubbar har bytts${r.ersatt.stoppadeAntal ? `; ${fmtN(r.ersatt.stoppadeAntal)} stoppades av bildgranskaren och står kvar i den förra versionen` : ""}${r.ersatt.omjusteras ? `; ${fmtN(r.ersatt.omjusteras)} justerade tryck fick inte plats och ligger på standardplatsen` : ""}.`
-          : "Den nya versionen är sparad.",
-      });
-    } catch (e) {
-      setBesked({ fel: e instanceof Error ? e.message : "Det gick inte att göra en ny version." });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="mb-8 grid gap-4">
-      <p className="m-oga-utan">Versioner</p>
-      {kedja?.length ? (
-        <ul className="m-kort m-lista">
-          {kedja.map((v) => (
-            <li key={v.id} className="m-rad min-h-[52px] grid-cols-[44px_minmax(0,1fr)_auto]" aria-current={v.id === design.id ? "true" : undefined}>
-              <span className="m-marke">v{v.version}</span>
-              <span className="truncate font-semibold">{v.name}</span>
-              <span className="m-dam">{v.publicerade ? `${fmtN(v.klubbar)} klubbar` : "Inte i shopparna"}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="m-falt">
-          <label htmlFor={`ver-namn-${design.id}`}>Namn</label>
-          <input id={`ver-namn-${design.id}`} value={namn} onChange={(e) => setNamn(e.target.value)} maxLength={60} />
-        </div>
-        {design.type === "ordmall" ? (
-          <div className="m-falt">
-            <label htmlFor={`ver-mall-${design.id}`}>Wordmark</label>
-            <select id={`ver-mall-${design.id}`} value={mall} onChange={(e) => setMall(e.target.value)}>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-      </div>
-      <label className={!far.hinder.shoppar ? "flex items-center justify-between gap-3" : "hidden"}>
-        <span className="text-[14px] font-semibold">Ersätt i shopparna</span>
-        <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
-      </label>
-      <button type="button" className="m-knapp m-bred" disabled={busy} onClick={skapa}>
-        {busy ? "Gör en ny version…" : "Ny version"}
-      </button>
-      {besked?.fel ? (
-        <p role="alert" className="m-fel">
-          {besked.fel}
-        </p>
-      ) : besked?.ok ? (
-        <p role="status" className="m-dam">
-          {besked.ok}
-        </p>
-      ) : null}
-    </div>
   );
 }
 
@@ -640,6 +547,8 @@ export function CollectionBuilder({
   const [seen, setSeen] = useState<StegId[]>([]);
   /** Produkten som visas stor, med foto och 3D. */
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
+  /** Plagget vars tryck ändras del för del (./TryckDelar.tsx). */
+  const [tryck, setTryck] = useState<PreviewItem | null>(null);
   /** Höjs för att fråga bildgranskaren igen när ett besked saknades. */
   const [again, setAgain] = useState(0);
   // Bildgranskarens stopp kan hävas av en person med en motivering (leverantörssvaret 2.2, 5.5.3); det loggas.
@@ -908,7 +817,7 @@ export function CollectionBuilder({
         }
         job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)) };
       }
-      if (!job.published) throw new Error(job.stopped ? "Inget skapades: bildgranskaren stoppade tryckets yta på alla produkter. Välj en annan färg eller yta i steg 2." : "Inget skapades.");
+      if (!job.published) throw new Error(job.stopped ? "Inget skapades: alla produkter stoppades. Se varför i förhandsvisningen." : "Inget skapades.");
       // Steg 6: det som skapats, klubb för klubb – fotografier, produkterna i 3D, story, affisch och texter.
       const ids = job.groups.flatMap((x) => (x.designId ? [x.designId] : []));
       setRun(null);
@@ -1028,7 +937,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1291,7 +1200,18 @@ export function CollectionBuilder({
                           onTaBort={() => removeEverywhere(saved)}
                           design={saved}
                           templates={templates}
-                          onNyVersion={(ny) => setDesigns((list) => [ny, ...list.map((x) => (x.id === saved.id && ny.published ? { ...x, published: Math.max(0, (x.published ?? 0) - (ny.published ?? 0)) } : x))])}
+                          onBytt={(b) =>
+                            setDesigns((list) => [
+                              ...(b.ny ? [b.ny] : []),
+                              ...list.map((x) =>
+                                x.id === saved.id
+                                  ? { ...x, published: Math.max(0, (x.published ?? 0) - b.borttagna), clubs: b.klubbarKvar }
+                                  : x.id === b.id
+                                    ? { ...x, published: (x.published ?? 0) + b.publicerade, clubs: (x.clubs ?? 0) + b.klubbar }
+                                    : x,
+                              ),
+                            ])
+                          }
                         />
                       ) : null}
                       <button type="button" onClick={() => toggleChosen(c)} aria-label={`Ta bort ${c.name} ur valet`} className="m-rund m-kryss">
@@ -1896,7 +1816,7 @@ export function CollectionBuilder({
                 )}
                 {view.review ? (
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
-                    <span className="font-bold text-[var(--m-ink)]">{view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
+                    <span className="font-bold text-[var(--m-ink)]">{view.review.tryckdel ? "Trycket:" : view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
                 ) : null}
                 {view.mockupUrl && view.review?.egen && (forenklad(view.review) || view.review.besked === "stoppad") ? (
@@ -1908,10 +1828,43 @@ export function CollectionBuilder({
                     <figcaption className="m-dam">Motivet i produktionsfilen</figcaption>
                   </figure>
                 ) : null}
+                {view.kind === "plagg" && far.redigera && chosenBy.has(assigned[view.clubId]) && !view.review?.egen?.marke ? (
+                  <button
+                    type="button"
+                    className="m-knapp-tyst m-bred mt-5"
+                    onClick={() => {
+                      setTryck(view);
+                      setView(null);
+                    }}
+                    data-andra-tryck
+                  >
+                    Ändra trycket
+                  </button>
+                ) : null}
               </div>
             </>,
             document.body,
           )
+        : null}
+      {tryck
+        ? (() => {
+            const c = chosenBy.get(assigned[tryck.clubId]);
+            if (!c) return null;
+            return (
+              <TryckDelar
+                key={`${c.key} ${tryck.clubId} ${tryck.sku} ${tryck.variant}`}
+                design={{ designId: c.designId, template: c.template, name: c.name }}
+                plagget={{ klubb: tryck.clubId, sku: tryck.sku, variant: tryck.variant, colors: chosenColors, zones: chosenZones, variants: variantPayload([tryck.clubId]), ...(typsnitt && medTypsnitt.length ? { klubbensTypsnitt: true } : {}) }}
+                klubbar={previewClubs.filter((id) => assigned[id] === c.key)}
+                onStang={() => setTryck(null)}
+                onDesign={(d) => {
+                  setDesigns((l) => [d, ...l]);
+                  setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, designId: d.id } : x)));
+                }}
+                onSparad={() => setAgain((n) => n + 1)}
+              />
+            );
+          })()
         : null}
     </div>
   );

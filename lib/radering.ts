@@ -169,6 +169,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query("DELETE FROM kanal_status WHERE club_product_id = ANY($1)", [fria], db);
       await query("DELETE FROM club_products WHERE id = ANY($1)", [fria], db);
     }
+    // Klubbens egna inställningar av designerna: namn och nummer, och tryckets delar.
+    if (o.typ === "klubb") for (const t of ["namn_nummer_val", "tryckdelar"]) await query(`DELETE FROM ${t} WHERE company_id = $1 AND club_id = $2`, [bolag, o.clubId], db);
     if (o.typ === "design" && plan.design) {
       await query("UPDATE designs SET parent_id = NULL WHERE parent_id = $1", [o.designId], db);
       await query("DELETE FROM designs WHERE id = $1 AND company_id = $2", [o.designId, bolag], db);

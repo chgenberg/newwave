@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { loginPath, producerRequestOk } from "@/components/poc/producer/access";
 import { addressLines, isCancelled, queueJob } from "@/components/poc/producer/data";
+import { personligText } from "@/lib/namn/regler";
 import { isProducer, PRODUCER_NAME } from "@/lib/poc/orders";
 
 type Ctx = { params: Promise<{ producer: string; jobId: string }> };
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
   const c = job.customer;
   const [name, ...address] = addressLines(job);
   const shipping = job.order.shipping?.label ?? "";
-  const contents = job.lines.map((l) => `<li><b>${l.qty} ×</b> ${esc(l.title)}${l.size ? ` · ${esc(l.size)}` : ""}</li>`).join("");
+  const contents = job.lines.map((l) => `<li><b>${l.qty} ×</b> ${esc(l.title)}${l.size ? ` · ${esc(l.size)}` : ""}${l.personlig ? ` · <b>${esc(personligText(l.personlig))}</b>` : ""}</li>`).join("");
   const meta: [string, string][] = [
     ["Order", job.orderNumber],
     ...(job.order.erpRef ? ([["Crafts order", job.order.erpRef]] as [string, string][]) : []),

@@ -6,9 +6,11 @@ import JSZip from "jszip";
 import { lasFoto } from "@/lib/egna/foto";
 import { egnaFor, kategorierFor, reglerFor } from "@/lib/egna/lager";
 import { korningensBild } from "@/lib/bildmallar/korning";
+import { gallande } from "@/lib/delar/lagring";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
 import { aiSomCsv } from "@/lib/historik/csv";
 import { designAi } from "@/lib/historik/designAi";
+import { designensNamnval } from "@/lib/namn/val";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { bolagetsWordmarks } from "@/lib/newwave/wordmark/store";
 import { vektormarke } from "@/lib/nwg/filer";
@@ -395,16 +397,18 @@ async function registret(bolag: string): Promise<Fil[]> {
 async function designfiler(id: string, bolag: string): Promise<Fil[]> {
   const design = await getDesign(id, bolag);
   if (!design) return [];
-  const [kedja, handelser, material, bild, anvandning] = await Promise.all([
+  const [kedja, handelser, material, bild, anvandning, delar, namnval] = await Promise.all([
     versionskedja(id, bolag).catch(() => []),
     designHandelser(id, bolag, 100_000),
     query<Record<string, unknown>>("SELECT club_id, club_name, season, shop_url, texts, mail, status, sent_at FROM poc_content_drafts WHERE design_id = $1 ORDER BY club_id", [id]).catch(() => []),
     designArt(design).catch(() => null),
     designAi(id, bolag),
+    gallande(id),
+    designensNamnval(id),
   ]);
   const mapp = `designer/${slug(design.name)}-${design.id.slice(-6)}`;
   return [
-    json(`${mapp}/design.json`, { id: design.id, namn: design.name, kalla: { ...design.source, ...("artUrl" in design.source ? { artUrl: bild ? "motiv.png" : null } : {}) }, skapad: design.createdAt, versioner: kedja }),
+    json(`${mapp}/design.json`, { id: design.id, namn: design.name, kalla: { ...design.source, ...("artUrl" in design.source ? { artUrl: bild ? "motiv.png" : null } : {}) }, skapad: design.createdAt, versioner: kedja, ...(delar.length ? { tryckdelar: delar } : {}), ...(namnval.length ? { namnOchNummer: namnval } : {}) }),
     ...(bild ? [{ namn: `${mapp}/motiv.${bild[0] === 0x89 ? "png" : bild[0] === 0xff ? "jpg" : "svg"}`, data: bild }] : []),
     text(`${mapp}/handelser.csv`, somCsv(handelser)),
     text(`${mapp}/ai-anvandning.csv`, aiSomCsv(anvandning?.rader ?? [])),

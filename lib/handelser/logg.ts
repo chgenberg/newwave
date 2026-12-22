@@ -22,6 +22,8 @@ export const HANDELSER = {
   tillbaka: "Tillbaka i shopparna",
   produkt_andrad: "Produkten ändrad",
   tryck_justerat: "Trycket justerat",
+  tryckdelar: "Tryckets delar ändrade",
+  namn_nummer: "Namn och nummer ändrat",
   ai_bild: "AI-bild gjord",
   ai_bild_beskuren: "AI-bild beskuren",
   ai_bild_borttagen: "AI-bild borttagen",

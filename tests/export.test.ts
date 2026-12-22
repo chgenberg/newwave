@@ -7,6 +7,8 @@ import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import JSZip from "jszip";
 import { exportDel, exporten, fortsattExport, startaExport, taBortExport, vantaExporter } from "@/lib/koppling/export";
+import { sparaDelar } from "@/lib/delar/lagring";
+import { sparaNamnval } from "@/lib/namn/val";
 import { clubProductDrafts, pocClub } from "@/lib/poc/build";
 import { pocCatalog, SCARF_SKU, sellable } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -59,6 +61,9 @@ test("allt i bolaget: motivet som SVG och PNG, tryckfilen, stickfilen, registret
   assert.equal(utkast.length, 2);
   await upsertClubProducts(utkast.map((u) => ({ ...u, status: "publicerad" as const })));
   await trasig("cp-trasig", d.id);
+  const [delar, namnval] = [{ stor: { marke: { skala: 1.2 } } }, { nummer: { yta: "rygg-hel" as const, typsnitt: "anton", farg: "auto" as const, hojdCm: 18 } }];
+  await sparaDelar({ designId: d.id, delar, bolag: "craft", vem: "u-1" });
+  await sparaNamnval({ designId: d.id, sku: plagg.sku, val: namnval, bolag: "craft", vem: "u-1" });
   const annan = await insertDesign({ name: "Annan", source: { type: "ordmall", template: "kapsel" }, companyId: "merch-mechanics" });
   await trasig("cp-annan", annan.id, "hammarby");
   await query("INSERT INTO image_templates (id, company_id, namn, foto, foto_typ, bredd, hojd, skapad_av) VALUES ('bm1', 'craft', 'Studio', 'x', 'image/jpeg', 1, 1, 'e')");
@@ -85,6 +90,9 @@ test("allt i bolaget: motivet som SVG och PNG, tryckfilen, stickfilen, registret
     ["innehållsförteckningen", /^innehall\.csv$/],
   ] as const)
     assert.ok(namn.some((n) => re.test(n)), vad);
+  // Det som ställts in på designen följer med: ändrade delar i trycket, och tillvalet namn och nummer.
+  const design = JSON.parse(filer.get(namn.find((n) => /^designer\/kapseln-.+\/design\.json$/.test(n))!)!.toString()) as { tryckdelar?: unknown; namnOchNummer?: unknown };
+  assert.deepEqual([design.tryckdelar, design.namnOchNummer], [[{ clubId: null, delar }], [{ sku: plagg.sku, clubId: null, val: namnval }]]);
   const svg = filer.get(namn.find((n) => n.endsWith("/motiv.svg"))!)!.toString();
   assert.match(svg, /<path|<text/, "vektorn går att redigera");
   const innehall = filer.get("innehall.csv")!.toString();
