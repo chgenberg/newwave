@@ -217,6 +217,40 @@ test("friläggningen: kanten utan ljus rand, hålet i handtaget öppnas, och en 
   await assert.rejects(frilagg(await foto("", 900, 1200, `<rect x="200" y="300" width="500" height="900" fill="#B3202C"/>`)), IngenBotten);
 });
 
+test("friläggningen: skuggan på bottnen följer med som skugga, inte som en vit platta, och en vit mudd är inte en skugga", async () => {
+  // Som i en riktig studio: en mjuk skugga under produkten, och lite brus i fotot.
+  const studio = async (hex: string, mudd: string, styrka = 0.55) => {
+    const [w, h] = [900, 1200];
+    const skugga = await sharp({ create: { width: w, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: svg(`<ellipse cx="450" cy="900" rx="270" ry="22" fill="#000" fill-opacity="${styrka}"/>`) }]).png().toBuffer().then((b) => sharp(b).blur(12).png().toBuffer());
+    const bild = await sharp({ create: { width: w, height: h, channels: 3, background: VIT } })
+      .composite([{ input: skugga }, { input: svg(`<rect x="220" y="250" width="460" height="650" rx="14" fill="${hex}"/>${mudd}`) }])
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    for (let i = 0; i < bild.length; i++) bild[i] = Math.max(0, Math.min(255, bild[i] + ((i * 7919) % 5) - 2));
+    const f = await frilagg(await sharp(bild, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 92 }).toBuffer(), { skugga: true });
+    const { data, info } = await sharp(f.png).raw().toBuffer({ resolveWithObject: true });
+    const rad = (y: number) => Math.round(y * h - f.ruta.y * h);
+    let platta = 0;
+    // Det som är ljust och täcker under produktens nederkant.
+    for (let y = rad(0.76); y < info.height; y++) for (let x = 0; x < info.width; x++) { const i = (y * info.width + x) * 4; if (data[i + 3] > 200 && data[i] > 130) platta++; }
+    const vid = (x: number, y: number) => [...data.subarray((Math.round(y - f.ruta.y * h) * info.width + Math.round(x - f.ruta.x * w)) * 4).subarray(0, 4)];
+    return { f, platta, vid };
+  };
+  for (const [hex, styrka] of [["#141416", 0.55], ["#1C2A4A", 0.55], ["#8E9196", 0.2], ["#C8A878", 0.25]] as const) {
+    const { f, platta, vid } = await studio(hex, "", styrka);
+    assert.ok(f.skugga, hex);
+    assert.ok(platta < 60, `${hex}: ${platta} ljusa bildpunkter under produkten`);
+    assert.equal(vid(450, 600)[3], 255, "produkten är hel");
+    const under = vid(450, 915);
+    assert.ok(under[0] < 40 && under[3] > 8 && under[3] < 220, `${hex}: skuggan är genomskinligt svart, inte ${under}`);
+  }
+  // En vit mudd längst ner har en skarp kant mot bottnen: den hör till produkten.
+  const medMudd = await studio("#141416", `<rect x="220" y="850" width="460" height="50" fill="#E9E9E6"/>`);
+  assert.equal(medMudd.vid(450, 875)[3], 255, "mudden är kvar");
+  assert.ok(medMudd.vid(450, 875)[0] > 200);
+});
+
 test("uppställningen: rätt storlek mot varandra, allt ryms, och den mittersta står främst när de överlappar", () => {
   const p = [{ mall: "a", cm: 80, kvot: 0.7 }, { mall: "b", cm: 80, kvot: 0.7 }, { mall: "c", cm: 20, kvot: 1 }];
   for (const form of ["rad", "overlapp", "trappa"] as const)

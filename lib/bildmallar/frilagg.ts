@@ -72,14 +72,14 @@ function storst(src: Float32Array, W: number, H: number, r: number): Float32Arra
   return svep(svep(src, W, H, 1, W), H, W, W, 1);
 }
 
-/** Fyller från kanten (eller från `start`) genom det som är öppet. */
-function franKanten(oppet: Uint8Array, W: number, H: number, start?: Uint8Array): Uint8Array {
+/** Fyller från kanten (eller från `start`) genom det som är öppet, och `far` avgör varje steg när den finns. */
+function franKanten(oppet: Uint8Array, W: number, H: number, start?: Uint8Array, far?: (fran: number, till: number) => boolean): Uint8Array {
   const ut = new Uint8Array(W * H);
   const ko = new Int32Array(W * H);
   let n = 0;
   if (start) for (let p = 0; p < W * H; p++) if (start[p]) (ut[p] = 1), (ko[n++] = p);
-  const in_ = (p: number) => {
-    if (!oppet[p] || ut[p]) return;
+  const in_ = (p: number, fran = -1) => {
+    if (!oppet[p] || ut[p] || (far && fran >= 0 && !far(fran, p))) return;
     ut[p] = 1;
     ko[n++] = p;
   };
@@ -96,10 +96,10 @@ function franKanten(oppet: Uint8Array, W: number, H: number, start?: Uint8Array)
   for (let i = 0; i < n; i++) {
     const p = ko[i];
     const x = p % W;
-    if (x > 0) in_(p - 1);
-    if (x < W - 1) in_(p + 1);
-    if (p >= W) in_(p - W);
-    if (p < W * (H - 1)) in_(p + W);
+    if (x > 0) in_(p - 1, p);
+    if (x < W - 1) in_(p + 1, p);
+    if (p >= W) in_(p - W, p);
+    if (p < W * (H - 1)) in_(p + W, p);
   }
   return ut;
 }
@@ -158,6 +158,12 @@ function foljSpringor(inne: Uint8Array, avstand: Float32Array, grans: number, W:
   for (let p = 0; p < W * H; p++) if (inne[p] && n[p]) inne[p] = 0;
 }
 
+/** Når produkten fotots kant? En skugga får göra det: den tonas ut. */
+function iFotokanten(inne: Uint8Array, W: number, H: number): boolean {
+  for (let p = 0; p < W * H; p++) if (inne[p] && (p % W <= 1 || p % W >= W - 2 || p < 2 * W || p >= (H - 2) * W)) return true;
+  return false;
+}
+
 /** Hålen genom produkten: bottnen inne i ett handtag eller mellan två fransar, som inte hänger ihop med kanten. */
 function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, grans: number, W: number, H: number, ljus: boolean) {
   const lika = new Uint8Array(W * H);
@@ -166,13 +172,17 @@ function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, 
   if (antal.length < 2) return;
   // Runt ett hål är produkten tydligt mörkare än bottnen; runt en blank fläck på ett vitt plagg är den det inte.
   const [tydlig, n, summa] = [new Int32Array(antal.length), new Int32Array(antal.length), new Float64Array(antal.length)];
+  // Mellan en mörk produkt och hålet kan det ligga en mjuk skugga: då ser vi efter en bit längre in också.
+  const langre = ljus ? 0 : Math.round(Math.max(W, H) * 0.02);
   for (let p = W; p < W * (H - 1); p++)
     if (lika[p])
-      for (const q of [p - 4, p + 4, p - 4 * W, p + 4 * W])
+      for (const [q, dit] of [[p - 4, -1], [p + 4, 1], [p - 4 * W, -W], [p + 4 * W, W]])
         if (q >= 0 && q < W * H && !lika[q]) {
+          const l = p + dit * langre;
+          const v = langre && l >= 0 && l < W * H ? Math.max(avstand[q], avstand[l]) : avstand[q];
           n[nr[p]]++;
-          summa[nr[p]] += avstand[q];
-          if (avstand[q] > 14) tydlig[nr[p]]++;
+          summa[nr[p]] += v;
+          if (v > 14) tydlig[nr[p]]++;
         }
   // Ett handtags hål är brett. En smal, lång remsa på ett vitt plagg är tyget intill dragkedjan eller en söm.
   const ruta = antal.map(() => [W, H, 0, 0]);
@@ -230,6 +240,135 @@ function skuggan(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Arr
     if (n > 40 && n < produkt * 0.25 && under > n * 0.9 && morkast > 22) return s;
   }
   return null;
+}
+
+/**
+ * Skuggan intill en mörk eller färgad produkt: bottnens egen färg fast mörkare, klart ljusare än produkten bredvid, och
+ * med en kant som tonar ut mot bottnen. Ett ljust parti på produkten – en mudd, ett lock – har en skarp kant och blir kvar.
+ */
+function skugganIntill(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Array, W: number, H: number): Uint8Array | null {
+  const N = W * H;
+  const jamn = [0, 1, 2].map((c) => ruta(Float32Array.from({ length: N }, (_, p) => px[p * 3 + c]), W, H, 2).map((v) => v / 25));
+  const [mork, andel] = [new Float32Array(N), new Float32Array(N)];
+  const ute = new Uint8Array(N);
+  const intill = storst(avstand, W, H, Math.max(9, Math.round(Math.max(W, H) * 0.05)));
+  let [y0, y1, produkt] = [H, 0, 0];
+  for (let p = 0; p < N; p++) {
+    const d = [0, 1, 2].map((c) => 255 * (1 - jamn[c][p] / Math.max(1, bg[c])));
+    mork[p] = Math.max(d[0], d[1], d[2]);
+    // Hur mörk punkten är mot produkten intill. Har den en egen färg, eller är ljusare än bottnen, är den inte skugga.
+    andel[p] = mork[p] > 0 && mork[p] - Math.min(d[0], d[1], d[2]) < 12 + 0.15 * mork[p] ? mork[p] / Math.max(1, intill[p]) : 1;
+    if (!inne[p]) {
+      ute[p] = 1;
+      continue;
+    }
+    produkt++;
+    const y = (p / W) | 0;
+    [y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
+  }
+  // Över några bildpunkter stiger en skugga med en del av sitt värde, en kant på produkten med hela.
+  const langt = Math.max(W, H) > 1400 ? 3 : 2;
+  // En ljus produkt går inte att skilja från sin skugga på det här sättet: den prövas nerifrån (skugganUnder). Det som är
+  // nästan vitt räknas inte: det kan vara bottnen inne i ett band.
+  const fordelning = new Int32Array(256);
+  for (let p = 0; p < N; p++) if (inne[p] && mork[p] > 30) fordelning[Math.min(255, Math.round(mork[p]))]++;
+  let [mitt, kvar] = [0, fordelning.reduce((n, v) => n + v, 0) / 2];
+  while (mitt < 255 && (kvar -= fordelning[mitt]) > 0) mitt++;
+  if (mitt < 90) return null;
+  const lutning = (p: number, steg: number) => (p - langt * steg >= 0 && p + langt * steg < N ? Math.abs(mork[p + langt * steg] - mork[p - langt * steg]) : 0);
+  const skarp = Uint8Array.from(mork, (v, p) => (Math.max(lutning(p, 1), lutning(p, W)) < Math.max(9, 0.5 * v) ? 0 : 1));
+  // En grå produkt ligger nära sin skugga: går det inte att skilja dem åt med den vida gränsen prövas en snävare.
+  for (const grans of [0.5, 0.35]) {
+    // Från bottnen och in: skuggan mörknar mot produkten. Det som är ljusare innanför en mörkare skugga är produkten.
+    const s = franKanten(Uint8Array.from(andel, (v, p) => (inne[p] && v < grans ? 1 : 0)), W, H, ute, (fran, till) => (ute[fran] ? !skarp[till] : mork[till] > mork[fran] - 2));
+    for (let p = 0; p < N; p++) if (ute[p]) s[p] = 0;
+    const { nr, antal } = delarna(s, W, H);
+    const [under, rand, mjuk] = [new Float64Array(antal.length), new Float64Array(antal.length), new Float64Array(antal.length)];
+    for (let p = W; p < N - W; p++) {
+      if (!s[p]) continue;
+      if (p / W > y0 + (y1 - y0) * 0.55) under[nr[p]]++;
+      if (!ute[p - 1] && !ute[p + 1] && !ute[p - W] && !ute[p + W]) continue;
+      rand[nr[p]]++;
+      if (!skarp[p]) mjuk[nr[p]]++;
+    }
+    // Under produkten räcker det att en del av kanten tonar ut; vid sidan om, i sned belysning, ska det mesta göra det.
+    const ar = antal.map((n, i) => i > 0 && n > produkt * 0.0005 && n < produkt * 0.45 && mjuk[i] > rand[i] * (under[i] > n * 0.8 ? 0.3 : 0.6));
+    if (!ar.some(Boolean)) continue;
+    for (let p = 0; p < N; p++) if (s[p] && !ar[nr[p]]) s[p] = 0;
+    // Precis där en mörk produkt står är skuggan nästan lika mörk som den: den följs dit en liten bit, så länge den
+    // mörknar mjukt. En grå produkt går inte att skilja från sin skugga så nära.
+    const djup = Math.round(Math.max(W, H) * 0.1);
+    let front: number[] = [];
+    for (let p = W; p < N - W; p++) if (s[p] && p / W > y0 + (y1 - y0) * 0.55) front.push(p);
+    for (let steg = 0; steg < djup && front.length; steg++) {
+      const nasta: number[] = [];
+      for (const p of front)
+        for (const q of [p - 1, p + 1, p - W, p + W])
+          if (q > W && q < N - W && inne[q] && !s[q] && andel[q] < 0.8 && (intill[q] > 150 || mork[q] < 45) && !skarp[q] && mork[q] > mork[p] - 1) {
+            s[q] = 1;
+            nasta.push(q);
+          }
+      front = nasta;
+    }
+    // En vit mudd eller botten på en mörk produkt: nerifrån sett blir skuggan tvärt ljusare igen, och ovanför fortsätter
+    // produkten. Det däremellan är produkten, också den smala rand som liknade bottnen intill det mörka.
+    const glipa = Math.round(H * 0.02);
+    for (let x = 0; x < W; x++) {
+      let [fran, tomt] = [-1, 0];
+      for (let y = H - 1; y > 0; y--) {
+        const p = y * W + x;
+        if (fran < 0) {
+          if (s[p] && skarp[p] && p + 2 * langt * W < N && s[p + langt * W] && s[p + 2 * langt * W] && mork[p - langt * W] < mork[p + langt * W] - Math.max(9, 0.4 * mork[p + langt * W])) fran = p;
+        } else if (inne[p] && !s[p]) {
+          for (let q = p + W; q <= fran; q += W) (s[q] = 0), (inne[q] = 1);
+          fran = -1;
+        } else if (!s[p] && ++tomt > glipa) [fran, tomt] = [-1, 0];
+      }
+    }
+    return s;
+  }
+  return null;
+}
+
+/**
+ * Skuggan under en ljus produkt på en ljus botten: den mörknar in mot produkten och är som mörkast precis där den står.
+ * Från bottnen under produkten följs den så länge det blir mörkare, högst en liten bit upp: produkten själv är ljusare
+ * igen och blir kvar.
+ */
+function skugganUnder(px: Buffer, bg: number[], inne: Uint8Array, W: number, H: number): Uint8Array | null {
+  const N = W * H;
+  const r = Math.max(2, Math.round(Math.max(W, H) / 500));
+  const jamn = [0, 1, 2].map((c) => ruta(Float32Array.from({ length: N }, (_, p) => 255 * (1 - px[p * 3 + c] / Math.max(1, bg[c]))), W, H, r).map((v) => v / (2 * r + 1) ** 2));
+  const mork = new Float32Array(N);
+  const gra = new Uint8Array(N);
+  const lagst = new Int32Array(W);
+  let [y0, y1, produkt] = [H, 0, 0];
+  for (let p = 0; p < N; p++) {
+    const [a, b, c] = [jamn[0][p], jamn[1][p], jamn[2][p]];
+    mork[p] = (a + b + c) / 3;
+    gra[p] = Math.max(a, b, c) - Math.min(a, b, c) < 12 ? 1 : 0;
+    if (!inne[p]) continue;
+    produkt++;
+    const y = (p / W) | 0;
+    [y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
+    lagst[p % W] = y;
+  }
+  const hogst = (y1 - y0) * 0.04;
+  const s = new Uint8Array(N);
+  const ko: number[] = [];
+  for (let p = Math.round(y0 + (y1 - y0) * 0.85) * W; p < N - W; p++) if (!inne[p] && inne[p - W]) ko.push(p);
+  let [n, morkast] = [0, 0];
+  for (let i = 0; i < ko.length; i++) {
+    const p = ko[i];
+    for (const q of [p - 1, p + 1, p - W, p + W])
+      if (q > W && q < N - W && inne[q] && !s[q] && gra[q] && lagst[q % W] - ((q / W) | 0) < hogst && mork[q] > mork[p] - 0.15) {
+        s[q] = 1;
+        n++;
+        morkast = Math.max(morkast, mork[q]);
+        ko.push(q);
+      }
+  }
+  return n > produkt * 0.0005 && n < produkt * 0.15 && morkast > 12 ? s : null;
 }
 
 /**
@@ -313,7 +452,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   await andas();
   oppnaHal(inne, avstand, stark, grans, W, H, springa === 2);
   await andas();
-  const skugga = o.skugga ? skuggan(px, bg, avstand, inne, W, H) : null;
+  const skugga = o.skugga ? ((springa === 1 ? skugganIntill(px, bg, avstand, inne, W, H) : null) ?? skuggan(px, bg, avstand, inne, W, H) ?? skugganUnder(px, bg, inne, W, H)) : null;
   if (skugga) {
     for (let p = 0; p < N; p++) if (skugga[p]) inne[p] = 0;
     // Randen närmast produkten är för brant för att räknas som mjuk, men är fortfarande skugga: mycket ljusare än
@@ -324,7 +463,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       const nasta: number[] = [];
       for (const p of intill)
         for (const q of [p - 1, p + 1, p - W, p + W])
-          if (q > W && q < N - W && inne[q] && avstand[q] < 0.55 * stark[q]) {
+          if (q > W && q < N - W && inne[q] && avstand[q] < 0.55 * stark[q] && avstand[q] > avstand[p] - 6) {
             inne[q] = 0;
             skugga[q] = 1;
             nasta.push(q);
@@ -348,7 +487,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       if (y > y1) y1 = y;
     }
   if (x1 < 0) throw new IngenBotten("Produkten syns inte mot bakgrunden.");
-  if (x0 <= 1 || y0 <= 1 || x1 >= W - 2 || y1 >= H - 2) throw new IngenBotten("Produkten går ut i fotots kant.");
+  if (iFotokanten(inne, W, H)) throw new IngenBotten("Produkten går ut i fotots kant.");
 
   await andas();
   // Produktens egen färg vid kanten: medelvärdet av det som ligger några bildpunkter in.
@@ -362,7 +501,9 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
 
   await andas();
   const m = 2;
-  const [L, T, B, HO] = [x0 - m, y0 - m, x1 - x0 + 1 + 2 * m, y1 - y0 + 1 + 2 * m];
+  const [L, T] = [Math.max(0, x0 - m), Math.max(0, y0 - m)];
+  const [B, HO] = [Math.min(W - 1, x1 + m) - L + 1, Math.min(H - 1, y1 + m) - T + 1];
+  const tona = Math.max(W, H) * 0.04;
   const ut = Buffer.alloc(B * HO * 4);
   for (let j = 0; j < HO; j++)
     for (let i = 0; i < B; i++) {
@@ -390,7 +531,8 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       }
       if (skugga?.[p] && a < 0.5) {
         const mork = 1 - (c[0] + c[1] + c[2]) / Math.max(1, bg[0] + bg[1] + bg[2]);
-        [a, farg] = [Math.max(0, Math.min(0.75, mork)), [0, 0, 0]];
+        const tillKanten = Math.min(L + i, W - 1 - L - i, T + j, H - 1 - T - j);
+        [a, farg] = [Math.max(0, Math.min(0.75, mork)) * Math.min(1, tillKanten / tona), [0, 0, 0]];
       }
       ut[o4] = farg[0];
       ut[o4 + 1] = farg[1];
