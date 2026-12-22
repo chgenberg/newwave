@@ -7,6 +7,7 @@ import { Urval } from "@/components/oversikt/Urval";
 import { dashboard, type ProduktTal } from "@/lib/oversikt/dashboard";
 import { type Fraga, filterFraga } from "@/lib/oversikt/filter";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
+import { sokProdukter } from "@/lib/oversikt/klubbar";
 import { en, excelfil, oversiktssida } from "@/lib/oversikt/sida";
 
 export const dynamic = "force-dynamic";
@@ -25,23 +26,23 @@ export default async function Artiklarna({ searchParams }: { searchParams: Promi
   const belopp = rapport.bolag.belopp;
   const val = en(q.ordning) as Ordn | undefined;
   const ordning: Ordn = val && val in ORDNING && (belopp || val !== "forsaljning") ? val : "antal";
-  const sok = en(q.q)?.toLowerCase();
+  const sok = en(q.q);
   const visa = antalRader(en(q.visa));
-  const andra = { ordning: ordning === "antal" ? undefined : ordning, q: en(q.q) };
+  const andra = { ordning: ordning === "antal" ? undefined : ordning, q: sok };
   const { produkter } = await dashboard(urval);
-  const rader = produkter.filter((p) => !sok || p.titel.toLowerCase().includes(sok) || p.sku.toLowerCase().includes(sok)).sort((a, b) => V[ordning](b) - V[ordning](a) || b.antal - a.antal || a.sku.localeCompare(b.sku));
+  const rader = [...sokProdukter(produkter, sok)].sort((a, b) => V[ordning](b) - V[ordning](a) || b.antal - a.antal || a.sku.localeCompare(b.sku));
   const har = (extra: Record<string, string | undefined>) => med(SIDA, {}, { ...andra, ...extra });
   const dolda = filterFraga(filter);
   if (andra.ordning) dolda.set("ordning", andra.ordning);
   return (
     <div className="m-sida">
       <Sidhuvud oga="Översikt" titel={<>{tal(produkter.length)} <em>{produkter.length === 1 ? "artikel." : "artiklar."}</em></>}>
-        <a href={excelfil(sida, "artiklar")} download className="m-knapp-tyst">
+        <a href={excelfil(sida, "artiklar", { q: andra.q })} download className="m-knapp-tyst">
           Excel
         </a>
       </Sidhuvud>
       <Flikar aktiv="artiklar" filter={filter} rapport={rapport} />
-      <Urval sida={SIDA} filter={filter} rapport={rapport} klubbar={sida.klubbar} artikel={sida.artikel} andra={andra} falt={["bolag", "datum", "kalla", "klubb"]} />
+      <Urval sida={SIDA} filter={filter} rapport={rapport} klubbar={sida.klubbar} artikel={sida.artikel} andra={andra} falt={["bolag", "datum", "kalla", "klubb", "artikel"]} />
       <div className="m-verktyg justify-between">
         <Ordning val={(Object.entries(ORDNING) as [Ordn, string][]).filter(([k]) => belopp || k !== "forsaljning")} valt={ordning} href={(v) => har({ ordning: v })} />
         <SokFalt sida={SIDA} dolda={dolda} q={andra.q} placeholder="Sök artikel" />

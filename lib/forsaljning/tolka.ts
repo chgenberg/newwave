@@ -106,8 +106,11 @@ export function hittaRubriker(tabell: string[][]): number {
 
 const talText = (s: string) => ren(s).replace(/ /g, "").replace(/(kr|sek|:-|st)\.?$/i, "").replace(/^(kr|sek)/i, "").replace(/−/g, "-");
 
-/** Vilket tecken som är decimaltecknet i en kolumn, sett till alla dess värden. */
-export function decimaltecken(varden: string[]): "." | "," {
+/**
+ * Vilket tecken som är decimaltecknet i en kolumn, sett till alla dess värden. I en Excelfil är talen redan tal och
+ * skrivs med punkt som decimaltecken: "199.992" är knappt två hundra där, men tusental i en CSV.
+ */
+export function decimaltecken(varden: string[], excel = false): "." | "," {
   let [punkt, komma] = [false, false];
   let bara: "." | "," | null = null;
   for (const v of varden) {
@@ -128,7 +131,7 @@ export function decimaltecken(varden: string[]): "." | "," {
   if (komma) return ",";
   if (punkt) return ".";
   // Bara "1.234" eller bara "1,234": då är det tusental.
-  return bara === "," ? "." : ",";
+  return bara === "," || (bara === "." && excel) ? "." : ",";
 }
 
 /** Talet i en cell, eller null när det inte är ett tal. Minus kan stå först, sist eller som parentes. */
@@ -198,6 +201,7 @@ export const arAvbruten = (s: string) => /avbrut|avbest|makul|annul|cancel|refun
 const enkelText = (s: string) => ren(s).toLowerCase().replace(/[åä]/g, "a").replace(/ö/g, "o");
 const KRONOR = /^(sek|kr|kronor)?$/i;
 const text = (s: string, max: number) => ren(s).slice(0, max);
+export const ordernummer = (s: string): string | null => text(s, 120) || null;
 
 export type Ratt = { dag: string; ordernr: string; klubb: string; artikel: string; titel: string; storlek: string; farg: string; antal: number | null; belopp: number | null; harBelopp: boolean; status: string; valuta: string };
 
@@ -220,7 +224,7 @@ export function granska(radnr: number, r: Omit<Ratt, "dag"> & { dag: string | nu
   return {
     radnr,
     dag: r.dag,
-    ordernr: text(r.ordernr, 120) || null,
+    ordernr: ordernummer(r.ordernr),
     klubb: text(r.klubb, 200),
     artikel: text(r.artikel, 200),
     titel: text(r.titel, 200) || text(r.artikel, 200),
@@ -234,12 +238,12 @@ export function granska(radnr: number, r: Omit<Ratt, "dag"> & { dag: string | nu
 
 export type Tolkat = { rader: Saljrad[]; fel: Radfel[]; /** Raderna i filen som inte var tomma. */ antal: number };
 
-/** Raderna ur tabellen med kolumnerna kopplade. `rubrikrad` är rubrikernas plats i tabellen. */
-export function tolkaTabell(tabell: string[][], rubrikrad: number, kol: Kolumner, val: Beloppsval, idag: string): Tolkat {
+/** Raderna ur tabellen med kolumnerna kopplade. `rubrikrad` är rubrikernas plats i tabellen, `excel` om den kom ur en Excelfil. */
+export function tolkaTabell(tabell: string[][], rubrikrad: number, kol: Kolumner, val: Beloppsval, idag: string, excel = false): Tolkat {
   const rader = tabell.slice(rubrikrad + 1);
   const cell = (r: string[], f: Falt) => (kol[f] === undefined ? "" : (r[kol[f]!] ?? "").trim());
   const kolumnen = (f: Falt) => (kol[f] === undefined ? [] : rader.map((r) => r[kol[f]!] ?? "").filter(Boolean));
-  const [antalD, beloppD, amerikansk] = [decimaltecken(kolumnen("antal")), decimaltecken(kolumnen("belopp")), manadForst(kolumnen("datum"))];
+  const [antalD, beloppD, amerikansk] = [decimaltecken(kolumnen("antal"), excel), decimaltecken(kolumnen("belopp"), excel), manadForst(kolumnen("datum"))];
   const ut: Tolkat = { rader: [], fel: [], antal: 0 };
   rader.forEach((r, i) => {
     if (!r.some(Boolean)) return;

@@ -9,7 +9,7 @@ import { type Falt, FilterRuta } from "./Filter";
 
 /**
  * Raderna med urvalet, lika på alla Översiktens sidor: perioden, rutan med resten av filtret, kategorierna, och det
- * valda som piller med kryss.
+ * valda som piller med kryss. Bara det som gäller på sidan (`falt`) visas; resten av filtret följer med i adressen.
  */
 export function Urval({
   sida,
@@ -44,8 +44,8 @@ export function Urval({
   const valt: [string, string][] = [
     ...(rapport.eget ? [] : [[rapport.bolag.namn, till({ bolag: undefined, klubb: undefined, artikel: undefined })] as [string, string]]),
     ...(filter.period === "egen" && !utanPeriod ? [[periodText(filtretsPeriod(filter)), till({ period: FORVAL })] as [string, string]] : []),
-    ...(filter.kalla ? [[KALLA_NAMN[filter.kalla], till({ kalla: undefined })] as [string, string]] : []),
-    ...(filter.artikel ? [[artikel?.namn ?? filter.artikel, till({ artikel: undefined })] as [string, string]] : []),
+    ...(filter.kalla && falt.includes("kalla") ? [[KALLA_NAMN[filter.kalla], till({ kalla: undefined })] as [string, string]] : []),
+    ...(filter.artikel && falt.includes("artikel") ? [[artikel?.namn ?? filter.artikel, till({ artikel: undefined })] as [string, string]] : []),
     ...(falt.includes("klubb") ? filter.klubbar.slice(0, 8).map((k): [string, string] => [klubbar.find((x) => x.id === k)?.namn ?? k, till({ klubb: filter.klubbar.filter((x) => x !== k).join(",") || undefined })]) : []),
     ...(falt.includes("klubb") && filter.klubbar.length > 8 ? [[`${filter.klubbar.length - 8} klubbar till`, till({ klubb: undefined })] as [string, string]] : []),
   ];

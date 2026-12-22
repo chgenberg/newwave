@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { lasInAnrop } from "@/lib/forsaljning/inlasning";
+import { type Anropsfel, lasInAnrop } from "@/lib/forsaljning/inlasning";
 import { kallaFran } from "@/lib/forsaljning/kallor";
 import { andelIhopparat, datastatus } from "@/lib/forsaljning/status";
-import { granska, type Radfel, type Saljrad, tolkaDag } from "@/lib/forsaljning/tolka";
+import { granska, ordernummer, type Saljrad, tolkaDag } from "@/lib/forsaljning/tolka";
 import { svenskDag } from "@/lib/oversikt/datum";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ const Kropp = z.object({ rows: z.array(z.unknown()).min(1).max(MAX_RADER) });
 /**
  * Försäljning från ett annat system (krav U2 13.6): en extern webbshop eller ett ordersystem skickar sina rader med
  * sin egen nyckel. Samma väg som en inläst fil: samma rad räknas aldrig två gånger, och en rättad eller avbruten order
- * skickas bara igen. Beskrivningen finns i docs/forsaljningsdata.md.
+ * skickas bara igen, hel: det som inte längre står i den räknas inte. Beskrivningen finns i docs/forsaljningsdata.md.
  */
 export async function POST(req: Request) {
   const kalla = await kallaFran(req);
@@ -29,10 +29,10 @@ export async function POST(req: Request) {
   const v = Kropp.safeParse(await req.json().catch(() => null));
   if (!v.success) return Response.json({ error: `Skicka { "rows": [...] } med 1–${MAX_RADER} rader.` }, { status: 400 });
   const idag = svenskDag(new Date());
-  const [rader, fel]: [Saljrad[], Radfel[]] = [[], []];
+  const [rader, fel]: [Saljrad[], Anropsfel[]] = [[], []];
   v.data.rows.forEach((x, i) => {
     const p = Rad.safeParse(x);
-    if (!p.success) return void fel.push({ rad: i + 1, text: "raden går inte att läsa" });
+    if (!p.success) return void fel.push({ rad: i + 1, text: "raden går inte att läsa", ordernr: ordernummer(text.safeParse((x as { order?: unknown } | null)?.order).data ?? "") });
     const r = p.data;
     const s = granska(
       i + 1,
@@ -40,21 +40,22 @@ export async function POST(req: Request) {
       { per: "rad", moms: r.vatIncluded === true },
       idag,
     );
-    if ("text" in s) fel.push(s);
+    if ("text" in s) fel.push({ ...s, ordernr: ordernummer(r.order) });
     else rader.push(s);
   });
   try {
-    const r = rader.length ? await lasInAnrop(kalla, rader, fel.length) : null;
+    const r = await lasInAnrop(kalla, rader, fel);
     return Response.json(
       {
         received: v.data.rows.length,
-        new: r?.nya ?? 0,
-        updated: r?.uppdaterade ?? 0,
-        unchanged: r?.oforandrade ?? 0,
-        alreadyInNextWave: r?.redan ?? 0,
+        new: r.nya,
+        updated: r.uppdaterade,
+        unchanged: r.oforandrade,
+        removed: r.borttagna,
+        alreadyInNextWave: r.redan,
         rejected: fel.slice(0, 200).map((f) => ({ row: f.rad, error: f.text })),
         rejectedCount: fel.length,
-        unmatched: { club: r?.utanKlubb ?? 0, article: r?.utanArtikel ?? 0 },
+        unmatched: { club: r.utanKlubb, article: r.utanArtikel },
       },
       { status: rader.length ? 200 : 422 },
     );

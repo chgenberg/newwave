@@ -6,7 +6,7 @@ info:
     En extern webbshop eller ett ordersystem skickar sina orderrader, som räknas in i Översikt i Next Wave.
 
     - Nyckeln kommer från sidan Inläst data och skickas i `x-api-key` (eller `Authorization: Bearer`). Den gäller bara det egna bolaget.
-    - Skicka hela ordern i samma anrop: alla orderns rader, även de som inte har ändrats.
+    - Skicka hela ordern i samma anrop: alla orderns rader, även de som inte har ändrats. En rad som inte längre står med räknas inte.
     - Samma rad räknas aldrig två gånger. Har ordern ändrats eller avbrutits skickas den bara igen med samma ordernummer.
     - Skicka aldrig kunduppgifter. Andra fält än de nedan läses inte och sparas inte.
     - Decimaler skrivs med punkt. Belopp utan `vatIncluded: true` räknas som exklusive moms.
@@ -83,6 +83,7 @@ components:
         new: { type: integer }
         updated: { type: integer }
         unchanged: { type: integer }
+        removed: { type: integer, description: Rader som fanns i ordern förut men inte står med längre. De räknas inte. }
         alreadyInNextWave: { type: integer, description: Rader vars ordernummer redan finns som order i Next Wave. De räknas inte en gång till. }
         rejected: { type: array, maxItems: 200, items: { type: object, properties: { row: { type: integer }, error: { type: string } } } }
         rejectedCount: { type: integer }

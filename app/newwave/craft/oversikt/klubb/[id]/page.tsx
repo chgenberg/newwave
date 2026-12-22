@@ -17,6 +17,7 @@ import type { Fraga } from "@/lib/oversikt/filter";
 import { mojligheter, SLAG } from "@/lib/oversikt/mojligheter";
 import { excelfil, oversiktssida } from "@/lib/oversikt/sida";
 import { shopOversikt } from "@/lib/oversikt/shoppar";
+import { harSiffror } from "@/lib/oversikt/sok";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Klubben · Next Wave" };
@@ -32,17 +33,18 @@ export default async function Klubben({ params, searchParams }: { params: Promis
   const { rapport, filter, med } = sida;
   const { vem, bolag, eget } = rapport;
   const urval = { ...sida.urval, klubbar: [id] };
-  const [d, shop, ordrar, chanser, namnen, tillaten] = await Promise.all([
+  const [d, shop, ordrar, chanser, namnen, tillaten, finns] = await Promise.all([
     dashboard(urval),
     shopOversikt({ bolag: bolag.id, clubId: id, kategori: filter.kategori, sku: filter.artikel, allt: true }),
     ordrarna(urval, VISA),
     mojligheter(urval),
     klubbnamn([id], bolag.id),
     tillatnaKlubbar(bolag.id, [id]),
+    harSiffror(bolag.id, id),
   ]);
-  // En klubb som bolaget varken arbetar med eller har sålt till finns inte här.
-  if (!namnen.has(id) || (!tillaten.length && !shop.totalt && !d.klubbar.length)) notFound();
-  const namn = namnen.get(id)!;
+  // En klubb som bolaget varken arbetar med eller har något om finns inte här. Filtret spelar ingen roll för det.
+  if (!finns && !(tillaten.length && namnen.has(id))) notFound();
+  const namn = namnen.get(id) ?? id;
   const belopp = bolag.belopp;
   // En rad per artikel: det klubben har i shoppen eller på väg dit, och det som sålts utan att finnas där.
   const salt = new Map(d.produkter.map((p) => [p.sku, p]));

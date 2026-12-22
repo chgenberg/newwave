@@ -11,7 +11,8 @@ import { type Kategori, kategoriSql } from "@/lib/oversikt/kategori";
  * - "bestallning": beställningarna från portalen och Beställningar (`b2b_orders`), från det att de bekräftas av
  *   beställaren. Utkast, nekade och avbrutna räknas inte. Priset är utan moms.
  * - "inlast": historiken ur en fil eller ett annat system (`salj_rader`), när klubben är känd. En rad vars ordernummer
- *   redan finns i Next Wave för samma klubb räknas inte: ordern är redan med.
+ *   redan finns i Next Wave för samma klubb räknas inte: ordern är redan med. Det gäller också en order som avbrutits
+ *   eller nekats här: annars skulle den komma tillbaka som såld när samma order står i en inläst fil.
  *
  * Alla belopp är exklusive moms, utan frakt. Rader utan pris (New Wave sätter det) räknas i antal men inte i belopp.
  */
@@ -56,10 +57,10 @@ export class Parametrar {
 
 const HALSDUK = "Stickad klubbhalsduk";
 
-/** Raderna som redan finns som en order i Next Wave: samma ordernummer och klubb. */
+/** Raderna som redan finns som en order i Next Wave: samma ordernummer och klubb. Next Waves läge gäller, så en avbruten order räknas inte heller som inläst. Ett utkast är ingen order än. */
 const REDAN_HAR = [
-  ...["number", "external_ref", "erp_ref"].map((k) => `EXISTS (SELECT 1 FROM orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id AND o.status <> 'avbruten')`),
-  ...["number", "extern_ref"].map((k) => `EXISTS (SELECT 1 FROM b2b_orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id AND o.status NOT IN ${EJ_B2B})`),
+  ...["number", "external_ref", "erp_ref"].map((k) => `EXISTS (SELECT 1 FROM orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id)`),
+  ...["number", "extern_ref"].map((k) => `EXISTS (SELECT 1 FROM b2b_orders o WHERE o.${k} = s.ordernr AND o.company_id = s.company_id AND o.club_id = s.club_id AND o.status <> 'utkast')`),
 ];
 export const REDAN_I_NEXT_WAVE = `(s.ordernr IS NOT NULL AND (${REDAN_HAR.join(" OR ")}))`;
 const INTE_REDAN = REDAN_HAR.map((v) => `NOT ${v}`).join(" AND ");

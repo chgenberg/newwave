@@ -32,12 +32,12 @@ export default async function Klubbarna({ searchParams }: { searchParams: Promis
   return (
     <div className="m-sida">
       <Sidhuvud oga="Översikt" titel={<>{tal(alla.length)} <em>klubbar.</em></>}>
-        <a href={excelfil(sida, "klubbar")} download className="m-knapp-tyst">
+        <a href={excelfil(sida, "klubbar", { q: sok })} download className="m-knapp-tyst">
           Excel
         </a>
       </Sidhuvud>
       <Flikar aktiv="klubbar" filter={filter} rapport={rapport} />
-      <Urval sida={SIDA} filter={filter} rapport={rapport} klubbar={sida.klubbar} artikel={sida.artikel} andra={andra} falt={["bolag", "datum", "kalla", "artikel"]} />
+      <Urval sida={SIDA} filter={filter} rapport={rapport} klubbar={sida.klubbar} artikel={sida.artikel} andra={andra} falt={["bolag", "datum", "kalla", "klubb", "artikel"]} />
       <div className="m-verktyg justify-between">
         <Ordning val={(Object.entries(NAMN) as [Sortering, string][]).filter(([k]) => belopp || k !== "forsaljning")} valt={ordning} href={(v) => har({ ordning: v })} />
         <SokFalt sida={SIDA} dolda={dolda} q={sok} placeholder="Sök klubb eller sport" />

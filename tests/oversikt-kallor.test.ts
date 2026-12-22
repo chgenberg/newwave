@@ -6,6 +6,9 @@ import type { Insyn } from "@/lib/b2b/insyn";
 import { KALLOR, type Urval } from "@/lib/forsaljning/rader";
 import { dashboard, orderrader, ordrarna, svenskMidnatt } from "@/lib/oversikt/dashboard";
 import { oversiktExcel, portalExcel } from "@/lib/oversikt/excel";
+import { lasInFil } from "@/lib/forsaljning/inlasning";
+import type { Saljrad } from "@/lib/forsaljning/tolka";
+import { mojligheter } from "@/lib/oversikt/mojligheter";
 import { klubbrader } from "@/lib/oversikt/klubbar";
 import { shopOversikt } from "@/lib/oversikt/shoppar";
 import { stang, testdatabas } from "./hjalp";
@@ -77,6 +80,16 @@ test("publicerade artiklar är samma tal i översikten, på klubbens rad, i shop
     return v;
   };
   assert.deepEqual([varde("Publicerade"), varde("Väntar")], [3, 1]);
+});
+
+test("en klubb med fler returer än köp drar ner siffrorna men stoppar varken översikten eller möjligheterna", async () => {
+  const [a, b] = [await produkt("aik", "3410010", "T-shirt"), await produkt("bik", "3410010", "T-shirt")];
+  await shoporder("bik", "2026-12-02", [{ p: b, qty: 3, pris: 250 }]);
+  const retur: Saljrad = { radnr: 1, dag: "2026-12-03", ordernr: "R-1", klubb: "aik", artikel: a.sku, titel: "T-shirt", storlek: null, farg: null, antal: -5, belopp: -500, avbruten: false };
+  await lasInFil("craft", { namn: "returer.csv", av: null }, [retur], [], false);
+  assert.deepEqual(await siffror(), [1, -2, 100]);
+  assert.deepEqual(await siffror({ klubbar: ["aik"] }), [0, -5, -500], "en retur är ingen order");
+  assert.ok(Array.isArray(await mojligheter({ bolag: "craft", period: PERIOD })));
 });
 
 const insyn = (roll: Insyn["roll"], o: Partial<Insyn> = {}): Insyn => ({ klubbar: ["aik"], userId: `usr-${roll}`, kundId: null, roll, ...o });

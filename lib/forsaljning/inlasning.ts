@@ -24,6 +24,8 @@ export type Resultat = {
   /** Rader som inte räknas för att ordern redan finns i Next Wave. */
   redan: number;
   avvisade: number;
+  /** Rader ett anslutet system tagit bort ur en order genom att skicka den på nytt utan dem. */
+  borttagna?: number;
   utanKlubb: number;
   utanArtikel: number;
   fran: string | null;
@@ -225,22 +227,52 @@ export async function lasInFil(bolag: string, fil: Fil, rader: Saljrad[], fel: R
 }
 
 /**
- * Tar emot rader från ett anslutet system. Alla anrop samma dygn hör till en inläsning, så att listan går att läsa och
- * ett dygn går att ångra. Rader som redan kommit från samma system, likadana, sparas inte igen.
+ * Systemet skickar alltid hela ordern (docs/forsaljningsdata.md). En rad som fanns i ordern förut men inte står med nu
+ * är borttagen, eller har bytt storlek, artikel eller dag: utan det här skulle den räknas bredvid den nya. Den skrivs
+ * som avbruten bland de nya raderna, så att den kommer tillbaka om dygnet ångras. Ordern är numret hos samma klubb,
+ * eftersom två klubbars shoppar kan ha samma nummer. Har någon av orderns rader avvisats rörs ordern inte.
  */
-export async function lasInAnrop(kalla: { id: string; companyId: string; namn: string }, rader: Saljrad[], avvisade: number): Promise<Resultat> {
+async function taBortSaknade(db: Db, kalla: string, ofullstandiga: string[]): Promise<number> {
+  const kol = KOLUMNER.split(", ");
+  const varde = (k: string) => (k === "avbruten" ? "true" : k === "radnr" ? "(SELECT max(radnr) FROM salj_ny) + x.plats" : `x.${k}`);
+  const nya = await query(
+    `INSERT INTO salj_ny (id, ${KOLUMNER})
+     SELECT (SELECT max(id) FROM salj_ny) + x.plats, ${kol.map(varde).join(", ")} FROM (
+       SELECT f.*, (row_number() OVER (ORDER BY f.ordernr, split_part(f.nyckel, ':', 2)::int, f.id))::int AS plats
+       FROM salj_rader f JOIN salj_inlasningar i ON i.id = f.inlasning_id AND i.kalla_id = $1
+       WHERE f.aktiv AND NOT f.avbruten AND f.ordernr IS NOT NULL AND NOT (f.ordernr = ANY($2::text[]))
+         AND EXISTS (SELECT 1 FROM salj_ny n WHERE n.company_id = f.company_id AND n.ordernr = f.ordernr AND (n.klubb_nyckel = f.klubb_nyckel OR n.club_id = f.club_id))
+         AND NOT EXISTS (SELECT 1 FROM salj_ny n WHERE n.nyckel = f.nyckel)) x
+     RETURNING id`,
+    [kalla, ofullstandiga],
+    db,
+  );
+  return nya.length;
+}
+
+/** En rad i ett anrop som inte gick att läsa, och ordern den hörde till när den går att utläsa. */
+export type Anropsfel = Radfel & { ordernr: string | null };
+
+/**
+ * Tar emot rader från ett anslutet system. Alla anrop samma dygn hör till en inläsning, så att listan går att läsa och
+ * ett dygn går att ångra. Rader som redan kommit från samma system, likadana, sparas inte igen, och de som inte längre
+ * står i ordern räknas inte.
+ */
+export async function lasInAnrop(kalla: { id: string; companyId: string; namn: string }, rader: Saljrad[], avvisade: Anropsfel[] = []): Promise<Resultat & { borttagna: number }> {
   const bolag = kalla.companyId;
   return tx(async (db) => {
     await las(db, bolag);
-    const [i] = await query<{ id: string }>(
+    const [i] = await query<{ id: string; fel: Radfel[] }>(
       `INSERT INTO salj_inlasningar (id, company_id, kalla_id, namn, dag) VALUES ($1, $2, $3, $4, (now() AT TIME ZONE 'Europe/Stockholm')::date)
-       ON CONFLICT (kalla_id, dag) WHERE kalla_id IS NOT NULL AND angrad_at IS NULL DO UPDATE SET updated_at = now() RETURNING id`,
+       ON CONFLICT (kalla_id, dag) WHERE kalla_id IS NOT NULL AND angrad_at IS NULL DO UPDATE SET updated_at = now() RETURNING id, fel`,
       [newId("inl"), bolag, kalla.id, kalla.namn],
       db,
     );
     const omgang = newId("omg");
     await forbered(db, bolag, rader);
-    const r = await resultatet(db, avvisade);
+    const r = await resultatet(db, avvisade.length);
+    // En avvisad rad utan ordernummer kan höra till vilken order som helst: då tas inget bort.
+    const borttagna = avvisade.some((f) => !f.ordernr) ? 0 : await taBortSaknade(db, kalla.id, avvisade.map((f) => f.ordernr!));
     // Har samma system redan skickat raden, likadan, räcker den som finns.
     await query(`DELETE FROM salj_ny s USING salj_rader f, salj_inlasningar i WHERE f.company_id = s.company_id AND f.nyckel = s.nyckel AND f.aktiv AND i.id = f.inlasning_id AND i.kalla_id = $1 AND ${SAMMA}`, [kalla.id], db);
     await skriv(db, i.id, omgang);
@@ -250,12 +282,12 @@ export async function lasInAnrop(kalla: { id: string; companyId: string; namn: s
          'rader', coalesce((resultat->>'rader')::int, 0) + $2::int, 'nya', coalesce((resultat->>'nya')::int, 0) + $3::int, 'uppdaterade', coalesce((resultat->>'uppdaterade')::int, 0) + $4::int,
          'oforandrade', coalesce((resultat->>'oforandrade')::int, 0) + $5::int, 'redan', coalesce((resultat->>'redan')::int, 0) + $6::int, 'avvisade', coalesce((resultat->>'avvisade')::int, 0) + $7::int,
          'utanKlubb', coalesce((resultat->>'utanKlubb')::int, 0) + $8::int, 'utanArtikel', coalesce((resultat->>'utanArtikel')::int, 0) + $9::int,
-         'fran', least(resultat->>'fran', $10::text), 'till', greatest(resultat->>'till', $11::text), 'belopp', coalesce((resultat->>'belopp')::float8, 0) + $12::float8) WHERE id = $1`,
-      [i.id, r.rader, r.nya, r.uppdaterade, r.oforandrade, r.redan, r.avvisade, r.utanKlubb, r.utanArtikel, r.fran, r.till, r.belopp],
+         'fran', least(resultat->>'fran', $10::text), 'till', greatest(resultat->>'till', $11::text), 'belopp', coalesce((resultat->>'belopp')::float8, 0) + $12::float8, 'borttagna', coalesce((resultat->>'borttagna')::int, 0) + $13::int), fel = $14 WHERE id = $1`,
+      [i.id, r.rader, r.nya, r.uppdaterade, r.oforandrade, r.redan, r.avvisade, r.utanKlubb, r.utanArtikel, r.fran, r.till, r.belopp, borttagna, JSON.stringify([...avvisade.map(({ rad, text, ordernr }) => ({ rad, text: ordernr ? `order ${ordernr.slice(0, 40)}, ${text}` : text })), ...(i.fel ?? [])].slice(0, MAX_FEL))],
       db,
     );
     await query("UPDATE salj_kallor SET senast_at = now() WHERE id = $1", [kalla.id], db);
-    return r;
+    return { ...r, borttagna };
   });
 }
 

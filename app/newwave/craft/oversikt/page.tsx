@@ -5,6 +5,7 @@ import { Kurva } from "@/components/newwave/mall/Kurva";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { Andring, belopp, dag, Flikar, flikens, kr, OVERSIKT, Pil, st, tal, Talkort } from "@/components/oversikt/delar";
 import { ExcelFiler } from "@/components/oversikt/ExcelFiler";
+import { Siffrorna } from "@/components/oversikt/Siffrorna";
 import { Urval } from "@/components/oversikt/Urval";
 import { SER_ORDRAR } from "@/lib/b2b/insyn";
 import { antalPerLage } from "@/lib/b2b/order";
@@ -49,6 +50,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const idag = new Date().toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" });
   const ord = ["Inget", "En sak", "Två saker", "Tre saker", "Fyra saker", "Fem saker"];
   const matt = bolag.belopp ? "forsaljning" : "antal";
+  const rubriken = bolag.belopp ? "Försäljning exkl. moms" : "Sålda artiklar";
   const periodNamn = f.period === "egen" ? periodText(urval.period) : PERIOD_NAMN[f.period].toLowerCase();
   const fil = (vad: string) => excelfil(sida, vad);
   const antalPerSlag = SLAG.map((s) => ({ slag: s, n: chanser.filter((c) => c.slag === s).length })).filter((s) => s.n);
@@ -75,9 +77,12 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
       <div className="grid gap-[14px] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-[14px]">
           <section className="m-stor m-upp flex min-h-[318px] flex-col overflow-hidden px-7 pt-7">
-            <p className="m-oga">
-              {bolag.belopp ? "Försäljning exkl. moms" : "Sålda artiklar"} · {periodNamn}
-            </p>
+            <div className="flex items-start justify-between gap-4">
+              <p className="m-oga">
+                {rubriken} · {periodNamn}
+              </p>
+              <Siffrorna d={d} belopp={bolag.belopp} titel={rubriken} />
+            </div>
             <p className="m-varde mt-3.5">
               {tal(Math.round(d.nu[matt] ?? 0))}
               <small className="ml-2 text-[22px] font-bold tracking-[-0.02em] text-[var(--m-stor-dam)]">{bolag.belopp ? "kr" : "st"}</small>
@@ -87,7 +92,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
               {bolag.belopp && d.nu.utanPris ? <span className="m-dam">{st(d.nu.utanPris)} utan pris ingår inte</span> : null}
             </div>
             <div className="-mx-7 mt-auto">
-              <Kurva serie={d.serie.map((s) => ({ fran: s.fran, varde: s[matt] ?? 0 }))} enhet={bolag.belopp ? "kr" : "st"} vecka={d.steg === "vecka"} />
+              <Kurva serie={d.serie.map((s) => ({ fran: s.fran, varde: s[matt] ?? 0 }))} enhet={bolag.belopp ? "kr" : "st"} steg={d.steg} innan={d.serieFore.map((s) => s[matt] ?? 0)} />
             </div>
           </section>
           <div className="grid grid-cols-2 gap-[14px]">

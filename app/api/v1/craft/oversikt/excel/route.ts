@@ -1,7 +1,7 @@
 import { rapportFran } from "@/lib/oversikt/atkomst";
 import { klubbnamn } from "@/lib/oversikt/dashboard";
 import { isFil, oversiktExcel } from "@/lib/oversikt/excel";
-import { isShopLage, type ShopLage } from "@/lib/oversikt/shoppar";
+import { isShopLage, LAGE_NAMN, type ShopLage } from "@/lib/oversikt/shoppar";
 import { filterText, filterUr, filtretsPeriod } from "@/lib/oversikt/filter";
 
 export const maxDuration = 300;
@@ -20,6 +20,10 @@ export async function GET(req: Request) {
   const r = await rapportFran(req, f.bolag);
   if (r instanceof Response) return r;
   if (f.bolag && f.bolag !== r.bolag.id) return new Response("Du får inte se det bolagets siffror.", { status: 403 });
-  const rubrik = filterText(f, { klubbar: await klubbnamn(f.klubbar, r.bolag.id), bolag: r.bolag.namn });
-  return oversiktExcel(vad, { bolag: r.bolag.id, period: filtretsPeriod(f), klubbar: f.klubbar.length ? f.klubbar : undefined, kategori: f.kategori, sku: f.artikel, kalla: f.kalla, belopp: r.bolag.belopp }, rubrik, { lage: isShopLage(q.get("lage")) ? (q.get("lage") as ShopLage) : undefined, q: q.get("q")?.slice(0, 80) || undefined });
+  // Rubriken säger bara det filter som gäller filen: produkterna är läget nu, och möjligheterna räknas på alla källor.
+  const galler = vad === "produkter" ? { ...f, kalla: undefined } : vad === "mojligheter" ? { ...f, kalla: undefined, artikel: undefined } : f;
+  const lage = isShopLage(q.get("lage")) ? (q.get("lage") as ShopLage) : undefined;
+  const sok = q.get("q")?.trim().slice(0, 80) || undefined;
+  const rubrik = [filterText(galler, { klubbar: await klubbnamn(f.klubbar, r.bolag.id), bolag: r.bolag.namn, nu: vad === "produkter" }), vad === "produkter" && lage ? LAGE_NAMN[lage] : "", sok ? `”${sok}”` : ""].filter(Boolean).join(" · ");
+  return oversiktExcel(vad, { bolag: r.bolag.id, period: filtretsPeriod(f), klubbar: f.klubbar.length ? f.klubbar : undefined, kategori: f.kategori, sku: f.artikel, kalla: f.kalla, belopp: r.bolag.belopp }, rubrik, { lage, q: sok });
 }

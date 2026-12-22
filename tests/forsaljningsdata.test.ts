@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { angraInlasning, lasInAnrop, lasInFil, paraOm, ratta, sparadKoppling } from "@/lib/forsaljning/inlasning";
 import { skapaKalla } from "@/lib/forsaljning/kallor";
-import { ohopparat } from "@/lib/forsaljning/lista";
+import { inlasningar, ohopparat } from "@/lib/forsaljning/lista";
 import { datastatus } from "@/lib/forsaljning/status";
 import { arAvbruten, decimaltecken, gissaKolumner, hittaRubriker, klubbNyckel, manadForst, type Saljrad, tolkaDag, tolkaTabell, tolkaTal } from "@/lib/forsaljning/tolka";
 import { dashboard, svenskMidnatt } from "@/lib/oversikt/dashboard";
 import { query } from "@/lib/poc/db";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
+import { lasCsv } from "@/lib/register/tabell";
 import { stang, testdatabas } from "./hjalp";
 
 /** Den inlästa försäljningen (krav U2 13.3, 13.6): tolkningen, ihopparningen, att inget räknas två gånger, och ångra. */
@@ -39,6 +40,7 @@ test("siffror och datum tolkas kolumn för kolumn", () => {
   assert.equal(decimaltecken(["1 200,50", "99"]), ",");
   assert.equal(decimaltecken(["1,200.50", "1,300"]), ".");
   assert.equal(decimaltecken(["1.234", "12,5"]), ",");
+  assert.deepEqual([decimaltecken(["1.234"]), decimaltecken(["199.992"], true), decimaltecken(["1.234,50", "2.000"], true)], [",", ".", ","], "i en Excelfil är punkten alltid decimaltecknet, om inget annat syns");
   assert.equal(tolkaTal("1.234", ","), 1234);
   assert.equal(tolkaTal("1 234,50 kr", ","), 1234.5);
   assert.equal(tolkaTal("(99,00)", ","), -99);
@@ -66,6 +68,8 @@ test("kolumnerna gissas ur rubrikerna, men aldrig kunden", () => {
   assert.deepEqual(g.belopp, { per: "styck", moms: true });
   assert.equal(gissaKolumner(["Datum", "Kund"]).kolumner.klubb, undefined);
   assert.equal(hittaRubriker([["Försäljning 2026"], [], ["Datum", "Klubb", "Antal"]]), 2);
+  const csv = lasCsv("Försäljning 2026\n\nDatum,Klubb,Antal\n2026-01-02,AIK,3\n");
+  assert.deepEqual(csv[hittaRubriker(csv)], ["Datum", "Klubb", "Antal"], "en titelrad överst avgör inte vilket tecken som skiljer kolumnerna");
 });
 
 test("raderna ur en fil: moms, styckpris, returer, och felen med sin rad", () => {
@@ -142,10 +146,25 @@ test("en rad vars order redan finns i Next Wave räknas inte: shoppens ordrar oc
   assert.equal(resultat.redan, 1);
   const d = await dashboard({ bolag: "craft", period: AR });
   assert.deepEqual([d.nu.ordrar, d.nu.antal, d.perKalla.shop.antal, d.perKalla.inlast.antal], [2, 4, 2, 2]);
-  // Avbryts ordern i Next Wave är det inläst som gäller.
+  // Avbryts ordern i Next Wave är den avbruten, också om den står i filen: den får inte komma tillbaka som inläst.
   await query("UPDATE orders SET status = 'avbruten' WHERE id = 'o1'");
   const e = await dashboard({ bolag: "craft", period: AR });
-  assert.deepEqual([e.perKalla.shop.antal, e.perKalla.inlast.antal], [0, 4]);
+  assert.deepEqual([e.perKalla.shop.antal, e.perKalla.inlast.antal], [0, 2]);
+});
+
+test("beställningens nummer, eget eller New Waves, hindrar att den räknas en gång till, också nekad eller avbruten", async () => {
+  const p = await produkt("craft", "aik", "3410010", "T-shirt");
+  const lage = async (status: string, extern: string | null) => {
+    await query("INSERT INTO b2b_orders (id, number, company_id, club_id, club_name, kanal, skapad_av, status, netto, bekraftad_at, created_at, extern_ref) VALUES ('b1', 'B-7', 'craft', 'aik', 'AIK', 'personal', 'u', $1, 0, '2026-03-02', '2026-03-02', $2) ON CONFLICT (id) DO UPDATE SET status = $1, extern_ref = $2", [status, extern]);
+    return siffror();
+  };
+  await fil([rad({ ordernr: "B-7" })]);
+  await lage("bekraftad", null);
+  await query("INSERT INTO b2b_order_lines (id, order_id, pos, club_product_id, sku, title, qty, unit_price) VALUES ('b1-0', 'b1', 0, $1, '3410010', 'T-shirt', 2, 100)", [p.id]);
+  for (const status of ["bekraftad", "levererad"]) assert.deepEqual(await lage(status, null), [1, 2, 200], status);
+  for (const status of ["nekad", "avbruten"]) assert.deepEqual(await lage(status, null), [0, 0, 0], status);
+  await fil([rad({ ordernr: "NW-99" })]);
+  assert.deepEqual(await lage("bekraftad", "NW-99"), [1, 2, 200], "samma order under New Waves nummer");
 });
 
 test("en avbruten order i en senare fil tar bort den ur siffrorna", async () => {
@@ -198,23 +217,75 @@ test("ett anslutet system: omsända rader sparas inte igen, ändrade ersätter, 
   const { kalla } = await skapaKalla("craft", "Webbshoppen", null);
   const k = { id: kalla.id, companyId: "craft", namn: kalla.namn };
   const [a, b] = [rad({ radnr: 1 }), rad({ radnr: 2, storlek: "L" })];
-  assert.equal((await lasInAnrop(k, [a, b], 0)).nya, 2);
-  assert.equal((await lasInAnrop(k, [a, b], 0)).oforandrade, 2);
+  assert.equal((await lasInAnrop(k, [a, b])).nya, 2);
+  assert.equal((await lasInAnrop(k, [a, b])).oforandrade, 2);
   assert.equal((await query("SELECT 1 FROM salj_rader")).length, 2);
-  assert.equal((await lasInAnrop(k, [{ ...a, antal: 3, belopp: 300 }, b], 1)).uppdaterade, 1);
+  assert.equal((await lasInAnrop(k, [{ ...a, antal: 3, belopp: 300 }, b], [{ rad: 3, text: "saknar klubb", ordernr: "S-9" }])).uppdaterade, 1);
   assert.deepEqual(await siffror(), [1, 5, 500]);
   const [i, ...fler] = await query<{ id: string; resultat: { rader: number; avvisade: number } }>("SELECT id, resultat FROM salj_inlasningar");
   assert.equal(fler.length, 0);
   assert.deepEqual([i.resultat.rader, i.resultat.avvisade], [6, 1]);
+  assert.deepEqual((await inlasningar("craft"))[0].fel, [{ rad: 3, text: "order S-9, saknar klubb" }], "det som avvisades står på dygnets inläsning");
   // Efter att dygnet ångrats börjar en ny inläsning.
   await angraInlasning("craft", i.id, null);
-  await lasInAnrop(k, [a], 0);
+  await lasInAnrop(k, [a]);
   assert.deepEqual(await siffror(), [1, 2, 200]);
+});
+
+test("ett anslutet system skickar hela ordern: det som inte längre står i den räknas inte, och ångra ger tillbaka det", async () => {
+  const { kalla } = await skapaKalla("craft", "Webbshoppen", null);
+  const k = { id: kalla.id, companyId: "craft", namn: kalla.namn };
+  const [m, l] = [rad({ radnr: 1 }), rad({ radnr: 2, storlek: "L", antal: 1, belopp: 100 })];
+  await fil([rad({ ordernr: "S-1", klubb: "Bollnäs IK", antal: 7, belopp: 700 })]);
+  await lasInAnrop(k, [m, l, rad({ radnr: 3, ordernr: "S-2", antal: 5, belopp: 500 })]);
+  assert.deepEqual(await siffror(), [3, 15, 1500]);
+  // Kunden byter L mot XL: bara XL räknas. Den andra ordern och den andra klubbens order med samma nummer rörs inte.
+  const byte = await lasInAnrop(k, [m, { ...l, storlek: "XL" }]);
+  assert.deepEqual([byte.nya, byte.oforandrade, byte.borttagna], [1, 1, 1]);
+  assert.deepEqual(await siffror(), [3, 15, 1500]);
+  assert.equal((await lasInAnrop(k, [m, { ...l, storlek: "XL" }])).borttagna, 0, "samma order igen ändrar inget");
+  // En ny dag på hela ordern flyttar den, i stället för att räkna den två gånger.
+  assert.equal((await lasInAnrop(k, [{ ...m, dag: "2026-03-05" }, { ...l, storlek: "XL", dag: "2026-03-05" }])).borttagna, 2);
+  assert.deepEqual(await siffror(), [3, 15, 1500]);
+  // Avvisas en av orderns rader står de gamla kvar; annars skulle ett fel hos avsändaren ta bort försäljning.
+  assert.equal((await lasInAnrop(k, [{ ...m, dag: "2026-03-05" }], [{ rad: 2, text: "beloppet är inget tal", ordernr: "S-1" }])).borttagna, 0);
+  assert.equal((await lasInAnrop(k, [{ ...m, dag: "2026-03-05" }], [{ rad: 2, text: "raden går inte att läsa", ordernr: null }])).borttagna, 0);
+  assert.deepEqual(await siffror(), [3, 15, 1500]);
+  // Rättas en klubb räknas nycklarna om, och det borttagna är fortfarande borttaget.
+  await ratta("craft", "klubb", klubbNyckel("AIK"), "par", "solna-1", null);
+  assert.deepEqual(await siffror(), [3, 15, 1500]);
+  // Ett annat system med samma ordernummer tar inte bort det första systemets rader.
+  const annat = await skapaKalla("craft", "Ordersystemet", null);
+  assert.equal((await lasInAnrop({ id: annat.kalla.id, companyId: "craft", namn: "y" }, [rad({ radnr: 1, storlek: "S", antal: 1, belopp: 100 })])).borttagna, 0);
+  assert.deepEqual(await siffror(), [3, 16, 1600]);
+});
+
+test("ångras dygnet då en rad togs bort ur ordern räknas den igen", async () => {
+  const { kalla } = await skapaKalla("craft", "Webbshoppen", null);
+  const k = { id: kalla.id, companyId: "craft", namn: kalla.namn };
+  const [m, l] = [rad({ radnr: 1 }), rad({ radnr: 2, storlek: "L" })];
+  await lasInAnrop(k, [m, l]);
+  await query("UPDATE salj_inlasningar SET dag = dag - 1");
+  assert.equal((await lasInAnrop(k, [m])).borttagna, 1);
+  assert.deepEqual(await siffror(), [1, 2, 200]);
+  const [idag] = await query<{ id: string }>("SELECT id FROM salj_inlasningar ORDER BY dag DESC LIMIT 1");
+  await angraInlasning("craft", idag.id, null);
+  assert.deepEqual(await siffror(), [1, 4, 400]);
+});
+
+test("en klubb som valts bort är avgjord: dess artiklar står inte kvar att para ihop, och raderna räknas som ihopparade", async () => {
+  await fil([rad({ klubb: "Företaget AB", artikel: "OKÄND-1", titel: "Penna" })]);
+  assert.deepEqual([(await ohopparat("craft")).klubbar, (await ohopparat("craft")).artiklar, (await datastatus("craft")).parade], [1, 1, 0]);
+  await ratta("craft", "klubb", klubbNyckel("Företaget AB"), "hoppa", null, null);
+  const o = await ohopparat("craft");
+  assert.deepEqual([o.klubbar, o.artiklar], [0, 0]);
+  const s = await datastatus("craft");
+  assert.deepEqual([s.rader, s.parade, s.utanKlubb, s.utanArtikel], [1, 1, 0, 0]);
 });
 
 test("filen och systemet kan lämna samma order utan att den räknas två gånger", async () => {
   const { kalla } = await skapaKalla("craft", "Webbshoppen", null);
-  await lasInAnrop({ id: kalla.id, companyId: "craft", namn: "x" }, [rad()], 0);
+  await lasInAnrop({ id: kalla.id, companyId: "craft", namn: "x" }, [rad()]);
   const f = await fil([rad()]);
   assert.deepEqual(await siffror(), [1, 2, 200]);
   await angraInlasning("craft", f.id!, null);

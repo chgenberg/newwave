@@ -39,7 +39,8 @@ Filen sparas inte, bara de kopplade kolumnerna. Kundens namn, adress, e-post och
 - En rad känns igen på ordernumret, dagen, klubben, artikeln och storleken. Kommer den igen med ett annat antal eller
   belopp gäller den senaste. Utan ordernummer känns den igen på dag, klubb, artikel, storlek, antal och belopp.
 - Två likadana rader i samma fil är två rader.
-- Finns ordernumret redan som order eller beställning i Next Wave för samma klubb räknas den inlästa raden inte.
+- Finns ordernumret redan som order eller beställning i Next Wave för samma klubb räknas den inlästa raden inte. Next
+  Waves läge gäller: en order som avbrutits eller nekats här räknas inte heller när den står i en fil.
 - En order som avbrutits läses in en gång till med statusen avbruten. Då försvinner den ur siffrorna.
 
 ## Ett anslutet system
@@ -48,9 +49,12 @@ En extern webbshop eller ett ordersystem skickar sina rader till `POST /api/v1/f
 skapas under Översikt → Inläst data → Anslut system och visas en gång. Den går att byta och stänga av, och gäller bara
 bolaget den skapades i. Beskrivningen (OpenAPI) ligger öppet på `/api/v1/forsaljning/openapi` (`docs/forsaljning-api.yaml`).
 
-- Skicka hela ordern i samma anrop, med alla dess rader. Skicka den igen när den ändras eller avbryts.
+- Skicka hela ordern i samma anrop, med alla dess rader. Skicka den igen när den ändras eller avbryts. En rad som inte
+  längre står med räknas inte (`removed` i svaret). Avvisas någon av orderns rader står de gamla kvar tills ordern
+  kommer hel.
 - En gång i timmen räcker. Högst 5 000 rader per anrop.
-- Svaret säger hur många rader som är nya, ändrade, oförändrade och nekade, och hur många som saknar klubb eller artikel.
+- Svaret säger hur många rader som är nya, ändrade, oförändrade, borttagna och nekade, och hur många som saknar klubb
+  eller artikel. De nekade står också på dygnets inläsning under Inläst data.
 - `GET /api/v1/forsaljning` ger senast mottaget och andelen ihopparade rader, för övervakning.
 
 ## Datakvaliteten

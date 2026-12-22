@@ -4,10 +4,11 @@ import type ExcelJS from "exceljs";
 
 export class TabellFel extends Error {}
 
-/** CSV med citerade fält: semikolon, tabb eller komma, den som rubrikraden har flest av. */
+/** CSV med citerade fält: semikolon, tabb eller komma, den som rubrikraden har flest av. En rad med bara en titel överst hoppas över. */
 export function lasCsv(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, "");
-  const forsta = t.slice(0, (t.search(/\r?\n/) + 1 || t.length + 1) - 1);
+  const borjan = t.slice(0, 20_000).split(/\r?\n/, 20);
+  const forsta = borjan.find((r) => /[;\t,]/.test(r)) ?? borjan[0];
   const sep = [";", "\t", ","].map((s) => [s, forsta.split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   const rader: string[][] = [];
   let rad: string[] = [];
@@ -73,9 +74,11 @@ async function lasExcel(b: Buffer): Promise<string[][]> {
   return rader;
 }
 
+export const arExcel = (b: Buffer) => b.subarray(0, 2).toString("latin1") === "PK";
+
 /** Raderna i en Excel- eller CSV-fil. Kastar `TabellFel` med en text som går att visa. */
 export async function lasTabell(b: Buffer): Promise<string[][]> {
-  if (b.subarray(0, 2).toString("latin1") === "PK") return lasExcel(b);
+  if (arExcel(b)) return lasExcel(b);
   if (b.subarray(0, 4).toString("hex") === "d0cf11e0") throw new TabellFel("Det är en äldre Excelfil (.xls). Spara den som .xlsx eller CSV.");
   return lasCsv(csvText(b));
 }

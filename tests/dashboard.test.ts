@@ -57,7 +57,7 @@ test("nyckeltalen för perioden och perioden innan, utan avbrutna ordrar", async
   // BIK har en shop men inga ordrar: den står med i listan över klubbarna, med noll.
   assert.deepEqual((await klubbrader({ bolag: "craft", period: PERIOD }, d)).map((k) => [k.namn, k.ordrar, k.publicerade]), [["AIK", 2, 2], ["BIK", 0, 1]]);
   assert.equal(forandring(d.nu.forsaljning, d.fore.forsaljning)?.toFixed(3), "2.833");
-  assert.equal(forandring(5, 0), null);
+  assert.deepEqual([forandring(5, 0), forandring(100, -100), forandring(null, 5), forandring(0, 10)], [null, null, null, -1], "fler returer än köp går inte att jämföra med");
 });
 
 test("filtren: klubb, kategori och artikel", async () => {

@@ -54,7 +54,7 @@ export type ShopRad = {
   updatedAt: string;
 };
 
-export type ShopFilter = { bolag: Bolag; clubId?: string; sku?: string; kategori?: Kategori; lage?: ShopLage; q?: string; limit?: number; offset?: number; /** Hela listan, för Excel. */ allt?: boolean };
+export type ShopFilter = { bolag: Bolag; clubId?: string; klubbar?: string[]; sku?: string; kategori?: Kategori; lage?: ShopLage; q?: string; limit?: number; offset?: number; /** Hela listan, för Excel. */ allt?: boolean };
 
 export type ShopOversikt = {
   rader: ShopRad[];
@@ -63,7 +63,7 @@ export type ShopOversikt = {
   /** Antal per läge och per kategori, med de andra filtren (klubb, sökning) men utan läget respektive kategorin. */
   perLage: Record<ShopLage, number>;
   perKategori: Record<Kategori, number>;
-  /** Klubbar med minst en publicerad produkt. */
+  /** Klubbar med minst en publicerad produkt, med de andra filtren men utan läget. */
   klubbarMedShop: number;
 };
 
@@ -126,20 +126,20 @@ const tom = <K extends string>(nycklar: readonly K[]) => Object.fromEntries(nyck
 
 export async function shopOversikt(f: ShopFilter): Promise<ShopOversikt> {
   await nwgSchemaKlar();
-  const limit = f.allt ? 1_000_000 : Math.min(Math.max(1, f.limit ?? 50), 500);
+  const limit = f.allt ? 1_000_000 : Math.min(Math.max(1, f.limit ?? 50), 5000);
   const offset = Math.max(0, f.offset ?? 0);
   const sok = f.q?.trim() ? `%${f.q.trim().toLowerCase()}%` : null;
-  // $1 bolag, $2 klubb, $3 sökning, $4 kategori, $5 läge, och sist artikeln
-  const params = [f.bolag, f.clubId ?? null, sok, f.kategori ?? null, f.lage ?? null];
+  const klubb = f.klubbar ?? (f.clubId ? [f.clubId] : null);
   const sku = f.sku ?? null;
-  const bas = (n: number) => `${BAS} AND ($${n}::text IS NULL OR cp.sku = $${n})`;
-  const gemensamt = `($2::text IS NULL OR club_id = $2) AND ($3::text IS NULL OR lower(club_name) LIKE $3 OR lower(title) LIKE $3 OR lower(design_name) LIKE $3 OR lower(sku) LIKE $3)`;
-  const urval = `${gemensamt} AND ($4::text IS NULL OR kategori = $4) AND ($5::text IS NULL OR lage = $5)`;
+  // $1 bolag, $2 klubbar, $3 sökning, $4 kategori, $5 läge, och sist artikeln
+  const bas = (n: number) => `${BAS} AND ($${n}::text IS NULL OR cp.sku = $${n}) AND ($2::text[] IS NULL OR cp.club_id = ANY($2))`;
+  const gemensamt = `($3::text IS NULL OR lower(club_name) LIKE $3 OR lower(title) LIKE $3 OR lower(design_name) LIKE $3 OR lower(sku) LIKE $3)`;
+  const iKategori = "($4::text IS NULL OR kategori = $4)";
   const [rader, lagen, kategorier, klubbar] = await Promise.all([
-    query(`WITH r AS (${bas(6)}) SELECT *, count(*) OVER () AS totalt FROM r WHERE ${urval} ORDER BY (lage = 'åtgärd') DESC, updated_at DESC, id LIMIT ${limit} OFFSET ${offset}`, [...params, sku]),
-    query<{ lage: ShopLage; n: string }>(`WITH r AS (${bas(5)}) SELECT lage, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR kategori = $4) GROUP BY lage`, [...params.slice(0, 4), sku]),
-    query<{ kategori: Kategori; n: string }>(`WITH r AS (${bas(5)}) SELECT kategori, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR lage = $4) GROUP BY kategori`, [f.bolag, f.clubId ?? null, sok, f.lage ?? null, sku]),
-    query<{ n: string }>(`WITH r AS (${BAS}) SELECT count(DISTINCT club_id) AS n FROM r WHERE lage = 'publicerad'`, [f.bolag]),
+    query(`WITH r AS (${bas(6)}) SELECT *, count(*) OVER () AS totalt FROM r WHERE ${gemensamt} AND ${iKategori} AND ($5::text IS NULL OR lage = $5) ORDER BY (lage = 'åtgärd') DESC, updated_at DESC, id LIMIT ${limit} OFFSET ${offset}`, [f.bolag, klubb, sok, f.kategori ?? null, f.lage ?? null, sku]),
+    query<{ lage: ShopLage; n: string }>(`WITH r AS (${bas(5)}) SELECT lage, count(*) AS n FROM r WHERE ${gemensamt} AND ${iKategori} GROUP BY lage`, [f.bolag, klubb, sok, f.kategori ?? null, sku]),
+    query<{ kategori: Kategori; n: string }>(`WITH r AS (${bas(5)}) SELECT kategori, count(*) AS n FROM r WHERE ${gemensamt} AND ($4::text IS NULL OR lage = $4) GROUP BY kategori`, [f.bolag, klubb, sok, f.lage ?? null, sku]),
+    query<{ n: string }>(`WITH r AS (${bas(5)}) SELECT count(DISTINCT club_id) AS n FROM r WHERE lage = 'publicerad' AND ${gemensamt} AND ${iKategori}`, [f.bolag, klubb, sok, f.kategori ?? null, sku]),
   ]);
   const perLage = tom(LAGEN);
   for (const r of lagen) perLage[r.lage] = Number(r.n);

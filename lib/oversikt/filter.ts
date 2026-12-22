@@ -77,12 +77,12 @@ export function filterFraga(f: Filter, andra: Partial<Record<keyof Filter | "klu
 
 export const adress = (sida: string, u: URLSearchParams) => (u.size ? `${sida}?${u}` : sida);
 
-/** Filtret i ord, för rubriken i Excel. */
-export function filterText(f: Filter, namn: { klubbar?: Map<string, string>; bolag?: string } = {}): string {
+/** Filtret i ord, för rubriken i Excel. `nu` är för det som inte gäller en period, utan läget i dag. */
+export function filterText(f: Filter, namn: { klubbar?: Map<string, string>; bolag?: string; nu?: boolean } = {}): string {
   const p = filtretsPeriod(f);
   return [
     namn.bolag,
-    f.period === "egen" ? periodText(p) : `${PERIOD_NAMN[f.period]} (${periodText(p)})`,
+    namn.nu ? "" : f.period === "egen" ? periodText(p) : `${PERIOD_NAMN[f.period]} (${periodText(p)})`,
     f.klubbar.map((k) => namn.klubbar?.get(k) ?? k).join(", "),
     f.kategori ? KATEGORI_NAMN[f.kategori] : "",
     f.artikel,

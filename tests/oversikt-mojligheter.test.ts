@@ -37,6 +37,16 @@ test("lucka: det som klubbar i samma sport har men klubben saknar, per plaggtyp 
   assert.deepEqual(l.map((x) => [x.clubId, x.typ, x.grund, x.grupp, x.jamforbara, x.har, x.salda, x.sku]), [["e", "hoodie", "sport", "Fotboll", 4, 4, 12, "3440010"]], "shorts har bara en klubb: för lite för att säga något");
 });
 
+test("lucka: det som andra klubbar säljer räknas fast det inte ligger i deras shop, och det klubben själv säljer är ingen lucka", () => {
+  const sport = new Map(["a", "b", "c", "d", "e"].map((k) => [k, "Fotboll"]));
+  const p = ["a", "b", "e"].map((k) => plagg(k, "3410010", "T-shirt"));
+  // C och D har ingen shop här, men har sålt kepsar i ett annat system. B har också sålt kepsar.
+  const salt = ["b", "c", "d"].map((club_id) => ({ club_id, sku: "KEPS-1", titel: "Keps svart", antal: 10, kategori: "kepsar" as const }));
+  const l = luckor(p, salt, sport);
+  assert.deepEqual(l.map((x) => [x.clubId, x.typ, x.kategori, x.jamforbara, x.har, x.salda, x.sku]), [["a", "keps", "kepsar", 4, 3, 30, undefined], ["e", "keps", "kepsar", 4, 3, 30, undefined]]);
+  assert.deepEqual(luckor(p, salt.map((s) => ({ ...s, antal: -1 })), sport), [], "bara returer är ingen försäljning");
+});
+
 test("lucka: utan tre klubbar i sporten jämförs klubbar som sålt ungefär lika mycket, och det som bara väntar är ingen shop", () => {
   const sport = new Map([["a", "Golf"], ["b", "Bandy"]]);
   const p = [...["a", "b", "c", "d"].map((k) => plagg(k, "3410010", "T-shirt")), ...["b", "c", "d"].map((k) => plagg(k, "7000001", "Keps", { kategori: "kepsar" })), plagg("f", "3410010", "T-shirt", { publicerad: false })];

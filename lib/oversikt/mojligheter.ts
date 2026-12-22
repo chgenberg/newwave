@@ -10,8 +10,9 @@ import { shopensPlagg, type ShopPlagg } from "./shoppar";
  * Försäljningsmöjligheterna (New Waves krav U2 13.4), räknade ur shopparna, ordrarna, beställningarna och det inlästa.
  * Ingen AI: varje rad är en jämförelse mellan tal som står på raden, och hur den är räknad står bredvid.
  *
- * - "lucka": en plaggtyp som jämförbara klubbar har i shoppen men den här klubben saknar. Jämförbara är klubbar med
- *   samma sport, när minst tre av dem har en shop; annars klubbar som sålt ungefär lika mycket det senaste året.
+ * - "lucka": en plaggtyp som jämförbara klubbar har i shoppen eller har sålt det senaste året (också utanför Next Wave,
+ *   ur det inlästa), men som klubben varken har eller har sålt. Jämförbara är klubbar med samma sport, när minst tre av
+ *   dem har en shop eller har sålt något; annars klubbar som sålt ungefär lika mycket det senaste året.
  * - "utan_order": klubben har en shop men ingen order under perioden.
  * - "tappar": klubben har sålt minst en fjärdedel färre artiklar än perioden innan (och minst fem färre).
  * - "farg": en artikel där en färg står för en stor del av det sålda, och klubbar som har artikeln men inte färgen.
@@ -61,13 +62,15 @@ export type Mojlighet =
 
 export type MojlighetFilter = { bolag: string; period: Period; klubbar?: string[]; kategori?: Kategori; belopp?: boolean };
 
+const INGET = "inget sålt";
 const STORLEKAR = [
   { fran: 250, namn: "minst 250 sålda" },
   { fran: 50, namn: "50–249 sålda" },
   { fran: 1, namn: "1–49 sålda" },
-  { fran: 0, namn: "inget sålt" },
+  { fran: 0, namn: INGET },
 ];
-const storleken = (n: number) => STORLEKAR.find((s) => n >= s.fran)!.namn;
+/** Storleken efter antalet sålda. Fler returer än köp räknas som inget sålt. */
+const storleken = (n: number) => STORLEKAR.find((s) => Math.max(0, n) >= s.fran)!.namn;
 
 /** Går artikeln att välja i klubbkollektionen? New Waves plagg har ett artikelnummer av siffror; halsduken går också. */
 const valbar = (sku: string) => sku === SCARF_SKU || /^\d{5,}$/.test(sku);
@@ -88,7 +91,7 @@ export async function mojligheter(f: MojlighetFilter): Promise<Mojlighet[]> {
   const galler = (id: string) => !med || med.has(id);
   const namn = await klubbnamn([...plagg.map((p) => p.clubId), ...salt.map((s) => s.club_id)], f.bolag);
   const heter = (id: string) => namn.get(id) ?? id;
-  const sport = await sporterna([...new Set(plagg.map((p) => p.clubId))]);
+  const sport = await sporterna([...new Set([...plagg.map((p) => p.clubId), ...salt.map((s) => s.club_id)])]);
 
   return [
     ...luckor(plagg, salt, sport, f.kategori).filter((l) => galler(l.clubId)).map((l) => ({ ...l, klubb: heter(l.clubId) })),
@@ -120,7 +123,7 @@ export async function sporterna(ids: string[]): Promise<Map<string, string>> {
 type Lucka = Omit<Extract<Mojlighet, { slag: "lucka" }>, "klubb">;
 
 /** Luckorna. Ren funktion: samma indata ger samma svar. */
-export function luckor(plagg: ShopPlagg[], salt: Pick<Salt, "club_id" | "sku" | "titel" | "antal">[], sport: Map<string, string>, kategori?: Kategori): Lucka[] {
+export function luckor(plagg: ShopPlagg[], salt: (Pick<Salt, "club_id" | "sku" | "titel" | "antal"> & { kategori?: Kategori })[], sport: Map<string, string>, kategori?: Kategori): Lucka[] {
   const typAv = new Map<string, Plaggtyp>();
   for (const p of plagg) typAv.set(p.sku, plaggtyp(p.kind, p.titel));
   const har = new Map<string, Set<Plaggtyp>>();
@@ -132,6 +135,8 @@ export function luckor(plagg: ShopPlagg[], salt: Pick<Salt, "club_id" | "sku" | 
     if (!kategoriAv.has(t)) kategoriAv.set(t, p.kategori);
     if (p.publicerad) medShop.add(p.clubId);
   }
+  // De som går att jämföra med: klubbarna med shop, och de som sålt något. Det en klubb sålt räknas som att den har det.
+  const jamforbara = new Set(medShop);
   const saltPer = new Map<string, number>();
   const saltKlubb = new Map<string, number>();
   const saltSku = new Map<string, number>();
@@ -140,6 +145,13 @@ export function luckor(plagg: ShopPlagg[], salt: Pick<Salt, "club_id" | "sku" | 
     saltPer.set(`${s.club_id}|${t}`, (saltPer.get(`${s.club_id}|${t}`) ?? 0) + s.antal);
     saltKlubb.set(s.club_id, (saltKlubb.get(s.club_id) ?? 0) + s.antal);
     saltSku.set(s.sku, (saltSku.get(s.sku) ?? 0) + s.antal);
+    if (!kategoriAv.has(t) && s.kategori) kategoriAv.set(t, s.kategori);
+  }
+  for (const [nyckel, antal] of saltPer) {
+    if (antal <= 0) continue;
+    const [id, t] = nyckel.split("|") as [string, Plaggtyp];
+    jamforbara.add(id);
+    (har.get(id) ?? har.set(id, new Set()).get(id)!).add(t);
   }
   // Artikeln som föreslås för en typ: den mest sålda som går att välja, annars den som flest klubbar har.
   const forslag = new Map<Plaggtyp, { sku: string; titel: string; antal: number; klubbar: number }>();
@@ -157,7 +169,7 @@ export function luckor(plagg: ShopPlagg[], salt: Pick<Salt, "club_id" | "sku" | 
   const grupper = new Map<string, Grupp>();
   const storlek = (id: string) => storleken(saltKlubb.get(id) ?? 0);
   const nycklar = (id: string) => [...(sport.has(id) ? [`sport|${sport.get(id)}`] : []), `storlek|${storlek(id)}`];
-  for (const id of medShop)
+  for (const id of jamforbara)
     for (const n of nycklar(id)) {
       const g = grupper.get(n) ?? grupper.set(n, { antal: 0, har: new Map() }).get(n)!;
       g.antal++;
@@ -178,7 +190,7 @@ export function luckor(plagg: ShopPlagg[], salt: Pick<Salt, "club_id" | "sku" | 
     const egna = har.get(id)!;
     const klubbens: typeof ut = [];
     for (const [typ, x] of g.har) {
-      const k = kategoriAv.get(typ)!;
+      const k = kategoriAv.get(typ) ?? "ovrigt";
       if (typ === "ovrigt" || egna.has(typ) || (kategori && k !== kategori) || x.klubbar / (g.antal - 1) < LUCKA_ANDEL || x.klubbar < 2) continue;
       const f = forslag.get(typ);
       const perKlubb = x.salda / x.klubbar;
@@ -229,11 +241,11 @@ export function mojlighetText(m: Mojlighet): { vem: string; vad: string; varfor:
   const st = (x: number) => `${n(x)} ${x === 1 ? "såld" : "sålda"}`;
   switch (m.slag) {
     case "lucka":
-      return { vem: m.klubb, vad: PLAGGTYP_NAMN[m.typ], varfor: `${n(m.har)} av ${n(m.jamforbara)} ${m.grund === "sport" ? `klubbar i ${m.grupp.toLowerCase()}` : `klubbar med ${m.grupp}`} har det${m.salda ? `, ${st(m.salda)} på ett år` : ""}` };
+      return { vem: m.klubb, vad: PLAGGTYP_NAMN[m.typ], varfor: `${n(m.har)} av ${n(m.jamforbara)} ${m.grund === "sport" ? `klubbar i ${m.grupp.toLowerCase()}` : m.grupp === INGET ? "klubbar utan försäljning" : `klubbar med ${m.grupp}`} har det${m.salda ? `, ${st(m.salda)} på ett år` : ""}` };
     case "utan_order":
       return { vem: m.klubb, vad: `${n(m.publicerade)} ${m.publicerade === 1 ? "artikel" : "artiklar"} i shoppen`, varfor: m.senast ? `Senaste ordern ${new Date(m.senast).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Stockholm" })}` : "Aldrig någon order" };
     case "tappar":
-      return { vem: m.klubb, vad: `${st(m.nu)} mot ${n(m.fore)} perioden innan`, varfor: `−${Math.round((1 - m.nu / m.fore) * 100)} %` };
+      return { vem: m.klubb, vad: `${st(m.nu)} mot ${n(m.fore)} perioden innan`, varfor: `−${Math.min(100, Math.round((1 - m.nu / m.fore) * 100))} %` };
     case "farg":
       return { vem: m.artikel, vad: m.farg, varfor: `${Math.round((m.salda / m.totalt) * 100)} % av ${st(m.totalt)} på ett år · ${n(m.klubbar.length)} ${m.klubbar.length === 1 ? "klubb har" : "klubbar har"} artikeln utan färgen` };
   }
@@ -241,7 +253,7 @@ export function mojlighetText(m: Mojlighet): { vem: string; vad: string; varfor:
 
 /** Så är det räknat, per slag. Visas i rutan bredvid listan. */
 export const SA_RAKNAT: Record<Slag, string> = {
-  lucka: `Plaggtypen saknas i klubbens shop, men minst ${LUCKA_ANDEL * 100} % av de jämförbara klubbarna har den. Jämförbara är klubbar med shop i samma sport när de är minst ${MINST_JAMFORBARA}, annars klubbar som sålt ungefär lika mycket det senaste året. Högst ${LUCKOR_PER_KLUBB} luckor per klubb, de som sålt bäst hos andra först.`,
+  lucka: `Plaggtypen saknas i klubbens shop, men minst ${LUCKA_ANDEL * 100} % av de jämförbara klubbarna har den i sin shop eller har sålt den det senaste året. Jämförbara är klubbar i samma sport med shop eller försäljning när de är minst ${MINST_JAMFORBARA}, annars klubbar som sålt ungefär lika mycket det senaste året. Högst ${LUCKOR_PER_KLUBB} luckor per klubb, de som sålt bäst hos andra först.`,
   utan_order: "Klubben har minst en publicerad artikel men ingen order under den valda perioden, varken i shoppen, som beställning eller inläst.",
   tappar: `Klubben har sålt minst ${TAPP_ANDEL * 100} % färre artiklar än under den lika långa perioden innan, och minst ${TAPP_MINST} färre.`,
   farg: `Färgen står för minst ${FARG_ANDEL * 100} % av artikelns sålda antal det senaste året (minst ${FARG_MINST} sålda), och det finns klubbar som har artikeln utan den färgen.`,

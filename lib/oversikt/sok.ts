@@ -8,6 +8,9 @@ const KLUBBAR = `SELECT cp.club_id FROM club_products cp JOIN designs d ON d.id 
   UNION SELECT club_id FROM orders WHERE company_id = $1 UNION SELECT club_id FROM b2b_orders WHERE company_id = $1
   UNION SELECT club_id FROM salj_rader WHERE company_id = $1 AND club_id IS NOT NULL`;
 
+/** Har klubben en produkt, en order eller en inläst rad i bolaget? */
+export const harSiffror = async (bolag: string, klubb: string): Promise<boolean> => (await query(`SELECT 1 FROM (${KLUBBAR}) k WHERE club_id = $2 LIMIT 1`, [bolag, klubb])).length > 0;
+
 const borjar = (q: string) => (a: Traff, b: Traff) => Number(b.namn.toLowerCase().startsWith(q)) - Number(a.namn.toLowerCase().startsWith(q)) || a.namn.localeCompare(b.namn, "sv");
 
 export async function sokRapportKlubb(bolag: string, q: string, limit = 40): Promise<Traff[]> {

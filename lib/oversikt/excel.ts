@@ -2,7 +2,7 @@ import { KALLA_NAMN, KALLOR } from "@/lib/forsaljning/rader";
 import { ANDEL, type Bok, DAG, excelStrom, type Kolumn, KR, KR_ORE, TID } from "./bok";
 import { type Dashboard, dashboard, type DashFilter, forandring, type Nyckeltal, type Orderrad, orderrader, type ProduktTal, type Steg, svenskDag } from "./dashboard";
 import { KATEGORI_NAMN } from "./kategori";
-import { type KlubbRad, klubbrader, sorteraKlubbar } from "./klubbar";
+import { type KlubbRad, klubbrader, sokKlubbrader, sokProdukter, sorteraKlubbar } from "./klubbar";
 import { type Mojlighet, mojlighetText, mojligheter, SA_RAKNAT, SLAG, SLAG_NAMN } from "./mojligheter";
 import { LAGE_NAMN, type ShopLage, shopOversikt, type ShopRad } from "./shoppar";
 
@@ -175,21 +175,20 @@ export function portalExcel(f: DashFilter, rubrik: string): Response {
   });
 }
 
-/** Filen `vad` med filtret `f`. `rubrik` är filtret i ord och står längst ner på första bladet. `lista` är shopplistans eget läge och sökning. */
+/** Filen `vad` med filtret `f`. `rubrik` är filtret i ord och står längst ner på första bladet. `lista` är listans egen sökning, och läget i shopplistan. */
 export function oversiktExcel(vad: Fil, f: DashFilter, rubrik: string, lista: { lage?: ShopLage; q?: string } = {}): Response {
   const belopp = f.belopp !== false;
   const namn = `${vad}-${svenskDag(new Date())}.xlsx`;
   return excelStrom(namn, belopp, async (b) => {
     if (vad === "produkter") {
-      const o = await shopOversikt({ bolag: f.bolag, kategori: f.kategori, sku: f.sku, allt: true, ...lista });
-      const med = f.klubbar ? new Set(f.klubbar) : null;
-      return b.blad("Produkter", PRODUKTER, med ? o.rader.filter((r) => med.has(r.clubId)) : o.rader, [rubrik, skapad()]);
+      const o = await shopOversikt({ bolag: f.bolag, klubbar: f.klubbar, kategori: f.kategori, sku: f.sku, allt: true, ...lista });
+      return b.blad("Produkter", PRODUKTER, o.rader, [rubrik, skapad()]);
     }
     if (vad === "mojligheter") return b.blad("Möjligheter", MOJLIGHETER, await mojligheter(f), [rubrik, skapad(), "", ...saRaknat()]);
     const d = await dashboard(f);
-    if (vad === "artiklar") return b.blad("Artiklar", ARTIKLAR, d.produkter, [rubrik, skapad()]);
+    if (vad === "artiklar") return b.blad("Artiklar", ARTIKLAR, sokProdukter(d.produkter, lista.q), [rubrik, skapad()]);
     const klubbar = sorteraKlubbar(await klubbrader(f, d), "forsaljning");
-    if (vad === "klubbar") return b.blad("Klubbar", KLUBBAR, klubbar, [rubrik, skapad()]);
+    if (vad === "klubbar") return b.blad("Klubbar", KLUBBAR, sokKlubbrader(klubbar, lista.q), [rubrik, skapad()]);
     await siffrorna(b, f, d, rubrik, klubbar);
     await b.blad("Möjligheter", MOJLIGHETER, await mojligheter(f), saRaknat());
     await orderbladet(b, f, klubbar);

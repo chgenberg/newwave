@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { Flikar, flikens } from "@/components/oversikt/delar";
+import { FilterRuta } from "@/components/oversikt/Filter";
+import { SokFalt } from "@/components/oversikt/Lista";
 import { arPersonalMed } from "@/lib/konto/roller";
-import { isKategori, KATEGORI_NAMN, KATEGORIER, type Kategori } from "@/lib/oversikt/kategori";
-import { kravRapport } from "@/lib/oversikt/atkomst";
-import { lasFilter } from "@/lib/oversikt/filter";
+import { type Fraga, filterFraga } from "@/lib/oversikt/filter";
+import { KATEGORI_NAMN, KATEGORIER } from "@/lib/oversikt/kategori";
+import { en, excelfil, oversiktssida } from "@/lib/oversikt/sida";
 import { isShopLage, LAGE_NAMN, LAGEN, senasteAvlasning, type ShopLage, shopOversikt } from "@/lib/oversikt/shoppar";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +16,7 @@ export const metadata: Metadata = { title: "Shopparna · Next Wave" };
 const SIDA = flikens("shoppar");
 const PER_SIDA = 50;
 const RAD = "m-rad grid-cols-[minmax(0,1fr)_36px] gap-y-1 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_110px_130px_80px_36px]";
-const CLUB = /^[a-z0-9-]{1,80}$/;
-
 const MARKE: Record<ShopLage, string> = { utkast: "m-gra", godkänd: "m-bla", publicerad: "m-gron", avpublicerad: "m-orange", åtgärd: "m-rod" };
-
-type Params = { lage?: string; kategori?: string; klubb?: string; q?: string; sida?: string; bolag?: string };
-const en = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 const datum = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "Europe/Stockholm" }) : "–");
 
@@ -32,40 +29,31 @@ const Pil = () => (
 );
 
 /** Översikten över klubbarnas shoppar (krav 9): varje produkt i varje klubbs shop, med läget och filter. */
-export default async function Oversikt({ searchParams }: { searchParams: Promise<Params> }) {
-  const p = await searchParams;
-  const lage = isShopLage(en(p.lage)) ? (en(p.lage) as ShopLage) : undefined;
-  const kat = isKategori(en(p.kategori)) ? (en(p.kategori) as Kategori) : undefined;
-  const klubb = CLUB.test(en(p.klubb) ?? "") ? en(p.klubb) : undefined;
-  const q = en(p.q)?.slice(0, 80) || undefined;
-  const sida = Math.max(1, Number(en(p.sida)) || 1);
-  const annat = lasFilter({ bolag: p.bolag }).bolag;
-  const har = new URLSearchParams(Object.entries({ lage, kategori: kat, klubb, q, bolag: annat }).filter((e): e is [string, string] => Boolean(e[1])));
+export default async function Shopparna({ searchParams }: { searchParams: Promise<Fraga> }) {
   // En översikt som de andra: läsaren ser den också, men bara personalen går vidare till klubbens shop.
-  const rapport = await kravRapport(`${SIDA}${har.size ? `?${har}` : ""}`, annat);
+  const sidan = await oversiktssida(searchParams, SIDA);
+  const { rapport, filter, urval, q: fraga } = sidan;
   const { vem, eget } = rapport;
   const bolag = rapport.bolag.id;
-  if (eget) har.delete("bolag");
+  const lage = isShopLage(fraga.lage) ? fraga.lage : undefined;
+  const q = en(fraga.q);
+  const sida = Math.min(100, Math.max(1, Math.floor(Number(en(fraga.sida))) || 1));
+  const kat = filter.kategori;
   const oppna = eget && arPersonalMed(vem.behorigheter);
   const Rad = ({ klubb: k, children }: { klubb: string; children: React.ReactNode }) => (oppna ? <Link href={`/newwave/craft/shoppar?klubb=${k}`} className={`m-rad-klick ${RAD}`}>{children}</Link> : <div className={RAD}>{children}</div>);
-  const [o, avlast] = await Promise.all([shopOversikt({ bolag, lage, kategori: kat, clubId: klubb, q, limit: PER_SIDA * sida }), senasteAvlasning(bolag)]);
+  const [o, avlast] = await Promise.all([shopOversikt({ bolag, lage, kategori: kat, klubbar: urval.klubbar, sku: urval.sku, q, limit: PER_SIDA * sida }), senasteAvlasning(bolag)]);
 
-  // Adressen med ett filter ändrat (och sidindelningen nollställd).
-  const med = (andra: Partial<Record<"lage" | "kategori" | "klubb" | "q" | "sida" | "bolag", string | undefined>>) => {
-    const u = new URLSearchParams(har);
-    for (const [k, v] of Object.entries(andra)) {
-      if (v) u.set(k, v);
-      else u.delete(k);
-    }
-    return u.size ? `${SIDA}?${u}` : SIDA;
-  };
+  // Adressen med något ändrat (och sidindelningen nollställd). Perioden gäller inte här men följer med till de andra sidorna.
+  const med = (andra: Parameters<typeof sidan.med>[1], egna: { lage?: string; q?: string; sida?: string } = {}) => sidan.med(SIDA, andra, { lage, q, ...egna });
+  const dolda = filterFraga(filter);
+  if (lage) dolda.set("lage", lage);
   const alla = LAGEN.reduce((n, l) => n + o.perLage[l], 0);
   const atgard = o.perLage["åtgärd"];
 
   return (
     <div className="m-sida">
       <Sidhuvud oga="Översikt" titel={atgard ? <>{atgard} {atgard === 1 ? "produkt" : "produkter"} <em>kräver åtgärd.</em></> : <>Klubbarnas <em>shoppar.</em></>}>
-        <a href={`/api/v1/craft/oversikt/excel?${new URLSearchParams({ vad: "produkter", ...(lage ? { lage } : {}), ...(q ? { q } : {}), ...(klubb ? { klubb } : {}), ...(kat ? { kategori: kat } : {}), ...(eget ? {} : { bolag }) })}`} download className="m-knapp-tyst">
+        <a href={excelfil(sidan, "produkter", { lage, q })} download className="m-knapp-tyst">
           Excel
         </a>
         {eget ? (
@@ -74,7 +62,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
           </Link>
         ) : null}
       </Sidhuvud>
-      <Flikar aktiv="shoppar" filter={{ period: "30", klubbar: klubb ? [klubb] : [], kategori: kat, ...(eget ? {} : { bolag }) }} rapport={rapport} />
+      <Flikar aktiv="shoppar" filter={filter} rapport={rapport} />
 
       <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
         {[
@@ -92,26 +80,19 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
 
       <div className="m-verktyg mt-2 justify-between">
         <nav className="m-filter" aria-label="Läge">
-          <Link href={med({ lage: undefined })} aria-current={!lage ? "page" : undefined}>
+          <Link href={med({}, { lage: undefined })} aria-current={!lage ? "page" : undefined}>
             Alla <small>{alla}</small>
           </Link>
           {LAGEN.map((l) => (
-            <Link key={l} href={med({ lage: l })} aria-current={lage === l ? "page" : undefined}>
+            <Link key={l} href={med({}, { lage: l })} aria-current={lage === l ? "page" : undefined}>
               {LAGE_NAMN[l]} <small>{o.perLage[l]}</small>
             </Link>
           ))}
         </nav>
-        <form action={SIDA} className="m-sok" role="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-            <circle cx="11" cy="11" r="6.5" />
-            <path d="m16 16 4 4" />
-          </svg>
-          {lage ? <input type="hidden" name="lage" value={lage} /> : null}
-          {kat ? <input type="hidden" name="kategori" value={kat} /> : null}
-          {klubb ? <input type="hidden" name="klubb" value={klubb} /> : null}
-          {!eget ? <input type="hidden" name="bolag" value={bolag} /> : null}
-          <input name="q" defaultValue={q} placeholder="Sök klubb, produkt eller design" aria-label="Sök" />
-        </form>
+        <div className="m-verktyg">
+          <SokFalt sida={SIDA} dolda={dolda} q={q} placeholder="Sök klubb, produkt eller design" />
+          <FilterRuta sida={SIDA} filter={filter} falt={["bolag", "klubb", "artikel"]} valdaKlubbar={sidan.klubbar} valdArtikel={sidan.artikel} bolagen={rapport.bolagen} bolag={bolag} andra={{ lage, q }} />
+        </div>
       </div>
       <nav className="m-val" aria-label="Kategori">
         <Link href={med({ kategori: undefined })} aria-current={!kat ? "page" : undefined}>
@@ -122,13 +103,23 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
             {KATEGORI_NAMN[k]} {o.perKategori[k]}
           </Link>
         ))}
-        {klubb ? (
+        {sidan.klubbar.slice(0, 8).map((k) => (
+          <Link key={k.id} href={med({ klubb: filter.klubbar.filter((x) => x !== k.id).join(",") || undefined })} aria-current="page" aria-label={`Ta bort ${k.namn}`}>
+            {k.namn} ×
+          </Link>
+        ))}
+        {sidan.klubbar.length > 8 ? (
           <Link href={med({ klubb: undefined })} aria-current="page">
-            {o.rader[0]?.clubName ?? klubb} ×
+            {sidan.klubbar.length - 8} klubbar till ×
+          </Link>
+        ) : null}
+        {sidan.artikel ? (
+          <Link href={med({ artikel: undefined })} aria-current="page" aria-label={`Ta bort ${sidan.artikel.namn}`}>
+            {sidan.artikel.namn} ×
           </Link>
         ) : null}
         {!eget ? (
-          <Link href={med({ bolag: undefined, klubb: undefined })} aria-current="page">
+          <Link href={med({ bolag: undefined, klubb: undefined, artikel: undefined })} aria-current="page">
             {rapport.bolag.namn} ×
           </Link>
         ) : null}
@@ -179,7 +170,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
         )}
       </Kort>
       {o.totalt > o.rader.length ? (
-        <Link href={med({ sida: String(sida + 1) })} scroll={false} className="m-knapp-tyst justify-self-center">
+        <Link href={med({}, { sida: String(sida + 1) })} scroll={false} className="m-knapp-tyst justify-self-center">
           Visa fler ({o.totalt - o.rader.length})
         </Link>
       ) : null}

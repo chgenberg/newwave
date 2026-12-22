@@ -1,10 +1,12 @@
+import { once } from "node:events";
 import { PassThrough, Readable } from "node:stream";
 import ExcelJS from "exceljs";
 
 /**
  * Excel-filer som skrivs medan de skickas (New Waves krav U2 13.5): raderna läses i delar ur databasen och skrivs
  * direkt till svaret, så att en export med hundratusen rader varken fyller minnet eller låter någon vänta på att den
- * ska byggas klart. Går något fel mitt i bryts nedladdningen, så att ingen får en halv fil som ser hel ut.
+ * ska byggas klart. Går något fel mitt i bryts nedladdningen, så att ingen får en halv fil som ser hel ut. Stänger
+ * den som laddar ner fliken slutar läsningen ur databasen.
  */
 
 const MORK = "FF1D1D1F";
@@ -21,7 +23,7 @@ type Rader<T> = Iterable<T> | AsyncIterable<T>;
 export class Bok {
   private bok: ExcelJS.stream.xlsx.WorkbookWriter;
   constructor(
-    ut: PassThrough,
+    private ut: PassThrough,
     private belopp: boolean,
   ) {
     this.bok = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: ut, useStyles: true, useSharedStrings: false });
@@ -44,7 +46,7 @@ export class Bok {
     for await (const rad of rader) {
       ark.addRow(kol.map((k) => sakert(k.varde(rad)))).commit();
       // Släpp fram annat arbete då och då: en lång export ska inte stoppa servern för de andra.
-      if (++n % 2000 === 0) await new Promise((k) => setImmediate(k));
+      if (++n % 2000 === 0) await this.andas();
     }
     if (efter.length) {
       ark.addRow([]).commit();
@@ -57,7 +59,19 @@ export class Bok {
     ark.commit();
   }
   klar = () => this.bok.commit();
+  /** Väntar in den som laddar ner långsamt, och avbryter när ingen tar emot längre. */
+  private async andas() {
+    await new Promise((k) => setImmediate(k));
+    if (this.ut.writableNeedDrain && !this.ut.destroyed) {
+      const stopp = new AbortController();
+      await Promise.race([once(this.ut, "drain", stopp), once(this.ut, "close", stopp)]).catch(() => {});
+      stopp.abort();
+    }
+    if (this.ut.destroyed) throw new Avbruten("Nedladdningen avbröts");
+  }
 }
+
+class Avbruten extends Error {}
 
 /** Text ur en fil eller ett annat system får aldrig bli en formel i Excel; exceljs skriver den som text, tomt blir en tom cell. */
 const sakert = (v: ExcelJS.CellValue): ExcelJS.CellValue => (v === "" || v === undefined ? null : v);
@@ -69,6 +83,7 @@ export function excelStrom(namn: string, belopp: boolean, fyll: (b: Bok) => Prom
   fyll(bok)
     .then(bok.klar)
     .catch((e) => {
+      if (e instanceof Avbruten) return;
       console.error("oversikt/excel", e instanceof Error ? e.message : e);
       ut.destroy(e instanceof Error ? e : new Error(String(e)));
     });

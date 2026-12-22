@@ -4,7 +4,7 @@ import { lasInFil, sparadKoppling } from "@/lib/forsaljning/inlasning";
 import { kravFran } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/konto/repo";
 import { svenskDag } from "@/lib/oversikt/datum";
-import { lasTabell, TabellFel } from "@/lib/register/tabell";
+import { arExcel, lasTabell, TabellFel } from "@/lib/register/tabell";
 
 export const maxDuration = 300;
 
@@ -29,7 +29,8 @@ export async function POST(req: Request) {
   if (!(fil instanceof File) || !fil.size) return Response.json({ error: "Välj en Excel- eller CSV-fil." }, { status: 400 });
   const prov = form!.get("prov") === "1";
   try {
-    const tabell = await lasTabell(Buffer.from(await fil.arrayBuffer()));
+    const data = Buffer.from(await fil.arrayBuffer());
+    const tabell = await lasTabell(data);
     const rubrikrad = hittaRubriker(tabell);
     if (rubrikrad < 0 || tabell.length - rubrikrad < 2) return Response.json({ error: "Filen har inga rader." }, { status: 422 });
     if (tabell.length - rubrikrad - 1 > MAX_RADER) return Response.json({ error: `Högst ${MAX_RADER.toLocaleString("sv-SE")} rader i taget. Dela filen.` }, { status: 422 });
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
     const grund = { rubriker, exempel, koppling: { kolumner, belopp: koppling.belopp }, saknas };
     if (saknas.length) return prov ? Response.json({ ...grund, resultat: null, fel: [] }) : Response.json({ error: "Koppla alla kolumner som behövs först." }, { status: 422 });
 
-    const t = tolkaTabell(tabell, rubrikrad, kolumner, koppling.belopp, svenskDag(new Date()));
+    const t = tolkaTabell(tabell, rubrikrad, kolumner, koppling.belopp, svenskDag(new Date()), arExcel(data));
     if (!prov && !t.rader.length) return Response.json({ error: "Ingen rad gick att läsa." }, { status: 422 });
     const { id, resultat } = await lasInFil(vem.companyId, { namn: fil.name || "Fil", rubriker, kolumner, belopp: koppling.belopp, av: vem.roll ? vem.userId : null }, t.rader, t.fel, prov);
     if (id) await logga({ userId: vem.roll ? vem.userId : null, companyId: vem.companyId, action: "forsaljning_inlast", target: id, detail: { fil: fil.name, rader: resultat.rader, nya: resultat.nya } });

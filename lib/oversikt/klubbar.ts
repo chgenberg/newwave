@@ -40,3 +40,9 @@ export const sokKlubbrader = (rader: KlubbRad[], q?: string) => {
   const s = q?.trim().toLowerCase();
   return s ? rader.filter((k) => k.namn.toLowerCase().includes(s) || k.clubId.includes(s) || (k.sport ?? "").toLowerCase().includes(s)) : rader;
 };
+
+/** Artiklarna vars namn eller nummer innehåller sökningen. Samma i listan och i Excel. */
+export const sokProdukter = <T extends { sku: string; titel: string }>(rader: T[], q?: string): T[] => {
+  const s = q?.trim().toLowerCase();
+  return s ? rader.filter((p) => p.titel.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)) : rader;
+};

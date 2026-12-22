@@ -2,13 +2,9 @@
 
 import { useState } from "react";
 import type { Steg } from "@/lib/oversikt/dashboard";
+import { dagNamn } from "./delar";
 
 export type Serie = { namn: string; varden: (number | null)[]; /** Datumen, när serien har egna (en annan period). */ dagar?: string[]; dampad?: boolean };
-
-const dagNamn = (iso: string, steg: Steg) =>
-  steg === "manad"
-    ? new Date(iso).toLocaleDateString("sv-SE", { month: "short", year: "numeric", timeZone: "Europe/Stockholm" })
-    : `${steg === "vecka" ? "V. från " : ""}${new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "Europe/Stockholm" })}`;
 
 /** En jämn topp på axeln: 1, 2, 2,5 eller 5 gånger en tiopotens. */
 function topp(max: number): number {
@@ -29,10 +25,15 @@ export function Diagram({ rubrik, dagar, serier, steg, enhet, slut }: { rubrik: 
   const [vald, setVald] = useState<number | null>(null);
   const format = (n: number | null) => (n === null ? "–" : `${Math.round(n).toLocaleString("sv-SE")} ${enhet}`);
   const n = dagar.length;
-  const max = topp(Math.max(0, ...serier.flatMap((s) => s.varden.map((v) => v ?? 0))));
+  const alla = serier.flatMap((s) => s.varden.map((v) => v ?? 0));
+  const max = topp(Math.max(0, ...alla));
+  // En dag med fler returer än köp ligger under noll: då har axeln en del där också.
+  const lagst = Math.min(0, ...alla);
+  const botten = lagst < 0 ? -topp(-lagst) : 0;
+  const streckVid = botten ? [max, 0, botten] : [max, max / 2, 0];
   const [W, H] = [1000, 220];
   const x = (i: number) => (n > 1 ? (i / (n - 1)) * W : W / 2);
-  const y = (v: number) => H - (v / max) * H;
+  const y = (v: number) => H - ((v - botten) / (max - botten)) * H;
   const linje = (s: Serie) =>
     s.varden
       .slice(0, n)
@@ -96,18 +97,18 @@ export function Diagram({ rubrik, dagar, serier, steg, enhet, slut }: { rubrik: 
       ) : (
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-[12px] text-[var(--m-muted)]">
           <div className="relative w-max min-w-[36px] text-right tabular-nums" style={{ height: H }} aria-hidden>
-            {[1, 0.5, 0].map((d) => (
-              <span key={d} className="absolute right-0 -translate-y-1/2" style={{ top: (1 - d) * H }}>
-                {(max * d).toLocaleString("sv-SE")}
+            {streckVid.map((v) => (
+              <span key={v} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: y(v) }}>
+                {v.toLocaleString("sv-SE")}
               </span>
             ))}
             {/* Bredden följer den längsta siffran. */}
-            <span className="invisible">{max.toLocaleString("sv-SE")}</span>
+            <span className="invisible">{(-botten > max ? botten : max).toLocaleString("sv-SE")}</span>
           </div>
           <div className="relative touch-pan-y" style={{ height: H }} onPointerMove={peka} onPointerDown={peka} onPointerLeave={() => setVald(null)} role="img" aria-label={`${rubrik}. Knappen Tabell visar siffrorna.`}>
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
-              {[1, 0.5, 0].map((d) => (
-                <line key={d} x1="0" x2={W} y1={y(max * d)} y2={y(max * d)} stroke="var(--m-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+              {streckVid.map((v) => (
+                <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} stroke="var(--m-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               ))}
               {vald !== null ? <line x1={x(vald)} x2={x(vald)} y1="0" y2={H} stroke="var(--m-line-2)" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
               {[...serier.entries()].reverse().map(([i, s]) => (

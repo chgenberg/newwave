@@ -14,6 +14,7 @@ import { adress, type Fraga, filterFraga, lasFilter } from "@/lib/oversikt/filte
 import { klubbrader, sorteraKlubbar } from "@/lib/oversikt/klubbar";
 import { narKlubben, portalurval, serForsaljning } from "@/lib/oversikt/portal";
 import { en } from "@/lib/oversikt/sida";
+import { harSiffror } from "@/lib/oversikt/sok";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Försäljning · Next Wave" };
@@ -31,7 +32,7 @@ export default async function PortalForsaljning({ searchParams }: { searchParams
   if (klubb && !narKlubben(insyn, klubb)) notFound();
   const urval = portalurval(v, insyn, filter, klubb);
   const [d, inne, namn] = await Promise.all([dashboard(urval), inloggad(), klubb ? klubbnamn([klubb], v.companyId) : null]);
-  if (klubb && !namn!.has(klubb)) notFound();
+  if (klubb && !insyn && !namn!.has(klubb) && !(await harSiffror(v.companyId, klubb))) notFound();
   const klubbar = klubb ? [] : sorteraKlubbar(await klubbrader(urval, d), "forsaljning");
   const belopp = urval.belopp !== false;
   const matt = belopp ? "forsaljning" : "antal";
@@ -57,7 +58,7 @@ export default async function PortalForsaljning({ searchParams }: { searchParams
             ett.namn
           )
         }
-        titel={klubb ? namn!.get(klubb)! : "Försäljning"}
+        titel={klubb ? (namn!.get(klubb) ?? klubb) : "Försäljning"}
       >
         <a href={med({}, {}, "/api/v1/b2b/forsaljning/excel")} download className="m-knapp-tyst">
           Excel

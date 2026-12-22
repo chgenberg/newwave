@@ -207,8 +207,8 @@ function Felen({ fel, antal }: { fel: Radfel[]; antal: number }) {
     <details className="border-t border-[var(--m-line)] py-3 text-[14px]">
       <summary className="m-lank cursor-pointer">Visa raderna</summary>
       <ul className="mt-3 grid max-h-[30vh] gap-1.5 overflow-y-auto">
-        {fel.map((f) => (
-          <li key={f.rad} className="[overflow-wrap:anywhere]">
+        {fel.map((f, i) => (
+          <li key={i} className="[overflow-wrap:anywhere]">
             <span className="m-dam tabular-nums">Rad {tal(f.rad)}:</span> {f.text}
           </li>
         ))}
@@ -369,6 +369,7 @@ export function InlasningRuta({ i, belopp }: { i: Inlasning; belopp: boolean }) 
           <Uppgift namn="Nya" varde={tal(r.nya ?? 0)} />
           <Uppgift namn="Ersatte äldre" varde={tal(r.uppdaterade ?? 0)} />
           <Uppgift namn="Redan inlästa" varde={tal(r.oforandrade ?? 0)} />
+          {r.borttagna ? <Uppgift namn="Borttagna ur ordern" varde={tal(r.borttagna)} /> : null}
           {r.redan ? <Uppgift namn="Ordern finns i Next Wave" varde={tal(r.redan)} /> : null}
           {r.avvisade ? <Uppgift namn="Gick inte att läsa" varde={tal(r.avvisade)} fel /> : null}
         </dl>

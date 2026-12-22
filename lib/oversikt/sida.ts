@@ -19,7 +19,9 @@ export type Sida = {
 export async function oversiktssida(fraga: Promise<Fraga> | Fraga, har: string): Promise<Sida & { q: Fraga }> {
   const q = await fraga;
   const f = lasFilter(q);
-  const rapport = await kravRapport(adress(har, filterFraga(f)), f.bolag);
+  // Hela adressen, också listans sökning och ordning, så att man kommer tillbaka hit efter inloggningen.
+  const allt = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v.slice(0, 2000)]] : [])));
+  const rapport = await kravRapport(adress(har, allt), f.bolag);
   const { bolag, eget } = rapport;
   const filter: Filter = { ...f, bolag: eget ? undefined : bolag.id };
   const [namn, artikel] = await Promise.all([klubbnamn(f.klubbar, bolag.id), f.artikel ? artikelnamn(bolag.id, f.artikel) : undefined]);
@@ -41,5 +43,5 @@ export async function oversiktssida(fraga: Promise<Fraga> | Fraga, har: string):
 /** Ett värde ur adressen, eller undefined. */
 export const en = (v: string | string[] | undefined, max = 80) => (typeof v === "string" ? v.trim().slice(0, max) || undefined : undefined);
 
-/** Adressen till Excel-filen `vad` med samma filter. */
-export const excelfil = (s: Pick<Sida, "med">, vad: string) => s.med("/api/v1/craft/oversikt/excel", {}, { vad });
+/** Adressen till Excel-filen `vad` med samma filter, och listans egen sökning och läge. */
+export const excelfil = (s: Pick<Sida, "med">, vad: string, lista: { q?: string; lage?: string } = {}) => s.med("/api/v1/craft/oversikt/excel", {}, { vad, ...lista });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Steg } from "@/lib/oversikt/dashboard";
 import { forandring } from "@/lib/oversikt/tal";
 import { adress, type Filter, filterFraga } from "@/lib/oversikt/filter";
 import type { Rapport } from "@/lib/oversikt/atkomst";
@@ -11,6 +12,12 @@ export const st = (n: number) => `${tal(n)} st`;
 /** Beloppet, eller att priset saknas: 0 kr för något som sålts utan pris vore fel. */
 export const belopp = (t: { forsaljning: number | null; utanPris: number }) => (t.forsaljning === null ? "" : !t.forsaljning && t.utanPris ? "Utan pris" : kr(t.forsaljning));
 export const dag = (iso: string, ar = false) => new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", ...(ar ? { year: "numeric" } : {}), timeZone: "Europe/Stockholm" });
+
+/** Dagen, veckan eller månaden som en punkt i ett diagram gäller. */
+export const dagNamn = (iso: string, steg: Steg) =>
+  steg === "manad"
+    ? new Date(iso).toLocaleDateString("sv-SE", { month: "short", year: "numeric", timeZone: "Europe/Stockholm" })
+    : `${steg === "vecka" ? "V. från " : ""}${new Date(iso).toLocaleDateString("sv-SE", { day: "numeric", month: "short", timeZone: "Europe/Stockholm" })}`;
 
 export const Pil = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
