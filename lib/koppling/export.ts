@@ -6,6 +6,8 @@ import JSZip from "jszip";
 import { lasFoto } from "@/lib/egna/foto";
 import { egnaFor, kategorierFor, reglerFor } from "@/lib/egna/lager";
 import { korningensBild } from "@/lib/bildmallar/korning";
+import { sparradeOrd } from "@/lib/halsduk/ord";
+import { bolagetsNivaer, bolagetsPaket, bolagetsVal } from "@/lib/halsduk/paket";
 import { halsduken, halsdukar, halsduksbild, halsdukensStickfiler } from "@/lib/halsduk/lager";
 import { gallande } from "@/lib/delar/lagring";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
@@ -292,7 +294,7 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
           "- klubbregistret/ – hela klubbregistret (CSV och JSON) och märkena som laddats upp där.",
           "- wordmarks/ – bolagets egna wordmarks, med lagren som redigerbar vektor i JSON.",
           "- bildmallar/ – mallarnas foton och ytor, och de godkända bilderna.",
-          "- halsdukar/ – de sparade halsdukarna: valen (JSON), bilden och stickfilerna, när bolaget har några.",
+          "- halsdukar/ – de sparade halsdukarna: valen (JSON), bilden och stickfilerna, och färgpaketen, nivåerna och de spärrade orden (installningar.json), när bolaget har några.",
           "- egna-produkter/ – bolagets egna produkter, kategorier och regler för teknikerna (JSON) med fotona, när bolaget har några.",
           "- handelser.csv, ordrar.csv, kanaler.json – händelseloggen, ordrarna (utan kundernas uppgifter) och försäljningskanalerna (utan nycklar).",
         ]
@@ -344,11 +346,15 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
     json("produkter.json", produkter.map((p) => ({ id: p.id, design: p.designId, klubb: p.clubId, artikel: p.sku, typ: p.kind, titel: p.title, prisSek: p.priceSek, prisEur: p.priceEur ?? null, status: p.status, spec: p.spec, skapad: p.createdAt }))),
   ];
   if (designId) return filer;
-  const [handelser, ordrar, b2b, lista] = await Promise.all([
+  const [handelser, ordrar, b2b, lista, garnpaket, nivaer, garnval, sparrade] = await Promise.all([
     bolagetsHandelser(bolag, { limit: 200_000 }),
     query("SELECT number, channel, club_id, status, total_sek, created_at FROM orders WHERE company_id = $1 ORDER BY created_at", [bolag]),
     query("SELECT number, club_id, kanal, status, netto, created_at FROM b2b_orders WHERE company_id = $1 ORDER BY created_at", [bolag]).catch(() => []),
     kanaler(bolag),
+    bolagetsPaket(bolag),
+    bolagetsNivaer(bolag),
+    bolagetsVal(bolag),
+    sparradeOrd(bolag),
   ]);
   const tid = (v: unknown) => new Date(v as Date).toISOString();
   return [
@@ -356,6 +362,7 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
     text("handelser.csv", somCsv(handelser)),
     text("ordrar.csv", csv(["nummer", "slag", "kanal", "klubb", "status", "summa_sek", "skapad"], [...ordrar.map((o) => [o.number, "kundorder", o.channel, o.club_id, o.status, o.total_sek, tid(o.created_at)]), ...b2b.map((o) => [o.number, "beställning", o.kanal, o.club_id, o.status, o.netto, tid(o.created_at)])])),
     json("kanaler.json", lista.map((k) => ({ id: k.id, namn: k.namn, typ: k.typ, butik: k.butikId, allaKampanjer: k.alla, kampanjer: k.designer, paslagen: k.aktiv, adress: k.lank, egnaAdresser: k.lankar }))),
+    ...(garnpaket.length || nivaer.length || sparrade.length ? [json("halsdukar/installningar.json", { fargpaket: garnpaket, nivaer, valt: garnval, sparradeOrd: sparrade })] : []),
   ];
 }
 

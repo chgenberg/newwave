@@ -77,6 +77,9 @@ export function iPaketet(knit: Knitted, garner: readonly Garn[]): Knitted {
   return { ...knit, palette, cells: byt(knit.cells), faces: [sida(knit.faces[0]), sida(knit.faces[1])], fringe: frans(knit.fringe) };
 }
 
+/** Bär halsduken något garn som inte finns i paketet? En sparad halsduk behåller garnerna den gjordes med. */
+export const utanforPaketet = (farger: readonly string[], garner: readonly { hex: string }[]) => farger.some((h) => !garner.some((g) => g.hex.toUpperCase() === h.toUpperCase()));
+
 /** Garnerna i den stickade halsduken, i ordning, med namn och kod ur paketet. */
 export const garnlistan = (palette: readonly string[], garner: readonly Garn[]) => palette.map((h) => garner.find((g) => g.hex.toUpperCase() === h.toUpperCase()) ?? narmast(h, garner));
 

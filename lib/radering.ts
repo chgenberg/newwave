@@ -31,7 +31,7 @@ import { deleteFile } from "@/lib/store";
  *
  * Det som inte raderas: produkter i en order (ordern och bokföringen behöver dem), produkter som ligger hos New Wave
  * (de stängs av där först), designerna och wordmarken som de produkterna är gjorda med, händelseloggen (den säger att
- * raderingen gjordes) och AI-loggen (vad AI användes till, aldrig innehållet), klubbregistret, användarna, försäljningskanalerna, priserna och den
+ * raderingen gjordes) och AI-loggen (vad AI användes till, aldrig innehållet), klubbregistret, användarna, försäljningskanalerna, priserna, inställningarna för halsduken (färgpaketen, nivåerna och de spärrade orden) och den
  * inlästa försäljningen (utan kunduppgifter; varje inläsning går att ångra för sig).
  */
 

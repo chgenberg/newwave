@@ -64,6 +64,7 @@ Det här är inte byggt, för att det beror på vad stickeriet har. Inget av det
 
 ## Halsdukar ur halsduksagenten och generatorn
 
-De sparas på sidan Halsdukar under bolaget och kan läggas till i klubbkollektionen för klubben de är gjorda för. De stickas maska för
-maska som de sparades: BMP-filen från en order utan egen text är densamma som i agentens eller generatorns paket
-(`tests/halsduk-sparade.test.ts`). De behåller sina egna garner också när bolaget har valt ett färgpaket.
+De sparas på sidan Halsdukar under bolaget och kan läggas till i klubbkollektionen för klubben de är gjorda för. De
+stickas maska för maska som de sparades: BMP-filen från en order utan egen text är densamma som i agentens eller
+generatorns paket (`tests/halsduk-sparade.test.ts`). De behåller sina egna garner också när bolaget har valt ett
+färgpaket, och förhandsvisningen säger det när garnerna inte finns i paketet.

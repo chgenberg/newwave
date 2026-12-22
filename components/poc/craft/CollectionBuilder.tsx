@@ -99,7 +99,7 @@ type Lage = "vantar" | "bild";
 type Klubblista = { clubs: Row[]; vantar?: Row[]; lage?: Record<string, Lage> };
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string; typ: Typ; land: Land; shortName?: string; /** Klubbens typsnitt: finns, saknas hos oss, eller inget angivet. */ typsnitt: "finns" | "saknas" | ""; lage?: Lage };
-type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; tre?: Tre | null };
+type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; /** Färgpaketet som en sparad halsduk inte följer. */ utanforPaketet?: string; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
@@ -874,6 +874,7 @@ export function CollectionBuilder({
   /** Klubbarna i förhandsvisningen vars halsduk inte kan bära wordmarket. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
   const annanKlubb = [...new Map((previewItems ?? []).filter((i) => i.gjordFor).map((i) => [i.clubId, i])).values()];
+  const utanforPaketet = (previewItems ?? []).find((i) => i.utanforPaketet)?.utanforPaketet;
   const langtIfran = [...new Map((previewItems ?? []).filter((i) => i.garn?.langt.length).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
   const at = ORDER.indexOf(steg);
@@ -1746,6 +1747,11 @@ export function CollectionBuilder({
           <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-annan-klubb>
             Halsduken är gjord för {annanKlubb[0].gjordFor}, inte för {list(annanKlubb.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
             {annanKlubb.length > 4 ? ` och ${fmtN(annanKlubb.length - 4)} till` : ""}.
+          </p>
+        ) : null}
+        {utanforPaketet ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-utanfor-paketet>
+            Halsduken stickas i sina egna garner, inte i färgpaketet {utanforPaketet}.
           </p>
         ) : null}
         {langtIfran.length ? (

@@ -224,7 +224,7 @@ export function Fargpaket({ paket }: { paket: Paket[] }) {
             <li key={p.id} className="m-rad grid-cols-[minmax(0,1fr)_auto]" data-paket={p.id}>
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{p.namn}</span>
-                <span className="m-dam block truncate">
+                <span className="m-dam block md:truncate">
                   {p.garner.length} garner · högst {p.perHalsduk} per halsduk och {p.perVarv} per varv
                 </span>
                 <span className="mt-1.5 flex flex-wrap gap-1">
@@ -329,7 +329,7 @@ export function Nivaer({ nivaer, paket }: { nivaer: Niva[]; paket: Paket[] }) {
             <li key={n.id} className="m-rad grid-cols-[minmax(0,1fr)_auto]" data-niva={n.id}>
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{n.namn}</span>
-                <span className="m-dam block truncate">
+                <span className="m-dam block md:truncate">
                   {["Klubbens märke", ...n.ingar.map((i) => INGAR_NAMN[i])].join(", ")} · {n.paket.length ? paket.filter((p) => n.paket.includes(p.id)).map((p) => p.namn).join(", ") || "inget färgpaket kvar" : "alla färgpaket"}
                 </span>
               </span>

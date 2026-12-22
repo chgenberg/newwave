@@ -184,3 +184,9 @@ export async function garnvalet(companyId: string | null, eget?: { paket?: strin
   if (!p && !niva) return undefined;
   return { ...(p ? { paket: { id: p.id, version: p.version, namn: p.namn } } : {}), ...(niva ? { niva: { id: niva.id, namn: niva.namn, ingar: niva.ingar } } : {}) };
 }
+
+/** Färgpaketet som bolagets nya halsdukar stickas i, med garnerna. Null när klubbens egna färger gäller. */
+export async function valtPaket(companyId: string): Promise<Paket | null> {
+  const p = (await garnvalet(companyId))?.paket;
+  return p ? paketversion(p.id, p.version) : null;
+}

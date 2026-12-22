@@ -8,7 +8,9 @@ import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, type Scarf
 import { catalogProduct } from "@/lib/poc/catalog";
 import { getDesign } from "@/lib/poc/store";
 import { andrasEgna } from "@/lib/egna/lager";
+import { utanforPaketet } from "@/lib/halsduk/garn";
 import { flodeslage } from "@/lib/halsduk/lage";
+import { valtPaket } from "@/lib/halsduk/paket";
 import { klubbensNamn } from "@/lib/halsduk/sparad";
 import { doldIFlodet } from "@/lib/poc/urval";
 import type { Design } from "@/lib/poc/types";
@@ -34,7 +36,8 @@ const Body = z.object({
  * designen, `variant` och `label` variantens nyckel och texter ("AIK · Solna"). För New Waves blankplagg följer också
  * `review` (ytan trycket ligger i och bildgranskarens besked om den i plaggets färg – en produkt med beskedet
  * "stoppad" eller "ogranskad" skapas inte) och `tre` (det 3D-vyn behöver). För halsduken är `review` stickeriets
- * kontroll, och `garn` garnerna ur bolagets färgpaket med klubbens färger som ligger långt från sitt garn.
+ * kontroll, och `garn` garnerna ur bolagets färgpaket med klubbens färger som ligger långt från sitt garn. En sparad
+ * halsduk behåller sina egna garner: `utanforPaketet` är paketets namn när den har andra än det.
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
@@ -56,6 +59,7 @@ export async function POST(req: Request) {
   const andras = new Set(andrasEgna(bolag));
   const synliga = skus.filter((sku) => !andras.has(sku) && !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }, lage));
   const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt, bolag, forhandsvisning: true });
+  const valt = design.source.type === "fil" && design.source.halsduk ? await valtPaket(bolag) : null;
   const items = await Promise.all(
     drafts.map(async (d) => {
       const spec = readSpec(d.spec);
@@ -73,6 +77,7 @@ export async function POST(req: Request) {
         ...(spec?.kind === "plagg" && spec.review ? { review: spec.review, tre: nwgTreSpec(d.spec, tryckUrlSpec(d.spec)) } : {}),
         ...(spec?.kind === "halsduk" ? await halsdukensBesked(spec) : {}),
         ...(spec?.kind === "halsduk" && spec.pattern?.type === "sparad" ? await gjordFor(spec.pattern.halsduk.klubb, spec.club) : {}),
+        ...(spec?.kind === "halsduk" && spec.pattern?.type === "sparad" && valt && utanforPaketet((await stickkontroll(spec).catch(() => null))?.garner.map((g) => g.hex) ?? [], valt.garner) ? { utanforPaketet: valt.namn } : {}),
       };
     }),
   );

@@ -271,8 +271,11 @@ På Bolaget finns också:
 - **Spärrade ord** – får inte stickas eller tryckas i kundens namn och texter. Tomt från start. Gäller plagg och
   halsdukar, i shopparna, beställningarna och order-API:et. Kunden ser bara att texten inte kan användas.
 
-Halsdukarna på sidan Halsdukar följer med i exporten av bolaget (`halsdukar/`) och tas bort när klubben eller bolaget
-raderas. Kundens text gallras och raderas som namnet. Kedjan till stickeriet står i `docs/stickkedjan.md`.
+Halsdukarna på sidan Halsdukar följer med i exporten av bolaget (`halsdukar/`, med färgpaketen, nivåerna och de spärrade
+orden i `installningar.json`). De tas bort när klubben eller bolaget raderas, med designerna som är gjorda av dem och
+fotona och namnteckningarna som laddats upp; det som ligger i en order står kvar. Kundens text gallras och raderas som
+namnet, och jobbets produktionsfiler byggs inte om efteråt (API:et svarar 410). Priset och minsta antalet i beställningarna
+sätts i prislistan, där halsduken finns när den är på. Kedjan till stickeriet står i `docs/stickkedjan.md`.
 
 Knappen i mejlet går till klubbens shop. I dag är det demoshoppen på vår sajt, som ligger bakom sajtlösenordet: före
 ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.

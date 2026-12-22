@@ -10,6 +10,7 @@ import { PATCH as andra, DELETE as taBort, GET as oppna } from "@/app/api/v1/cra
 import { GET as bild } from "@/app/api/v1/craft/halsdukar/[id]/bild/[sida]/route";
 import { POST as koppla } from "@/app/api/v1/craft/halsdukar/[id]/koppla/route";
 import { GET as stickfiler } from "@/app/api/v1/craft/halsdukar/[id]/stickfiler/route";
+import { POST as laddaUpp } from "@/app/api/v1/craft/halsdukar/filer/route";
 import { GET as lista, POST as spara } from "@/app/api/v1/craft/halsdukar/route";
 import { POST as publicera } from "@/app/api/v1/craft/designs/[id]/publish/route";
 import { POST as nyVersion } from "@/app/api/v1/craft/designs/[id]/version/route";
@@ -19,6 +20,8 @@ import { POST as agentensPaket } from "@/app/api/v1/scarf/agent/package/route";
 import { POST as generatornsPaket } from "@/app/api/v1/scarf/export/route";
 import { sattHalsduken } from "@/lib/halsduk/lage";
 import type { SparadRad } from "@/lib/halsduk/lager";
+import { sparaOrd } from "@/lib/halsduk/ord";
+import { rensaPaket, sattVal, sparaPaket } from "@/lib/halsduk/paket";
 import { packa } from "@/lib/halsduk/sparad";
 import { pocClub, type ProductSpec, produktionsfiler, readSpec } from "@/lib/poc/build";
 import { SCARF_SKU } from "@/lib/poc/catalog";
@@ -27,7 +30,7 @@ import { insertDesign } from "@/lib/poc/store";
 import { exportDel, exporten, startaExport, taBortExport, vantaExporter } from "@/lib/koppling/export";
 import { radera, raderingsplan } from "@/lib/radering";
 import { CELLS, SCARF } from "@/lib/scarf";
-import { loadFile, saveFile } from "@/lib/store";
+import { deleteFile, loadFile, saveFile } from "@/lib/store";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -80,7 +83,7 @@ before(async () => {
 });
 beforeEach(async () => {
   await tomKonton();
-  await query("TRUNCATE designs, club_products, halsduk_val, halsdukar, bolag_produkter, bolag_publicering CASCADE");
+  await query("TRUNCATE designs, club_products, halsduk_val, halsdukar, garnpaket, sparrade_ord, bolag_produkter, bolag_publicering CASCADE");
   admin = await inloggadSom("admin");
   await sattHalsduken("craft", true, "u1");
 });
@@ -243,6 +246,46 @@ test("en halsduk som inte går att sticka stoppas i förhandsvisningen, vid publ
   assert.equal((await query("SELECT 1 FROM club_products")).length, 0);
 });
 
+test("en sparad halsduk behåller sina garner, och förhandsvisningen säger när de inte finns i bolagets färgpaket", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk(studio());
+  const { designId } = (await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string };
+  const visat = async () => ((await (await forhandsvisa(req(admin, "POST", { designId, clubIds: [KLUBB], skus: [SCARF_SKU] }))).json()) as { items: { utanforPaketet?: string }[] }).items[0].utanforPaketet;
+  assert.equal(await visat(), undefined, "utan färgpaket finns inget att säga");
+  const paket = async (namn: string, hex: string[]) => (await sparaPaket("craft", rensaPaket({ namn, garner: hex.map((x, i) => ({ namn: `Garn ${i + 1}`, hex: x })) }) as Exclude<ReturnType<typeof rensaPaket>, { fel: string }>, "u1"))!.id;
+  await sattVal("craft", { paket: await paket("Samma", PALETT), niva: null }, "u1");
+  assert.equal(await visat(), undefined);
+  await sattVal("craft", { paket: await paket("Andra garner", ["#112244", "#F0F0F0"]), niva: null }, "u1");
+  assert.equal(await visat(), "Andra garner");
+  await publiceraDesign(designId);
+  assert.equal(await produktensBmp(), await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id }))), "stickfilen är den sparade halsdukens");
+  assert.ok(!("garn" in (await produkten()).spec));
+});
+
+test("ändra i dashboarden: ett eget foto och namnteckningar laddas upp av den som får ändra, och stickas", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const bild = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#C9A07A" } }).jpeg().toBuffer();
+  const foto = { kind: "photo", dataUrl: `data:image/jpeg;base64,${bild.toString("base64")}` };
+  const h = await nyHalsduk(agent({ recipe: "portratt" }), "Porträttet");
+  const fore = await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id })));
+  const r = await laddaUpp(req(await inloggadSom("designer"), "POST", foto));
+  assert.equal(r.status, 200);
+  const { file } = (await r.json()) as { file: string };
+  assert.equal((await sharp((await loadFile(file))!.data).metadata()).width, 1024);
+  const { halsduk } = (await (await oppna(req(admin, "GET"), med({ id: h.id }))).json()) as { halsduk: { data: Record<string, unknown> } };
+  assert.equal((await andra(req(admin, "PATCH", { version: h.version, halsduk: { ...halsduk.data, photoFile: file } }), med({ id: h.id }))).status, 200);
+  assert.notEqual(await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id }))), fore, "det egna fotot stickas, inte exempelfotot");
+  const sign = (await (await laddaUpp(req(admin, "POST", { kind: "sign", strokes: [[[0.1, 0.1], [0.9, 0.8]]] }))).json()) as { file: string };
+  assert.deepEqual(JSON.parse((await loadFile(sign.file))!.data.toString()), { v: 1, strokes: [[[0.1, 0.1], [0.9, 0.8]]] });
+
+  for (const roll of ["lasare", "saljare"] as const) assert.equal((await laddaUpp(req(await inloggadSom(roll), "POST", foto))).status, 401, roll);
+  assert.equal((await laddaUpp(req("", "POST", foto))).status, 401);
+  assert.equal((await laddaUpp(req(await inloggadSom("admin", "merch-mechanics"), "POST", foto))).status, 404, "halsduken är av i det bolaget");
+  assert.equal((await laddaUpp(req(admin, "POST", { kind: "photo", dataUrl: "data:image/svg+xml;base64,PHN2Zz4=" }))).status, 400);
+  assert.equal((await laddaUpp(req(admin, "POST", { kind: "photo", dataUrl: "data:image/png;base64,aGVq" }))).status, 400);
+  assert.ok(await deleteFile(file));
+});
+
 test("saknas halsdukens foto stickas inget annat ansikte: den sparas inte", async (t) => {
   if (!(await finns())) return t.skip("klubben finns inte här");
   const r = await spara(req(admin, "POST", { namn: "Porträttet", halsduk: agent({ recipe: "portratt" }, { photoFile: "00000000-0000-4000-8000-000000000000.jpg" }) }));
@@ -283,15 +326,24 @@ test("exporten av bolaget har de sparade halsdukarna med stickfilerna", async (t
   await query("TRUNCATE exporter, larm CASCADE");
   const h = await nyHalsduk(agent());
   const facit = await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id })));
+  await sparaPaket("craft", rensaPaket({ namn: "Provgarner", garner: [{ namn: "Svart", kod: "1", hex: "#111111" }, { namn: "Vit", kod: "2", hex: "#FFFFFF" }] }) as Exclude<ReturnType<typeof rensaPaket>, { fel: string }>, "u1");
+  await sparaOrd("craft", "ordet", "u1");
+  await sparaOrd("merch-mechanics", "deras", "u1");
   const e = await startaExport("craft", null, { id: null, namn: "Elin" });
   await vantaExporter();
   try {
     const filer = new Map<string, Uint8Array>();
+    let installningar = false;
     for (const d of (await exporten(e.id, "craft"))!.delar) {
       const zip = await JSZip.loadAsync(await readFile((await exportDel(e.id, "craft", d.nr))!.fil));
-      for (const [namn, f] of Object.entries(zip.files)) if (namn.startsWith("halsdukar/") && !f.dir) filer.set(namn.split("/").slice(2).join("/"), await f.async("uint8array"));
+      for (const [namn, f] of Object.entries(zip.files)) if (namn === "halsdukar/installningar.json") {
+        const i = JSON.parse(await f.async("string")) as { fargpaket: { namn: string; garner: { kod: string }[] }[]; sparradeOrd: string[] };
+        assert.deepEqual([i.fargpaket.map((p) => [p.namn, p.garner.map((g) => g.kod)]), i.sparradeOrd], [[["Provgarner", ["1", "2"]]], ["ordet"]]);
+        installningar = true;
+      } else if (namn.startsWith("halsdukar/") && !f.dir) filer.set(namn.split("/").slice(2).join("/"), await f.async("uint8array"));
     }
     assert.ok(filer.has("halsduk.json") && filer.has("framsida.png") && [...filer.keys()].some((n) => n.endsWith("stickorder.pdf")), [...filer.keys()].join(", "));
+    assert.ok(installningar, "färgpaketen och de spärrade orden följer med");
     const stick = [...filer].find(([n]) => n.endsWith("-240x1210.bmp"));
     assert.equal(sha(stick![1]), facit);
   } finally {

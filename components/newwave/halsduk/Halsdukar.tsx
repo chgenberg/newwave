@@ -7,6 +7,7 @@ import { EditDialog, type ScarfEditResult } from "@/components/ScarfEdit";
 import { useFar } from "@/components/newwave/Behorighet";
 import { ClubLogo, useRegistryClubs } from "@/components/newwave/craft/WordmarkClubs";
 import { Ruta } from "@/components/newwave/mall/Ruta";
+import { utanforPaketet } from "@/lib/halsduk/garn";
 import type { SparadRad } from "@/lib/halsduk/lager";
 import type { AgentHalsduk } from "@/lib/halsduk/sparad";
 import type { ScarfIdea } from "@/lib/scarfRecipes";
@@ -48,8 +49,10 @@ function Lage({ h }: { h: SparadRad }) {
   return null;
 }
 
+type Paketet = { namn: string; garner: { hex: string }[] } | null;
+
 /** Bolagets sparade halsdukar (krav U1 2.4): öppna, ändra, döp om, kopiera, ta bort, och lägg i klubbkollektionen. */
-export function Halsdukar({ lista, sku, generator, agent }: { lista: SparadRad[]; /** Halsdukens artikelnummer i flödet. */ sku: string; generator: string; /** Halsduksagentens adress, där den finns. */ agent?: string }) {
+export function Halsdukar({ lista, paket, sku, generator, agent }: { lista: SparadRad[]; /** Färgpaketet som bolaget valt. */ paket: Paketet; /** Halsdukens artikelnummer i flödet. */ sku: string; generator: string; /** Halsduksagentens adress, där den finns. */ agent?: string }) {
   const far = useFar();
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -99,6 +102,7 @@ export function Halsdukar({ lista, sku, generator, agent }: { lista: SparadRad[]
           <Halsduken
             key={`${oppen.id} ${oppen.version}`}
             h={oppen}
+            paket={paket}
             sku={sku}
             generator={generator}
             onBort={() => {
@@ -139,7 +143,7 @@ export function Halsdukar({ lista, sku, generator, agent }: { lista: SparadRad[]
   );
 }
 
-function Halsduken({ h, sku, generator, onBort, onKopia, onAndra }: { h: SparadRad; sku: string; generator: string; onBort: () => void; onKopia: (id: string) => void; onAndra: (data: AgentHalsduk) => void }) {
+function Halsduken({ h, paket, sku, generator, onBort, onKopia, onAndra }: { h: SparadRad; paket: Paketet; sku: string; generator: string; onBort: () => void; onKopia: (id: string) => void; onAndra: (data: AgentHalsduk) => void }) {
   const far = useFar();
   const router = useRouter();
   const [namn, setNamn] = useState(h.namn);
@@ -182,6 +186,7 @@ function Halsduken({ h, sku, generator, onBort, onKopia, onAndra }: { h: SparadR
               ))}
               <span className="sr-only">{h.rapport.garner.map((g) => g.hex).join(", ")}</span>
               <span className="m-dam">högst {h.rapport.garnerPerVarv} per varv</span>
+              {paket && utanforPaketet(h.rapport.garner.map((g) => g.hex), paket.garner) ? <span className="m-marke m-orange">Inte i {paket.namn}</span> : null}
             </dd>
           </div>
         ) : null}
@@ -328,7 +333,7 @@ function Andra({ rad, data, onKlar, onStang }: { rad: SparadRad; data: AgentHals
   };
   return (
     <>
-      {lage.sparar ? null : <EditDialog key={omgang} title={rad.namn} idea={idea} photoFile={foto} strokes={[]} canAsk={false} swatches={rad.rapport?.garner.map((g) => g.hex) ?? []} onSave={(r) => void spara(r)} onClose={onStang} />}
+      {lage.sparar ? null : <EditDialog key={omgang} title={rad.namn} idea={idea} photoFile={foto} strokes={[]} canAsk={false} uppladdning={`${API}/filer`} swatches={rad.rapport?.garner.map((g) => g.hex) ?? []} onSave={(r) => void spara(r)} onClose={onStang} />}
       {lage.sparar || lage.fel ? (
         <p className="m-besked" role={lage.fel ? "alert" : "status"}>
           {lage.fel || "Stickar om halsduken…"}
