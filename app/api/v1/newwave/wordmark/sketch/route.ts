@@ -4,6 +4,7 @@ import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY } from "@/lib/openai";
 import { sketchWordmark } from "@/lib/newwave/wordmark/agent";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   if (sparr) return sparr;
   const parsed = Body.safeParse(await readJson(req, 9_000_000));
   if (!parsed.success) return Response.json({ error: "Ladda upp en referensbild (PNG, JPG eller WebP)." }, { status: 400 });
-  const club = await ritklubb(parsed.data.club, NU);
+  const club = (await farSeKlubb(req, parsed.data.club)) ? await ritklubb(parsed.data.club, NU) : null;
   if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
   const [vem, bolag] = [await vemFran(req), await bolagFran(req)];
   if (!bolag) return utanBolag();

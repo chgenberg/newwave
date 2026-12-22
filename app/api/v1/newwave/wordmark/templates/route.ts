@@ -3,11 +3,12 @@ import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran } from "@/lib/konto/bolag";
 import { redigeringsSparr } from "@/lib/konto/atkomst";
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { z } from "zod";
 import { lacksText, textsFor } from "@/lib/newwave/wordmark/render";
 import { fitScore } from "@/lib/newwave/wordmark/schema";
 import { templateStats } from "@/lib/newwave/wordmark/stats";
-import { allTemplates, findTemplate, removeTemplate, saveTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
+import { allTemplates, bolagetsMall, removeTemplate, saveTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
 import { NU, ritklubb } from "@/lib/register/ritklubb";
 import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
 
@@ -20,10 +21,12 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const id = params.get("id");
   if (id) {
-    const template = await findTemplate(id);
+    const template = await bolagetsMall(id, await bolagFran(req));
     return template ? Response.json({ template }) : Response.json({ error: "Mallen finns inte." }, { status: 404 });
   }
-  const [club, stats] = await Promise.all([ritklubb(params.get("c") ?? "", NU), templateStats()]);
+  const c = params.get("c") ?? "";
+  // Ett annat bolags egen klubb finns inte för den som frågar.
+  const [club, stats] = await Promise.all([(await farSeKlubb(req, c)) ? ritklubb(c, NU) : null, templateStats()]);
   const texts = club ? textsFor(club, {}) : null;
   const names = texts ? { name1: texts.name1, name2: texts.name2 } : null;
   const chars = names ? [...names.name2].length : 8;
@@ -48,8 +51,8 @@ const grafik = (template: unknown): string[] => {
 };
 
 /** Är allt i wordmarket hämtat ur det sparade som det sägs vara en kopia av? */
-async function arKopia(template: unknown, kopia: string | undefined): Promise<boolean> {
-  const original = kopia ? await findTemplate(kopia) : null;
+async function arKopia(template: unknown, kopia: string | undefined, bolag: string | null): Promise<boolean> {
+  const original = kopia ? await bolagetsMall(kopia, bolag) : null;
   if (!original) return false;
   const finns = new Set(grafik(original));
   return grafik(template).every((g) => finns.has(g));
@@ -61,7 +64,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Mallen saknas." }, { status: 400 });
   // En uppladdad design sparas bara när rätten att använda den är bekräftad (leverantörssvaret 5.4.3).
-  if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(await arKopia(parsed.data.template, parsed.data.kopia))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
+  if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(await arKopia(parsed.data.template, parsed.data.kopia, await bolagFran(req)))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   try {
     const template = await saveTemplate(parsed.data.template, parsed.data.source);
     const [vem, bolag] = [await vemFran(req), (await bolagFran(req)) ?? "craft"];

@@ -1,6 +1,7 @@
 import { redigeringsSparr } from "@/lib/konto/atkomst";
+import { bolagFran } from "@/lib/konto/bolag";
 import { z } from "zod";
-import { featuredTemplates, featureTemplate, findTemplate, TemplateTaken } from "@/lib/newwave/wordmark/store";
+import { featuredTemplates, featureTemplate, bolagetsMall, TemplateTaken } from "@/lib/newwave/wordmark/store";
 
 const Body = z.object({ id: z.string().min(1).max(60), on: z.boolean() });
 
@@ -15,7 +16,7 @@ export async function PUT(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange designen." }, { status: 400 });
   const { id, on } = parsed.data;
-  const template = await findTemplate(id);
+  const template = await bolagetsMall(id, await bolagFran(req));
   if (on && (!template || template.hidden)) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   try {
     return Response.json({ ids: await featureTemplate(id, on) });

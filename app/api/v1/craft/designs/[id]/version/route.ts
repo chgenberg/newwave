@@ -1,7 +1,7 @@
 import { logga } from "@/lib/handelser/logg";
 import { z } from "zod";
 import { behorigFran } from "@/lib/konto/atkomst";
-import { findTemplate } from "@/lib/newwave/wordmark/store";
+import { bolagetsMall } from "@/lib/newwave/wordmark/store";
 import { ersattIShopparna, nyVersion, versionskedja } from "@/lib/poc/versioner";
 
 export const maxDuration = 300;
@@ -34,7 +34,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const vem = await behorigFran(req, parsed.data.ersatt ? "publicera" : "design");
   if (!vem) return Response.json({ error: "Logga in med behörighet för det här." }, { status: 401 });
   const { id } = await ctx.params;
-  if (parsed.data.template && !(await findTemplate(parsed.data.template))) return Response.json({ error: "Wordmarket finns inte." }, { status: 400 });
+  if (parsed.data.template && !(await bolagetsMall(parsed.data.template, vem.companyId))) return Response.json({ error: "Wordmarket finns inte." }, { status: 400 });
   try {
     const ny = await nyVersion(id, vem.companyId, { name: parsed.data.name, source: parsed.data.template ? { type: "ordmall", template: parsed.data.template } : undefined });
     if (!ny) return Response.json({ error: "Designen finns inte." }, { status: 404 });

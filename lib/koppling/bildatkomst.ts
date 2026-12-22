@@ -129,9 +129,9 @@ export const klubbensAgare = async (clubId: string): Promise<string | null> => (
  * Får anropet se klubbens märke, wordmarks, mockuper och uppgifter? Klubbarna i det gemensamma registret är till för
  * alla som når sajten. En klubb som ett bolag själv lagt till är bara dess egen: bolagets personal ser den, och säljare,
  * partner och klubbar när det är deras klubb. Producenterna gör dess produkter. Den som bara har sajtens lösenord ser
- * den när den har något publicerat i en shop, och klubbens egen länk visar alltid klubben.
+ * den när den har något publicerat i en shop (`publikt`), och klubbens egen länk visar alltid klubben.
  */
-export async function farSeKlubb(req: Request, clubId: string): Promise<boolean> {
+export async function farSeKlubb(req: Request, clubId: string, publikt = true): Promise<boolean> {
   const agare = await klubbensAgare(clubId);
   if (!agare || arServern(req)) return true;
   const inne = await inloggningFran(req);
@@ -140,7 +140,23 @@ export async function farSeKlubb(req: Request, clubId: string): Promise<boolean>
   if ((await roleFromRequest(req, "tryckeri")) || (await roleFromRequest(req, "stickeri"))) return true;
   if (nwgMiljo()) return false;
   if ((await clubAccess(new URL(req.url), req.method, (namn) => kaka(req, namn)))?.id === clubId) return true;
-  return (await hasAccess(kaka(req, ACCESS_COOKIE))) && (await query("SELECT 1 FROM club_products WHERE club_id = $1 AND status = 'publicerad' LIMIT 1", [clubId])).length > 0;
+  return publikt && (await hasAccess(kaka(req, ACCESS_COOKIE))) && (await query("SELECT 1 FROM club_products WHERE club_id = $1 AND status = 'publicerad' LIMIT 1", [clubId])).length > 0;
+}
+
+/**
+ * Får anropet se klubbens sida (proxy.ts)? Butikerna syns när klubben gör det. Förhandsvisningen och klubbens dashboard
+ * visar klubbens personliga länk och statistik, så för ett bolags egen klubb räcker inte sajtens lösenord dit. Kundens
+ * orderstatus har sin egen nyckel i adressen.
+ */
+export async function farSeKlubbsida(req: Request, sokvag: string): Promise<boolean> {
+  const m = /^\/(newwave\/klubbar|intersport)\/([^/]+)(\/[^/]+)?/.exec(sokvag);
+  if (!m || (m[1] === "intersport" && m[3] === "/order")) return true;
+  try {
+    return await farSeKlubb(req, decodeURIComponent(m[2]), m[1] === "intersport" || m[3] === "/butik");
+  } catch (e) {
+    if (e instanceof URIError) return false;
+    throw e;
+  }
 }
 
 /** Klubbarna som en adress till en bild gäller: wordmarket (`c=`), märket i registret, och en mockup med en sådan bild i sig (`l=`). */

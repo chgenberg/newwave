@@ -4,6 +4,7 @@ import { ACCESS_COOKIE, hasAccess, isOpen, LOGIN_PATH } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
 import { KAKA, kontonKravs } from "@/lib/konto/kaka";
 import { iPortalen, kontoLage } from "@/lib/konto/sparr";
+import { farSeKlubbsida } from "@/lib/koppling/bildatkomst";
 import { arServern } from "@/lib/koppling/servern";
 import { iNwgMiljo, nwgMiljo, producentsida } from "@/lib/miljo";
 import { CLUB_MAX_AGE, clubAccess } from "@/lib/newwave/clubLink";
@@ -48,6 +49,8 @@ export async function proxy(request: NextRequest) {
   }
   const far = await atkomst(request);
   const insider = far === "ja";
+  // Ett bolags egen klubb: sidorna finns bara för den som får se klubben (lib/koppling/bildatkomst.ts).
+  if (insider && !(await farSeKlubbsida(request, request.nextUrl.pathname))) return new NextResponse("Hittades inte.", { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } });
   /** Klubbar och deras supportrar med en personlig länk når bara klubbens sidor, utan egen demomiljö – svaren ska Craft se. */
   const club = insider ? null : await clubAccess(request.nextUrl, request.method, (name) => request.cookies.get(name)?.value);
   if (far === "portal" && !club) {

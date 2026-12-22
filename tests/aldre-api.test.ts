@@ -7,9 +7,12 @@ import { farSeAdress, farSeKlubb, glomEgnaKlubbar, klubbarIAdress, SERVER_RUBRIK
 import { clubLink, LINK_COOKIE } from "@/lib/newwave/clubLink";
 import { query } from "@/lib/poc/db";
 import { insertDesign } from "@/lib/poc/store";
-import { laggTillKlubb } from "@/lib/register/klubbar";
+import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 import { inloggadSom } from "./konton";
+import { NextRequest } from "next/server";
+import { type AiKlient, sattAiKlient } from "@/lib/openai";
+import { proxy } from "@/proxy";
 
 /** De äldre API:erna (demon, klubbens egna sidor) och bilderna av ett bolags egna klubbar. */
 
@@ -147,4 +150,71 @@ test("klubben hittas i bildens adress, också i en mockup med ett wordmark i sig
   const { GET } = await import("@/app/api/v1/register/[id]/logga/route");
   const svar = await (GET as unknown as (r: Request, c: unknown) => Promise<Response>)(req(demo, {}, `http://localhost/api/v1/register/${egen}/logga`), { params: Promise.resolve({ id: egen }) });
   assert.equal(svar.status, 404);
+});
+
+test("klubbens sidor: ett annat bolags egen klubb finns inte, och den personliga länken lämnas aldrig ut med sajtens lösenord", async () => {
+  const sida = async (adress: string, cookie?: string) => (await proxy(new NextRequest(`http://localhost:3000${adress}`, { headers: cookie ? { cookie } : {} }))).status;
+  const sidor = [`/newwave/klubbar/${egen}`, `/newwave/klubbar/${egen}/dashboard`, `/newwave/klubbar/${egen}/dashboard/statistik`, `/newwave/klubbar/${egen}/butik`, `/intersport/${egen}`];
+  const [craft, mm] = [await inloggadSom("admin"), await inloggadSom("lasare", "merch-mechanics")];
+  for (const s of sidor) {
+    assert.equal(await sida(s, demo), 404, s);
+    assert.equal(await sida(s, craft), 404, s);
+    assert.equal(await sida(s, mm), 200, s);
+    assert.equal(await sida(s.replace(egen, "aik"), demo), 200, "de gemensamma klubbarna som förut");
+  }
+  assert.equal(await sida(`/newwave/klubbar/%${egen.charCodeAt(0).toString(16)}${egen.slice(1)}`, demo), 404, "ett omskrivet id hjälper inte");
+  assert.equal(await sida("/newwave/klubbar/%zz", demo), 404);
+  // Med något publicerat är butiken öppen, men sidan med klubbens egen länk är fortfarande bolagets och klubbens.
+  const d = await insertDesign({ name: "A", source: { type: "ordmall", template: "kapsel" }, companyId: "merch-mechanics" });
+  await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ('p1', $1, $2, 'p1', 'plagg', 'T-shirt', 0, '{}', 'publicerad')", [d.id, egen]);
+  assert.deepEqual(await Promise.all(sidor.map((s) => sida(s, demo))), [404, 404, 404, 200, 200]);
+  await query("UPDATE club_products SET status = 'utkast'");
+  // Klubbens länk och kundens orderstatus fungerar som förut.
+  const k = new URL(await clubLink(egen)).searchParams.get("k");
+  assert.equal(await sida(`/newwave/klubbar/${egen}?k=${k}`), 200);
+  assert.equal(await sida(`/intersport/${egen}/order/o1?t=x`, demo), 200);
+});
+
+test("wordmarken: ett annat bolags mall går varken att läsa eller använda, och dess klubb varken nämns eller skissas", async () => {
+  const { bolagetsMall, raderaWordmarks, saveTemplate } = await import("@/lib/newwave/wordmark/store");
+  const { TEMPLATES } = await import("@/lib/newwave/wordmark/templates");
+  const { GET, POST } = await import("@/app/api/v1/newwave/wordmark/templates/route");
+  const { POST: SKISS } = await import("@/app/api/v1/newwave/wordmark/sketch/route");
+  const { POST: NY } = await import("@/app/api/v1/craft/designs/route");
+  const { PUT: TILLDELA } = await import("@/app/api/v1/newwave/wordmark/featured/route");
+  // Utan webbläsarens kakor i testet sparas mallen som Crafts.
+  const t = await saveTemplate({ ...TEMPLATES[0], id: `prov-egen-${Date.now().toString(36)}`, name: "Prov egen" }, "agent");
+  const [craft, mm] = [await inloggadSom("designer"), await inloggadSom("designer", "merch-mechanics")];
+  const post = (adress: string, cookie: string, body: unknown, method = "POST") => new Request(`http://localhost${adress}`, { method, headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const forut = process.env.OPENAI_API_KEY;
+  try {
+    assert.equal((await bolagetsMall("kapsel", "merch-mechanics"))?.id, "kapsel");
+    const las = async (cookie: string) => (await GET(req(cookie, {}, `http://localhost/api/v1/newwave/wordmark/templates?id=${t.id}`))).status;
+    assert.deepEqual([await las(craft), await las(demo), await las(mm)], [200, 200, 404]);
+    const skapa = async (cookie: string) => (await NY(post("/api/v1/craft/designs", cookie, { name: "Prov", template: t.id }))).status;
+    assert.deepEqual([await skapa(mm), await skapa(craft)], [404, 200]);
+    assert.equal((await TILLDELA(post("/api/v1/newwave/wordmark/featured", mm, { id: t.id, on: true }, "PUT"))).status, 404);
+    // Att påstå att något är en kopia av det andra bolagets mall ersätter inte bekräftelsen av rätten.
+    assert.equal((await POST(post("/api/v1/newwave/wordmark/templates", mm, { template: { ...t, id: "prov-kopia" }, source: "import", kopia: t.id }))).status, 400);
+
+    assert.equal(await godkannKlubb(egen, "u1"), true);
+    const namn = async (cookie: string) => (await (await GET(req(cookie, {}, `http://localhost/api/v1/newwave/wordmark/templates?c=${egen}`))).json()).names;
+    assert.deepEqual([await namn(craft), await namn(demo)], [null, null]);
+    assert.ok(await namn(mm));
+
+    let anrop = 0;
+    process.env.OPENAI_API_KEY = "sk-test";
+    sattAiKlient({ images: { edit: async () => (anrop++, { data: [] }) } } as unknown as AiKlient);
+    const bild = `data:image/png;base64,${(await (await import("sharp")).default({ create: { width: 8, height: 8, channels: 3, background: "#fff" } }).png().toBuffer()).toString("base64")}`;
+    const skiss = async (cookie: string) => (await SKISS(post("/api/v1/newwave/wordmark/sketch", cookie, { image: bild, club: egen }))).status;
+    assert.equal(await skiss(craft), 404);
+    assert.equal(anrop, 0, "klubbens namn lämnar aldrig servern");
+    assert.equal(await skiss(mm), 502);
+    assert.equal(anrop, 1);
+  } finally {
+    sattAiKlient(null);
+    if (forut === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = forut;
+    await raderaWordmarks("craft", [t.id]);
+  }
 });
