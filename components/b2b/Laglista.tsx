@@ -179,7 +179,7 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
           <ul className="grid gap-2">
             {synliga.map((r, i) => (
               <li key={r.id} className="grid gap-1 max-sm:border-b max-sm:border-[var(--m-line)] max-sm:pb-3">
-                <div className={`grid gap-2 ${text ? "grid-cols-[minmax(0,1fr)_60px_32px] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_60px_32px]" : stickas ? "grid-cols-[minmax(0,1fr)_56px_52px_32px]" : !medNamn ? "grid-cols-[minmax(0,1fr)_84px_52px_32px]" : medNummer ? "grid-cols-[56px_minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_56px_96px_60px_32px]" : "grid-cols-[minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_96px_60px_32px]"}`}>
+                <div className={`grid gap-2 ${text ? "grid-cols-[minmax(0,1fr)_60px_32px] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_60px_32px]" : stickas ? "grid-cols-[minmax(0,1fr)_56px_52px_32px]" : !medNamn ? "grid-cols-[minmax(0,1fr)_96px_52px_32px]" : medNummer ? "grid-cols-[56px_minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_56px_96px_60px_32px]" : "grid-cols-[minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_96px_60px_32px]"}`}>
                   {text ? [0, 1].map((j) => (
                     <input key={j} className="m-in !px-3 uppercase placeholder:normal-case max-sm:col-span-full" value={(r.text ?? "").split("\n")[j] ?? ""} maxLength={TEXT_TAK} placeholder={`Rad ${j + 1}`} aria-label={`Rad ${j + 1}, halsduk ${i + 1}`} aria-invalid={r.fel ? true : undefined} autoComplete="off" onChange={(e) => andra(r.id, { text: [0, 1].map((k) => (k === j ? e.target.value : ((r.text ?? "").split("\n")[k] ?? ""))).join("\n") })} onBlur={() => visa(r)} />
                   )) : null}
