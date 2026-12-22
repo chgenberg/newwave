@@ -1,3 +1,5 @@
+import { farSeAdress } from "@/lib/koppling/bildatkomst";
+import { demoSparr } from "@/lib/konto/aldreApi";
 import JSZip from "jszip";
 import { readAsset } from "@/lib/newwave/asset";
 import { nwProduct } from "@/lib/newwave/catalog";
@@ -16,6 +18,8 @@ const url = (v: unknown) => (typeof v === "string" && v.length <= 300 ? v : unde
  * Namnen per plagg följer med huvudtrycket.
  */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const p = nwProduct(String(body?.product ?? ""));
   const sent = body?.design && typeof body.design === "object" ? (body.design as Record<string, unknown>) : undefined;
@@ -38,7 +42,7 @@ export async function POST(req: Request) {
     placement.wordmark && club
       ? wordmarkUrl(placement.wordmark, club, dark ? "dark" : "light", 3543, "png", placement.sizeCm)
       : (dark && url(placement.logo ? placement.logoDark : art?.logoDark)) || url(placement.logo ?? art?.logo);
-  const data = artUrl ? await readAsset(artUrl) : null;
+  const data = artUrl && (await farSeAdress(req, artUrl)) ? await readAsset(artUrl) : null;
   if (!data) return Response.json({ error: "Motivet gick inte att läsa." }, { status: 404 });
 
   const slug = `${fileSlug(p.name)}${extra.length ? `-tryck${position + 1}` : ""}`;

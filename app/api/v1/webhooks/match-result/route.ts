@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { aiSparr } from "@/lib/aiSparr";
 import { createConcepts, demoConcepts } from "@/lib/agents";
@@ -24,6 +25,8 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   // Koncept, upp till tre motiv och ett sms per anrop. Rutten kräver demolösenordet eller ett konto (lib/access.ts).

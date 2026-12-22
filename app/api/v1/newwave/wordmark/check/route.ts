@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { queryClubs } from "@/lib/newwave/clubRegistry";
 import { sanitizeArt } from "@/lib/newwave/wordmark/art";
 import { type ClubCheck, renderWordmark } from "@/lib/newwave/wordmark/render";
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       for (let id = queue.shift(); id; id = queue.shift()) {
-        const club = await ritklubb(id, NU);
+        const club = (await farSeKlubb(req, id)) ? await ritklubb(id, NU) : null;
         if (!club) continue;
         const r = await renderWordmark(template, club, { icon: true, ornament: true, variant });
         out.push({ id, name: club.name, notes: r.notes });

@@ -1,11 +1,12 @@
 import { vemFran } from "@/lib/handelser/vem";
+import { kravFran } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { kvitteraLarm } from "@/lib/koppling/larm";
-import { roleFromRequest } from "@/lib/poc/auth";
+import { kvitteraLarm, LARM_RATT } from "@/lib/koppling/larm";
 
-/** Någon i personalen har tagit hand om larmet. Kommer felet igen blir det ett nytt larm. */
+/** Någon i personalen som arbetar i flödet har tagit hand om larmet; en läsare ser det bara. Kommer felet igen blir det ett nytt larm. */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const vem = await kravFran(req, LARM_RATT, "Du får inte ta bort larm.");
+  if (vem instanceof Response) return vem;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

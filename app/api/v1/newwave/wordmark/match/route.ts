@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage } from "@/lib/openai";
@@ -21,6 +22,8 @@ const Body = z.object({ parts: z.array(Part).min(1).max(8) });
 
 /** Originalets bokstäver in, de licensierade typsnitt som liknar dem mest ut – med spärrning, bredd och lutning. Ingen AI. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await readJson(req, 2_000_000));
   if (!parsed.success) return Response.json({ error: "Kunde inte läsa texterna." }, { status: 400 });
   if (!limiter.take(clientIp(req)).ok) return Response.json({ error: "Många matchningar på kort tid – försök igen om en stund." }, { status: 429 });

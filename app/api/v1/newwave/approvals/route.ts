@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { catalogFor } from "@/lib/catalog";
 import { CLUBS } from "@/lib/club";
@@ -49,6 +50,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const { clubId, concept, previewUrl, printFiles, mockups, designs, content, from, assets, photos, shopUrl, weekly } = parsed.data;

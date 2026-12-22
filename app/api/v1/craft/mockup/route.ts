@@ -1,5 +1,5 @@
 import { lasJusteringParam } from "@/lib/tryck/justering";
-import { farSeDesign } from "@/lib/koppling/bildatkomst";
+import { farSeDesign, farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { cachedImage, designById, garmentMockup, mockupKlubb, variantFromQuery } from "@/lib/poc/build";
 import { lasTypsnittParam } from "@/lib/register/typsnitt";
 import { nwgStampel } from "@/lib/nwg/bas";
@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   const typsnitt = t ? lasTypsnittParam(q.get("tf")) : undefined;
   const [klubb, design] = await Promise.all([mockupKlubb(q, req.url), d ? designById(d).catch(() => null) : null]);
   const club = klubb?.club;
-  if (!club || (d && (design?.source.type !== "fil" || !(await farSeDesign(req, design.id, club.id))))) return new Response("Hittades inte", { status: 404 });
+  if (!club || !(await farSeKlubb(req, club.id)) || (d && (design?.source.type !== "fil" || !(await farSeDesign(req, design.id, club.id))))) return new Response("Hittades inte", { status: 404 });
   try {
     const source = design ? { design } : { template: t! };
     const sparad = { profil: klubb.profil, typsnitt, klubb: club };

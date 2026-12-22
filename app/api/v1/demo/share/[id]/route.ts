@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { cleanText, clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { MAX_EVENTS, cleanComment, readShare, saveShare } from "@/lib/demoShare";
@@ -23,6 +24,8 @@ export async function GET(_req: Request, ctx: Ctx) {
 }
 
 export async function POST(req: Request, ctx: Ctx) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const share = await readShare((await ctx.params).id);
   if (!share) return Response.json({ error: "Hittades inte" }, { status: 404 });
   const body = await readJson(req, 4_000);

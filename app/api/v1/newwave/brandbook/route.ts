@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { type Brandbook, MAX_COLORS, isHex } from "@/lib/newwave/brandKit";
@@ -44,6 +45,8 @@ Returnera:
 Hitta aldrig på något som inte står eller syns i dokumentet.`;
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const body = await readJson(req, MAX_BYTES + 1_000);
   if (body === undefined) return Response.json({ error: "PDF:en är större än 20 MB." }, { status: 413 });
   const parsed = Body.safeParse(body);

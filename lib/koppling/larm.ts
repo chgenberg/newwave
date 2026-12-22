@@ -9,6 +9,9 @@ import { query } from "@/lib/poc/db";
  * Larmet får aldrig stoppa det som larmar: går det inte att spara står det i serverns logg.
  */
 
+/** Den som arbetar i flödet kvitterar larmen; en läsare ser dem bara. */
+export const LARM_RATT = ["design", "register", "godkanna", "publicera", "order", "anvandare"] as const;
+
 export type Larm = { id: string; text: string; lank: string | null; antal: number; at: string };
 
 /** `nyckel` skiljer larmen åt, t.ex. "fil:job-1:cp-2". Utan `companyId` hör larmet till hela plattformen. */

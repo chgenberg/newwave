@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { nwProduct } from "@/lib/newwave/catalog";
@@ -25,6 +26,8 @@ const Body = z.object({
 
 /** Produktagenten: fyra produkter ur butikens utbud för företaget och tillfället. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await readJson(req, 4_000));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const { slug, ...ask } = parsed.data;

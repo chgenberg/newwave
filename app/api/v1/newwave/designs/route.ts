@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { addProducts, customizeProduct, listProducts } from "@/lib/intersport";
@@ -31,6 +32,8 @@ const Body = z.object({
 
 /** Sparar en design från designstudion där den öppnades: i ett godkännande, i klubbens butik eller i Crafts material. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const { target, productId, art, mockupUrl } = parsed.data;

@@ -1,4 +1,5 @@
 import { vemFran } from "@/lib/handelser/vem";
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran } from "@/lib/konto/bolag";
 import { iSammanhang } from "@/lib/nwg/anropslogg";
 import { NwgFel } from "@/lib/nwg/client";
@@ -11,10 +12,11 @@ export const maxDuration = 300;
 
 /**
  * Hämtar sortimentet från New Wave på nytt: alla blankplagg, färger, storlekar och produktfoton
- * (lib/nwg/sortiment.ts). Går det inte ligger det gamla sortimentet kvar. Kräver Crafts inloggning.
+ * (lib/nwg/sortiment.ts). Går det inte ligger det gamla sortimentet kvar. Kräver rättigheten Redigera.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att synka sortimentet." }, { status: 401 });
+  const nej = await redigeringsSparr(req, "Logga in som Craft för att synka sortimentet.");
+  if (nej) return nej;
   try {
     return Response.json(await iSammanhang({ vem: (await vemFran(req)).namn, companyId: (await bolagFran(req)) ?? undefined, anledning: "Hämta sortimentet" }, () => synkaSortiment()));
   } catch (e) {

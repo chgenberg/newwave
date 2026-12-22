@@ -1,13 +1,13 @@
 import { loggaAi, medAi } from "@/lib/ai/logg";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey, TEXT_MODEL } from "@/lib/openai";
 import { lessons, readKey, type ReadResult, recall, remember } from "@/lib/newwave/wordmark/memory";
 import { readDesign } from "@/lib/newwave/wordmark/reader";
-import { roleFromRequest } from "@/lib/poc/auth";
 import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
 
 export const maxDuration = 120;
@@ -33,7 +33,8 @@ const Body = z.object({ name: z.string().max(80), candidates: z.array(Candidate)
  * bekräftad (`ratt`, leverantörssvaret 5.4.1).
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const parsed = Body.safeParse(await readJson(req, 14_000_000));
   if (!parsed.success) return Response.json({ error: "Kunde inte läsa designen." }, { status: 400 });
   const ratt = rattUr(parsed.data.ratt);
