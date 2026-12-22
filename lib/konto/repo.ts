@@ -316,11 +316,15 @@ export async function tillatnaKlubbar(companyId: string, clubIds: string[], db?:
 
 /**
  * Klubbarna användaren når i bolaget (för säljare, partner och klubbanvändare, lib/konto/roller.ts KLUBBSPARR). Hör
- * användaren till ett företag (lib/konto/kund.ts) gäller företagets klubbar, annars användarens egna.
+ * användaren till ett företag (lib/konto/kund.ts) gäller företagets klubbar, annars användarens egna. Företaget gäller
+ * bara med rollen som passar det: en partner som blivit säljare når inte längre partnerns klubbar.
  */
 export async function anvandarensKlubbar(userId: string, companyId: string, db?: Db): Promise<string[]> {
   const rader = await query<{ club_id: string }>(
-    `WITH f AS (SELECT kund_id FROM kund_anvandare WHERE user_id = $1 AND company_id = $2)
+    `WITH f AS (
+       SELECT a.kund_id FROM kund_anvandare a JOIN kunder k ON k.id = a.kund_id
+       JOIN memberships m ON m.user_id = a.user_id AND m.company_id = a.company_id AND m.role = k.typ
+       WHERE a.user_id = $1 AND a.company_id = $2)
      SELECT club_id FROM kund_klubbar WHERE kund_id IN (SELECT kund_id FROM f)
      UNION SELECT club_id FROM user_clubs WHERE user_id = $1 AND company_id = $2 AND NOT EXISTS (SELECT 1 FROM f)
      ORDER BY club_id`,

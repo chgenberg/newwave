@@ -13,9 +13,11 @@ export type Kund = { id: string; typ: KundTyp; namn: string; klubbar: string[]; 
 
 type Rad = { id: string; typ: string; namn: string; klubbar: string[] | null; anvandare: string[] | null };
 const till = (r: Rad): Kund => ({ id: r.id, typ: isKundTyp(r.typ) ? r.typ : "partner", namn: r.namn, klubbar: r.klubbar ?? [], anvandare: r.anvandare ?? [] });
+/** Användaren hör till kunden bara med rollen som passar typen: en partner som blivit säljare har lämnat företaget. */
+const MED_ROLL = "JOIN memberships m ON m.user_id = a.user_id AND m.company_id = a.company_id AND m.role = k.typ";
 const VALJ = `SELECT k.id, k.typ, k.namn,
   (SELECT array_agg(club_id ORDER BY club_id) FROM kund_klubbar WHERE kund_id = k.id) AS klubbar,
-  (SELECT array_agg(user_id ORDER BY user_id) FROM kund_anvandare WHERE kund_id = k.id) AS anvandare
+  (SELECT array_agg(a.user_id ORDER BY a.user_id) FROM kund_anvandare a ${MED_ROLL} WHERE a.kund_id = k.id) AS anvandare
   FROM kunder k`;
 
 export async function kunder(companyId: string, db?: Db): Promise<Kund[]> {
@@ -29,7 +31,7 @@ export async function kund(id: string, companyId: string, db?: Db): Promise<Kund
 
 /** Företaget användaren hör till i bolaget, eller null. */
 export async function anvandarensKund(userId: string, companyId: string, db?: Db): Promise<Kund | null> {
-  const [r] = await query<Rad>(`${VALJ} JOIN kund_anvandare a ON a.kund_id = k.id WHERE a.user_id = $1 AND a.company_id = $2 AND k.company_id = $2`, [userId, companyId], db);
+  const [r] = await query<Rad>(`${VALJ} JOIN kund_anvandare a ON a.kund_id = k.id ${MED_ROLL} WHERE a.user_id = $1 AND a.company_id = $2 AND k.company_id = $2`, [userId, companyId], db);
   return r ? till(r) : null;
 }
 

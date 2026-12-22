@@ -7,9 +7,9 @@ import { GET as oversiktenExcel } from "@/app/api/v1/craft/oversikt/excel/route"
 import { accessToken, ACCESS_COOKIE } from "@/lib/access";
 import { KAKA, kontoNyckel } from "@/lib/konto/kaka";
 import { iPortalen } from "@/lib/konto/sparr";
-import { sattAnvandarensKlubbar, sattKlubbar, sattRoll, skapaAnvandare, skapaSession, taBortUrBolag } from "@/lib/konto/repo";
+import { bytBolag, sattAnvandarensKlubbar, sattKlubbar, sattRoll, skapaAnvandare, skapaSession, taBortUrBolag } from "@/lib/konto/repo";
 import type { Roll } from "@/lib/konto/roller";
-import { sessionskaka } from "@/lib/konto/token";
+import { lasSessionskaka, sessionskaka } from "@/lib/konto/token";
 import { listDrafts } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { insertDesign } from "@/lib/poc/store";
@@ -77,6 +77,19 @@ test("proxyn: en borttagen användares kaka öppnar ingenting", async () => {
   const u = await kaka("designer");
   await taBortUrBolag(u.id, "craft");
   assert.equal((await till("/api/v1/newwave/registry", u.cookie)).status, 401, "sessionen är borta");
+});
+
+test("proxyn: en ändrad roll och ett byte av bolag gäller från nästa sida", async () => {
+  const u = await kaka("designer");
+  assert.equal((await till("/newwave/craft", u.cookie)).status, 200);
+  await sattRoll(u.id, "craft", "klubb");
+  assert.equal(plats(await till("/newwave/craft", u.cookie)), "/portal");
+  assert.equal((await till("/api/v1/newwave/registry", u.cookie)).status, 403, "API:erna följer sidan");
+  // Klubb i Craft och designer i Merch Mechanics: efter bytet når kontot dashboarden direkt.
+  await sattRoll(u.id, "merch-mechanics", "designer");
+  assert.ok(await bytBolag(lasSessionskaka(kontoNyckel(), u.cookie.split("=").slice(1).join("="))!.id, "merch-mechanics"));
+  assert.equal((await till("/newwave/craft", u.cookie)).status, 200);
+  assert.equal((await till("/api/v1/newwave/registry", u.cookie)).status, 200);
 });
 
 test("klubblistan: bara personalen, och bara bolagets klubbar", async () => {

@@ -30,11 +30,13 @@ export async function bjudIn(_prev: Svar, form: FormData): Promise<Svar> {
   if (!giltigEpost(epost)) return { fel: "Skriv en e-postadress." };
   if (!isRoll(roll)) return { fel: "Välj en roll." };
   const user = await skapaAnvandare({ email: epost, name: namn });
+  const fore = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === user.id);
   if (await sistaAdmin(inne.company.id, user.id, roll)) return { fel: "Bolaget måste ha minst en administratör." };
   await sattRoll(user.id, inne.company.id, roll, "manuell");
   // Företaget för en partner eller klubb: bara en kund av samma slag i bolaget.
   const foretag = await kund(String(form.get("kund") ?? ""), inne.company.id);
   if (foretag?.typ === roll) await sattKund(user.id, inne.company.id, foretag.id);
+  else if (fore && fore.role !== roll) await sattKund(user.id, inne.company.id, null);
   const nyckel = await skapaLank(user.id, hemFor(roll), INBJUDAN_TTL_MS);
   const url = `${SITE}/konto/lank?${new URLSearchParams({ nyckel })}`;
   const res = await skicka(inbjudan(user.email, url, inne.company.name, inne.user.name || inne.user.email));

@@ -81,7 +81,7 @@ export function Inbjudan({ kunder }: { kunder: KundVal[] }) {
   }, [s]);
   return (
     <Ruta knapp={{ label: "Bjud in" }} titel="Bjud in">
-      <form ref={form} action={action} className="grid gap-5">
+      <form ref={form} action={action} onReset={() => setRoll("")} className="grid gap-5">
         <div className="m-falt">
           <label htmlFor="inbjudan-epost">E-post</label>
           <input id="inbjudan-epost" name="epost" type="email" required autoComplete="off" />

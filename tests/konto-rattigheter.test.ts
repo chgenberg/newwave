@@ -108,6 +108,20 @@ test("en kund är ett företag med flera användare, och alla når företagets k
   assert.deepEqual(await anvandarensKlubbar(a.id, "craft"), ["gammal-klubb"], "tillbaka till de egna");
 });
 
+test("den som byter roll lämnar företaget: en partner som blir säljare når inte partnerns klubbar", async () => {
+  const u = await person("nordisk@exempel.se", "partner");
+  const k = (await sparaKund({ companyId: "craft", typ: "partner", namn: "Nordisk Profil", klubbar: ["aik"], av: "admin" }))!;
+  await sattKund(u.id, "craft", k.id);
+  assert.equal((await anvandarensKund(u.id, "craft"))?.id, k.id);
+  // Rollen kan ändras på fler sätt än i listan: en ny inbjudan, eller Microsoft vid inloggningen.
+  for (const roll of ["saljare", "klubb", "designer"] as const) {
+    await sattRoll(u.id, "craft", roll);
+    assert.equal(await anvandarensKund(u.id, "craft"), null, roll);
+    assert.deepEqual(await anvandarensKlubbar(u.id, "craft"), [], roll);
+    assert.deepEqual((await kund(k.id, "craft"))?.anvandare, [], roll);
+  }
+});
+
 test("kunden hör till sitt bolag, och namnet är unikt i bolaget", async () => {
   const k = (await sparaKund({ companyId: "craft", typ: "klubb", namn: "Storängens IF", klubbar: [], av: "admin" }))!;
   assert.equal(await sparaKund({ companyId: "craft", typ: "partner", namn: "storängens if", klubbar: [], av: "admin" }), null);

@@ -19,7 +19,8 @@ async function atkomst(request: NextRequest): Promise<"ja" | "portal" | "nej"> {
   if (isOpen(request.nextUrl.pathname)) return "ja";
   const oppen = await hasAccess(request.cookies.get(ACCESS_COOKIE)?.value);
   if (oppen && process.env.DEMO_PASSWORD) return "ja";
-  const konto = await kontoLage(request.cookies.get(KAKA)?.value);
+  const sida = !request.nextUrl.pathname.startsWith("/api/") && !/\.[a-z0-9]{2,5}$/i.test(request.nextUrl.pathname);
+  const konto = await kontoLage(request.cookies.get(KAKA)?.value, { farsk: sida });
   if (konto) return !konto.sparr || iPortalen(request.nextUrl.pathname, request.nextUrl.searchParams, konto.sparr) ? "ja" : "portal";
   return oppen ? "ja" : "nej";
 }

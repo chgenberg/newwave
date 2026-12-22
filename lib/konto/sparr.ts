@@ -29,13 +29,23 @@ const TTL_MS = 30_000;
 const MAX = 1000;
 const minne = new Map<string, { till: number; lage: KontoLage }>();
 
-/** Läget för kontot bakom kakan. Frågas i databasen högst var trettionde sekund per session, eftersom varje bild går genom proxyn. */
-export async function kontoLage(kaka: string | undefined, nu = Date.now()): Promise<KontoLage> {
+/**
+ * Läget för kontot bakom kakan. En sida (`farsk`) frågar alltid databasen, så att ett byte av bolag eller en ändrad
+ * roll gäller direkt. Bilderna och API-anropen på sidan använder svaret i högst trettio sekunder.
+ */
+export async function kontoLage(kaka: string | undefined, { farsk = false, nu = Date.now() }: { farsk?: boolean; nu?: number } = {}): Promise<KontoLage> {
   const s = lasSessionskaka(kontoNyckel(), kaka, nu);
   if (!s) return null;
   const finns = minne.get(s.id);
-  if (finns && finns.till > nu) return finns.lage;
-  const inne = await inloggning(s.id);
+  if (!farsk && finns && finns.till > nu) return finns.lage;
+  let inne: Awaited<ReturnType<typeof inloggning>>;
+  try {
+    inne = await inloggning(s.id);
+  } catch (e) {
+    // Utan databasen går det inte att veta vad kontot får nå: då släpps ingen in, och nästa anrop frågar igen.
+    console.error("konto/sparr", e instanceof Error ? e.message : e);
+    return null;
+  }
   let lage: KontoLage = null;
   if (inne) {
     // Utan valt bolag gäller spärren när alla roller har den (eller när ingen roll finns kvar).
