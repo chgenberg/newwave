@@ -136,7 +136,7 @@ function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast {
   let x = x0;
   const falt = farger.map((f, i) => {
     const bw = i === 0 ? del * 2 : del;
-    const d = ruta(x, 0, bw + 1, B.h, f, f.toUpperCase() === VIT ? { kant: LINJE } : {});
+    const d = ruta(x, 0, Math.min(bw + 1, B.w - x), B.h, f, f.toUpperCase() === VIT ? { kant: LINJE } : {});
     x += bw;
     return d;
   });
@@ -604,6 +604,9 @@ export function rita(sidor: Dokumentsida[], slag: Dokumentslag): Yta[] {
   };
   const forsta = gor();
   const { ut } = med.some((s) => s.slag === "innehall") ? gor(forsta.nummer) : forsta;
+  // Ett förslag är märkt på varje sida. Omslaget och A4-sidornas fot säger det redan.
+  const forslag = new Map(med.flatMap((s) => (s.utkast && s.slag !== "omslag" && s.slag !== "bild" ? [[s.id, saljTexter(s.sprak).forslag] as const] : [])));
+  if (format === "bred") return ut.map((y) => (forslag.has(y.sida) ? { ...y, delar: [...y.delar, text(M, B.h - 38, 300, 18, forslag.get(y.sida)!, 12, { farg: DOV })] } : y));
   // Sidnumret, diskret nere till höger på sidorna som har en ljus botten där.
-  return ut.map((y, i) => (format === "a4" && i + 1 > 0 && y.bakgrund === VIT && y.sida !== "omslag" && ut.length > 1 ? { ...y, delar: [...y.delar, text(A.w - P - 60, A.h - 44, 60, 16, String(i + 1), 10.5, { farg: DOV, just: "h" })] } : y));
+  return ut.map((y, i) => (y.bakgrund === VIT && y.sida !== "omslag" && ut.length > 1 ? { ...y, delar: [...y.delar, text(A.w - P - 60, A.h - 44, 60, 16, String(i + 1), 10.5, { farg: DOV, just: "h" })] } : y));
 }

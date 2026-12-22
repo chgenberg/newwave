@@ -177,7 +177,7 @@ async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prissla
 }
 
 /** Villkoren gäller prislistan. Visas shoppens priser, eller inga, följer meningen om priser utan moms inte med. */
-export const villkorTill = (villkor: string, prisslag: Prisslag) => (prisslag === "lista" ? villkor : villkor.split(/(?<=[.!?])\s+/).filter((m) => !/\b(exkl|exklusive|zzgl|zuzüglich)\b/i.test(m)).join(" ")).trim();
+export const villkorTill = (villkor: string, prisslag: Prisslag) => (prisslag === "lista" ? villkor : villkor.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((m) => !/\b(exkl|exklusive|zzgl|zuzüglich)\b/i.test(m)).join(" ")).trim();
 
 /** Beställningsuppgifterna på båda språken. `avsandare`: den som gjort materialet, när bolaget inte har en egen kontakt. */
 export async function bestallning(companyId: string, prisslag: Prisslag, avsandare: { namn: string; epost: string }): Promise<Record<Sprak, Bestallning>> {

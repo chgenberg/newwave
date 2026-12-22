@@ -10,14 +10,14 @@ import { kr } from "@/lib/b2b/belopp";
 import { nyttForslag } from "./actions";
 
 /** Ett nytt förslag: produkterna som väljs ur klubbens sortiment, rubriken och meddelandet. Länken och svaren finns på förslagets sida. */
-export function NyttForslag({ bas, klubb, sortiment, priser }: { bas: string; klubb: { id: string; namn: string }; sortiment: SortimentRad[]; priser: boolean }) {
+export function NyttForslag({ bas, klubb, sortiment, priser }: { bas: string; klubb: { id: string; /** Förslagets rubrik från början, på klubbens språk. */ rubrik: string }; sortiment: SortimentRad[]; priser: boolean }) {
   const [val, setVal] = useState<Set<string>>(() => new Set());
   const [q, setQ] = useState("");
   const [oppna, setOppna] = useState<Record<string, boolean>>({});
   const grupper = perKollektion(sok(sortiment, q, (p) => [p.title, p.designName, p.sku]));
   // Den senaste kollektionen står öppen; en sökning visar allt som matchar.
   const arOppen = (id: string) => (q.trim() ? true : (oppna[id] ?? id === sortiment[0]?.designId));
-  const [rubrik, setRubrik] = useState(`Klubbkollektion till ${klubb.namn}`);
+  const [rubrik, setRubrik] = useState(klubb.rubrik);
   const [meddelande, setMeddelande] = useState("");
   const [visaPriser, setVisaPriser] = useState(priser);
   const router = useRouter();

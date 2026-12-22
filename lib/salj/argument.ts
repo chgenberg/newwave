@@ -20,7 +20,7 @@ export type Argument = { sv: string[]; de: string[] };
 export const MAX_ARGUMENT = 6;
 export const MAX_ARGUMENT_TECKEN = 120;
 
-const rensa = (rader: string[]) => rader.map((r) => r.replace(/\s+/g, " ").replace(/^[-•*]\s*/, "").trim().slice(0, MAX_ARGUMENT_TECKEN)).filter(Boolean).slice(0, MAX_ARGUMENT);
+const rensa = (rader: string[]) => rader.map((r) => r.replace(/\s+/g, " ").trim().replace(/^[-•*]\s*/, "").slice(0, MAX_ARGUMENT_TECKEN)).filter(Boolean).slice(0, MAX_ARGUMENT);
 export const argumentNyckel = (slag: ArgumentSlag, ref: string) => `${slag}:${ref}`;
 
 /** Bolagets sparade argument: `kollektion:<design>` och `produkt:<artikelnummer>`. */
@@ -93,7 +93,7 @@ export function kollektionsUtkast(skus: string[], sprak: Sprak): string[] {
   return rensa([
     de ? `${produkter.length} Produkte mit demselben Design` : `${produkter.length} produkter med samma design`,
     ...(barn && vuxen ? [de ? "Größen für Kinder und Erwachsene" : "Storlekar för både barn och vuxna"] : []),
-    ...(plagg ? [de ? "Jedes Teil in den Farben des Vereins" : "Varje plagg i klubbens färger"] : []),
+    ...(plagg ? [de ? "Druck in den Farben des Vereins" : "Tryck i klubbens färger"] : []),
   ]);
 }
 

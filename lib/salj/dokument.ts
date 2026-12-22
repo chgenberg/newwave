@@ -122,12 +122,13 @@ export async function listaDokument(companyId: string, insyn: Insyn | undefined,
     `SELECT d.*, (SELECT count(*) FROM sales_links l WHERE l.doc_id = d.id AND l.aterkallad_at IS NULL AND l.utgar > now())::int AS delningar,
       (SELECT coalesce(sum(visningar), 0) FROM sales_links l WHERE l.doc_id = d.id)::int AS visade
      FROM sales_docs d WHERE d.company_id = $1 ORDER BY d.updated_at DESC LIMIT $2`,
-    [companyId, limit],
+    // Klubbspärren prövas efteråt: då läses fler, så att ens egna inte hamnar utanför.
+    [companyId, insyn ? limit * 10 : limit],
   );
   const alla = rader.map((r) => ({ ...till(r), delningar: Number(r.delningar), visningar: Number(r.visade) }));
   if (!insyn) return alla;
   const med = await Promise.all(alla.map((d) => farDokument(d, insyn)));
-  return alla.filter((_, i) => med[i]);
+  return alla.filter((_, i) => med[i]).slice(0, limit);
 }
 
 /** Ändrar dokumentet: titeln, sidorna, priserna och produkterna. Det som inte är med lämnas orört. */

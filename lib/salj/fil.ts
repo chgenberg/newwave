@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
 import { htmlTillBilder, htmlToPdf } from "@/lib/pdf";
@@ -22,6 +22,16 @@ const VERSION = 1;
 
 /** Tar bort de sparade filerna. De görs om när någon hämtar dem, så det går alltid att göra. */
 export const glomFiler = () => rm(MAPP, { recursive: true, force: true });
+
+/** Filer som är äldre än så tas bort: en ny görs varje gång materialet ändrats, och görs om när någon hämtar den. */
+const DAGAR_KVAR = 14;
+async function stadaGamla(): Promise<void> {
+  const grans = Date.now() - DAGAR_KVAR * 86_400_000;
+  for (const f of await readdir(MAPP).catch(() => [] as string[])) {
+    const s = await stat(path.join(MAPP, f)).catch(() => null);
+    if (s && s.mtimeMs < grans) await rm(path.join(MAPP, f), { force: true });
+  }
+}
 
 /** Bilderna till sidorna, några åt gången. */
 async function hamtaBilder(ytor: Yta[], companyId: string, storlek: (b: Bildkalla) => number, land?: string): Promise<Map<string, Filbild>> {
@@ -91,6 +101,7 @@ export async function saljfil(d: Dokumentfil, slag: Filslag): Promise<Buffer> {
         await mkdir(MAPP, { recursive: true });
         await writeFile(`${fil}.tmp`, data);
         await rename(`${fil}.tmp`, fil);
+        await stadaGamla();
       }
       return data;
     });

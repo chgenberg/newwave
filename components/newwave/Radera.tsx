@@ -15,10 +15,12 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] }
     (!a && omfang.typ !== "material") || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
     !a || plan.utkast ? n(plan.utkast, "materialutkast", "materialutkast") : null,
     !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
+    plan.saljmaterial ? n(plan.saljmaterial, "säljmaterial", "säljmaterial") : null,
     a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
     a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
     a?.egna ? n(a.egna, "egen produkt", "egna produkter") : null,
     a?.forslag ? n(a.forslag, "förslag", "förslag") : null,
+    a?.nyaKunder ? n(a.nyaKunder, "ny kund", "nya kunder") : null,
     a?.planer ? n(a.planer, "säsongsplan", "säsongsplaner") : null,
     a?.exporter ? n(a.exporter, "export", "exporter") : null,
     a?.filer ? n(a.filer, "fil", "filer") : null,
@@ -63,7 +65,7 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
     }
   };
   const { tas, kvar } = plan ? redovisa(plan, omfang) : { tas: [], kvar: [] };
-  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.design && !(plan.allt && tas.length);
+  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.saljmaterial && !plan.design && !(plan.allt && tas.length);
   return (
     <div className="grid gap-3" data-radera={omfang.typ}>
       {!plan ? (

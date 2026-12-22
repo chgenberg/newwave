@@ -4,6 +4,9 @@ import type { Insyn } from "@/lib/b2b/insyn";
 import { type SortimentRad, sortiment } from "@/lib/b2b/order";
 import { SITE } from "@/lib/newwave/site";
 import { newId, query } from "@/lib/poc/db";
+import { klubbenFor } from "@/lib/salj/bild";
+import { saljTexter } from "@/lib/salj/texter";
+import { sprakFor } from "@/lib/sprak";
 import { type Forslagsvara, klubbarnasUnderlag, mockupUnderlag, type Prisslag, type Underlag } from "@/lib/salj/underlag";
 
 /**
@@ -79,7 +82,7 @@ export async function skapaForslag(f: { companyId: string; clubId: string; skapa
   const clubName = (await query<{ n: string }>("SELECT coalesce(spec->'club'->>'name', club_id) AS n FROM club_products WHERE id = $1", [produkter[0]]))[0]?.n ?? f.clubId;
   const [r] = await query(
     "INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, rubrik, meddelande, produkter, visa_priser, kund_id, epost) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
-    [newId("fs"), f.companyId, f.clubId, clubName, f.skapadAv, f.saljare.slice(0, 120), f.rubrik.trim().slice(0, 120) || `Förslag till ${clubName}`, (f.meddelande ?? "").trim().slice(0, 4000), produkter, f.visaPriser !== false, f.kundId ?? null, (f.epost ?? "").slice(0, 200)],
+    [newId("fs"), f.companyId, f.clubId, clubName, f.skapadAv, f.saljare.slice(0, 120), f.rubrik.trim().slice(0, 120) || saljTexter(sprakFor((await klubbenFor(f.clubId))?.land)).forslagRubrik(clubName).slice(0, 120), (f.meddelande ?? "").trim().slice(0, 4000), produkter, f.visaPriser !== false, f.kundId ?? null, (f.epost ?? "").slice(0, 200)],
   );
   return till(r);
 }

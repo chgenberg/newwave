@@ -23,6 +23,7 @@ const UNDANTAG: Record<string, string> = {
   "app/api/mock-intersport/v1/club-shops/[shopId]/products/route.ts": "Den låtsade butiken: egen nyckel, i minnet, och 404 i New Waves miljö.",
   "app/api/v1/besok/route.ts": "Räknar en besökares sidvisning; adressen och rollen läses på servern och inget kan ändras.",
   "app/api/v1/craft/preview/route.ts": "Räknar fram en förhandsvisning och sparar inget. Kräver personalens inloggning och bolagets klubbar.",
+  "app/api/v1/forslag/[token]/svar/route.ts": "Kundens svar på ett förslag: den signerade länken avgör vilket, och antalet svar är begränsat (lib/forslag/svar.ts).",
   "app/api/v1/newwave/clubshop/[id]/event/route.ts": "Räknar en besökares visning i den publika butiken, med gräns per besökare.",
   "app/api/v1/newwave/demo/route.ts": "Börjar om besökarens egen demokopia, som bara den besökaren når.",
   "app/api/v1/newwave/klubbagent/route.ts": "Klubbflödets agent: ska fungera exakt som i dag, ligger bakom sajtens lösenord och är stängd i New Waves miljö.",
@@ -89,8 +90,8 @@ test("genomgången ser skillnad på en rollkontroll och en rättighet", () => {
   assert.deepEqual(utan(`export { GET as POST } from "./annan";`), ["POST"]);
 });
 
-/** Sidornas serveråtgärder nås också utan sidan: varje åtgärd kontrollerar rättigheten själv. */
-const ATGARDSKONTROLL = /\b(?:behorig|behorigPersonal|kravBehorighet|kravRapport|atgardSparr|har|hasProducerAccess|dropProducerAccess)\(/;
+/** Sidornas serveråtgärder nås också utan sidan: varje åtgärd kontrollerar rättigheten själv. `saljare` är säljmaterialets och förslagens (lib/salj/atkomst.ts). */
+const ATGARDSKONTROLL = /\b(?:saljare|behorig|behorigPersonal|kravBehorighet|kravRapport|atgardSparr|har|hasProducerAccess|dropProducerAccess)\(/;
 const OPPNA_ATGARDER: Record<string, string> = {
   "app/konto/actions.ts": "Inloggningen, valet av bolag och utloggningen; bolaget prövas mot personens medlemskap.",
   "app/logga-in/actions.ts": "Inloggningen med lösenord per roll, och utloggningen.",
@@ -101,6 +102,7 @@ const OPPNA_ATGARDER: Record<string, string> = {
 };
 
 test("varje serveråtgärd kontrollerar rättigheten själv", () => {
+  assert.match(readFileSync(path.join(ROT, "lib/salj/atkomst.ts"), "utf8"), /export const saljare = .*await behorig\(SALJER, till\)/);
   const under = (dir: string): string[] => readdirSync(path.join(ROT, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? under(`${dir}/${d.name}`) : /\.tsx?$/.test(d.name) ? [`${dir}/${d.name}`] : []));
   const atgarder = ["app", "components", "lib"].flatMap(under).map((fil) => ({ fil, kod: readFileSync(path.join(ROT, fil), "utf8") })).filter((x) => /^"use server"/.test(x.kod));
   assert.ok(atgarder.length > 15, `hittade ${atgarder.length} filer`);

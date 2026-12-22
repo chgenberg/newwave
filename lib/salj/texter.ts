@@ -8,6 +8,7 @@ import type { Sprak } from "@/lib/sprak";
 export type SaljTexter = {
   forslag: string;
   forslagRubrik: (till: string) => string;
+  kollektionTill: (till: string) => string;
   kollektion: string;
   kollektioner: string;
   innehall: string;
@@ -52,6 +53,7 @@ export type SaljTexter = {
 const SV: SaljTexter = {
   forslag: "Förslag",
   forslagRubrik: (till) => `Förslag till ${till}`,
+  kollektionTill: (till) => `Klubbkollektion till ${till}`,
   kollektion: "Klubbkollektionen",
   kollektioner: "Klubbkollektioner",
   innehall: "Innehåll",
@@ -93,12 +95,13 @@ const SV: SaljTexter = {
   hamtaBilder: "Bilder",
   datum: (d) => d.toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Stockholm" }),
   kategori: { textil: "Textil", kepsar: "Kepsar", mossor: "Mössor", halsdukar: "Halsdukar", hardvaror: "Hårdvaror", ovrigt: "Övrigt" },
-  ide_text: (klubb, designer) => `${klubb} i egna färger, med eget märke och namn på varje plagg.${designer.length ? `\n\n${designer.length === 1 ? "Design" : "Designer"}: ${designer.join(", ")}.` : ""}`,
+  ide_text: (klubb, designer) => `En kollektion för ${klubb} i egna färger.${designer.length ? `\n\n${designer.length === 1 ? "Design" : "Designer"}: ${designer.join(", ")}.` : ""}`,
 };
 
 const DE: SaljTexter = {
   forslag: "Vorschlag",
   forslagRubrik: (till) => `Vorschlag für ${till}`,
+  kollektionTill: (till) => `Vereinskollektion für ${till}`,
   kollektion: "Vereinskollektion",
   kollektioner: "Vereinskollektionen",
   innehall: "Inhalt",
@@ -140,7 +143,7 @@ const DE: SaljTexter = {
   hamtaBilder: "Bilder",
   datum: (d) => d.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }),
   kategori: { textil: "Textilien", kepsar: "Caps", mossor: "Mützen", halsdukar: "Schals", hardvaror: "Accessoires", ovrigt: "Weiteres" },
-  ide_text: (klubb, designer) => `${klubb} in eigenen Farben, mit eigenem Wappen und Namen auf jedem Teil.${designer.length ? `\n\n${designer.length === 1 ? "Design" : "Designs"}: ${designer.join(", ")}.` : ""}`,
+  ide_text: (klubb, designer) => `Eine Kollektion für ${klubb} in eigenen Farben.${designer.length ? `\n\n${designer.length === 1 ? "Design" : "Designs"}: ${designer.join(", ")}.` : ""}`,
 };
 
 export const saljTexter = (sprak: Sprak): SaljTexter => (sprak === "de" ? DE : SV);

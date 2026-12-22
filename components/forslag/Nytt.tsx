@@ -7,6 +7,9 @@ import { farNyKund, hamtaNyKund, MAX_MOCKUPER, nyaKunder } from "@/lib/forslag/n
 import { far } from "@/lib/konto/atkomst";
 import { query } from "@/lib/poc/db";
 import { minaKlubbar, type Saljare } from "@/lib/salj/atkomst";
+import { klubbenFor } from "@/lib/salj/bild";
+import { saljTexter } from "@/lib/salj/texter";
+import { sprakFor } from "@/lib/sprak";
 import { Mockuper } from "./Mockuper";
 import { Mottagare, NyKund } from "./Mottagare";
 import { NyttForslag } from "./NyttForslag";
@@ -55,7 +58,7 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
             </nav>
           ) : null}
         </Sidhuvud>
-        {egna ? <NyttForslag bas={bas} klubb={{ id: klubb, namn: reg.namn }} sortiment={priser ? rader : rader.map((r) => ({ ...r, pris: null }))} priser={priser} /> : <Mockuper bas={bas} till={{ klubb }} {...await forslagsvalen(s.v.companyId, { klubb })} priser={priser} max={MAX_MOCKUPER} />}
+        {egna ? <NyttForslag bas={bas} klubb={{ id: klubb, rubrik: saljTexter(sprakFor((await klubbenFor(klubb))?.land)).kollektionTill(reg.namn) }} sortiment={priser ? rader : rader.map((r) => ({ ...r, pris: null }))} priser={priser} /> : <Mockuper bas={bas} till={{ klubb }} {...await forslagsvalen(s.v.companyId, { klubb })} priser={priser} max={MAX_MOCKUPER} />}
       </div>
     );
   }

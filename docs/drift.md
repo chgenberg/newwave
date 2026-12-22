@@ -568,6 +568,8 @@ de bort (`lib/poc/privacy.ts`):
 - **På begäran:** driften skickar kundens e-post till samma adress (Craft kan också, inloggad). Alla kundens avslutade ordrar rensas direkt. En
   pågående order rensas inte, eftersom adressen behövs för leveransen; den kommer tillbaka i svaret (`kept`), och
   begäran görs om när ordern är skickad eller avbruten.
+- **Förslagen:** det en kund själv skrivit i sitt svar på ett förslag tas bort efter samma tid (`lib/b2b/gallring.ts`),
+  liksom nya kunder som inget förslag gäller längre. Antalet kommer i svaret som `forslag`.
 
 ```sh
 # Räkna först (torrkörning), sedan på riktigt.

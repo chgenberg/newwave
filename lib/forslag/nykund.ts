@@ -11,7 +11,9 @@ import { kundmarket, laggKundmarke, laggMarke } from "@/lib/register/marke";
 import { loggaAdress } from "@/lib/register/profil";
 import { fryst, type RitKlubb } from "@/lib/register/ritklubb";
 import type { Land, Typ } from "@/lib/register/typer";
+import { saljTexter } from "@/lib/salj/texter";
 import type { Forslagsvara } from "@/lib/salj/underlag";
+import { sprakFor } from "@/lib/sprak";
 import { type Forslag, type Forslagsval, hamtaForslag } from "./forslag";
 import { KUNDTYPER, type Kundtyp } from "./typer";
 
@@ -109,11 +111,13 @@ export async function skapaMockupforslag(companyId: string, mottagare: { klubb: 
   if (!varor.length) return { fel: "Inget av plaggen går att trycka med designen. Välj andra plagg eller en annan design.", stoppade };
   const id = "kund" in mottagare ? mottagare.kund.id : mottagare.klubb;
   const namn = "kund" in mottagare ? mottagare.kund.namn : (readSpec(varor[0].spec)?.club.name ?? id);
+  // Rubriken är på kundens språk, och går att skriva om.
+  const land = "kund" in mottagare ? mottagare.kund.land : (await pocClub(id))?.land;
   const fid = newId("fs");
   await query(
     `INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, epost, rubrik, produkter, visa_priser, kund_id, lage, varor, val, customer_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}', $9, $10, 'utkast', $11::jsonb, $12::jsonb, $13)`,
-    [fid, companyId, id, namn, av.userId, av.namn.slice(0, 120), av.epost.slice(0, 200), `Förslag till ${namn}`.slice(0, 120), visaPriser, av.kundId ?? null, JSON.stringify(varor), JSON.stringify({ mallar: val.mallar, designer: val.designer, skus: val.skus }), "kund" in mottagare ? id : null],
+    [fid, companyId, id, namn, av.userId, av.namn.slice(0, 120), av.epost.slice(0, 200), saljTexter(sprakFor(land)).forslagRubrik(namn).slice(0, 120), visaPriser, av.kundId ?? null, JSON.stringify(varor), JSON.stringify({ mallar: val.mallar, designer: val.designer, skus: val.skus }), "kund" in mottagare ? id : null],
   );
   return { forslag: (await hamtaForslag(fid))!, stoppade };
 }
