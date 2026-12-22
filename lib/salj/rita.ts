@@ -153,9 +153,13 @@ function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast {
   };
 }
 
-/** Samma plagg i samma färg två gånger: då behövs designens namn för att skilja dem åt. */
-const tvetydig = (v: Vara, varor: Vara[]) => varor.some((x) => x.id !== v.id && x.titel === v.titel && x.farg === v.farg);
-const namnet = (v: Vara, varor: Vara[]) => [v.titel, tvetydig(v, varor) ? designnamnet(v.design) : ""].filter(Boolean).join(" · ");
+/** De andra produkterna med samma namn och färg. */
+const lika = (v: Vara, varor: Vara[]) => varor.filter((x) => x.id !== v.id && x.titel === v.titel && x.farg === v.farg);
+/** Designen, när den skiljer produkten från en annan med samma namn och färg. */
+const designen = (v: Vara, varor: Vara[]) => (lika(v, varor).some((x) => x.designId !== v.designId) ? (designnamnet(v.design) ?? "") : "");
+/** Det som skiljer produkten från en annan med samma namn och färg: designen, annars artikelnumret. */
+const skillnad = (v: Vara, varor: Vara[]) => designen(v, varor) || (lika(v, varor).length ? (v.artikelnr ?? "") : "");
+const namnet = (v: Vara, varor: Vara[]) => [v.titel, designen(v, varor)].filter(Boolean).join(" · ");
 
 function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
   const perSida = s.varor.length <= 4 ? 4 : 8;
@@ -183,7 +187,7 @@ function produkterBred(s: Extract<Innehall, { slag: "produkter" }>): Utkast[] {
       if (v.bild) ut.push(bild(x + 14, yy + 12, w - 28, hojd - fot - 14, v.bild, v.titel));
       const z = rader === 1 ? 17 : 14;
       const namn = korta(v.titel, w - 32, z, rader === 1 ? 2 : 1, { fet: true });
-      ut.push(text(x + 16, yy + hojd - fot, w - 32, fot - 14, [{ t: namn, fet: true, efter: 2 }, { t: korta([v.pris ?? v.farg, tvetydig(v, s.varor) ? designnamnet(v.design) : ""].filter(Boolean).join(" · "), w - 32, z - 1, 1), farg: DOV, storlek: z - 1 }], z, { rad: 1.3 }));
+      ut.push(text(x + 16, yy + hojd - fot, w - 32, fot - 14, [{ t: namn, fet: true, efter: 2 }, { t: korta([v.pris ?? v.farg, skillnad(v, s.varor)].filter(Boolean).join(" · "), w - 32, z - 1, 1), farg: DOV, storlek: z - 1 }], z, { rad: 1.3 }));
     });
     return { bakgrund: BOTTEN, namn: s.rubrik, delar: ut };
   });
