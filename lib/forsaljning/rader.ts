@@ -112,7 +112,7 @@ export function raderSql(u: Urval, period: Period, P: Parametrar): string {
   return `ra AS MATERIALIZED (${delar.join("\n UNION ALL ")}),
     prod AS MATERIALIZED (
       SELECT x.*, ${kategoriSql("x.kind", "x.titel")} AS kategori FROM (
-        SELECT cp.id, cp.kind, coalesce(cp.spec#>>'{color,name}', cp.spec#>>'{product,garment}') AS farg,
+        SELECT cp.id, cp.sku, cp.kind, coalesce(cp.spec#>>'{color,name}', cp.spec#>>'{product,garment}') AS farg,
           CASE WHEN cp.kind = 'halsduk' THEN '${HALSDUK}' ELSE coalesce(cp.spec#>>'{product,name}', cp.title) END AS titel
         FROM club_products cp JOIN designs d ON d.id = cp.design_id
         WHERE d.company_id = ${bolag} AND cp.id IN (SELECT ra.produkt FROM ra)) x),
