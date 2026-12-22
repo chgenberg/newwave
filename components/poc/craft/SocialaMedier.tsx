@@ -273,7 +273,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
       const svar = await las(designs, { klubb: valdKlubb });
       const ny = svar?.items[0];
       if (stop || !svar || !ny) return null;
-      setData((d) => (JSON.stringify([d.fotoKo, d.filmKo, d.attGodkanna]) === JSON.stringify([svar.fotoKo, svar.filmKo, svar.attGodkanna]) ? d : { ...d, fotoKo: svar.fotoKo, filmKo: svar.filmKo, attGodkanna: svar.attGodkanna }));
+      setData((d) => (JSON.stringify([d.fotoKo, d.filmKo, d.attGodkanna]) === JSON.stringify([svar.fotoKo, svar.filmKo, svar.attGodkanna]) ? d : { ...d, fotoKo: svar.fotoKo, filmKo: svar.filmKo, attGodkanna: svar.attGodkanna, granska: svar.granska }));
       // Bara fotona och utkastet byts, så att 3D-vyn inte ritas om medan någon vrider på plagget.
       setItems((l) => l.map((k) => (k.clubId === ny.clubId && JSON.stringify([k.foton, k.draft]) !== JSON.stringify([ny.foton, ny.draft]) ? { ...k, foton: ny.foton, draft: ny.draft } : k)));
       // Det sista blev klart nu: bannern visar 100 % en stund innan den försvinner.
@@ -405,7 +405,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
         {data.drafts ? (
           <div className="flex flex-wrap gap-2">
             {data.attGodkanna ? (
-              <Link href={`/newwave/craft/utskick/granska?design=${encodeURIComponent(designIds[0])}`} className="m-knapp">
+              <Link href={`/newwave/craft/utskick/granska?design=${encodeURIComponent(data.granska ?? designIds[0])}`} className="m-knapp">
                 Granska AI-innehållet · {fmtN(data.attGodkanna)}
               </Link>
             ) : null}
@@ -473,7 +473,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
                 rubrik="Bilderna"
                 slut={
                   draft.gammalt.length || draft.attGodkanna ? (
-                    <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(designIds[0])}&utkast=${encodeURIComponent(draft.id)}`} className={`m-marke ${draft.gammalt.length ? "m-orange" : "m-gul"}`} title={draft.gammalt.join(" · ") || undefined}>
+                    <Link href={`/newwave/craft/utskick?design=${encodeURIComponent(draft.designId)}&utkast=${encodeURIComponent(draft.id)}`} className={`m-marke ${draft.gammalt.length ? "m-orange" : "m-gul"}`} title={draft.gammalt.join(" · ") || undefined}>
                       {draft.gammalt.length ? "Gammalt" : "Att godkänna"}
                     </Link>
                   ) : null

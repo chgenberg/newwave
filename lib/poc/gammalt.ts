@@ -1,7 +1,7 @@
 import { logga, type Vem } from "@/lib/handelser/logg";
 import { type ContentDraft, createDrafts, DRAFTS_MAX_CLUBS, fotoNyckel, materialKlubb, type PhotoKind, taBortFoto, utkastFraga, varorAvtryck } from "./content";
 import { identitetAv } from "./identitet";
-import { type Stamplar, stamplar } from "./stampel";
+import { aiStamplar, type Stamplar } from "./stampel";
 
 /**
  * Material som blivit gammalt (krav 8.4): produkten, priset, klubbens namn, färger eller märke har ändrats sedan
@@ -38,9 +38,9 @@ async function varorNu(drafts: ContentDraft[]): Promise<Map<string, Vara[]>> {
 }
 
 /** Läget för varje utkast. `lasta`: stämplarna när de redan är räknade, så att AI-bilderna inte läses en gång till. */
-export async function gammalt(drafts: ContentDraft[], lasta?: Map<string, Stamplar>): Promise<Map<string, Gammalt>> {
+export async function gammalt(drafts: ContentDraft[], lasta?: Map<string, Pick<Stamplar, "bilder">>): Promise<Map<string, Gammalt>> {
   if (!drafts.length) return new Map();
-  const [varor, s] = await Promise.all([varorNu(drafts), lasta ?? stamplar(drafts)]);
+  const [varor, s] = await Promise.all([varorNu(drafts), lasta ?? aiStamplar(drafts)]);
   const ut = new Map<string, Gammalt>();
   await Promise.all(
     drafts.map(async (d) => {
@@ -68,6 +68,11 @@ export async function gammalt(drafts: ContentDraft[], lasta?: Map<string, Stampl
         if (JSON.stringify(i.farger) !== JSON.stringify(d.identitet.farger)) skal.push("Klubbens färger är ändrade");
         if (i.marke !== d.identitet.marke) skal.push("Klubbmärket är ändrat");
         nyIdentitet = JSON.stringify(i) !== JSON.stringify({ namn: d.identitet.namn, farger: d.identitet.farger, marke: d.identitet.marke });
+      } else if ((await materialKlubb(d)).name !== d.clubName) {
+        // Utkast från innan identiteten sparades: namnet står på utkastet.
+        skal.push("Klubbens namn är ändrat");
+        nyaVaror = true;
+        nyIdentitet = true;
       }
       const vara = new Map(nu.map((v) => [v.id, v]));
       const aiBilder = (s.get(d.id)?.bilder ?? [])
@@ -88,8 +93,6 @@ export async function gammalt(drafts: ContentDraft[], lasta?: Map<string, Stampl
 export async function gorOmMaterial(drafts: ContentDraft[], opts: { origin: string; nyaTexter: boolean; vem: Vem; companyId: string }): Promise<{ gjorda: number; aiBilder: number }> {
   const lage = await gammalt(drafts);
   const valda = drafts.filter((d) => lage.get(d.id)!.skal.length && lage.get(d.id)!.gar);
-  let aiBilder = 0;
-  for (const d of valda) for (const b of lage.get(d.id)!.aiBilder) if (await taBortFoto(b.kind, b.clubProductId)) aiBilder++;
   if (opts.nyaTexter && valda.length) await utkastFraga("UPDATE poc_content_drafts SET ai = NULL, for_hand = CASE WHEN for_hand->>'mejl' = 'true' THEN for_hand - 'texter' - 'varor' END WHERE id = ANY($1::text[])", [valda.map((d) => d.id)]);
   const grupper = new Map<string, ContentDraft[]>();
   for (const d of valda) {
@@ -100,6 +103,9 @@ export async function gorOmMaterial(drafts: ContentDraft[], opts: { origin: stri
   for (const g of grupper.values())
     for (let i = 0; i < g.length; i += DRAFTS_MAX_CLUBS)
       gjorda += (await createDrafts(g[0].designId, g.slice(i, i + DRAFTS_MAX_CLUBS).map((d) => d.clubId), { origin: opts.origin, season: g[0].season })).drafts;
+  // Först när materialet är omgjort: går det inte att göra om står AI-bilderna kvar.
+  let aiBilder = 0;
+  for (const d of valda) for (const b of lage.get(d.id)!.aiBilder) if (await taBortFoto(b.kind, b.clubProductId)) aiBilder++;
   // Texterna som behölls gäller nu för dagens produkter: den som valde det har läst dem.
   if (!opts.nyaTexter && valda.length)
     for (const d of valda.filter((x) => x.forHand?.texter || x.ai)) {

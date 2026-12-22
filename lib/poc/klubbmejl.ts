@@ -1,5 +1,4 @@
 import { logga } from "@/lib/handelser/logg";
-import { markningForDesign } from "@/lib/ai/bolag";
 import { marktBild } from "@/lib/ai/etikettBild";
 import { arAiMarkt } from "@/lib/ai/markning";
 import { sprakFor, texter } from "@/lib/sprak";
@@ -10,7 +9,7 @@ import { type Mail, type MailResult, sendMail } from "@/lib/mail";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
 import { esc } from "@/lib/newwave/newsletterHtml";
 import { treBilder, treBildFil, treProdukter } from "@/lib/nwg/trebild";
-import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, listDrafts, materialKlubb, photoFile, setDraftStatus } from "./content";
+import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, klubbensMarkning, listDrafts, materialKlubb, photoFile, setDraftStatus } from "./content";
 import { filmNamn, sparadFilm } from "./film";
 import { fotonFor, fotonKravs } from "./fotoko";
 import { aiVantar } from "./material";
@@ -312,7 +311,7 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
   // AI-bilderna för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
   const lage = (await fotonFor([draft])).get(draft.id);
   // Bolagets märkning (sidan Användare): i bilden, under den och i alternativtexten.
-  const markning = await markningForDesign(draft.designId);
+  const markning = await klubbensMarkning(draft);
   const sparade = await Promise.all([lage?.miljo, lage?.plagg].map((url) => (url ? photoFile(url) : null)));
   const foton = (
     await Promise.all(
@@ -486,6 +485,9 @@ async function sand(draft: ContentDraft, lage: KlubbmejlLage, ctx: FetchCtx): Pr
   } catch (e) {
     return fel(`mejlet gick inte att bygga: ${e instanceof Error ? e.message : e}`);
   }
+  // Mejlet tar tid att bygga: har en AI-bild gjorts om under tiden är det den nya som ligger i det, och den har ingen sett.
+  const osedda = (await aiVantar([draft])).get(draft.id)?.length ?? 0;
+  if (osedda) return { ...nej("ai inte godkänt"), vantar: osedda };
   // Textversionen har alla länkar: den till klubbshoppen och de i texterna till Instagram och Facebook.
   if (!prov && !(byggt.text.match(/https?:\/\/[^\s<>"]+/g) ?? []).every(publikLank)) return fel("en länk i mejlet går till den här datorn, inte till den publika sajten");
   const ut = prov ? somProv(byggt, prov) : byggt;

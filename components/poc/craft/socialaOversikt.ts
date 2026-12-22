@@ -31,6 +31,7 @@ const KLUBB = /^[a-z0-9-]{1,80}$/;
 export type OversiktProdukt = { id: string; sku: string; title: string; namn: string; mockupUrl: string; tre: Tre | null };
 export type OversiktUtkast = {
   id: string;
+  designId: string;
   status: ContentDraft["status"];
   texts: { instagram: string; facebook: string };
   mailSubject: string;
@@ -72,6 +73,8 @@ export type Oversikt = {
   drafts: number;
   /** Klubbar vars AI-innehåll väntar på att en person godkänner det (mejlet går inte förrän det är gjort). */
   attGodkanna: number;
+  /** Designen vars klubbar väntar, att börja granska i. */
+  granska: string | null;
   markning: Markning;
   /** Fotografier görs till klubbarnas material här (bildmodellen går att nå och är inte avstängd). */
   fotonKravs: boolean;
@@ -173,6 +176,7 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
         draft && filer
           ? {
               id: draft.id,
+              designId: draft.designId,
               status: draft.status,
               texts: { instagram: draft.texts.instagram, facebook: draft.texts.facebook },
               mailSubject: draft.mail.subject,
@@ -201,18 +205,21 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
     return utan.length ? [{ designId: d.id, clubIds: utan.slice(0, UTAN_MAX), fler: utan.length > UTAN_MAX }] : [];
   });
   const lage = mejlLage();
+  // Bara det som håller ett mejl: utkast som redan är skickade räknas inte.
+  const attGranska = egna.filter((d) => d.status === "utkast" && vantande.get(d.id)?.length);
   return {
     designs,
     clubs: alla.length,
     products: products.length,
     drafts: drafts.length,
-    attGodkanna: [...vantande.values()].filter((v) => v.length).length,
+    attGodkanna: attGranska.length,
+    granska: attGranska[0]?.designId ?? null,
     markning,
     fotonKravs: kravs,
     fotoKo,
     mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
     filmGar,
-    filmKo: filmGar ? await filmKoLage(egna, kravs ? foton : null).catch(() => null) : null,
+    filmKo: filmGar ? await filmKoLage(egna, foton, kravs).catch(() => null) : null,
     utanUtkast,
     offset: opts.klubb ? 0 : offset,
     items,

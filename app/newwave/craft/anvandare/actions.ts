@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { klarAnmalan, sattAiKontakt, sattBolagsMarkning } from "@/lib/ai/bolag";
-import { isAiFunktion, sattAiFunktion, sattAiLage } from "@/lib/ai/lage";
+import { egenAiKontakt, klarAnmalan, markningFor, sattAiKontakt, sattBolagsMarkning } from "@/lib/ai/bolag";
+import { isAiFunktion, rensaMarkning, sattAiFunktion, sattAiLage } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
 import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isRoll, type Roll } from "@/lib/konto/roller";
@@ -126,8 +126,11 @@ export async function sparaMarkning(_prev: Svar, form: FormData): Promise<Svar> 
   const inne = await kravBehorighet("anvandare", SIDA);
   const kontakt = String(form.get("kontakt") ?? "").trim();
   if (kontakt && !giltigEpost(kontakt)) return { fel: "Skriv en e-postadress, eller lämna fältet tomt." };
-  await sattBolagsMarkning(inne.company.id, { text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" }, inne.user.id);
-  await sattAiKontakt(inne.company.id, kontakt, inne.user.id);
+  // Bara det som ändrats sparas och loggas: den som byter adressen byter inte märkningen.
+  const ny = rensaMarkning({ text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" });
+  const [nu, nuKontakt] = await Promise.all([markningFor(inne.company.id), egenAiKontakt(inne.company.id)]);
+  if (ny.text !== nu.text || ny.ikon !== nu.ikon || ny.placering !== nu.placering) await sattBolagsMarkning(inne.company.id, ny, inne.user.id);
+  if (kontakt !== (nuKontakt ?? "")) await sattAiKontakt(inne.company.id, kontakt, inne.user.id);
   revalidatePath(SIDA);
   return { ok: "Sparat. Bilderna märks om när de hämtas nästa gång." };
 }

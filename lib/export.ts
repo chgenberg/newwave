@@ -1,5 +1,4 @@
 import JSZip from "jszip";
-import { arAiMarkt, markeraAi } from "@/lib/ai/markning";
 import { designHandelser, somCsv } from "@/lib/handelser/logg";
 import type { Made } from "@/lib/newwave/wordmark/schema";
 import { findTemplate } from "@/lib/newwave/wordmark/store";
@@ -7,7 +6,7 @@ import { isNwgBase } from "@/lib/nwg/bas";
 import { nwgUnderlag } from "@/lib/nwg/filer";
 import { garmentArt, readSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
-import { garmentPhotos, photoFile, scenePhotos } from "@/lib/poc/content";
+import { aiBild, garmentPhotos, scenePhotos } from "@/lib/poc/content";
 import { type Bolag, getDesign, listClubProducts } from "@/lib/poc/store";
 import { versionskedja } from "@/lib/poc/versioner";
 import { query } from "@/lib/poc/db";
@@ -84,9 +83,10 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
       [plagg.get(p.id), "ai-bild-plagget.jpg", "AI-bild av plagget", "plagg"],
     ] as const) {
       if (!url) continue;
-      const bild = await photoFile(url).catch(() => null);
+      // Märkt som när den laddas ner: i filens uppgifter, och synligt med bolagets inställning.
+      const bild = await aiBild({ designId, clubId: p.clubId, clubName: p.clubId }, url).catch(() => null);
       if (!bild) continue;
-      zip.file(`${mapp}/${namn}`, (await arAiMarkt(bild)) ? bild : await markeraAi(bild));
+      zip.file(`${mapp}/${namn}`, bild);
       const modell = modeller.get(`${slag}:${p.id}`) ?? handelser.find((h) => h.clubProductId === p.id && h.handelse === "ai_bild" && h.ai?.funktion === funktion)?.ai?.modell;
       ai.push(`${mapp}/${namn} – ${funktion}${modell ? `, ${modell}` : ""}.`);
     }

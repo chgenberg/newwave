@@ -1,6 +1,6 @@
 import { query } from "@/lib/poc/db";
 import { designensBolag } from "@/lib/poc/store";
-import { aiLage, type Markning, markning as gemensam, rensaMarkning } from "./lage";
+import { aiLage, type Markning, markning as gemensam, nyMarkning, rensaMarkning } from "./lage";
 
 /**
  * AI-märkningen per bolag (tabellen ai_markning): texten, ikonen och placeringen, och adressen dit frågor om AI går.
@@ -27,9 +27,12 @@ export const markningFor = (bolag: string | null | undefined): Promise<Markning>
 
 /** Adressen för frågor om AI: bolagets egen, annars serverns `AI_KONTAKT`. Saknas båda visas ingen adress – formuläret finns alltid. */
 export async function aiKontakt(bolag: string | null | undefined): Promise<string | null> {
-  const egen = bolag ? await las(bolag).then((r) => r.kontakt, () => null) : null;
+  const egen = bolag ? await egenAiKontakt(bolag) : null;
   return egen ?? (process.env.AI_KONTAKT?.trim() || null);
 }
+
+/** Bolagets egen adress för frågor om AI, eller null. */
+export const egenAiKontakt = (bolag: string): Promise<string | null> => las(bolag).then((r) => r.kontakt, () => null);
 
 /** Bolaget en design hör till byter aldrig, så det läses en gång. */
 async function bolagetFor(designId: string): Promise<string | null> {
@@ -58,6 +61,7 @@ export async function sattBolagsMarkning(bolag: string, m: Partial<Markning>, us
   );
   await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, 'ai_markning', 'ai', $3::jsonb)", [userId, bolag, JSON.stringify(ny)]);
   glomAiBolag();
+  nyMarkning();
   return ny;
 }
 

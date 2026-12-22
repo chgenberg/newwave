@@ -207,7 +207,7 @@ export function AiBrytare({ pa, last, funktion, etikett = "AI" }: { pa: boolean;
 }
 
 /** Bolagets märkning av AI-bilder: texten, ikonen och om den står i bilden eller under den, och adressen för frågor om AI. */
-export function Markning({ text, ikon, placering, kontakt }: { text: string; ikon: boolean; placering: "i" | "under"; kontakt: string }) {
+export function Markning({ text, ikon, placering, kontakt, standard }: { text: string; ikon: boolean; placering: "i" | "under"; kontakt: string; /** Serverns adress, som gäller när bolaget inte har en egen. */ standard: string }) {
   const [s, action, pending] = useActionState<Svar, FormData>(sparaMarkning, null);
   const [t, setT] = useState(text);
   const [i, setI] = useState(ikon);
@@ -238,7 +238,7 @@ export function Markning({ text, ikon, placering, kontakt }: { text: string; iko
         </label>
         <div className="m-falt min-w-[220px] flex-1">
           <label htmlFor="ai-kontakt">E-post för frågor om AI</label>
-          <input id="ai-kontakt" name="kontakt" type="email" defaultValue={kontakt} maxLength={200} autoComplete="off" />
+          <input id="ai-kontakt" name="kontakt" type="email" defaultValue={kontakt} placeholder={standard} maxLength={200} autoComplete="off" />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-4">

@@ -14,6 +14,7 @@ import { costSek, usageOf } from "@/lib/newwave/derby";
 import { IMAGE_USAGE_TYPICAL, imageCostSek, type ImageUsage } from "@/lib/newwave/derbyData";
 import { genitive, newsletterHtml } from "@/lib/newwave/newsletterHtml";
 import { markningForDesign } from "@/lib/ai/bolag";
+import { paSpraket } from "@/lib/ai/lage";
 import { etikett, marktBild, pa } from "@/lib/ai/etikettBild";
 import type { Markning } from "@/lib/ai/lage";
 import { aiXmp, markeraAi } from "@/lib/ai/markning";
@@ -512,7 +513,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   if (!hasOpenAIKey("bilder")) throw new ContentError("AI-bilderna är inte påslagna.", 503);
   const product = await getClubProduct(clubProductId, null);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
-  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} foton i timmen är nådd. Försök igen om en stund.`, 429);
+  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} AI-bilder i timmen är nådd. Försök igen om en stund.`, 429);
 
   const job = (async () => {
     const club = await pocClub(product.clubId);
@@ -537,7 +538,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     } catch (e) {
       // Ett svar utan bild kan ändå ha kostat: då finns tokens i svaret.
       await logCall({ what: "miljobild", model: IMAGE_MODEL, ref: clubProductId, ok: false, costSek: imageCostSek(usage as ImageUsage) ?? 0, usage, error: errorMessage(e) });
-      throw new ContentError("Bildmodellen kunde inte göra fotot just nu.", 502);
+      throw new ContentError("Bildmodellen kunde inte göra bilden just nu.", 502);
     }
     // Kostnaden ur svarets tokens; saknas de används uppskattningen.
     const cost = imageCostSek(usage as ImageUsage) ?? sceneSek(product.kind);
@@ -917,16 +918,18 @@ const KO_MAX = 20_000;
  * Utkasten som serverns köer arbetar med (fotografierna, 3D-bilderna och filmen): de som inte är skickade och som
  * ändrats efter `fran`, i köernas ordning – nyaste först. Alla, inte bara de senaste: i en kollektion för tusen klubbar
  * ska den sista klubben också få sitt material. Därför läses bara id:n och produkternas artikelnummer här; hela
- * utkastet hämtas först när kön ska göra något med det (`listDrafts({ ids })`).
+ * utkastet hämtas först när kön ska göra något med det (`listDrafts({ ids })`). `medDeladFilm` tar också med de skickade
+ * vars film är godkänd: delningssidan visar den efter att mejlet gått.
  */
-export async function koUtkast(fran: number): Promise<KoUtkast[]> {
+export async function koUtkast(fran: number, opts: { medDeladFilm?: boolean } = {}): Promise<KoUtkast[]> {
   const rows = await q(
     `SELECT d.id, d.design_id, d.club_id, d.updated_at,
        (SELECT coalesce(jsonb_agg(jsonb_build_array(e->>'id', e->>'sku') ORDER BY n), '[]'::jsonb)
           FROM jsonb_array_elements(d.products) WITH ORDINALITY AS t(e, n)) AS p
-     FROM poc_content_drafts d WHERE d.status = 'utkast' AND d.updated_at >= $1
+     FROM poc_content_drafts d
+     WHERE d.updated_at >= $1 AND (d.status = 'utkast' OR ($3 AND EXISTS (SELECT 1 FROM poc_material_godkant g WHERE g.draft_id = d.id AND g.format = 'film')))
      ORDER BY d.updated_at DESC, d.club_name LIMIT $2`,
-    [new Date(fran), KO_MAX],
+    [new Date(fran), KO_MAX, Boolean(opts.medDeladFilm)],
   );
   return rows.map((r) => ({
     id: r.id as string,
@@ -1199,6 +1202,12 @@ export async function standardTexter(draft: ContentDraft): Promise<{ texts: Cont
 export const materialKlubb = async (draft: Pick<ContentDraft, "clubId" | "clubName">): Promise<PocClub> =>
   (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
 
+/** Bolagets AI-märkning som den står i klubbens bilder och film: på klubbens språk. */
+export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">): Promise<Markning> {
+  const [m, club] = await Promise.all([markningForDesign(draft.designId), materialKlubb(draft)]);
+  return paSpraket(m, sprakFor(club.land));
+}
+
 async function mediaAssets(draft: ContentDraft, ctx: FetchCtx, markning: Markning): Promise<MediaAssets> {
   const club = await materialKlubb(draft);
   const scenes = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
@@ -1470,7 +1479,7 @@ const scenernaFor = async (draft: ContentDraft) => {
 /** Ett bildformat för utkastet, som JPG. */
 export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: FetchCtx): Promise<Buffer> {
   const scenes = await scenernaFor(draft);
-  const [markning, club] = await Promise.all([markningForDesign(draft.designId), materialKlubb(draft)]);
+  const [markning, club] = await Promise.all([klubbensMarkning(draft), materialKlubb(draft)]);
   const medAi = scenes.length > 0 && MED_AI_FOTO.includes(kind);
   return cached(kind, draft, scenes, [await identitetAv(club), club.land ?? "", kind === "saljblad" ? draft.designName : "", medAi ? markning : null], async () => {
     const a = await mediaAssets(draft, ctx, markning);
@@ -1488,9 +1497,9 @@ export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: Fetc
 }
 
 /** En AI-bild som den lämnar plattformen: märkt i filens uppgifter, och synligt med bolagets inställning. */
-export async function aiBild(draft: Pick<ContentDraft, "designId">, url: string): Promise<Buffer | null> {
+export async function aiBild(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, url: string): Promise<Buffer | null> {
   const bild = await photoFile(url);
-  return bild ? marktBild(bild, await markningForDesign(draft.designId)) : null;
+  return bild ? marktBild(bild, await klubbensMarkning(draft)) : null;
 }
 
 /** AI-bilderna i utkastet: varje produkts miljöbild och bild av plagget, med adress och när de gjordes. */
@@ -1518,7 +1527,8 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   // Bilderna via en signerad adress (lib/poc/delning.ts): mottagarna av nyhetsbrevet är aldrig inloggade.
   const bilder = `/api/v1/material/${bildlank(draft.id)}`;
   return newsletterHtml({
-    origin: new URL(draft.shopUrl).origin,
+    // Bilderna ligger hos oss även när klubbens shop har en egen adress.
+    origin: draft.shopUrl.endsWith(intersportPath(draft.clubId)) ? new URL(draft.shopUrl).origin : SITE,
     club: { name: draft.clubName, logo: `${bilder}/marke.png`, website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
     colors: { primary: look.stage, accent: look.accent, onAccent: look.onAccent },
     subject: draft.texts.newsletter.subject,

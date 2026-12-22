@@ -6,7 +6,7 @@ import { klubbarMedSortiment } from "@/lib/b2b/order";
 import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
 import { arKlubbsparr, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
-import { aiKontakt, anmalningar, ANMALAN_SIDOR, markningFor } from "@/lib/ai/bolag";
+import { anmalningar, ANMALAN_SIDOR, egenAiKontakt, markningFor } from "@/lib/ai/bolag";
 import { AI_FUNKTIONER, type AiFunktion, aiLage } from "@/lib/ai/lage";
 import { AiBrytare, AnmalanKlar, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, RollVal, TaBort } from "./Delar";
 
@@ -39,7 +39,7 @@ const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
-  const [alla, kopplingar, handelser, ai, markning, kontakt, anmalda] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage(), markningFor(inne.company.id), aiKontakt(inne.company.id), anmalningar(inne.company.id)]);
+  const [alla, kopplingar, handelser, ai, markning, kontakt, anmalda] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage(), markningFor(inne.company.id), egenAiKontakt(inne.company.id), anmalningar(inne.company.id)]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
   const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
   // Säljare, partner och klubbanvändare når bara sina klubbar: deras klubbar, och bolagets klubbar att välja bland.
@@ -129,7 +129,7 @@ export default async function Anvandare() {
             </li>
           ))}
         </ul>
-        <Markning text={markning.text} ikon={markning.ikon} placering={markning.placering} kontakt={kontakt ?? ""} />
+        <Markning text={markning.text} ikon={markning.ikon} placering={markning.placering} kontakt={kontakt ?? ""} standard={process.env.AI_KONTAKT?.trim() ?? ""} />
       </Kort>
 
       {anmalda.length ? (

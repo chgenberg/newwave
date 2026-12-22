@@ -41,6 +41,8 @@ export type Texter = {
   aiTre: string;
   /** Uppmaningen att märkningen ska följa med när klubben publicerar. */
   aiFolja: string;
+  /** Märkningen i och under AI-bilderna, när bolaget inte skrivit en egen (lib/ai/lage.ts). */
+  aiMarkning: string;
   lang: string;
 };
 
@@ -67,6 +69,7 @@ export const TEXTER: Record<Sprak, Texter> = {
     aiBilder: "Bilderna av plagget på en person och på galge är gjorda med AI.",
     aiTre: "Plaggen i 3D är modeller gjorda med AI.",
     aiFolja: "Låt AI-märkningen följa med när ni publicerar.",
+    aiMarkning: "AI-genererad bild",
     lang: "sv",
   },
   de: {
@@ -91,6 +94,7 @@ export const TEXTER: Record<Sprak, Texter> = {
     aiBilder: "Die Bilder des Kleidungsstücks an einer Person und auf dem Bügel wurden mit KI erstellt.",
     aiTre: "Die Kleidungsstücke in 3D sind mit KI erstellte Modelle.",
     aiFolja: "Bitte übernehmen Sie die KI-Kennzeichnung, wenn Sie veröffentlichen.",
+    aiMarkning: "KI-generiertes Bild",
     lang: "de",
   },
 };

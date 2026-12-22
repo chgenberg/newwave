@@ -9,12 +9,11 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { cutFilm, hasFfmpeg, type Scene, turn } from "@/lib/scarfFilm";
-import { markningForDesign } from "@/lib/ai/bolag";
 import { etikett, pa } from "@/lib/ai/etikettBild";
 import type { Markning } from "@/lib/ai/lage";
 import { markeraAi, markeraFilm } from "@/lib/ai/markning";
 import type { PocClub } from "./build";
-import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, materialKlubb, photoFile, scenePhotos } from "./content";
+import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, klubbensMarkning, materialKlubb, photoFile, scenePhotos } from "./content";
 import { identitetAv } from "./identitet";
 
 /**
@@ -217,7 +216,7 @@ const nyckel = async (draft: ContentDraft, foton: Foton) =>
         foton.miljo ?? "",
         foton.plagg ?? "",
         await identitetAv(await materialKlubb(draft)),
-        ...(foton.miljo || foton.plagg ? [await markningForDesign(draft.designId)] : []),
+        ...(foton.miljo || foton.plagg ? [await klubbensMarkning(draft)] : []),
       ]),
     )
     .digest("hex")
@@ -237,7 +236,7 @@ async function underlag(draft: ContentDraft, foton: Foton, ctx: FetchCtx): Promi
     loadFontFile(LABEL_FONT),
   ]);
   const produkter = visade.flatMap((p, i) => (bilder[i] ? [{ bild: bilder[i]!, namn: capital(p.name || p.title) }] : []));
-  return { draft, club, look: lookOf(club.colors), crest, head, label, miljo, plagg, markning: await markningForDesign(draft.designId), produkter };
+  return { draft, club, look: lookOf(club.colors), crest, head, label, miljo, plagg, markning: await klubbensMarkning(draft), produkter };
 }
 
 // ── Korten ───────────────────────────────────────────────────────────────────────────────────────────────────
