@@ -272,7 +272,7 @@ export type GarmentSpec = Sparad & {
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
   /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
-  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** En egen produkt: tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[] }; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** En egen produkt: tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; /** Detaljer togs bort ur motivet. */ forenklad?: boolean }; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant; /** Klubbens typsnitt i stället för mallens, när Craft valt det. */ typsnitt?: TypsnittVal }) | (SpecDesign & { type: "fil" });
 };
 
@@ -1190,6 +1190,10 @@ async function texternasHojd(templateId: string, clubId: string, liten: boolean,
   return ut.flat();
 }
 
+let filerna: Promise<typeof import("@/lib/nwg/filer")> | undefined;
+/** Laddas en gång, även när många klubbar bedöms samtidigt (lib/nwg/filer.ts läser i sin tur den här filen). */
+const nwgFilerna = () => (filerna ??= import("@/lib/nwg/filer"));
+
 /** Var motivet till en egen produkt kommer ifrån: designen ritad för bottnen, eller klubbens märke. */
 const egnaKallor = (r: EgenRitning): Kallor => ({
   klubbfarger: clubColors(r.club.colors),
@@ -1200,8 +1204,8 @@ const egnaKallor = (r: EgenRitning): Kallor => ({
     return art ? { png: await clubArtwork(art, r.club, botten, Math.max(px, 800), r.profil) } : null;
   },
   marke: async () => {
-    const { vektormarke } = await import("@/lib/nwg/filer");
-    const vektor = await vektormarke(r.club.id, r.profil).catch(() => null);
+    // Ett fel stoppar i stället för att byta till bilden: förhandsvisningen och produktionsfilen ska ha samma märke.
+    const vektor = await (await nwgFilerna()).vektormarke(r.club.id, r.profil);
     if (vektor) return trimmed(await sharp(Buffer.from(vektor), { limitInputPixels: 80_000_000, density: 300 }).resize(2000, 2000, { fit: "inside" }).png().toBuffer());
     const fil = await crestFile(r.club, r.profil ? await sparadKlubb(r.club.id, r.profil) : null);
     return fil ? trimmed(await knockout(await sharp(fil).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer())) : null;
@@ -1239,6 +1243,14 @@ export const egetUnderlag = (r: EgenRitning): Promise<Underlag> => underlaget(eg
 export async function egenProduktbild(r: EgenRitning, size: number): Promise<Buffer | null> {
   const { e, yta } = egetVal(r);
   return egenMockup(e.data, yta, r.product.garment, await egetUnderlag(r), size);
+}
+
+/** Bara motivet, som det ligger i produktionsfilen, på produktens färg: där syns det vad tekniken gjorde med detaljerna. */
+export async function egetMotivbild(r: EgenRitning, size: number): Promise<Buffer> {
+  const { png } = await egetUnderlag(r);
+  const inre = Math.round(size * 0.86);
+  const motiv = await sharp(png).resize(inre, inre, { fit: "inside" }).toBuffer();
+  return sharp({ create: { width: size, height: size, channels: 3, background: r.product.garment } }).composite([{ input: motiv }]).jpeg({ quality: 90 }).toBuffer();
 }
 
 /** Ritningen ur mockupens adress, eller null när artikeln inte är en egen produkt. `e` är produktens version och `r` reglerna. */
@@ -1293,7 +1305,7 @@ async function egetUtkast(design: Design, club: SpecClub, { p, base }: { p: Cata
   const b = await bedomEget(spec, design.createdAt);
   Object.assign(spec.print, { sizeCm: Math.round(b.breddMm) / 10 || spec.print.sizeCm, egen: { ...spec.print.egen!, breddMm: b.breddMm, hojdMm: b.hojdMm, ...(b.anpassat.length ? { anpassat: b.anpassat } : {}) } });
   const matt = `${nf1(b.breddMm)} × ${nf1(b.hojdMm)} mm`;
-  spec.review = { besked: b.stopp ? "stoppad" : "mått", yta: zoneLabel(base, zone), ...(b.stopp ? { skal: b.stopp } : {}), egen: { teknik: TEKNIK_NAMN[yta.teknik], matt, ...(b.anpassat.length ? { anpassat: b.anpassat } : {}) } };
+  spec.review = { besked: b.stopp ? "stoppad" : "mått", yta: zoneLabel(base, zone), ...(b.stopp ? { skal: b.stopp } : {}), egen: { teknik: TEKNIK_NAMN[yta.teknik], matt, ...(b.anpassat.length ? { anpassat: b.anpassat } : {}), ...(b.forenklad ? { forenklad: true } : {}) } };
   const url = garmentMockupUrl(design.source.type === "ordmall" ? { template: design.source.template } : { designId: design.id }, club.id, p.sku, color.hex, 800, variant, zone, null, profil, typsnitt);
   return { ...rad, mockupUrl: `${url}&e=${e.version}&r=${regelParam(regel)}`, spec };
 }

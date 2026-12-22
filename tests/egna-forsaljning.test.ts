@@ -184,6 +184,14 @@ test("bilden av en egen produkt syns bara i sitt bolag, och för klubben när de
   await query("UPDATE club_products SET status = 'utkast' WHERE id = $1", [cp.id]);
   assert.equal(await se(await inloggadSom("klubb", "craft", [KLUBB])), 404, "inte innan den är publicerad");
   assert.equal(await se(await inloggadSom("designer")), 200);
+  // Motivet som det ligger i produktionsfilen: samma behörighet, och bara för en egen produkt.
+  const motivet = async (kaka: string, adress = cp.mockupUrl) => mockup(new Request(`http://localhost:3000${adress}&motiv=1`, { headers: { cookie: kaka } }));
+  const svar = await motivet(await inloggadSom("admin"));
+  assert.equal(svar.status, 200);
+  const { width, height } = await sharp(Buffer.from(await svar.arrayBuffer())).metadata();
+  assert.deepEqual([width, height], [800, 800]);
+  assert.equal((await motivet(await inloggadSom("admin", MERCH))).status, 404);
+  assert.equal((await motivet(await inloggadSom("admin"), `/api/v1/craft/mockup?t=kapsel&c=${KLUBB}&p=3410010&g=FFFFFF&s=800`)).status, 400);
 });
 
 test("priset: en egen produkt utan pris får det när det sätts, och ett pris som finns rörs inte", async (t) => {

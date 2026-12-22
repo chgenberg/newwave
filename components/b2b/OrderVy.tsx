@@ -119,7 +119,7 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
               <p className="m-oga-utan">Nästa steg</p>
               <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} tillNw={tillNw} />
               {o.status === "bekraftad" && far.personal && tillNw ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
-              {egna && far.personal && !["nekad", "avbruten", "levererad"].includes(o.status) ? <p className="m-dam">{tillNw ? `${egna === 1 ? "En rad är en egen produkt" : `${egna} rader är egna produkter`} och skickas inte till New Wave.` : "Egna produkter skickas inte till New Wave. Hämta produktionsfilerna i raderna och ändra läget när ordern är lämnad till produktion."}</p> : null}
+              {egna && far.personal && (tillNw ? !["nekad", "avbruten", "levererad"].includes(o.status) : ["utkast", "bekraftad", "avvikelse"].includes(o.status)) ? <p className="m-dam">{tillNw ? `${egna === 1 ? "En rad är en egen produkt" : `${egna} rader är egna produkter`} och skickas inte till New Wave.` : "Egna produkter skickas inte till New Wave. Hämta produktionsfilerna i raderna och ändra läget när ordern är lämnad till produktion."}</p> : null}
               {o.status === "att_godkanna" && !far.godkanna ? <p className="m-dam">Väntar på godkännande.</p> : null}
             </section>
           ) : null}

@@ -1,6 +1,6 @@
 import { lasJusteringParam } from "@/lib/tryck/justering";
 import { farSeArtikel, farSeDesign } from "@/lib/koppling/bildatkomst";
-import { cachedImage, designById, egenProduktbild, egenRitningUr, garmentMockup, mockupKlubb, variantFromQuery } from "@/lib/poc/build";
+import { cachedImage, designById, egenProduktbild, egenRitningUr, egetMotivbild, garmentMockup, mockupKlubb, variantFromQuery } from "@/lib/poc/build";
 import { lasTypsnittParam } from "@/lib/register/typsnitt";
 import { nwgStampel } from "@/lib/nwg/bas";
 import { catalogProduct } from "@/lib/poc/catalog";
@@ -14,7 +14,8 @@ const COLOR = /^[0-9A-Fa-f]{6}$/;
 /**
  * Plagget i klubbens färg (eller den Craft valt), med designen ritad för den färgen: `t=` ett wordmark, `d=` en
  * uppladdad design. `g` är plaggets färg utan #, `m` och `u` wordmarkets huvudrad och underrad i en variant. Ritas en
- * gång och sparas. För en egen produkt (lib/egna) är `e` produktens version och `r` teknikens regler. `pf` är klubben som den sparades med produkten (lib/register/ritklubb.ts) och `tf` klubbens typsnitt.
+ * gång och sparas. För en egen produkt (lib/egna) är `e` produktens version och `r` teknikens regler, och
+ * `motiv=1` ger bara motivet, som det ligger i produktionsfilen. `pf` är klubben som den sparades med produkten (lib/register/ritklubb.ts) och `tf` klubbens typsnitt.
  */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -37,7 +38,9 @@ export async function GET(req: Request) {
     // En egen produkt (lib/egna): ytan, tekniken och reglerna i produktens version avgör bilden.
     const egen = egenRitningUr(q, sku, klubb, source, garment, zon, variant, typsnitt);
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];
-    const jpg = egen ? await cachedImage(["egen", 1, ...key, club.name, egen, size], () => egenProduktbild(egen, size)) : await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : []), ...(klubb.profil || typsnitt ? [{ profil: klubb.profil, typsnitt }] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon, j, sparad));
+    const baraMotivet = q.get("motiv") === "1";
+    if (baraMotivet && !egen) return new Response("Ogiltig förfrågan", { status: 400 });
+    const jpg = egen && baraMotivet ? await cachedImage(["egen-motiv", 1, ...key, club.name, egen, size], () => egetMotivbild(egen, size)) : egen ? await cachedImage(["egen", 1, ...key, club.name, egen, size], () => egenProduktbild(egen, size)) : await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : []), ...(klubb.profil || typsnitt ? [{ profil: klubb.profil, typsnitt }] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon, j, sparad));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {

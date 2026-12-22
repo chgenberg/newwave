@@ -243,12 +243,24 @@ function avstand({ w, h, falt }: Pick<Rutnat, "w" | "h" | "falt">, fran: Uint8Ar
   return d;
 }
 
-export type Smalt = { /** Andelen av motivets yta som är smalare än gränsen. */ andel: number; /** Den smalaste linjen i mm. */ smalastMm: number };
+export type Smalt = {
+  /** Andelen av motivets yta som är smalare än gränsen. */
+  andel: number;
+  /** Den smalaste linjen i mm. */
+  smalastMm: number;
+  /** Detaljer som försvann i förenklingen och som hade synts på det färdiga trycket. */
+  borta: number;
+};
 
 /** En linje får vara så här mycket smalare än gränsen innan den räknas: skillnaden syns inte i tråden. */
 const TOLERANS = 0.85;
 /** Linjer som är minst så här stor del av gränsen görs bredare; smalare tas bort. */
 const GAR_ATT_BREDDA = 0.6;
+/** Så olika färger behöver vara för att en borttagen linje ska synas som borttagen. */
+const SYNS_DE = 12;
+/** En borttagen detalj räknas när den är minst så här stor, och minst en så här stor del av motivet: ett ryggtryck ses på håll. */
+const SYNS_MM2 = 0.5;
+const SYNS_DEL = 1 / 15000;
 
 /**
  * Det i motivet som är smalare än `minMm`: varje färgyta öppnas med en rund pensel av den bredden, och det som inte
@@ -264,7 +276,7 @@ export function smalaLinjer(nat: Rutnat, minMm: number, forenkla: boolean): Smal
   let yta = 0;
   for (const f of falt) if (f !== TOM) yta++;
   // Under en och en halv punkt går bredden inte att mäta i den här upplösningen.
-  if (radie < 0.75 || !yta) return { andel: 0, smalastMm: 0 };
+  if (radie < 0.75 || !yta) return { andel: 0, smalastMm: 0, borta: 0 };
   const inre = avstand(nat, null);
   const karna = new Uint8Array(w * h);
   // Avståndet räknas till grannens mitt, en halv punkt längre än till kanten.
@@ -279,6 +291,19 @@ export function smalaLinjer(nat: Rutnat, minMm: number, forenkla: boolean): Smal
   const mitt = (p: number) => [1, w, w + 1, w - 1].every((d) => (falt[p - d] !== falt[p] || inre[p - d] <= inre[p]) && (falt[p + d] !== falt[p] || inre[p + d] <= inre[p]));
   const bredd = (p: number) => Math.max(1, (2 * inre[p]) / RAKT - 1);
   let [smalYta, smalast] = [0, Infinity];
+  // En borttagen linje intill en nästan likadan färg syns inte; de andra räknas som förlorade detaljer.
+  const borttaget = new Uint8Array(w * h);
+  const byt = (p: number, ny: number) => {
+    if (falt[p] !== ny && syns(falt[p], ny)) borttaget[p] = 1;
+    falt[p] = ny;
+  };
+  const skillnader = new Map<number, boolean>();
+  const syns = (a: number, b: number) => {
+    if (a === TOM || b === TOM) return true;
+    const nyckel = a * 256 + b;
+    if (!skillnader.has(nyckel)) skillnader.set(nyckel, skillnad(nat.farger[a], nat.farger[b]) >= SYNS_DE);
+    return skillnader.get(nyckel)!;
+  };
   for (let s = 0; s < falt.length; s++) {
     if (sedd[s] || !smal(s)) continue;
     const { del, granne } = ytan(nat, s, sedd, smal);
@@ -293,7 +318,7 @@ export function smalaLinjer(nat: Rutnat, minMm: number, forenkla: boolean): Smal
     else bort.push({ del, ny: granne });
   }
   if (forenkla) {
-    for (const { del, ny } of bort) for (const p of del) falt[p] = ny;
+    for (const { del, ny } of bort) for (const p of del) byt(p, ny);
     const pensel: number[] = [];
     const R = Math.ceil(helRadie);
     for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) if (x * x + y * y <= helRadie * helRadie) pensel.push(y * w + x);
@@ -309,10 +334,28 @@ export function smalaLinjer(nat: Rutnat, minMm: number, forenkla: boolean): Smal
     for (let s = 0; s < falt.length; s++) {
       if (last[s] || falt[s] === TOM) continue;
       const { del, granne } = ytan(nat, s, last, () => true);
-      if (del.length < minst) for (const p of del) falt[p] = granne;
+      if (del.length < minst) for (const p of del) byt(p, granne);
     }
   }
-  return { andel: smalYta / yta, smalastMm: Number.isFinite(smalast) ? Math.round(smalast * 10) / 10 : 0 };
+  const synlig = Math.max(SYNS_MM2 * pxPerMm ** 2, SYNS_DEL * w * h);
+  let borta = 0;
+  for (let s = 0; s < borttaget.length; s++) {
+    if (!borttaget[s]) continue;
+    const stack = [s];
+    let n = 0;
+    borttaget[s] = 0;
+    while (stack.length) {
+      const p = stack.pop()!;
+      n++;
+      for (const q of [p - 1, p + 1, p - w, p + w, p - w - 1, p - w + 1, p + w - 1, p + w + 1])
+        if (borttaget[q]) {
+          borttaget[q] = 0;
+          stack.push(q);
+        }
+    }
+    if (n >= synlig) borta++;
+  }
+  return { andel: smalYta / yta, smalastMm: Number.isFinite(smalast) ? Math.round(smalast * 10) / 10 : 0, borta };
 }
 
 /** Den sammanhängande ytan i samma färg från punkten `s`, och färgen som omger den mest. */

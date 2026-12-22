@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { pmsNamn, tryckfarger } from "@/lib/nwg/tryckfarger";
-import { banor, innehall, kontur, motivetsRadie, type Rutnat, skillnad, smalaLinjer, spara, tillEnTon, tillRutnat } from "./bild";
+import { banor, innehall, kontur, motivetsRadie, type Rutnat, skillnad, smalaLinjer, type Smalt, spara, tillEnTon, tillRutnat } from "./bild";
 import type { EgenYta, Form, Regel, Teknik } from "./typer";
 import { TEKNIK_NAMN } from "./typer";
 
@@ -30,6 +30,8 @@ export type Bedomning = Matt & {
   farger: number;
   /** Det som ändrades för att passa tekniken. */
   anpassat: string[];
+  /** Detaljer i motivet togs bort: någon ska titta på bilden. */
+  forenklad?: boolean;
   /** Varför motivet inte går att tillverka. */
   stopp?: string;
 };
@@ -48,6 +50,8 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const LITEN_MM = 100;
 /** Större andel för smala linjer än så här går inte att förenkla utan att motivet blir ett annat. */
 const MAX_SMALT = 0.12;
+/** Försvinner fler detaljer än så här är motivet inte längre sig likt: texten i ett klubbmärke går inte att läsa. */
+const MAX_BORTA = 15;
 const morkt = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return 0.299 * r + 0.587 * g + 0.114 * b < 140;
@@ -171,8 +175,9 @@ function helaMattet(a: Anpassad): Matt {
   return a.form === "fri" ? a.matt : a.form === "rund" ? { breddMm: d, hojdMm: d } : a.m;
 }
 
-const forenklat = (v: Tryckval, s: { andel: number }) => (s.andel > 0.002 ? [`Detaljer under ${tal(v.regel.minLinjeMm)} mm förenklade`] : []);
-const smaltSkal = (v: Tryckval, s: { andel: number; smalastMm: number }) => `${Math.round(s.andel * 100)} % av motivet är linjer smalare än ${tal(v.regel.minLinjeMm)} mm${s.smalastMm ? ` (smalast ${tal(s.smalastMm)} mm)` : ""}, som ${TEKNIK_NAMN[v.teknik].toLocaleLowerCase("sv")} inte klarar.`;
+const forenklat = (v: Tryckval, s: Smalt) => (s.borta ? [`Detaljer under ${tal(v.regel.minLinjeMm)} mm borttagna`] : s.andel > 0.002 ? [`Detaljer under ${tal(v.regel.minLinjeMm)} mm förenklade`] : []);
+const bortaSkal = (v: Tryckval, s: Smalt) => `${s.borta} detaljer i ${v.motiv === "marke" ? "klubbmärket" : "motivet"} är smalare än ${tal(v.regel.minLinjeMm)} mm och skulle försvinna i ${TEKNIK_NAMN[v.teknik].toLocaleLowerCase("sv")}.`;
+const smaltSkal = (v: Tryckval, s: Smalt) => `${Math.round(s.andel * 100)} % av motivet är linjer smalare än ${tal(v.regel.minLinjeMm)} mm${s.smalastMm ? ` (smalast ${tal(s.smalastMm)} mm)` : ""}, som ${TEKNIK_NAMN[v.teknik].toLocaleLowerCase("sv")} inte klarar.`;
 
 /** Lagt i ytan: går motivet att tillverka, och vad ändrades? Utan filer, så att många klubbar går fort. */
 export async function bedom(v: Tryckval, k: Kallor): Promise<Bedomning> {
@@ -185,8 +190,9 @@ export async function bedom(v: Tryckval, k: Kallor): Promise<Bedomning> {
   if (v.regel.maxFarger && !v.regel.enfargat && ark.fran > ark.nat.farger.length) anpassat.push(`${ark.fran} färger blev ${ark.nat.farger.length}`);
   const s = smalaLinjer(ark.nat, v.regel.minLinjeMm, v.teknik !== "dtf");
   if (s.andel > MAX_SMALT) a.stopp ??= smaltSkal(v, s);
+  else if (s.borta > MAX_BORTA) a.stopp ??= bortaSkal(v, s);
   else if (v.teknik !== "dtf") anpassat.push(...forenklat(v, s));
-  return { ...avrundat(total), farger: v.regel.enfargat ? 1 : v.regel.maxFarger ? ark.nat.farger.length : 0, anpassat, ...(a.stopp ? { stopp: a.stopp } : {}) };
+  return { ...avrundat(total), farger: v.regel.enfargat ? 1 : v.regel.maxFarger ? ark.nat.farger.length : 0, anpassat, ...(a.stopp ? { stopp: a.stopp } : s.borta ? { forenklad: true } : {}) };
 }
 const avrundat = (m: Matt): Matt => ({ breddMm: r1(m.breddMm), hojdMm: r1(m.hojdMm) });
 

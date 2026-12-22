@@ -65,7 +65,7 @@ export type PrintZoneOption = {
 };
 type Ytfoto = { url: string; vy: "fram" | "bak" | "vanster" | "hoger" | "sida"; x: number; y: number; w: number; h: number };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[] } };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean } };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -203,6 +203,8 @@ const ORDER = KOLLEKTION_STEG.slice(0, 5).map((s) => s.id) as StegId[];
 const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as Record<StegId, string>;
 const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
+/** Detaljer togs bort ur motivet på en egen produkt för att tekniken ska klara det: någon ska titta på bilden. */
+const forenklad = (r: Review) => reviewOk(r) && Boolean(r.egen?.forenklad);
 /** Bildgranskarens besked som en mening. */
 function reviewText(r: Review, color?: string): string {
   const i = color ? ` i ${color}` : "";
@@ -211,7 +213,7 @@ function reviewText(r: Review, color?: string): string {
   if (r.besked === "godkänd" && r.skal) return `${r.yta} är godkänd${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
   if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
-  if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}`;
+  if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}${forenklad(r) ? " Titta på bilden innan produkten skapas." : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
   // En egen produkt prövas mot teknikens regler, inte mot plaggets färg.
@@ -1000,6 +1002,7 @@ export function CollectionBuilder({
   const havbara = stopped.filter((i) => !i.review?.regel);
   const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
+  const forenklade = reviewed.filter((i) => i.review && forenklad(i.review));
   // Antalet i nedersta raden: det som faktiskt skapas. Förhandsvisningen visar bara de första klubbarna, så med fler
   // klubbar än så är antalet ett tak – resten granskas när kollektionen skapas.
   const blocked = stopped.length + unreviewed.length;
@@ -1067,6 +1070,7 @@ export function CollectionBuilder({
       <span>
         {godkandText}
         {moved.length ? ` · ${fmtN(moved.length)} i en annan yta` : ""}
+        {forenklade.length ? <span className="text-[var(--m-orange)]"> · {plural(forenklade.length, "är förenklat", "är förenklade")}, titta på {forenklade.length === 1 ? "bilden" : "bilderna"}</span> : null}
       </span>
     </p>
   ) : null;
@@ -1777,8 +1781,8 @@ export function CollectionBuilder({
                                   </figcaption>
                                 ) : null}
                                 {i.review ? (
-                                  <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
-                                    {REVIEW_LABEL[i.review.besked]}
+                                  <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) && !forenklad(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" || forenklad(i.review) ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
+                                    {forenklad(i.review) ? "Förenklat motiv" : REVIEW_LABEL[i.review.besked]}
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
                                   </div>
                                 ) : null}
@@ -1893,6 +1897,15 @@ export function CollectionBuilder({
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
                     <span className="font-bold text-[var(--m-ink)]">{view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
+                ) : null}
+                {view.mockupUrl && view.review?.egen && (forenklad(view.review) || view.review.besked === "stoppad") ? (
+                  <figure className="mt-4 grid gap-1.5" data-motivet>
+                    <div className="m-bild aspect-square w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- motivet ritat av servern */}
+                      <img src={`${view.mockupUrl}&motiv=1`} alt="Motivet i produktionsfilen" className="absolute inset-0" />
+                    </div>
+                    <figcaption className="m-dam">Motivet i produktionsfilen</figcaption>
+                  </figure>
                 ) : null}
               </div>
             </>,
