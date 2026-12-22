@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nyDetalj } from "@/lib/bildmallar/detalj";
+import { feltext } from "@/lib/fel";
 import { behorigFran } from "@/lib/konto/atkomst";
 
 export const maxDuration = 60;
@@ -17,6 +18,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const m = await nyDetalj({ companyId: vem.companyId, mall: (await ctx.params).id, namn: b.data.namn, ruta: b.data.ruta }, vem.userId);
     return Response.json({ id: m.id });
   } catch (e) {
-    return Response.json({ fel: e instanceof Error ? e.message : "Närbilden gick inte att göra." }, { status: 422 });
+    return Response.json({ fel: feltext(e, "bildmallar/detalj", "Närbilden gick inte att göra.") }, { status: 422 });
   }
 }

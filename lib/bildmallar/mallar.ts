@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { z } from "zod";
 import { DelarSchema } from "@/lib/delar/regler";
+import { VisaFel } from "@/lib/fel";
 import { readAsset } from "@/lib/newwave/asset";
 import { arEgetMarke } from "@/lib/register/profil";
 import { arTypsnittRef } from "@/lib/register/typsnitt";
@@ -163,8 +164,8 @@ export async function mallFoto(id: string, companyId: string): Promise<{ data: B
 /** Ett nytt foto: JPEG eller PNG upp till 25 MB och högst 8 000 px. */
 async function las(foto: Buffer): Promise<{ data: Buffer; typ: string; bredd: number; hojd: number }> {
   const m = await sharp(foto).metadata().catch(() => null);
-  if (!m?.width || !m.height || !["jpeg", "png", "webp"].includes(m.format ?? "")) throw new Error("Fotot ska vara JPEG, PNG eller WEBP.");
-  if (foto.length > 25_000_000 || Math.max(m.width, m.height) > 8000) throw new Error("Fotot är för stort (högst 25 MB och 8 000 px).");
+  if (!m?.width || !m.height || !["jpeg", "png", "webp"].includes(m.format ?? "")) throw new VisaFel("Fotot ska vara JPEG, PNG eller WEBP.");
+  if (foto.length > 25_000_000 || Math.max(m.width, m.height) > 8000) throw new VisaFel("Fotot är för stort (högst 25 MB och 8 000 px).");
   // Webbens färgrymd och rätt håll, en gång när fotot läggs in.
   const data = await sharp(foto).rotate().toColourspace("srgb").jpeg({ quality: 94 }).toBuffer();
   const ny = await sharp(data).metadata();
@@ -175,7 +176,7 @@ export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp;
   const ytor = YtorSchema.parse(m.ytor);
   const f = await las(m.foto);
   const liten = m.typ === "detalj" && forLitenNarbild(f.bredd, f.hojd);
-  if (liten) throw new Error(liten);
+  if (liten) throw new VisaFel(liten);
   const [r] = await query(
     `INSERT INTO image_templates (id, company_id, namn, typ, foto, foto_typ, bredd, hojd, ytor, kalla, skapad_av, fotograf, ratt_kalla, ratt_till, ratt_at, grupp)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::date, CASE WHEN $15 THEN now() END, $16) RETURNING ${KOL}`,
@@ -188,7 +189,7 @@ export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp;
 /** Rätten som den sparas. Ett datum som inte finns är ett fel, inte "för alltid". */
 function rattrad(r: Ratt | undefined): [string | null, string | null, string | null] {
   const dag = r?.till ? Date.parse(`${r.till}T12:00:00Z`) : null;
-  if (r?.till && (!/^\d{4}-\d{2}-\d{2}$/.test(r.till) || !Number.isFinite(dag) || new Date(dag!).toISOString().slice(0, 10) !== r.till)) throw new Error("Datumet är fel.");
+  if (r?.till && (!/^\d{4}-\d{2}-\d{2}$/.test(r.till) || !Number.isFinite(dag) || new Date(dag!).toISOString().slice(0, 10) !== r.till)) throw new VisaFel("Datumet är fel.");
   return [r?.fotograf?.trim().slice(0, 200) || null, r?.kalla?.trim().slice(0, 200) || null, r?.till || null];
 }
 

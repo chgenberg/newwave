@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { z } from "zod";
 import { byggGrupp, gruppunderlag, ritaGrupp, UppstallningSchema } from "@/lib/bildmallar/grupp";
+import { feltext } from "@/lib/fel";
 import { behorigFran } from "@/lib/konto/atkomst";
 
 export const maxDuration = 120;
@@ -25,6 +26,6 @@ export async function POST(req: Request) {
     if (!namn) return Response.json({ fel: "Ge gruppen ett namn." }, { status: 400 });
     return Response.json({ id: (await byggGrupp({ companyId: vem.companyId, namn, upp, id }, vem.userId)).id });
   } catch (e) {
-    return Response.json({ fel: e instanceof Error ? e.message : "Gruppen gick inte att bygga." }, { status: 422 });
+    return Response.json({ fel: feltext(e, "bildmallar/grupp", "Gruppen gick inte att bygga.") }, { status: 422 });
   }
 }

@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { createConcepts, demoConcepts } from "@/lib/agents";
@@ -5,7 +6,7 @@ import { catalogFor } from "@/lib/catalog";
 import { CLUBS } from "@/lib/club";
 import { readCraftRules } from "@/lib/newwave/craftState";
 import { withBrand } from "@/lib/newwave/store";
-import { errorMessage, hasOpenAIKey } from "@/lib/openai";
+import { hasOpenAIKey } from "@/lib/openai";
 import { checkConcept } from "@/lib/rules";
 import { SignalSchema } from "@/lib/schemas";
 import { aiSparr } from "@/lib/aiSparr";
@@ -33,6 +34,6 @@ export async function POST(req: Request) {
     const concepts = mode === "ai" ? await createConcepts(club, signals, count, catalog) : demoConcepts(club, signals, count);
     return Response.json({ mode, concepts: concepts.map((c) => ({ ...c, checks: checkConcept(club, c) })) });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "concepts") }, { status: 502 });
   }
 }

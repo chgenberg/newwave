@@ -1,3 +1,4 @@
+import { VisaFel } from "@/lib/fel";
 import { type Justering, justeringParam } from "@/lib/tryck/justering";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -225,7 +226,7 @@ export async function mockupKlubb(q: URLSearchParams, adress?: string): Promise<
  */
 async function sparadKlubb(id: string, profil: string): Promise<RitKlubb> {
   const k = await frystKlubb(id, profil);
-  if (!k) throw new Error(`Klubbens sparade uppgifter saknas för ${id}`);
+  if (!k) throw new VisaFel(`Klubbens sparade uppgifter saknas för ${id}`);
   return k;
 }
 
@@ -239,7 +240,7 @@ async function crestFile(club: Pick<PocClub, "id" | "logo">, profil?: RitKlubb |
   // En produkt med sparad klubb trycks med märket den sparades med.
   if (profil?.marke) {
     const eget = await readAsset(loggaAdress(club.id, profil.marke));
-    if (!eget) throw new Error(`Klubbens sparade märke saknas för ${club.id}`);
+    if (!eget) throw new VisaFel(`Klubbens sparade märke saknas för ${club.id}`);
     return eget;
   }
   for (const dir of ["logos-hd", "logos"]) {
@@ -1359,7 +1360,7 @@ const egnaKallor = (r: EgenRitning): Kallor => ({
 function egetVal(r: EgenRitning) {
   const e = egenAvBas(r.product.baseId);
   const yta = e && egenYta(e.data, r.print.zone);
-  if (!e || !yta) throw new Error("Den egna produkten finns inte längre");
+  if (!e || !yta) throw new VisaFel("Den egna produkten finns inte längre");
   return { e, yta, val: { teknik: yta.teknik, motiv: arMarkesval(r.print.zone) ? ("marke" as const) : ("design" as const), yta, botten: r.product.garment, regel: r.print.egen?.regel ?? regelFor(e.companyId, e.data.kategori, yta.teknik) } };
 }
 
@@ -1956,7 +1957,7 @@ function inkCount(svg: string, paper: string) {
 
 async function garmentFiles(spec: GarmentSpec): Promise<Made> {
   const base = baseById(spec.product.baseId);
-  if (!base) throw new Error(`Plagget ${spec.product.baseId} finns inte i katalogen`);
+  if (!base) throw new VisaFel(`Plagget ${spec.product.baseId} finns inte i katalogen`);
   if (spec.print.egen) return egnaProduktfiler(spec);
   const { method } = spec.print;
   const sizeCm = tryckCm(spec);
@@ -1973,7 +1974,7 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
       // Plagg i en färg som inte är vit eller svart, eller en variant: wordmarket ritas för färgen och med variantens
       // texter, som i mockupen.
       const art = await garmentWordmark(wm.template, spec.club.id, garment, compact, 3543, variant, sparad);
-      if (!art) throw new Error(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
+      if (!art) throw new VisaFel(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
       const info = METHOD_INFO[method];
       const colors = info.fixedColors ?? Math.min(info.maxColors, Math.max(1, inkCount(art.svg, paletteFor(art.look.colors, art.look.variant).paper)));
       const meta = await sharp(art.png).metadata();
@@ -1986,12 +1987,12 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
     const names = wm.names?.[spec.club.id];
     const q = { template: wm.template, club: spec.club.id, name1: names?.name1, name2: names?.name2, team: wm.team, player: wm.player, number: wm.number, icon: wm.icon, ornament: wm.ornament, worn: Boolean(wm.worn), compact, variant: "light" as const, size: 3543, format: "png" as const };
     const w = await wordmarkJob(q, base, method, sizeCm, garment);
-    if (!w) throw new Error(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
+    if (!w) throw new VisaFel(`Wordmarket ${wm.template} gick inte att rita för ${spec.club.name}`);
     return { files: [...w.job.files.map((f) => ({ name: f.name, label: f.label, data: f.data })), { name: `${w.slug}-original.svg`, label: "Original, vektor", data: w.svg }], about: describe(w.job) };
   }
   const design = await designById(spec.design.id);
   const art = design ? await designArt(design) : null;
-  if (!art) throw new Error(`Konstverket i designen ${spec.design.name} saknas`);
+  if (!art) throw new VisaFel(`Konstverket i designen ${spec.design.name} saknas`);
   const club = await clubArtwork(art, spec.club, garment, 3000, spec.profil, spec.design.delar?.stor);
   const meta = await sharp(club).metadata();
   const colors = METHOD_INFO[method].fixedColors ?? Math.min(METHOD_INFO[method].maxColors, inksFor(spec.club.colors, garment)[1] ? 3 : 2);

@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
@@ -22,8 +23,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const info = await tryckMed(p, lasJusteringParam(new URL(req.url).searchParams.get("j")));
     return info ? Response.json(info) : Response.json({ error: "Trycket går bara att justera på New Waves plagg." }, { status: 400 });
   } catch (e) {
-    console.error("craft/products/tryck", id, e instanceof Error ? e.message : e);
-    return Response.json({ error: e instanceof Error ? e.message : "Trycket gick inte att räkna ut." }, { status: 500 });
+    return Response.json({ error: feltext(e, `craft/products/tryck ${id}`, "Trycket gick inte att räkna ut.") }, { status: 500 });
   }
 }
 

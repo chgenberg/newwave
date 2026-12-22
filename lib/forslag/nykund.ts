@@ -2,6 +2,7 @@ import type { Insyn } from "@/lib/b2b/insyn";
 import { mallnamn } from "./mallar";
 import { avvaldaProdukter } from "@/lib/bolag/produkter";
 import { andrasEgna } from "@/lib/egna/lager";
+import { VisaFel } from "@/lib/fel";
 import { AUTO_COLOR, clubProductDrafts, godkandaUtkast, pocClub, readSpec, type StoppatUtkast } from "@/lib/poc/build";
 import { newId, query, tx } from "@/lib/poc/db";
 import { catalogProduct } from "@/lib/poc/catalog";
@@ -113,11 +114,11 @@ export async function goraMockuper(companyId: string, mottagare: { klubb: string
   const stickade = valda.filter((s) => catalogProduct(s)?.kind === "halsduk");
   const utanMarke = stickade.length && !(await harMarke(id, "kund" in mottagare ? mottagare.kund.profil : null)) ? stickade : [];
   const skus = valda.filter((s) => !utanMarke.includes(s));
-  if (!motiv.length) throw new Error("Välj minst en design.");
-  if (!skus.length) throw new Error(utanMarke.length ? "Halsduken stickas med kundens märke, som saknas. Välj ett annat plagg." : "Välj minst ett plagg.");
-  if (motiv.length * skus.length > MAX_MOCKUPER) throw new Error(`Högst ${MAX_MOCKUPER} mockuper i ett förslag. Välj färre designer eller plagg.`);
+  if (!motiv.length) throw new VisaFel("Välj minst en design.");
+  if (!skus.length) throw new VisaFel(utanMarke.length ? "Halsduken stickas med kundens märke, som saknas. Välj ett annat plagg." : "Välj minst ett plagg.");
+  if (motiv.length * skus.length > MAX_MOCKUPER) throw new VisaFel(`Högst ${MAX_MOCKUPER} mockuper i ett förslag. Välj färre designer eller plagg.`);
   const klubb: RitKlubb | undefined = "kund" in mottagare ? klubben(mottagare.kund) : undefined;
-  if (!klubb && !(await pocClub(id))) throw new Error("Klubben finns inte i registret.");
+  if (!klubb && !(await pocClub(id))) throw new VisaFel("Klubben finns inte i registret.");
   const colors = Object.fromEntries(skus.map((s) => [s, val.farger?.[s] ?? AUTO_COLOR]));
   const utkast: { u: Awaited<ReturnType<typeof clubProductDrafts>>[number]; m: (typeof motiv)[number] }[] = [];
   for (const m of motiv) utkast.push(...(await clubProductDrafts(m.design, [id], skus, { bolag: companyId, forhandsvisning: true, colors, ...(klubb ? { klubb } : {}) })).map((u) => ({ u, m })));
@@ -159,7 +160,7 @@ const REGTYP: Record<Kundtyp, Typ> = { klubb: "klubb", forening: "klubb", foreta
 export async function klubbTillKollektion(f: Forslag, userId: string): Promise<{ klubb: string; ny: boolean }> {
   if (!f.nyKund) return { klubb: f.clubId, ny: false };
   const kund = await hamtaNyKund(f.nyKund, f.companyId);
-  if (!kund) throw new Error("Kunden finns inte längre.");
+  if (!kund) throw new VisaFel("Kunden finns inte längre.");
   // En i taget: två klick ska inte ge två klubbar.
   const klubb = await tx(async (db) => {
     // Är klubben borttagen ur registret läggs kunden in på nytt.
@@ -174,7 +175,7 @@ export async function klubbTillKollektion(f: Forslag, userId: string): Promise<{
     const m = await kundmarket(kund.id, kund.marke);
     // Rätten bekräftades av den som laddade upp märket.
     const r = m ? await laggMarke(klubb.id, m.bytes, m.typ, { userId: m.rattAv, ratt: true }) : null;
-    if (r && "fel" in r) throw new Error(`Kunden finns i klubbregistret, men märket gick inte att lägga in: ${r.fel}`);
+    if (r && "fel" in r) throw new VisaFel(`Kunden finns i klubbregistret, men märket gick inte att lägga in: ${r.fel}`);
   }
   return { klubb: klubb.id, ny: klubb.ny };
 }

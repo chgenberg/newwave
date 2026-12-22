@@ -1,5 +1,6 @@
 import type { Browser, Page } from "playwright-core";
 import sharp from "sharp";
+import { VisaFel } from "@/lib/fel";
 
 /**
  * PDF:erna till New Waves tryckeri. Tryckfilen: sidan ÄR trycket, i skala 1:1, utan utfall och utan bakgrund – tryckeriet
@@ -153,7 +154,7 @@ function svgRot(svg: string): { start: number; slut: number; attr: [string, stri
       break;
     }
   }
-  if (slut < 0) throw new Error("Motivet är inte en SVG: rotelementet <svg> saknas");
+  if (slut < 0) throw new VisaFel("Motivet är inte en SVG: rotelementet <svg> saknas");
   const attr = [...svg.slice(start + 4, slut).matchAll(/([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m): [string, string] => [m[1], m[2] ?? m[3]]);
   return { start, slut, attr };
 }
@@ -168,14 +169,14 @@ function svgRuta(attr: [string, string][]): Ruta {
   if (vb.length === 4 && vb.every(Number.isFinite) && vb[2] > 0 && vb[3] > 0) return { x: vb[0], y: vb[1], w: vb[2], h: vb[3] };
   const w = langd(las("width"));
   const h = langd(las("height"));
-  if (!w || !h) throw new Error("SVG:n saknar både viewBox och mått i fasta enheter, så motivets storlek går inte att avgöra");
+  if (!w || !h) throw new VisaFel("SVG:n saknar både viewBox och mått i fasta enheter, så motivets storlek går inte att avgöra");
   return { x: 0, y: 0, w, h };
 }
 
 function kravProportioner(motivKvot: number, breddMm: number, hojdMm: number) {
   const snedhet = Math.abs(motivKvot / (breddMm / hojdMm) - 1);
   if (!(snedhet <= MAX_SNEDHET))
-    throw new Error(
+    throw new VisaFel(
       `Motivets proportioner (${tal(motivKvot, 3)}:1) stämmer inte med tryckets mått ${tal(breddMm, 1)} × ${tal(hojdMm, 1)} mm (${tal(breddMm / hojdMm, 3)}:1). Ange mått med samma proportioner som motivet.`,
     );
 }
@@ -206,7 +207,7 @@ async function pngPaSidan(png: Buffer, ruta: Ruta, sidaW: number, sidaH: number,
   const meta = await sharp(png)
     .metadata()
     .catch(() => null);
-  if (!meta?.width || !meta.height) throw new Error("Motivet går inte att läsa som bild");
+  if (!meta?.width || !meta.height) throw new VisaFel("Motivet går inte att läsa som bild");
   kravProportioner(meta.width / meta.height, breddMm, hojdMm);
   const data = meta.format === "png" ? png : await sharp(png).png().toBuffer();
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sidaW} ${sidaH}" preserveAspectRatio="xMinYMin meet"><image href="data:image/png;base64,${data.toString("base64")}" x="${ruta.x}" y="${ruta.y}" width="${ruta.w}" height="${ruta.h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
@@ -228,7 +229,7 @@ function beskarSidan(pdf: Buffer, papperPt: [number, number], tryckPt: [number, 
   const slut = s.indexOf("trailer", vid);
   const somBegart = ruta && [0, 0, ...papperPt].every((v, i) => Math.abs(Number(ruta[i + 1]) - v) < 0.01);
   if (rutor.length !== 1 || !somBegart || !tabell || !s.startsWith("xref", vid) || slut < 0 || ruta.index > vid)
-    throw new Error(`Tryckfilen gick inte att skära till: PDF:en från Chromium ser inte ut som väntat (MediaBox ${ruta ? ruta[0] : "saknas"})`);
+    throw new VisaFel(`Tryckfilen gick inte att skära till: PDF:en från Chromium ser inte ut som väntat (MediaBox ${ruta ? ruta[0] : "saknas"})`);
   // Fyra decimaler i punkter, avrundat nedåt: sidan blir aldrig större än trycket, och program som ritar om sidan till
   // bild och avrundar uppåt till hela bildpunkter får inte en tom rad eller kolumn extra.
   const ny = `/MediaBox [0 0 ${tryckPt.map((v) => Math.floor(v * 1e4) / 1e4).join(" ")}]`;
@@ -240,8 +241,8 @@ function beskarSidan(pdf: Buffer, papperPt: [number, number], tryckPt: [number, 
 /** Tryckfilen: en PDF-sida som är exakt tryckets storlek, utan bakgrund. Vektor behålls för SVG. */
 export async function tryckPdf(input: { svg?: string; png?: Buffer; breddMm: number; hojdMm: number }): Promise<Buffer> {
   const { svg, png, breddMm, hojdMm } = input;
-  if (!(Number.isFinite(breddMm) && Number.isFinite(hojdMm) && breddMm > 0 && hojdMm > 0)) throw new Error(`Tryckets mått saknas eller är fel: ${breddMm} × ${hojdMm} mm`);
-  if ((svg === undefined) === (png === undefined)) throw new Error("Tryckfilen behöver motivet som antingen svg eller png");
+  if (!(Number.isFinite(breddMm) && Number.isFinite(hojdMm) && breddMm > 0 && hojdMm > 0)) throw new VisaFel(`Tryckets mått saknas eller är fel: ${breddMm} × ${hojdMm} mm`);
+  if ((svg === undefined) === (png === undefined)) throw new VisaFel("Tryckfilen behöver motivet som antingen svg eller png");
 
   // Papperet är närmaste hela kvartstum över trycket: de måtten är hela tal i tum, punkter och bildpunkter, så
   // Chromium har ingenting att avrunda. Trycket läggs i papperets nedre vänstra hörn – där har PDF:en sitt origo –
@@ -270,7 +271,7 @@ body > svg { display: block !important; position: absolute !important; left: 0 !
   const klar = beskarSidan(pdf, [pappW * 72, pappH * 72], [breddMm * PT_PER_MM, hojdMm * PT_PER_MM]);
   const sida = pdfSida(klar);
   if (sida.sidor !== 1 || Math.abs(sida.breddMm - breddMm) > 0.05 || Math.abs(sida.hojdMm - hojdMm) > 0.05)
-    throw new Error(`Tryckfilen blev ${sida.sidor} sidor på ${tal(sida.breddMm, 2)} × ${tal(sida.hojdMm, 2)} mm i stället för en sida på ${tal(breddMm, 2)} × ${tal(hojdMm, 2)} mm`);
+    throw new VisaFel(`Tryckfilen blev ${sida.sidor} sidor på ${tal(sida.breddMm, 2)} × ${tal(sida.hojdMm, 2)} mm i stället för en sida på ${tal(breddMm, 2)} × ${tal(hojdMm, 2)} mm`);
   return klar;
 }
 
@@ -278,9 +279,9 @@ body > svg { display: block !important; position: absolute !important; left: 0 !
 export function pdfSida(pdf: Buffer): { breddMm: number; hojdMm: number; sidor: number } {
   // Latin-1 behåller varje byte som ett tecken, så sökningen går rakt i filen. Chromium skriver sidobjekten i klartext.
   const s = pdf.toString("latin1");
-  if (!s.startsWith("%PDF-")) throw new Error("Filen är inte en PDF");
+  if (!s.startsWith("%PDF-")) throw new VisaFel("Filen är inte en PDF");
   const ruta = new RegExp(MEDIABOX.source).exec(s);
-  if (!ruta) throw new Error("Sidans mått (MediaBox) går inte att läsa ur PDF:en");
+  if (!ruta) throw new VisaFel("Sidans mått (MediaBox) går inte att läsa ur PDF:en");
   const [x0, y0, x1, y1] = ruta.slice(1, 5).map(Number);
   // Sidobjekten räknas; ligger de packade i en objektström gäller sidträdets /Count.
   const sidor = (s.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length || Math.max(0, ...[...s.matchAll(/\/Count\s+(\d+)/g)].map((m) => Number(m[1])));
@@ -308,7 +309,7 @@ export function kontrolleraTryckPdf(pdf: Buffer, breddMm: number, hojdMm: number
  */
 export async function harGenomskinligBakgrund(art: { svg?: string; png?: Buffer }): Promise<boolean> {
   const kalla = art.svg !== undefined ? Buffer.from(art.svg) : art.png;
-  if (!kalla) throw new Error("Motivet saknas: ange svg eller png");
+  if (!kalla) throw new VisaFel("Motivet saknas: ange svg eller png");
   const { data, info } = await sharp(kalla).ensureAlpha().resize(400, 400, { fit: "inside" }).raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
   const tom = (x: number, y: number) => data[(y * w + x) * 4 + 3] < GENOMSKINLIG;
@@ -329,7 +330,7 @@ async function inbaddad(bild: Buffer, maxPx: number, vad: string): Promise<{ url
   const meta = await sharp(bild)
     .metadata()
     .catch(() => null);
-  if (!meta?.width || !meta.height) throw new Error(`${vad} går inte att läsa som bild`);
+  if (!meta?.width || !meta.height) throw new VisaFel(`${vad} går inte att läsa som bild`);
   if (Math.max(meta.width, meta.height) <= maxPx && (meta.format === "jpeg" || meta.format === "png"))
     return { url: `data:image/${meta.format};base64,${bild.toString("base64")}`, w: meta.width, h: meta.height };
   const liten = sharp(bild).resize(maxPx, maxPx, { fit: "inside", withoutEnlargement: true });
@@ -359,7 +360,7 @@ export async function placeringsPdf(input: {
 }): Promise<Buffer> {
   const { ruta, avstand } = input;
   if (![ruta.x, ruta.y, ruta.w, ruta.h].every(Number.isFinite) || ruta.w <= 0 || ruta.h <= 0 || ruta.x < 0 || ruta.y < 0 || ruta.x + ruta.w > 1.001 || ruta.y + ruta.h > 1.001)
-    throw new Error("Tryckets ruta ska anges i andelar (0–1) av fotot och ligga inom det");
+    throw new VisaFel("Tryckets ruta ska anges i andelar (0–1) av fotot och ligga inom det");
   // Fotot visas högst 150 mm brett; 2 400 bildpunkter räcker gott till det, och trycket är bara en del av bilden.
   const foto = await inbaddad(input.foto, 2400, "Plaggets foto");
   const tryck = await inbaddad(input.tryck, 1600, "Trycket");

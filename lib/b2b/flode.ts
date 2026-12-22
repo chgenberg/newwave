@@ -148,7 +148,8 @@ export async function skickaOrder(id: string, companyId: string, fetcher: typeof
     }
     return { status: "vantar", text: `Orderflödet svarade ${res.status}; nytt försök vid nästa körning.` };
   } catch (e) {
-    return { status: "vantar", text: `Orderflödet gick inte att nå: ${e instanceof Error ? e.message : e}` };
+    console.error("b2b/flode", id, e instanceof Error ? e.message : e);
+    return { status: "vantar", text: "Orderflödet gick inte att nå; nytt försök vid nästa körning." };
   }
 }
 

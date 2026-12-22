@@ -1,9 +1,10 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { scrapeSite } from "@/lib/demoSite";
 import { RULE_SCOPES, addFeed, readBrand, withBrand, writeBrand } from "@/lib/newwave/store";
-import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
+import { generateJson, hasOpenAIKey } from "@/lib/openai";
 import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 120;
@@ -128,7 +129,7 @@ ${current.rules.map((r) => `- ${r}`).join("\n")}`,
       });
       return Response.json({ mode: "ai", rules: out.rules.slice(0, 3), conflict: out.conflict });
     } catch (err) {
-      return Response.json({ error: errorMessage(err) }, { status: 502 });
+      return Response.json({ error: feltext(err, "newwave/brand") }, { status: 502 });
     }
   }
 
@@ -168,6 +169,6 @@ ${page.text.slice(0, 3500)}`,
     await addFeed(club.id, "Varumärkesagenten", `Läste av ${site} och föreslog tonalitet och skrivregler för godkännande.`);
     return Response.json(brand);
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "newwave/brand") }, { status: 502 });
   }
 }

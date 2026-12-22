@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { vemFran } from "@/lib/handelser/vem";
 import { behorigFran } from "@/lib/konto/atkomst";
+import { feltext } from "@/lib/fel";
 import { query } from "@/lib/poc/db";
 import { radera, raderingsplan } from "@/lib/radering";
 
@@ -31,6 +32,6 @@ export async function POST(req: Request) {
     if (parsed.data.omfang.typ === "allt" && !parsed.data.torr) await query("INSERT INTO audit_events (user_id, company_id, action, detail) VALUES ($1, $2, 'radering', $3)", [vem.roll ? vem.userId : null, vem.companyId, JSON.stringify(plan)]);
     return Response.json({ plan, torr: parsed.data.torr });
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : "Det gick inte att radera." }, { status: 400 });
+    return Response.json({ error: e instanceof Error && e.message === "Designen finns inte." ? e.message : feltext(e, "craft/radera", "Det gick inte att radera.") }, { status: 400 });
   }
 }

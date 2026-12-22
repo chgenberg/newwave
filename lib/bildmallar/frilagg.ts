@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { VisaFel } from "@/lib/fel";
 
 /**
  * Produkten frilagd ur ett studiofoto med jämn botten, utan AI: bottnen är det som hänger ihop med bildens kant, och
@@ -16,7 +17,7 @@ export type Frilagd = {
   skugga: boolean;
 };
 
-export class IngenBotten extends Error {}
+export class IngenBotten extends VisaFel {}
 
 /**
  * Fotots längsta sida när produkten friläggs. Produkten i en grupp är aldrig större än så, gränserna nedan är satta för

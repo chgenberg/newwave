@@ -1,8 +1,9 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { type Brandbook, MAX_COLORS, isHex } from "@/lib/newwave/brandKit";
-import { TEXT_MODEL, errorMessage, hasOpenAIKey, openai } from "@/lib/openai";
+import { TEXT_MODEL, hasOpenAIKey, openai } from "@/lib/openai";
 
 export const maxDuration = 120;
 
@@ -81,6 +82,6 @@ export async function POST(req: Request) {
     };
     return Response.json(book);
   } catch (e) {
-    return Response.json({ error: `Kunde inte läsa profilen. ${errorMessage(e)}` }, { status: 502 });
+    return Response.json({ error: `Kunde inte läsa profilen. ${feltext(e, "newwave/brandbook", "Försök igen.")}` }, { status: 502 });
   }
 }

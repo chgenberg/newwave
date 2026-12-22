@@ -1,8 +1,8 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { NewsError, articleToSignal, readArticle } from "@/lib/news";
-import { errorMessage } from "@/lib/openai";
 import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 60;
@@ -25,6 +25,6 @@ export async function POST(req: Request) {
     return Response.json({ signal, article: { title: article.title, site: article.site, image: article.image, published: article.published } });
   } catch (err) {
     if (err instanceof NewsError) return Response.json({ error: err.message }, { status: 422 });
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "news") }, { status: 502 });
   }
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { feltext } from "@/lib/fel";
 import { andraForslag, aterkallaForslag, type Forslag, farForslag, forslagslank, hamtaForslag, skapaForslag, taBortForslag } from "@/lib/forslag/forslag";
 import { sokMottagare, type Mottagare } from "@/lib/forslag/mottagare";
 import { farNyKund, hamtaNyKund, klubbTillKollektion, markeraKollektion, nastaSteg, skapaMockupforslag, taBortNyKund } from "@/lib/forslag/nykund";
@@ -18,10 +19,7 @@ import { saljtitel } from "@/lib/salj/underlag";
 export type Svar<T = object> = ({ ok: true } & T) | { fel: string };
 const TILL = "/portal/forslag";
 const SAKNAS = { fel: "Förslaget finns inte, eller hör inte till dina kunder." };
-const fel = (e: unknown): { fel: string } => {
-  console.error("forslag/atgard", e instanceof Error ? e.message : e);
-  return { fel: e instanceof Error && e.message.length < 200 ? e.message : "Det gick inte just nu. Försök igen." };
-};
+const fel = (e: unknown) => ({ fel: feltext(e, "forslag/atgard") });
 const rita = () => {
   revalidatePath("/portal", "layout");
   revalidatePath("/newwave/craft", "layout");

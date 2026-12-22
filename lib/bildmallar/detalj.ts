@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { type Design, hamtaMall, helTyp, type Mall, mallFoto, nyMall, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
 import { FORMAT, type FormatId, type iFormat, type Pt, type Yta } from "./motor";
 import { MINST_DETALJ } from "./val";
+import { VisaFel } from "@/lib/fel";
 
 /**
  * Detaljbilden (New Waves krav U2 16.3 och 16.6): en närbild på trycket, brodyren eller materialet, som ett utsnitt ur
@@ -92,14 +93,14 @@ export async function forhandsbild(mall: Mall, foto: Buffer, clubId: string, des
 /** En detaljmall ur en annan mall. Kastar med ett besked när fotot är för litet eller ingen yta syns i utsnittet. */
 export async function nyDetalj(d: { companyId: string; mall: string; namn: string; ruta: Ruta }, anvandare: string): Promise<Mall> {
   const [mall, foto] = await Promise.all([hamtaMall(d.mall, d.companyId), mallFoto(d.mall, d.companyId)]);
-  if (!mall || !foto) throw new Error("Mallen finns inte.");
-  if (mall.grupp || mall.typ === "detalj") throw new Error("Gör detaljen ur produktens egen mall.");
-  if (utgangen(mall)) throw new Error(UTGANGEN);
+  if (!mall || !foto) throw new VisaFel("Mallen finns inte.");
+  if (mall.grupp || mall.typ === "detalj") throw new VisaFel("Gör detaljen ur produktens egen mall.");
+  if (utgangen(mall)) throw new VisaFel(UTGANGEN);
   const px = utsnittPx(mall, d.ruta);
   const minst = Math.min(px.bredd, px.hojd);
-  if (minst < MINST_DETALJ) throw new Error(`Fotot är för litet för den här närbilden: utsnittet är ${px.bredd} × ${px.hojd} bildpunkter och behöver minst ${MINST_DETALJ} på kortaste sidan. Välj ett större utsnitt, eller ladda upp en riktig närbild.`);
+  if (minst < MINST_DETALJ) throw new VisaFel(`Fotot är för litet för den här närbilden: utsnittet är ${px.bredd} × ${px.hojd} bildpunkter och behöver minst ${MINST_DETALJ} på kortaste sidan. Välj ett större utsnitt, eller ladda upp en riktig närbild.`);
   const ytor = ytorIUtsnitt(mall.ytor, mall.bredd, mall.hojd, d.ruta);
-  if (!ytor.length) throw new Error("Ingen av mallens ytor syns i utsnittet.");
+  if (!ytor.length) throw new VisaFel("Ingen av mallens ytor syns i utsnittet.");
   const [left, top] = [Math.min(mall.bredd - px.bredd, Math.round(d.ruta.x * mall.bredd)), Math.min(mall.hojd - px.hojd, Math.round(d.ruta.y * mall.hojd))];
   const utsnitt = await sharp(foto.data).extract({ left: Math.max(0, left), top: Math.max(0, top), width: px.bredd, height: px.hojd }).jpeg({ quality: 96, chromaSubsampling: "4:4:4" }).toBuffer();
   return nyMall({ companyId: d.companyId, namn: d.namn.trim() || `${mall.namn} · detalj`, typ: "detalj", foto: utsnitt, ytor: ytor.map((y) => ({ ...y, fritt: true })), kalla: `${NARBILD}${mall.id}`, ratt: mall.ratt }, anvandare);

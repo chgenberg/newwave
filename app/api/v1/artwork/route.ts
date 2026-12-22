@@ -1,9 +1,9 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { produceArtwork } from "@/lib/artwork";
 import { CLUBS } from "@/lib/club";
 import { withBrand } from "@/lib/newwave/store";
-import { errorMessage } from "@/lib/openai";
 import { checkConcept, passesAll } from "@/lib/rules";
 import { ConceptSchema } from "@/lib/schemas";
 import { aiSparr } from "@/lib/aiSparr";
@@ -30,6 +30,6 @@ export async function POST(req: Request) {
   try {
     return Response.json(await produceArtwork(club, parsed.data.concept, parsed.data.feedback));
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "artwork") }, { status: 502 });
   }
 }

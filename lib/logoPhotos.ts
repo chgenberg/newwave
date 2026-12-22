@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { VisaFel } from "./fel";
 import { ENGRAVABLE, LOGO_PRODUCTS, engraveInkFor, type LogoFinish } from "./logoMerch";
 import { editWithReference, hasOpenAIKey, openai, TEXT_MODEL } from "./openai";
 import { printOntoFabric } from "./photoComposite";
@@ -199,7 +200,7 @@ export async function logoPhotos(productId: string, logo: { light: string; dark:
   if (!hasOpenAIKey("koncept")) return [];
   const id = (url: string) => url.split("/").pop()!;
   const [light, dark] = await Promise.all([loadFile(id(logo.light)), loadFile(id(logo.dark))]);
-  if (!light || !dark) throw new Error("Loggan hittades inte");
+  if (!light || !dark) throw new VisaFel("Loggan hittades inte");
   const engrave = finish === "engrave" && ENGRAVABLE.includes(productId);
   const product = LOGO_PRODUCTS.find((p) => p.id === productId)!;
 

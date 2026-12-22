@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { createContentPack, demoContentPack } from "@/lib/agents";
@@ -6,7 +7,7 @@ import { CLUBS } from "@/lib/club";
 import { withBrand } from "@/lib/newwave/store";
 import { publicOrigin } from "@/lib/origin";
 import { trackedLinks } from "@/lib/links";
-import { errorMessage, hasOpenAIKey } from "@/lib/openai";
+import { hasOpenAIKey } from "@/lib/openai";
 import { personalizationRules } from "@/lib/personalize";
 import { checkConcept, passesAll } from "@/lib/rules";
 import { ConceptSchema, SignalSchema, fileUrl } from "@/lib/schemas";
@@ -114,6 +115,6 @@ export async function POST(req: Request) {
     await saveFile(JSON.stringify({ club: club.id, mode, createdAt: new Date().toISOString(), results }, null, 2), "json");
     return Response.json({ mode, results });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "content") }, { status: 502 });
   }
 }

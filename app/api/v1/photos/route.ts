@@ -1,7 +1,7 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
-import { errorMessage } from "@/lib/openai";
 import { SCENE_IDS, productPhotos } from "@/lib/photos";
 import { withBrand } from "@/lib/newwave/store";
 import { ConceptSchema, fileUrl } from "@/lib/schemas";
@@ -30,6 +30,6 @@ export async function POST(req: Request) {
   try {
     return Response.json({ photos: await productPhotos(club, parsed.data.concept, parsed.data.printFiles, parsed.data.scenes, parsed.data.garment) });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "photos") }, { status: 502 });
   }
 }

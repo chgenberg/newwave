@@ -1,5 +1,7 @@
 "use server";
 
+import { feltext } from "@/lib/fel";
+import { NwgFel } from "@/lib/nwg/client";
 import { atgardSparr } from "@/lib/konto/atkomst";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import { har, inloggad } from "@/lib/konto/session";
@@ -33,8 +35,7 @@ export async function synkaAction(): Promise<MerchState> {
     const text = `Hämtade ${r.plagg} plagg med ${r.skuer.toLocaleString("sv-SE")} varianter och ${r.bilder} bilder.`;
     return r.varningar.length ? { error: `${text} ${r.varningar.join(" ")}` } : { done: text };
   } catch (e) {
-    console.error("[craft] nwg synk", e instanceof Error ? e.message : e);
-    return { error: e instanceof Error && e.message ? e.message.slice(0, 200) : "Sortimentet gick inte att hämta just nu." };
+    return { error: feltext(e, "[craft] nwg synk", "Sortimentet gick inte att hämta just nu.", NwgFel).slice(0, 200) };
   }
 }
 
@@ -87,7 +88,6 @@ export async function stamAvAction(): Promise<MerchState> {
     const text = `${a.stammer.toLocaleString("sv-SE")} av ${n(a.uppladdade, "uppladdad produkt", "uppladdade produkter")} ligger som de ska hos New Wave.`;
     return avvikelser.length ? { error: `${text} ${avvikelser.join(". ")}.` } : { done: text };
   } catch (e) {
-    console.error("[craft] nwg avstämning", e instanceof Error ? e.message : e);
-    return { error: e instanceof Error && e.message ? e.message.slice(0, 200) : "New Waves katalog gick inte att läsa just nu." };
+    return { error: feltext(e, "[craft] nwg avstämning", "New Waves katalog gick inte att läsa just nu.", NwgFel).slice(0, 200) };
   }
 }

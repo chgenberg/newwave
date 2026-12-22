@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import { egenAvBas, iFotot } from "@/lib/egna/bas";
 import { egenBasId, egnaLage, laddaEgna, lasBasId } from "@/lib/egna/lager";
+import { VisaFel } from "@/lib/fel";
 import { nwgData } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import type { Vinkel } from "@/lib/nwg/types";
@@ -250,9 +251,9 @@ export async function gruppunderlag(upp: Uppstallningen, companyId: string): Pro
   const per = new Map<string, Gruppunderlag>();
   for (const id of new Set(upp.delar.map((d) => d.mall))) {
     const [mall, foto] = await Promise.all([hamtaMall(id, companyId), mallFoto(id, companyId)]);
-    if (!mall || !foto) throw new Error("En av produkterna finns inte längre.");
-    if (mall.grupp || mall.typ === "detalj") throw new Error("Välj enskilda produkter, inte en grupp eller en detalj.");
-    if (utgangen(mall)) throw new Error(`${mall.namn}: ${UTGANGEN}`);
+    if (!mall || !foto) throw new VisaFel("En av produkterna finns inte längre.");
+    if (mall.grupp || mall.typ === "detalj") throw new VisaFel("Välj enskilda produkter, inte en grupp eller en detalj.");
+    if (utgangen(mall)) throw new VisaFel(`${mall.namn}: ${UTGANGEN}`);
     per.set(id, { mall, foto: foto.data });
   }
   return upp.delar.map((d) => per.get(d.mall)!);
@@ -268,7 +269,7 @@ export async function byggGrupp(g: { companyId: string; namn: string; upp: Uppst
     const mall = g.id
       ? await sparaGrupp(g.id, g.companyId, { namn: g.namn, foto: b.foto, ytor: b.ytor, platser: b.platser, grupp: g.upp, ratt }, db)
       : await nyMall({ companyId: g.companyId, namn: g.namn, typ: "grupp", foto: b.foto, ytor: b.ytor.slice(0, MAX_YTOR), grupp: g.upp, ratt }, anvandare, db);
-    if (!mall) throw new Error("Gruppen finns inte.");
+    if (!mall) throw new VisaFel("Gruppen finns inte.");
     await query("DELETE FROM image_template_layers WHERE template_id = $1", [mall.id], db);
     for (const [nr, t] of b.tack.entries()) await query("INSERT INTO image_template_layers (template_id, nr, tack) VALUES ($1, $2, $3)", [mall.id, nr, t], db);
     return mall;

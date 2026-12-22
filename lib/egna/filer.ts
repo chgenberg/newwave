@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { VisaFel } from "@/lib/fel";
 import { fargtext } from "@/lib/nwg/tryckfarger";
 import { placeringsPdf, tryckPdf } from "@/lib/nwg/pdf";
 import { egenAvBas, egenFarg, egenYta, iFotot } from "./bas";
@@ -25,7 +26,7 @@ export async function egnaFiler(input: { basId: string; zon: string; garment: st
   const farg = e && egenFarg(e.data, input.garment);
   const foto = yta && farg?.foton[yta.vy];
   const fil = foto && (await lasFoto(foto.id));
-  if (!e || !yta || !farg || !foto || !fil) throw new Error("Produktens foto eller yta saknas");
+  if (!e || !yta || !farg || !foto || !fil) throw new VisaFel("Produktens foto eller yta saknas");
   const { teknik } = yta;
   const namn = TEKNIK_NAMN[teknik];
   const matt = `${mmText(u.breddMm)} × ${mmText(u.hojdMm)} mm`;

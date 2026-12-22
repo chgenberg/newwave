@@ -1,4 +1,5 @@
 import { godkannAiLogg } from "@/lib/ai/logg";
+import { feltext } from "@/lib/fel";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran } from "@/lib/konto/bolag";
@@ -74,7 +75,7 @@ export async function POST(req: Request) {
     await logga({ handelse: "wordmark_sparat", vem, companyId: bolag, ai: ai ? { funktion: ai.task === "read" ? "Designläsning" : "Wordmark", modell: ai.model } : null, detalj: { wordmark: template.id, namn: template.name } });
     return Response.json({ template });
   } catch (e) {
-    return Response.json({ error: e instanceof z.ZodError ? "Mallen följer inte formatet." : e instanceof Error ? e.message : "Kunde inte spara mallen." }, { status: 400 });
+    return Response.json({ error: e instanceof z.ZodError ? "Mallen följer inte formatet." : feltext(e, "wordmark/templates", "Kunde inte spara mallen.") }, { status: 400 });
   }
 }
 
