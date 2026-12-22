@@ -20,7 +20,7 @@ import { butikerna, type Dokument, farDokument, filunderlag, hamtaDokument, inne
 import { minaDokument, mittDokument, type Saljare } from "@/lib/salj/atkomst";
 import { utanMarginal } from "@/lib/salj/bild";
 import { filnamn, saljfil } from "@/lib/salj/fil";
-import { delaText, radbryt } from "@/lib/salj/matt";
+import { bredd, delaText, radbryt } from "@/lib/salj/matt";
 import { rita } from "@/lib/salj/rita";
 import { dokumentsidor, rensaSidval, sidforslag } from "@/lib/salj/sidor";
 import { sparaUppgifter } from "@/lib/salj/uppgifter";
@@ -197,6 +197,26 @@ test("texten delas mellan orden och tar alltid slut", () => {
     assert.equal(bitar.join(" ").replace(/\s+/g, ""), t.replace(/\s+/g, ""), "inget försvinner");
     bitar.forEach((b, i) => assert.ok(radbryt(b, 300, 14).length <= (i ? 5 : 2)));
   }
+});
+
+test("ett ord på tusentals tecken delas på samma ställen som förut, utan att servern står still", () => {
+  // Så som orden delades förut: från slutet, ett tecken i taget. Bara för korta ord, tiden växte med längden i kubik.
+  const forut = (ord: string, w: number, z: number, o: { fet?: boolean; sparr?: number }) => {
+    const ut: string[] = [];
+    while (bredd(ord, z, o) > w && ord.length > 1) {
+      let n = ord.length - 1;
+      while (n > 1 && bredd(ord.slice(0, n), z, o) > w) n--;
+      ut.push(ord.slice(0, n));
+      ord = ord.slice(n);
+    }
+    return [...ut, ord];
+  };
+  for (const ord of ["långtord".repeat(12), "WWWiiilll–€ß".repeat(9), "https://exempel.se/?a=1&b=".repeat(6), "ab", "Å"])
+    for (const [w, z] of [[300, 14], [90, 15], [7, 14], [1, 20]])
+      for (const o of [{}, { fet: true }, { sparr: -0.02 }]) assert.deepEqual(radbryt(ord, w, z, o), forut(ord, w, z, o), `${ord.slice(0, 12)} ${w} ${z}`);
+  const start = process.cpuUsage();
+  assert.equal(delaText("x".repeat(4000), 300, 14, 5).join(""), "x".repeat(4000));
+  assert.ok(process.cpuUsage(start).user < 5_000_000, "ett meddelande av största längden tar inte minuter");
 });
 
 test("översikten i en presentation fördelar produkterna jämnt, och designen skiljer två likadana plagg i säljbladet", async () => {
