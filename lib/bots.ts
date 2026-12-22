@@ -19,7 +19,7 @@ const BLOCKED = new RegExp(
 /**
  * Det crawlers ska få läsa (robots.txt), och flödets API:er som andra system anropar med vanliga HTTP-klienter (curl,
  * Java, okhttp …): webhooks, New Waves hubb och dess fillänkar, butikens ordrar, producenternas kö, katalogen och
- * scheman. De kontrollerar själva nyckel, signatur eller inloggning (lib/access.ts, lib/poc/auth.ts).
+ * scheman och nyhetsbrevens bilder. De kontrollerar själva nyckel, signatur eller inloggning (lib/access.ts, lib/poc/auth.ts).
  */
 const ALLOWED = [
   "/robots.txt",
@@ -31,6 +31,8 @@ const ALLOWED = [
   "/api/v1/catalog",
   "/api/v1/craft/sasong/kor",
   "/api/v1/poc/rensa",
+  // Bilderna i klubbens nyhetsbrev: e-postprogrammens mellanservrar och nyhetsbrevsverktyg hämtar dem, ofta utan user-agent.
+  "/api/v1/material/",
 ];
 
 /** Next bildoptimerare hämtar bilderna från sidan själv, utan user-agent. */
