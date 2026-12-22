@@ -1,3 +1,4 @@
+import { VisaFel } from "@/lib/fel";
 import { kontoNyckel } from "@/lib/konto/kaka";
 import { lasSignerad, signera } from "@/lib/konto/token";
 import type { Insyn } from "@/lib/b2b/insyn";
@@ -85,7 +86,7 @@ export async function skapaForslag(f: { companyId: string; clubId: string; skapa
   const s = await sortiment(f.companyId, f.clubId);
   const finns = new Set(s.map((r) => r.clubProductId));
   const produkter = [...new Set(f.produkter)].filter((p) => finns.has(p)).slice(0, 60);
-  if (!produkter.length) throw new Error("Välj minst en produkt ur klubbens sortiment.");
+  if (!produkter.length) throw new VisaFel("Välj minst en produkt ur klubbens sortiment.");
   const clubName = (await query<{ n: string }>("SELECT coalesce(spec->'club'->>'name', club_id) AS n FROM club_products WHERE id = $1", [produkter[0]]))[0]?.n ?? f.clubId;
   const [r] = await query(
     "INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, rubrik, meddelande, produkter, visa_priser, kund_id, epost) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
@@ -139,12 +140,12 @@ const kundensProfil = async (id: string) => (await query<{ profil: string | null
 /** Ändrar ett förslag: texterna, priserna och, i ett utkast, vilka mockuper som är med. `skicka` gör utkastet klart att dela. */
 export async function andraForslag(f: Forslag, a: { rubrik?: string; meddelande?: string; visaPriser?: boolean; varor?: string[]; skicka?: boolean }): Promise<Forslag> {
   const varor = f.varor && f.lage === "utkast" && a.varor ? f.varor.filter((v) => a.varor!.includes(v.id)) : null;
-  if (varor && !varor.length) throw new Error("Välj minst en produkt.");
+  if (varor && !varor.length) throw new VisaFel("Välj minst en produkt.");
   const [r] = await query(
     `UPDATE proposals p SET rubrik = coalesce($2, rubrik), meddelande = coalesce($3, meddelande), visa_priser = coalesce($4, visa_priser), varor = coalesce($5::jsonb, varor), lage = CASE WHEN $6 THEN 'skickat' ELSE lage END WHERE id = $1 RETURNING ${FALT}`,
     [f.id, a.rubrik?.trim().slice(0, 120) || null, a.meddelande === undefined ? null : a.meddelande.trim().slice(0, 4000), a.visaPriser ?? null, varor ? JSON.stringify(varor) : null, a.skicka === true],
   );
-  if (!r) throw new Error("Förslaget finns inte längre.");
+  if (!r) throw new VisaFel("Förslaget finns inte längre.");
   return till(r);
 }
 

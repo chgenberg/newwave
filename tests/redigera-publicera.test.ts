@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { POST as skapaDesign } from "@/app/api/v1/craft/designs/route";
 import { POST as publiceraDesign } from "@/app/api/v1/craft/designs/[id]/publish/route";
+import { POST as taBortDesign } from "@/app/api/v1/craft/designs/[id]/remove/route";
 import { PATCH as andraProdukt } from "@/app/api/v1/craft/products/[id]/route";
 import { POST as skapaInnehall } from "@/app/api/v1/craft/innehall/route";
 import { PATCH as andraInnehall } from "@/app/api/v1/craft/innehall/[id]/route";
@@ -139,6 +140,23 @@ test("med shopparna avstängda går en produkt att ta bort men inte att lägga t
   assert.equal((await getClubProduct(p.id, "craft"))?.status, "borttagen");
   await sattKanal("craft", "shoppar", true, "u1");
   assert.equal((await satt("publicerad")).status, 200);
+});
+
+test("med shopparna avstängda går designen att ta bort ur alla shoppar, men ångra lägger inte tillbaka den", async () => {
+  const d = await design("craft");
+  const [p] = await upsertClubProducts([{ designId: d.id, clubId: "aik", sku: "X1", kind: "plagg", title: "X", priceSek: 100, mockupUrl: "", spec: { club: { id: "aik", name: "AIK" } }, status: "publicerad" }]);
+  await sattKanal("craft", "shoppar", false, "u1");
+  const granskare = await person("granskare");
+  const bort = await taBortDesign(anrop(granskare), med(d.id));
+  assert.deepEqual([bort.status, (await bort.json()).removed], [200, 1]);
+  const angra = () => taBortDesign(anrop(granskare, { restore: [p.id] }), med(d.id));
+  const nej = await angra();
+  assert.equal(nej.status, 403);
+  assert.match(await fel(nej), /publicerar inte till shopparna/);
+  assert.equal((await getClubProduct(p.id, "craft"))?.status, "borttagen");
+  await sattKanal("craft", "shoppar", true, "u1");
+  assert.equal((await (await angra()).json()).restored, 1);
+  assert.equal((await getClubProduct(p.id, "craft"))?.status, "publicerad");
 });
 
 test("en plan vars dag kommer när shopparna är avstängda publiceras inte, och ligger kvar", async () => {

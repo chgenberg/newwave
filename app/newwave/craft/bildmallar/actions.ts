@@ -6,6 +6,7 @@ import { godkann, klubbarMedProdukter, skapaKorning, taBortKorning, taBortMallen
 import { importeraEgna } from "@/lib/egna/bildmallar";
 import { hamtaMall, importeraNwg, isMallTyp, type Mall, type Ratt, sparaMall, sparaRatt, YtorSchema } from "@/lib/bildmallar/mallar";
 import { forLitenNarbild, lasVal } from "@/lib/bildmallar/val";
+import { feltext } from "@/lib/fel";
 import { logga } from "@/lib/handelser/logg";
 import { behorig } from "@/lib/konto/atkomst";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
@@ -37,7 +38,7 @@ export async function sparaYtor(id: string, a: { namn: string; typ: string; ytor
     try {
       await sparaRatt(id, vem.companyId, rattUr(a.ratt));
     } catch (e) {
-      return { fel: e instanceof Error ? e.message : "Datumet är fel." };
+      return { fel: feltext(e, "bildmallar/ratt", "Rätten till fotot gick inte att spara.") };
     }
     await logga({ handelse: "bildratt_andrad", vem: av(vem), companyId: vem.companyId, detalj: { mall: id, namn: nu.namn, till: a.ratt.till || null } });
   }
@@ -89,7 +90,7 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
   try {
     id = await skapaKorning(vem.companyId, mall, lasVal(form.get("wordmark")), klubbar, vem.userId);
   } catch (e) {
-    return { fel: e instanceof Error ? e.message : "Körningen gick inte att starta." };
+    return { fel: feltext(e, "bildmallar/starta", "Körningen gick inte att starta.") };
   }
   await logga({ handelse: "bilder_begarda", vem: av(vem), companyId: vem.companyId, detalj: { mall, korning: id, klubbar: klubbar.length } });
   redirect(`${SIDA}/korning/${id}`);

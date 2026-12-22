@@ -1,4 +1,5 @@
-import { errorMessage, generateJson, hasOpenAIKey } from "./openai";
+import { feltext } from "./fel";
+import { generateJson, hasOpenAIKey } from "./openai";
 import { type FeedItem, type SourceId, clubNews, clubVideos, googleNews, offers, podcasts, searchTrends } from "./sources";
 import type { Club, Signal, SourceStatus } from "./types";
 
@@ -76,7 +77,7 @@ export async function clubTrends(club: Club): Promise<{ trends: Signal[]; status
     const r = results[i];
     return r.status === "fulfilled"
       ? { id: f.id, name: f.name, ok: true, count: r.value.length }
-      : { id: f.id, name: f.name, ok: false, count: 0, note: errorMessage(r.reason) };
+      : { id: f.id, name: f.name, ok: false, count: 0, note: feltext(r.reason, `trends ${f.id}`, "Svarade inte.") };
   });
   const items = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   if (items.length === 0) return { trends: [], status };

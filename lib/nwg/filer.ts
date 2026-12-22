@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
+import { VisaFel } from "@/lib/fel";
 import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -98,7 +99,7 @@ async function motivetsRuta(png: Buffer): Promise<{ x0: number; y0: number; x1: 
 function beskarSvg(svg: string, r: { x0: number; y0: number; x1: number; y1: number }): string {
   const rot = /<svg\b[^>]*>/.exec(svg)?.[0];
   const vb = rot ? /viewBox="([^"]+)"/.exec(rot)?.[1].trim().split(/[\s,]+/).map(Number) : undefined;
-  if (!rot || !vb || vb.length !== 4 || vb.some((v) => !Number.isFinite(v))) throw new Error("Motivets SVG saknar viewBox och går inte att beskära");
+  if (!rot || !vb || vb.length !== 4 || vb.some((v) => !Number.isFinite(v))) throw new VisaFel("Motivets SVG saknar viewBox och går inte att beskära");
   const [vx, vy, vw, vh] = vb;
   const ny = [vx + r.x0 * vw, vy + r.y0 * vh, (r.x1 - r.x0) * vw, (r.y1 - r.y0) * vh].map((v) => Math.round(v * 1000) / 1000);
   return svg.replace(rot, rot.replace(/\s(?:viewBox|width|height)="[^"]*"/g, "").replace(/<svg\b/, `<svg viewBox="${ny.join(" ")}" width="${ny[2]}" height="${ny[3]}"`));
@@ -186,9 +187,9 @@ async function tryckAvMotiv(nr: string, spec: GarmentSpec, png: Buffer) {
   const meta = await sharp(png).metadata();
   const yta = nwgTryck(nr, spec.print.zone, (meta.width || 1) / (meta.height || 1), spec.print.justering);
   const plaggData = nwgData(nr);
-  if (!yta || !plaggData?.breddCm || !plaggData.hojdCm) throw new Error(`Plagget ${nr} har ingen tryckyta`);
+  if (!yta || !plaggData?.breddCm || !plaggData.hojdCm) throw new VisaFel(`Plagget ${nr} har ingen tryckyta`);
   const syns = await motivetsRuta(png);
-  if (!syns) throw new Error(`Motivet för ${spec.club.name} är tomt`);
+  if (!syns) throw new VisaFel(`Motivet för ${spec.club.name} är tomt`);
   const ruta = { x: yta.ruta.x + syns.x0 * yta.ruta.w, y: yta.ruta.y + syns.y0 * yta.ruta.h, w: (syns.x1 - syns.x0) * yta.ruta.w, h: (syns.y1 - syns.y0) * yta.ruta.h };
   const tryck: NwgTryck = {
     zon: yta.zon,
@@ -207,12 +208,12 @@ async function tryckAvMotiv(nr: string, spec: GarmentSpec, png: Buffer) {
  */
 export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; problem: string[] }> {
   const base = baseById(spec.product.baseId);
-  if (!base || !isNwgBase(base)) throw new Error(`${spec.product.name} är inte ett av New Waves blankplagg`);
+  if (!base || !isNwgBase(base)) throw new VisaFel(`${spec.product.name} är inte ett av New Waves blankplagg`);
   const nr = nwgNr(base.id);
   const farg = nwgFarg(nr, spec.product.garment);
-  if (!farg) throw new Error(`Färgen ${spec.product.garment} finns inte i New Waves sortiment`);
+  if (!farg) throw new VisaFel(`Färgen ${spec.product.garment} finns inte i New Waves sortiment`);
   const art = await garmentArt(spec, 1200);
-  if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
+  if (!art) throw new VisaFel(`Motivet för ${spec.club.name} gick inte att rita`);
   const { tryck } = await tryckAvMotiv(nr, spec, art.png);
   return { tryck, problem: kontrolleraPlats(nr, farg, tryck, Boolean(spec.review?.havd)) };
 }
@@ -220,13 +221,13 @@ export async function nwgPlats(spec: GarmentSpec): Promise<{ tryck: NwgTryck; pr
 /** Underlaget för klubbprodukten. Kastar ett fel på svenska om plagget, färgen eller motivet inte går att ta fram. */
 export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const base = baseById(spec.product.baseId);
-  if (!base || !isNwgBase(base)) throw new Error(`${spec.product.name} är inte ett av New Waves blankplagg`);
+  if (!base || !isNwgBase(base)) throw new VisaFel(`${spec.product.name} är inte ett av New Waves blankplagg`);
   const nr = nwgNr(base.id);
   const plagg = nwgPlagg(nr);
   const farg: NwgFarg | undefined = nwgFarg(nr, spec.product.garment);
-  if (!plagg || !farg) throw new Error(`Plagget ${nr} eller färgen ${spec.product.garment} finns inte i New Waves sortiment`);
+  if (!plagg || !farg) throw new VisaFel(`Plagget ${nr} eller färgen ${spec.product.garment} finns inte i New Waves sortiment`);
   const art = await garmentArt(spec);
-  if (!art) throw new Error(`Motivet för ${spec.club.name} gick inte att rita`);
+  if (!art) throw new VisaFel(`Motivet för ${spec.club.name} gick inte att rita`);
   const { yta, syns, tryck } = await tryckAvMotiv(nr, spec, art.png);
   const motivPng = await sharp(art.png).extract(syns.px).png().toBuffer();
 
@@ -261,7 +262,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   const vy = farg.bilder[tryck.zon.vy] ? tryck.zon.vy : "fram";
   const bild = farg.bilder[vy]!;
   const foto = await nwgFoto(nr, farg.kod, vy);
-  if (!foto) throw new Error(`Fotot för ${nr} i ${farg.namn} gick inte att hämta`);
+  if (!foto) throw new VisaFel(`Fotot för ${nr} i ${farg.namn} gick inte att hämta`);
   if (vy !== tryck.zon.vy) problem.push(`Fotot ${tryck.zon.vy === "bak" ? "bakifrån" : "från sidan"} saknas i ${farg.namn}: placeringsbilden visar framsidan`);
   const visning = await sharp(motivPng).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
   const placering = await placeringsPdf({

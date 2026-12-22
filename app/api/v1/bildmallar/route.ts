@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { hamtaMall, isMallTyp, kopieradeYtor, MAX_FOTO, nyMall, ytaMitt } from "@/lib/bildmallar/mallar";
 
@@ -28,6 +29,6 @@ export async function POST(req: Request) {
     const m = await nyMall({ companyId: vem.companyId, namn, typ: isMallTyp(typ) ? typ : "studio", foto: data, ytor: forlaga ? await kopieradeYtor(forlaga.ytor, data) : [ytaMitt()], ...(Object.values(ratt).some(Boolean) ? { ratt } : {}) }, vem.userId);
     return Response.json({ id: m.id });
   } catch (e) {
-    return Response.json({ fel: e instanceof Error ? e.message : "Fotot gick inte att läsa." }, { status: 400 });
+    return Response.json({ fel: feltext(e, "bildmallar", "Mallen gick inte att spara. Försök igen.") }, { status: 400 });
   }
 }

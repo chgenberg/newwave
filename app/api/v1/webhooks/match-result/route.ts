@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { aiSparr } from "@/lib/aiSparr";
@@ -7,7 +8,7 @@ import { CLUBS } from "@/lib/club";
 import { publicOrigin } from "@/lib/origin";
 import { saveDrop } from "@/lib/drops";
 import { sendSms } from "@/lib/notify";
-import { errorMessage, hasOpenAIKey } from "@/lib/openai";
+import { hasOpenAIKey } from "@/lib/openai";
 import { checkConcept, passesAll } from "@/lib/rules";
 import type { Signal } from "@/lib/types";
 
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
         try {
           return { ...c, checks, artwork: await produceArtwork(club, c) };
         } catch (err) {
-          return { ...c, checks, artwork: null, error: errorMessage(err) };
+          return { ...c, checks, artwork: null, error: feltext(err, "webhooks/match-result") };
         }
       }),
     );
@@ -92,6 +93,6 @@ export async function POST(req: Request) {
     });
     return Response.json({ action: "created", dropId: drop.id, approveUrl, sms: drop.sms, ready });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "webhooks/match-result") }, { status: 502 });
   }
 }

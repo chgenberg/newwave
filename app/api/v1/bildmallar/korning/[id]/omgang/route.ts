@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { korOmgang } from "@/lib/bildmallar/korning";
 
@@ -11,6 +12,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     return Response.json(await korOmgang(id, vem.companyId));
   } catch (e) {
-    return Response.json({ fel: e instanceof Error ? e.message : "Körningen stannade." }, { status: 400 });
+    return Response.json({ fel: feltext(e, "bildmallar/omgang", "Körningen stannade.") }, { status: 400 });
   }
 }

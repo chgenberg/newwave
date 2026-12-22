@@ -1,9 +1,10 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { costSek, DERBY, type Flag, MODELS, moderate, ruleFlag, scoreIdeas, type Stopper, type Theme } from "@/lib/newwave/derby";
 import { DERBY_RUN, placeOf } from "@/lib/newwave/derbyData";
-import { errorMessage, hasOpenAIKey } from "@/lib/openai";
+import { hasOpenAIKey } from "@/lib/openai";
 
 export const maxDuration = 60;
 
@@ -58,6 +59,6 @@ export async function POST(req: Request) {
     if (v.flag !== "ok") return Response.json({ ...stopped(v.flag, "agent", ore), why: v.why });
     return Response.json({ flag: "ok", by: null, score: v.score, theme: v.theme, why: v.why, place: placeOf(DERBY_RUN.scores, v.score), of, ore } satisfies DerbyVerdict);
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "newwave/derby") }, { status: 502 });
   }
 }

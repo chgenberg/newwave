@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { seasonFor } from "./calendar";
+import { VisaFel } from "./fel";
 import { editWithMask, editWithReference, generatePhoto, hasOpenAIKey } from "./openai";
 import { detectMarker, printOntoFabric } from "./photoComposite";
 import { loadFile, saveFile } from "./store";
@@ -125,7 +126,7 @@ export async function productPhotos(
   if (!hasOpenAIKey("koncept")) return [];
   const id = (url: string) => url.split("/").pop()!;
   const [light, dark] = await Promise.all([loadFile(id(prints.light)), loadFile(id(prints.dark))]);
-  if (!light || !dark) throw new Error("Tryckfilerna hittades inte");
+  if (!light || !dark) throw new VisaFel("Tryckfilerna hittades inte");
 
   const list = scenes(club, concept, garment).filter((s) => sceneIds.includes(s.id));
   const results = await Promise.allSettled(

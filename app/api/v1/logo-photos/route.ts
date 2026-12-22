@@ -1,8 +1,8 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { LOGO_PRODUCT_IDS } from "@/lib/logoMerch";
 import { logoPhotos } from "@/lib/logoPhotos";
-import { errorMessage } from "@/lib/openai";
 import { fileUrl } from "@/lib/schemas";
 import { aiSparr } from "@/lib/aiSparr";
 
@@ -24,6 +24,6 @@ export async function POST(req: Request) {
   try {
     return Response.json({ photos: await logoPhotos(parsed.data.productId, parsed.data.logo, parsed.data.finish) });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "logo-photos") }, { status: 502 });
   }
 }

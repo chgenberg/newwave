@@ -1,4 +1,5 @@
 import { CLUBS } from "@/lib/club";
+import { VisaFel } from "@/lib/fel";
 import { CRAFT, kontoBolag } from "@/lib/konto/bolag";
 import { registryWordmarkClub } from "@/lib/newwave/clubRegistry";
 import { craftClub } from "@/lib/newwave/craft";
@@ -102,7 +103,7 @@ export async function publishTemplates(ids: string[]) {
         if (there && JSON.stringify(there) !== JSON.stringify(t)) throw new TemplateTaken("En annan design med samma namn är redan publicerad. Spara designen igen med ett annat namn.");
         if (!there) list.push(t);
       }
-      if (list.length > MAX_PUBLISHED) throw new Error("För många publicerade mallar");
+      if (list.length > MAX_PUBLISHED) throw new VisaFel("För många publicerade mallar");
       return list;
     },
     { shared: true },
@@ -146,13 +147,13 @@ export async function featureTemplate(id: string, on: boolean): Promise<string[]
  */
 export async function saveTemplate(raw: unknown, source: "import" | "agent"): Promise<Template> {
   const parsed = TemplateSchema.parse(raw);
-  for (const l of parsed.layers) if (l.kind === "art" && sanitizeArt(l.svg) === null) throw new Error("Grafiken i mallen innehåller något som inte är tillåtet");
+  for (const l of parsed.layers) if (l.kind === "art" && sanitizeArt(l.svg) === null) throw new VisaFel("Grafiken i mallen innehåller något som inte är tillåtet");
   const list = await saved();
   const taken = new Set([...TEMPLATES, ...list, ...(await published())].map((t) => t.id));
   let id = parsed.id;
   for (let n = 2; taken.has(id); n++) id = `${parsed.id.slice(0, 36)}-${n}`;
   const t: Template = { ...parsed, id, source };
-  if (list.length >= MAX_SAVED) throw new Error(`Max ${MAX_SAVED} egna mallar – ta bort någon först`);
+  if (list.length >= MAX_SAVED) throw new VisaFel(`Max ${MAX_SAVED} egna mallar – ta bort någon först`);
   await writeData(FILE, JSON.stringify([...list, t], null, 2));
   // Går delningen inte igenom finns mallen ändå kvar hos den som sparade, och delas när den används för en klubb.
   await publishTemplates([t.id]).catch((e) => console.error("wordmark: mallen kunde inte delas", e instanceof Error ? e.message : e));

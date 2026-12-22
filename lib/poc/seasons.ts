@@ -1,5 +1,6 @@
 import { valbaraProdukter } from "@/lib/bolag/produkter";
 import { KANAL_AV, kanalPa } from "@/lib/bolag/publicering";
+import { feltext, VisaFel } from "@/lib/fel";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { craftCalendar, SEASON_OF, TEMPLATES } from "@/lib/newwave/craftCalendar";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
@@ -446,17 +447,17 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
   const result: PlanResult = { published: 0, clubs: 0, drafts: 0, done: 0 };
   try {
     const design = await getDesign(plan.designId, null);
-    if (!design) throw new Error("Designen finns inte längre.");
+    if (!design) throw new VisaFel("Designen finns inte längre.");
     // Bolaget kan ha stängt av shopparna sedan planen gjordes. Planen ligger kvar och går att köra när de är på igen.
     const agare = await designensBolag(design.id);
-    if (agare && !(await kanalPa(agare, "shoppar"))) throw new Error(KANAL_AV.shoppar);
+    if (agare && !(await kanalPa(agare, "shoppar"))) throw new VisaFel(KANAL_AV.shoppar);
     const unknown = plan.skus.filter((s) => !sellable(s));
-    if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
+    if (unknown.length) throw new VisaFel(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
     // Det som är dolt i flödet just nu (stickat, lib/poc/urval.ts) skapas inte, också när en äldre plan ber om det –
     // som i klubbkollektionens publiceringsroute. Planen i databasen ändras inte.
     const lage = await flodeslage(agare);
     const iFlodet = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }, lage));
-    if (!iFlodet.length) throw new Error("Planens produkter finns inte med i flödet just nu.");
+    if (!iFlodet.length) throw new VisaFel("Planens produkter finns inte med i flödet just nu.");
     // Bolagets val kan ha ändrats sedan planen gjordes.
     const { klubbar, skus } = await bolagetsDel(design.id, plan.clubIds, iFlodet);
     const season = plan.season ? await seasonById(plan.season) : null;
@@ -473,12 +474,11 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
       result.done = Math.min(klubbar.length, i + omgang);
       await q("UPDATE poc_season_plans SET result = $2, updated_at = now() WHERE id = $1", [id, JSON.stringify(result)]);
     }
-    if (!result.published) throw new Error("Inga av klubbarna eller produkterna finns.");
+    if (!result.published) throw new VisaFel("Inga av klubbarna eller produkterna finns.");
     const [r] = await q("UPDATE poc_season_plans SET status = 'publicerad', result = $2, done_at = now(), updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(result)]);
     return toPlan(r);
   } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    console.error("poc/seasons plan", id, why);
+    const why = feltext(e, `poc/seasons plan ${id}`, "Planen gick inte att publicera. Försök igen.", ContentError);
     const [r] = await q("UPDATE poc_season_plans SET status = 'fel', error = $2, result = $3, updated_at = now() WHERE id = $1 RETURNING *", [id, why.slice(0, 300), JSON.stringify(result)]);
     return toPlan(r);
   }

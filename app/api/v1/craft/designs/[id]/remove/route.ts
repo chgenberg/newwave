@@ -1,3 +1,4 @@
+import { KANAL_AV, kanalPa } from "@/lib/bolag/publicering";
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
@@ -20,9 +21,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan." }, { status: 400 });
+  const restore = parsed.data?.restore;
+  // Att lägga tillbaka är att publicera; att ta bort går också när bolaget har stängt av shopparna.
+  if (restore && !(await kanalPa(bolag, "shoppar"))) return Response.json({ error: KANAL_AV.shoppar }, { status: 403 });
   try {
     if (!(await getDesign(id, bolag))) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-    const restore = parsed.data?.restore;
     const rows = restore
       ? await setClubProducts({ ids: restore, designId: id, from: ["borttagen"], bolag }, { status: "publicerad" })
       : await setClubProducts({ designId: id, from: ["publicerad"], bolag }, { status: "borttagen" });

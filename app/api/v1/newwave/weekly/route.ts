@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { createConcepts, demoConcepts } from "@/lib/agents";
@@ -6,7 +7,7 @@ import { CLUBS } from "@/lib/club";
 import { isoWeek, weeklySignals } from "@/lib/newwave/club";
 import { readCraftRules } from "@/lib/newwave/craftState";
 import { withBrand } from "@/lib/newwave/store";
-import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
+import { generateJson, hasOpenAIKey } from "@/lib/openai";
 import { checkConcept, passesAll } from "@/lib/rules";
 import type { Club, Concept } from "@/lib/types";
 import { aiSparr } from "@/lib/aiSparr";
@@ -85,6 +86,6 @@ export async function POST(req: Request) {
     const picked = passing >= 0 ? passing : Math.max(0, candidates.findIndex((c) => passesAll(c.checks)));
     return Response.json({ mode, week: isoWeek(now), signals, candidates, picked });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "newwave/weekly") }, { status: 502 });
   }
 }

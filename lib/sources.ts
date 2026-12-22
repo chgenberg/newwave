@@ -1,3 +1,4 @@
+import { VisaFel } from "./fel";
 import type { Club, Signal } from "./types";
 
 export type FeedItem = { sourceId: SourceId; source: string; title: string; url: string; published: string };
@@ -17,7 +18,7 @@ async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Pr
 
 async function get(url: string, timeoutMs = 10_000) {
   const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(timeoutMs) });
-  if (!res.ok) throw new Error(`${new URL(url).hostname} svarade ${res.status}`);
+  if (!res.ok) throw new VisaFel(`${new URL(url).hostname} svarade ${res.status}`);
   return res;
 }
 

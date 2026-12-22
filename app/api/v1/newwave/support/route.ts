@@ -1,3 +1,4 @@
+import { feltext } from "@/lib/fel";
 import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { NW_CATALOG, seasonLabel } from "@/lib/newwave/catalog";
@@ -6,7 +7,7 @@ import { listProducts } from "@/lib/intersport";
 import { clubOccasions } from "@/lib/newwave/club";
 import { LEGS, PORTALS } from "@/lib/newwave/hub";
 import { listApprovals, readBrand } from "@/lib/newwave/store";
-import { TEXT_MODEL, errorMessage, hasOpenAIKey, openai } from "@/lib/openai";
+import { TEXT_MODEL, hasOpenAIKey, openai } from "@/lib/openai";
 import { aiSparr } from "@/lib/aiSparr";
 
 export const maxDuration = 60;
@@ -62,6 +63,6 @@ Hitta inte på priser, leveranstider, avtal eller personer. Vet du inte, säg de
     });
     return Response.json({ reply: res.output_text.trim() });
   } catch (err) {
-    return Response.json({ error: errorMessage(err) }, { status: 502 });
+    return Response.json({ error: feltext(err, "newwave/support") }, { status: 502 });
   }
 }

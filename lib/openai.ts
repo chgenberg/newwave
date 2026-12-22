@@ -3,6 +3,7 @@ import { type AiFunktion, aiPa } from "@/lib/ai/lage";
 import { aiVem, loggaAi } from "@/lib/ai/logg";
 import { markeraAi } from "@/lib/ai/markning";
 import { aiSammanhang } from "@/lib/ai/sammanhang";
+import { VisaFel } from "@/lib/fel";
 
 /**
  * Den enda vägen till AI-modellerna. Varje anrop anger sin funktion (lib/ai/funktioner.ts): omkopplaren prövas för
@@ -19,7 +20,7 @@ export const IMAGE_QUALITY = (process.env.OPENAI_IMAGE_QUALITY || "medium") as "
 /** Finns nyckeln, och är funktionen påslagen (lib/ai/lage.ts) i bolaget? Allt som använder AI frågar här först. Utan bolag gäller sammanhangets, annars Craft. */
 export const hasOpenAIKey = (funktion: AiFunktion = UTAN_NAMN, bolag?: string | null) => Boolean(process.env.OPENAI_API_KEY) && aiPa(funktion, bolag ?? aiSammanhang()?.companyId);
 
-export class AiAvstangd extends Error {
+export class AiAvstangd extends VisaFel {
   constructor() {
     super("AI-funktionen är avstängd.");
   }
@@ -108,14 +109,14 @@ export async function generateTransparentPng(prompt: string, ai: AiFunktion): Pr
     output_format: "png",
   });
   const b64 = res.data?.[0]?.b64_json;
-  if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
+  if (!b64) throw new VisaFel("Bildmodellen returnerade ingen bild");
   return markeraAi(Buffer.from(b64, "base64"));
 }
 
 export async function generatePhoto(prompt: string, ai: AiFunktion, size: "1024x1536" | "1024x1024" = "1024x1536") {
   const res = await openai(ai).images.generate({ model: IMAGE_MODEL, prompt, size, quality: IMAGE_QUALITY, output_format: "jpeg" });
   const b64 = res.data?.[0]?.b64_json;
-  if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
+  if (!b64) throw new VisaFel("Bildmodellen returnerade ingen bild");
   return markeraAi(Buffer.from(b64, "base64"));
 }
 
@@ -130,7 +131,7 @@ export async function editWithMask(image: Buffer, mask: Buffer, prompt: string, 
     output_format: "png",
   });
   const b64 = res.data?.[0]?.b64_json;
-  if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
+  if (!b64) throw new VisaFel("Bildmodellen returnerade ingen bild");
   return markeraAi(Buffer.from(b64, "base64"));
 }
 
@@ -144,7 +145,7 @@ export async function editWithReference(prompt: string, reference: Buffer, ai: A
     output_format: "jpeg",
   });
   const b64 = res.data?.[0]?.b64_json;
-  if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
+  if (!b64) throw new VisaFel("Bildmodellen returnerade ingen bild");
   return markeraAi(Buffer.from(b64, "base64"));
 }
 

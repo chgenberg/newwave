@@ -3,6 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import JSZip from "jszip";
+import { feltext, VisaFel } from "@/lib/fel";
 import { newId, query } from "@/lib/poc/db";
 import { formatFor, iFormaten } from "./detalj";
 import { bolagetsVal, type Design, hamtaMall, idag, type Mall, mallFoto, renderaForKlubb, taBortMall, UTGANGEN, utgangen } from "./mallar";
@@ -38,12 +39,12 @@ export async function klubbarMedProdukter(companyId: string): Promise<string[]> 
 
 export async function skapaKorning(companyId: string, templateId: string, design: Design, clubIds: string[], anvandare: string): Promise<string> {
   const mall = await hamtaMall(templateId, companyId);
-  if (!mall) throw new Error("Mallen finns inte.");
-  if (utgangen(mall)) throw new Error(UTGANGEN);
+  if (!mall) throw new VisaFel("Mallen finns inte.");
+  if (utgangen(mall)) throw new VisaFel(UTGANGEN);
   const val = await bolagetsVal(design, companyId);
-  if (!val) throw new Error("Designen finns inte.");
+  if (!val) throw new VisaFel("Designen finns inte.");
   const klubbar = [...new Set(clubIds.filter((c) => /^[a-z0-9-]{1,80}$/.test(c)))].slice(0, 6000);
-  if (!klubbar.length) throw new Error("Välj minst en klubb.");
+  if (!klubbar.length) throw new VisaFel("Välj minst en klubb.");
   const id = newId("bk");
   await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ($1, $2, $3, $4, $5, $6)", [id, companyId, templateId, JSON.stringify(val), klubbar, anvandare]);
   return id;
@@ -52,18 +53,18 @@ export async function skapaKorning(companyId: string, templateId: string, design
 /** Ritar nästa omgång klubbar i körningen. Svarar med hur många som är kvar. */
 export async function korOmgang(runId: string, companyId: string): Promise<{ ritade: number; kvar: number }> {
   const [run] = await query<{ template_id: string; design: Design; club_ids: string[] }>("SELECT template_id, design, club_ids FROM image_runs WHERE id = $1 AND company_id = $2", [runId, companyId]);
-  if (!run) throw new Error("Körningen finns inte.");
+  if (!run) throw new VisaFel("Körningen finns inte.");
   const klara = new Set((await query<{ club_id: string }>("SELECT club_id FROM image_results WHERE run_id = $1", [runId])).map((r) => r.club_id));
   const nasta = run.club_ids.filter((c) => !klara.has(c)).slice(0, OMGANG);
   if (!nasta.length) return { ritade: 0, kvar: 0 };
   const [mall, foto] = await Promise.all([hamtaMall(run.template_id, companyId), mallFoto(run.template_id, companyId)]);
-  if (!mall || !foto) throw new Error("Mallen finns inte längre.");
-  if (utgangen(mall)) throw new Error(UTGANGEN);
+  if (!mall || !foto) throw new VisaFel("Mallen finns inte längre.");
+  if (utgangen(mall)) throw new VisaFel(UTGANGEN);
   await mkdir(path.join(DIR, runId), { recursive: true });
   const disk = await statfs(DIR).catch(() => null);
-  if (disk && disk.bavail * disk.bsize < MINST_LEDIGT) throw new Error("Disken är nästan full. Ta bort en gammal körning och försök igen.");
+  if (disk && disk.bavail * disk.bsize < MINST_LEDIGT) throw new VisaFel("Disken är nästan full. Ta bort en gammal körning och försök igen.");
   for (const clubId of nasta) {
-    const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [`Bilden gick inte att rita: ${e instanceof Error ? e.message : e}`], clubName: clubId }));
+    const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [feltext(e, `bildmallar/korning ${runId} ${clubId}`, "Bilden gick inte att rita.")], clubName: clubId }));
     if (r.png) await writeFile(fil(runId, clubId), r.png);
     // Klubben kan ha raderats (lib/radering.ts) medan bilden ritades: då sparas den inte. Låset väntar in en radering som pågår.
     const sparad = await query(

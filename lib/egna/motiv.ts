@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { VisaFel } from "@/lib/fel";
 import { pmsNamn, tryckfarger } from "@/lib/nwg/tryckfarger";
 import { banor, innehall, kontur, motivetsRadie, type Rutnat, skillnad, smalaLinjer, type Smalt, spara, tillEnTon, tillRutnat } from "./bild";
 import type { EgenYta, Form, Regel, Teknik } from "./typer";
@@ -217,7 +218,7 @@ const bana = (d: string, hex: string) => `<path d="${d}" fill="${hex}" fill-rule
 /** Produktionsunderlaget: motivet i exakt mått som vektor, med färgerna, och bilden av det. */
 export async function underlaget(v: Tryckval, k: Kallor): Promise<Underlag> {
   const a = await anpassa(v, k, true);
-  if (typeof a === "string") throw new Error(a);
+  if (typeof a === "string") throw new VisaFel(a);
   const tryckt = (delar: { hex: string; yta: number; roll?: Emblemfarg["roll"] }[]): Emblemfarg[] => {
     const summa = delar.reduce((s, d) => s + d.yta, 0) || 1;
     return delar.map((d) => ({ hex: d.hex, ...pmsNamn(d.hex), andel: Math.round((d.yta / summa) * 1000) / 1000, ...(d.roll ? { roll: d.roll } : {}) }));
@@ -232,7 +233,7 @@ export async function underlaget(v: Tryckval, k: Kallor): Promise<Underlag> {
     return { ...avrundat(a.matt), farger: 0, anpassat: a.anpassat, ...(a.stopp ? { stopp: a.stopp } : {}), ...(svg ? { svg } : {}), png, fargerna: farger };
   }
   const ark = await rutnatet(v, a, k, true);
-  if (!ark) throw new Error("Motivet är tomt.");
+  if (!ark) throw new VisaFel("Motivet är tomt.");
   const { nat } = ark;
   const smalt = smalaLinjer(nat, v.regel.minLinjeMm, true);
   const anpassat = [...a.anpassat, ...forenklat(v, smalt), ...(!v.regel.enfargat && ark.fran > nat.farger.length ? [`${ark.fran} färger blev ${nat.farger.length}`] : [])];

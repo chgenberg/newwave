@@ -1,6 +1,6 @@
 import { upcomingOccasions, seasonFor } from "@/lib/calendar";
 import { CLUBS } from "@/lib/club";
-import { errorMessage } from "@/lib/openai";
+import { feltext } from "@/lib/fel";
 import { matchSignals, weatherSignal } from "@/lib/sources";
 import { clubTrends } from "@/lib/trends";
 import type { Signal, SourceStatus } from "@/lib/types";
@@ -28,11 +28,11 @@ export async function GET(req: Request) {
       : [
           matchRes.status === "fulfilled"
             ? { id: "match", name: "Allsvenskan", ok: true, count: matches.length }
-            : { id: "match", name: "Allsvenskan", ok: false, count: 0, note: errorMessage(matchRes.reason) },
+            : { id: "match", name: "Allsvenskan", ok: false, count: 0, note: feltext(matchRes.reason, "signals", "Svarade inte.") },
         ]),
     weather
       ? { id: "weather", name: "SMHI", ok: true, count: 1 }
-      : { id: "weather", name: "SMHI", ok: false, count: 0, note: weatherRes.status === "rejected" ? errorMessage(weatherRes.reason) : undefined },
+      : { id: "weather", name: "SMHI", ok: false, count: 0, note: weatherRes.status === "rejected" ? feltext(weatherRes.reason, "signals", "Svarade inte.") : undefined },
   ];
 
   return Response.json({
@@ -43,6 +43,6 @@ export async function GET(req: Request) {
     matches,
     weather,
     sources,
-    trendError: trendRes.status === "rejected" ? errorMessage(trendRes.reason) : null,
+    trendError: trendRes.status === "rejected" ? feltext(trendRes.reason, "signals", "Svarade inte.") : null,
   });
 }

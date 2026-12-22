@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { frilagdMall, produktensCm } from "@/lib/bildmallar/grupp";
 import { hamtaMall, mallFoto, UTGANGEN, utgangen } from "@/lib/bildmallar/mallar";
+import { feltext } from "@/lib/fel";
 import { behorigFran } from "@/lib/konto/atkomst";
 
 export const maxDuration = 60;
@@ -23,6 +24,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const matt = { cm: await produktensCm(mall, f), kvot: Math.round((f.bredd / f.hojd) * 10_000) / 10_000 };
     return new Response(new Uint8Array(webp), { headers: { "Content-Type": "image/webp", "X-Matt": JSON.stringify(matt), "Cache-Control": "private, max-age=3600" } });
   } catch (e) {
-    return Response.json({ fel: e instanceof Error ? e.message : "Produkten gick inte att frilägga." }, { status: 422 });
+    return Response.json({ fel: feltext(e, "bildmallar/frilagd", "Produkten gick inte att frilägga.") }, { status: 422 });
   }
 }

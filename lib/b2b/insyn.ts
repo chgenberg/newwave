@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { type Behorig, behorigFran, behorigUr } from "@/lib/konto/atkomst";
 import { anvandarensKund } from "@/lib/konto/kund";
-import { anvandarensKlubbar } from "@/lib/konto/repo";
+import { anvandarensKlubbar, type Inloggning } from "@/lib/konto/repo";
 import { arKlubbsparr, type Behorighet, type Roll } from "@/lib/konto/roller";
 import { har, inloggningFran, INGEN_BEHORIGHET, kravInloggning } from "@/lib/konto/session";
 import type { Kanal } from "./order";
@@ -34,9 +34,11 @@ export const kanalFor = (roll: Roll | null): Kanal => (roll === "klubb" || roll 
  * Den som får vara i portalen: alla med klubbspärr – också den som administratören har tagit bort beställningarna för,
  * som fortfarande ser sina ordrar och sitt material – och personal som får beställa.
  */
+export const narPortalen = (inne: Pick<Inloggning, "role" | "behorigheter">) => arKlubbsparr(inne.role) || har(inne, "bestalla");
+
 export async function iPortalen(till: string): Promise<Behorig> {
   const inne = await kravInloggning(till);
-  if (!arKlubbsparr(inne.role) && !har(inne, "bestalla")) redirect(`${INGEN_BEHORIGHET}?behov=bestalla`);
+  if (!narPortalen(inne)) redirect(`${INGEN_BEHORIGHET}?behov=bestalla`);
   return behorigUr(inne);
 }
 

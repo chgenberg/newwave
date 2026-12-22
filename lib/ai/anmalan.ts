@@ -1,6 +1,6 @@
+import { narPortalen } from "@/lib/b2b/insyn";
 import { hamtaForslag, lasForslag } from "@/lib/forslag/forslag";
 import { giltigEpost, type Inloggning } from "@/lib/konto/repo";
-import { kan } from "@/lib/konto/roller";
 import { getDraft } from "@/lib/poc/content";
 import { lasDelning } from "@/lib/poc/delning";
 import { designensBolag } from "@/lib/poc/store";
@@ -13,12 +13,12 @@ import { type AnmalanSida, isAnmalanSida, sparaAnmalan } from "./bolag";
  * att ingen kan skriva till ett annat. I portalen är det den inloggades bolag.
  */
 
-type Inne = Pick<Inloggning, "company" | "role"> | null;
+type Inne = Pick<Inloggning, "company" | "role" | "behorigheter"> | null;
 type Fran = { bolag: string; ref: string | null; clubId: string | null; clubName: string | null };
 
 /** Bolaget och klubben bakom sidan anmälan kommer från, eller null när länken är fel eller har gått ut. */
 async function franSidan(sida: AnmalanSida, nyckel: string, inne: Inne): Promise<Fran | null> {
-  if (sida === "portal") return inne?.company && kan(inne.role, "bestalla") ? { bolag: inne.company.id, ref: null, clubId: null, clubName: null } : null;
+  if (sida === "portal") return inne?.company && narPortalen(inne) ? { bolag: inne.company.id, ref: null, clubId: null, clubName: null } : null;
   if (sida === "forslag") {
     const id = lasForslag(nyckel);
     const f = id ? await hamtaForslag(id) : null;
