@@ -12,6 +12,8 @@ export type Lagrad = { size: string; namn: string; nummer: string; qty: number; 
 type Rad = Lagrad & { id: number; fel?: string };
 
 let nasta = 1;
+/** Den senaste förhandsbilden som begärdes: ett äldre svar som kommer sent visas inte. */
+let visad = 0;
 const tom = (p: SortimentRad, text = false): Rad => ({ id: nasta++, size: p.storlekar.length === 1 ? p.storlekar[0].size : "", namn: "", nummer: "", qty: 1, ...(text ? { text: "" } : {}) });
 const ifylld = (r: Lagrad) => Boolean(r.namn.trim() || r.nummer.trim() || r.text?.trim());
 /** Så många rader prövas per anrop: en halsduk stickas för varje rad, och då syns hur långt det kommit. */
@@ -58,18 +60,17 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
   const storlekar = p.storlekar.map((s) => s.size);
   const andra = (id: number, v: Partial<Lagrad>) => setRader((l) => l.map((r) => (r.id === id ? { ...r, ...v, fel: undefined } : r)));
 
-  const visad = useRef(0);
   const visa = async (r: Lagrad & { id?: number }) => {
     if (!ifylld(r)) return;
     const vem = personligText({ namn: r.namn.trim(), nummer: r.nummer.trim(), text: r.text?.trim() });
     setBildFel(false);
     if (!stickas) return setBild({ url: `/api/v1/namn/bild?${new URLSearchParams({ cp: p.clubProductId, namn: r.namn, nummer: r.nummer })}`, vem });
     // Halsduken stickas av servern: går den inte att sticka står skälet på raden.
-    const nr = ++visad.current;
+    const nr = ++visad;
     const res = await fetch(`/api/v1/halsduk/personlig?${new URLSearchParams({ cp: p.clubProductId, ...(r.text?.trim() ? { text: r.text } : { namn: r.namn, nummer: r.nummer }) })}`).catch(() => null);
     const svar = res?.ok ? null : ((await res?.json().catch(() => null)) as { error?: string } | null);
     if (res?.status === 400 && svar?.error) setRader((l) => l.map((x) => (x.id === r.id && x.namn === r.namn && x.nummer === r.nummer && x.text === r.text ? { ...x, fel: svar.error } : x)));
-    if (nr !== visad.current) return;
+    if (nr !== visad) return;
     setBild(res?.ok ? { url: URL.createObjectURL(await res.blob()), vem } : { url: "", vem });
     if (!res?.ok) setBildFel(true);
   };
@@ -201,7 +202,7 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
           </ul>
           {bild ? (
             <figure className="grid gap-2">
-              <span className={`m-bild w-full ${stickas ? "aspect-[5/1]" : "aspect-square"}`}>
+              <span className="m-bild aspect-square w-full">
                 {bildFel ? <span className="m-dam p-4 text-center">Ingen bild</span> : (
                   // eslint-disable-next-line @next/next/no-img-element -- plagget med namnet ritas av servern
                   <img key={bild.url} src={bild.url} alt={`${p.title} med ${bild.vem}`} onError={() => setBildFel(true)} />

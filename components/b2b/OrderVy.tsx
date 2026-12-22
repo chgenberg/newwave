@@ -55,7 +55,7 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
         </a>
         {far.personal && o.rader.some((r) => r.personlig) ? (
           <a href={`/api/v1/b2b/ordrar/${o.id}/tryckfiler`} className="m-knapp-tyst" download>
-            Namn, tryckfiler
+            {o.rader.every((r) => !r.personlig || r.plagg.tryck?.metod === "Stickat") ? "Namn, stickfiler" : "Namn, tryckfiler"}
           </a>
         ) : null}
       </Sidhuvud>
