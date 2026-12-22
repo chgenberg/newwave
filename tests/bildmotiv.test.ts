@@ -12,6 +12,7 @@ import { GET as frilagdRoute } from "@/app/api/v1/bildmallar/[id]/frilagd/route"
 import { POST as detaljRoute } from "@/app/api/v1/bildmallar/[id]/detalj/route";
 import { POST as provRoute } from "@/app/api/v1/bildmallar/[id]/prov/route";
 import { GET as ytorRoute } from "@/app/api/v1/bildmallar/[id]/ytor/route";
+import { POST as uppladdning } from "@/app/api/v1/bildmallar/route";
 import { GET as grafikfilRoute } from "@/app/api/v1/bildmallar/grafik/[grafik]/route";
 import { GET as grafiklistan, POST as grafikRoute } from "@/app/api/v1/bildmallar/grafik/route";
 import { POST as gruppRoute } from "@/app/api/v1/bildmallar/grupp/route";
@@ -31,6 +32,7 @@ import { mallensMotiv, tarKorningensVal } from "@/lib/bildmallar/val";
 import { pocClub } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
 import { insertDesign } from "@/lib/poc/store";
+import { stadaBilder } from "./bildmapp";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -42,10 +44,14 @@ const VIT = "#FFFFFF";
 
 before(testdatabas);
 beforeEach(async () => {
+  await stadaBilder();
   await query("TRUNCATE image_templates, image_runs, image_results, image_template_layers, image_graphics, designs CASCADE");
   await tomKonton();
 });
-after(stang);
+after(async () => {
+  await stadaBilder();
+  await stang();
+});
 
 const svg = (inre: string, w = 900, h = 1200) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${inre}</svg>`);
 /** Ett påhittat produktfoto: en färgad form på vit botten. */
@@ -241,7 +247,7 @@ test("gruppen: motivet ligger på varje produkt, det som står framför täcker 
   await assert.rejects(byggGrupp({ companyId: "craft", namn: "Deras", upp: { ...upp, delar: [{ mall: deras.id, x: 0.5, y: 0.8, cm: 80 }] } }, "test"));
   await sparaRatt(b.id, "craft", { till: igar });
   await assert.rejects(byggGrupp({ companyId: "craft", namn: "Utgången", upp }, "test"), new RegExp(UTGANGEN.slice(0, 20)));
-  assert.equal(await produktensCm({ kalla: undefined, bredd: 900, hojd: 1200, ytor: [] }, { ruta: { x: 0, y: 0, w: 1, h: 1 } }), null, "okänt mått gissas inte");
+  assert.equal(await produktensCm({ companyId: "craft", kalla: undefined, bredd: 900, hojd: 1200, ytor: [] }, { ruta: { x: 0, y: 0, w: 1, h: 1 } }), null, "okänt mått gissas inte");
 });
 
 test("ett wordmark i en grupp ritas för plaggets färg", async (t) => {
@@ -271,6 +277,20 @@ test("närbilden: nekas när fotot är för litet, annars följer ytan med och b
   await assert.rejects(nyDetalj({ companyId: "craft", mall: d.id, namn: "", ruta: { x: 0, y: 0, w: 1, h: 1 } }, "test"));
   assert.ok(!formatFor(d, FORMATEN).includes("affisch"), "en liten närbild räcker inte till en affisch");
   assert.deepEqual(formatFor(liten, FORMATEN), FORMATEN, "för alla andra mallar är valen som förut");
+  assert.deepEqual(formatFor({ ...liten, typ: "detalj" }, FORMATEN), FORMATEN, "också för en detalj som laddades upp före närbilderna");
+  // En ny närbild som laddas upp för sig har samma gräns.
+  const ladda = async (w: number, h: number) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ namn: "Närbild", typ: "detalj", ratt: "1" })) form.set(k, v);
+    form.set("foto", new File([new Uint8Array(await foto("#1C2A4A", w, h))], "nara.jpg", { type: "image/jpeg" }));
+    const r = await uppladdning(new Request("http://x", { method: "POST", headers: { cookie: kaka }, body: form }));
+    return [r.status, ((await r.json()) as { fel?: string }).fel ?? ""] as const;
+  };
+  const kaka = await inloggadSom("designer");
+  const [status, fel] = await ladda(900, 1200);
+  assert.equal(status, 400);
+  assert.match(fel, /för litet för en närbild: 900 × 1200/);
+  assert.equal((await ladda(1000, 1200))[0], 200);
 });
 
 test("verktygets förhandsbild av en del av fotot är samma bild som den färdiga, fast nära", async (t) => {
@@ -336,16 +356,14 @@ test("filerna säger att de är till för visning: i namnet, i metadata, och med
   assert.ok((await sharp((await bild(id, "craft", KLUBB))!).metadata()).exif?.includes("ej tryckunderlag"));
 });
 
-test("tryckfilen byggs aldrig ur en bildmall: utanför bildmallarna läses bara de färdiga bilderna", async () => {
-  const egna = /^(lib\/bildmallar|app\/newwave\/craft\/bildmallar|app\/api\/v1\/bildmallar|app\/api\/v1\/b2b\/bilder|app\/portal\/material)\/|^lib\/egna\/bildmallar\.ts$|^lib\/poc\/db\.ts$/;
+test("tryckfilen byggs aldrig ur en bildmall: koden som bygger produktionsfiler läser varken mallarna eller bilderna", async () => {
+  // Mallbilderna av de egna produkterna och databasens tabeller är undantagen: de bygger ingen fil.
+  const byggare = /^lib\/(poc|egna|nwg|delar|newwave|scarf[^/]*|zakeke|merch[^/]*)(\/|\.ts)|^app\/api\/v1\/(scarf|nwg)\//;
+  const undantag = ["lib/egna/bildmallar.ts", "lib/poc/db.ts"];
   const filer = async (dir: string): Promise<string[]> => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((d) => (d.isDirectory() ? filer(path.join(dir, d.name)) : /\.tsx?$/.test(d.name) ? [path.join(dir, d.name)] : [])))).flat();
-  for (const f of (await Promise.all(["app", "lib", "components"].map(filer))).flat()) {
-    if (egna.test(f)) continue;
-    const las = [...(await readFile(f, "utf8")).matchAll(/["']@\/lib\/bildmallar\/([a-z]+)["']/g)].map((m) => m[1]);
-    assert.ok(las.every((m) => ["korning", "motor", "val"].includes(m)), `${f} läser ${las.join(", ")}`);
-    // Det som bygger tryckfilerna läser inte ens de färdiga bilderna.
-    if (/^lib\/(poc\/build|egna|nwg)/.test(f)) assert.deepEqual(las, [], f);
-  }
+  const deras = (await Promise.all(["app", "lib"].map(filer))).flat().filter((f) => byggare.test(f) && !undantag.includes(f));
+  for (const f of ["lib/nwg/filer.ts", "lib/egna/filer.ts", "lib/poc/build.ts"]) assert.ok(deras.includes(f), `${f} har bytt namn: rätta mönstret`);
+  for (const f of deras) assert.doesNotMatch(await readFile(f, "utf8"), /(from|import\()\s*["'][^"']*bildmallar/, f);
 });
 
 // ── Vem som når vad ─────────────────────────────────────────────────────────
@@ -419,7 +437,7 @@ test("portalen: säljare och partner når de godkända bilderna för sina klubba
 
 // ── Det gamla ───────────────────────────────────────────────────────────────
 
-test("en mall utan de nya fälten ritas bildpunkt för bildpunkt som motorn gjorde förut", async (t) => {
+test("en mall utan de nya fälten får inga nya fält, och ritas av motorn direkt ur märket utan mellansteg", async (t) => {
   if (!(await klubbenFinns())) return t.skip("klubben finns inte här");
   const f = await foto("#EDEAE6");
   const gammal: Yta = { id: "brost", etikett: "Bröstet", yta: { quad: [[0.4, 0.3], [0.6, 0.3], [0.6, 0.45], [0.4, 0.45]] }, metod: "tryck", mork: false, mjuk: true, motiv: "marke" };

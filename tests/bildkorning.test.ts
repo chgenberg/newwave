@@ -8,15 +8,20 @@ import { hamtaMall, listaMallar, nyMall, sparaMall, taBortMall } from "@/lib/bil
 import type { Yta } from "@/lib/bildmallar/motor";
 import { pocClub } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
+import { stadaBilder } from "./bildmapp";
 import { stang, testdatabas } from "./hjalp";
 
 /** Bildmallarna i databasen och en mall för många klubbar (krav 16.8–16.9): undantag, godkännande och export. */
 
 before(testdatabas);
 beforeEach(async () => {
+  await stadaBilder();
   await query("TRUNCATE image_templates, image_runs, image_results CASCADE");
 });
-after(stang);
+after(async () => {
+  await stadaBilder();
+  await stang();
+});
 
 const KLUBB = "aik-friidrott";
 const foto = () => sharp({ create: { width: 900, height: 1200, channels: 3, background: { r: 236, g: 234, b: 230 } } }).jpeg().toBuffer();

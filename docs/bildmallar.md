@@ -20,10 +20,12 @@ görs av samma wordmark och märke, från originalen, se `lib/nwg/filer.ts` och 
 
 - **Motivet:** wordmarket (även med ändrade delar), märket, en sparad design, text och uppladdad grafik, var för sig
   eller flera i samma yta. Varje yta kan ha sitt eget. Texten tar `{klubb}`, `{ort}`, `{år}`, `{smeknamn}`, `{sport}`
-  och `{kortnamn}`; saknar klubben uppgiften blir den ett undantag i körningen i stället för en tom rad.
+  och `{kortnamn}`; saknar klubben uppgiften blir den ett undantag i körningen i stället för en tom rad. Orten finns
+  för nästan alla klubbar i registret, grundåret bara för ungefär var nionde.
 - **Färgen:** klubbens tre färger, vitt, svart eller en vald. Är klubbfärgens kontrast mot plagget under 3:1 byts den
   mot en som syns. Vitt, svart och en vald färg behålls, och klubben blir ett undantag när kontrasten är under 2:1.
-- **Grupper:** upp till åtta frilagda foton i samma bild, i sin inbördes storlek, med skugga mot golv eller vägg.
+- **Grupper:** upp till åtta frilagda foton i samma bild, i sin inbördes storlek, med skugga mot golv eller vägg. Byggs
+  gruppen om följer det som ändrats på ytorna med produkten.
 - **Närbild:** ett utsnitt ur ett foto, i fotots egen upplösning, med broderiets trådar och halsdukens maskor.
 
 ## Det som krävs av ett foto
@@ -34,7 +36,7 @@ görs av samma wordmark och märke, från originalen, se `lib/nwg/filer.ts` och 
 | Ljus och skugga | mjukt ljus från sidan, så att vecken syns utan att bli svarta eller vita |
 | Grupp | jämn bakgrund, och hela produkten med luft runt om |
 | Grupp på färgad bakgrund | en vit produkt ska vara fotad mot grått, inte vitt |
-| Närbild | minst 1 000 px på utsnittets kortaste sida; för affisch och presentation en egen närbild på minst 3 000 px |
+| Närbild | minst 1 000 px på kortaste sidan, i utsnittet eller det uppladdade fotot; för affisch och presentation minst 3 000 px |
 | Rätt storlek | produktens mått. New Waves plagg och de egna produkterna har dem; för ett annat foto ställs höjden in i gruppen |
 
 Ett foto som inte duger får ett nej med skälet. Det förstoras inte till en suddig bild.
@@ -55,7 +57,17 @@ Ett foto som inte duger får ett nej med skälet. Det förstoras inte till en su
 Ett eget foto får typ, rätt att använda, fotograf eller källa, och ett sista datum när det finns ett. När datumet har
 passerat går mallen inte att köra, inte i en grupp eller en närbild heller, och bilderna som redan är gjorda går inte att
 hämta, varken här eller i portalen. De står under "Utgångna" i listan. En grupp får det tidigaste datumet av sina foton.
-Varje ändring står i händelserna.
+Ändras rätten till ett foto följer det med till närbilderna och grupperna som gjordes av det. Varje ändring står i
+händelserna.
+
+## Körningen
+
+- Klubbarna ritas en i taget medan sidan är öppen. Stängs den fortsätter körningen när sidan öppnas igen.
+- Undantagen samlas per skäl, med antalet. De stoppar inte resten.
+- Zipfilen har högst 100 klubbar. Är de godkända fler blir det en fil per hundra, och varje klubb har sin mapp.
+- En bild som hämtas innan den är godkänd slutar på `-ej-godkand`.
+- En vanlig bild tar ungefär 1 MB på volymen, en grupp upp till 5 MB. Körningen stannar när mindre än 500 MB är ledigt.
+- "Ta bort körningen" tar bort bilderna också från portalen. Tas mallen bort följer dess körningar och bilder med.
 
 ## Formaten
 
@@ -82,5 +94,4 @@ Produkten visas hel. Person- och miljöbilder fyller formatet, med motivet i bil
 - `lib/bildmallar/korning.ts` – körningen över klubbarna, godkännandet, zipfilen och det portalen och säljmaterialet
   hämtar.
 
-Alla nya fält är valfria. En mall utan dem ritas som den alltid har gjorts; det prövas bildpunkt för bildpunkt i
-`tests/bildmotiv.test.ts`.
+Alla nya fält är valfria, och en mall utan dem ritas som förut.
