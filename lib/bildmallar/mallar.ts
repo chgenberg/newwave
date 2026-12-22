@@ -14,7 +14,7 @@ import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "@/lib/nwg/types";
 import { pocClub, readSpec, scarfYta } from "@/lib/poc/build";
 import { newId, query } from "@/lib/poc/db";
 import { getDesign } from "@/lib/poc/store";
-import { designPa, komponera, marke, stadadPlaggfarg, stickad, taligtForMultiply, type Underlag, underlagFor } from "./motiv";
+import { designPa, komponera, marke, stadadPlaggfarg, stickad, taligtForMultiply, type Underlag, underlagFor, wordmarkPa } from "./motiv";
 import { DEL_SLAG, isDelFarg, MAX_DELAR, type MotivDel } from "./motivdel";
 import { METODER, type Pt, rendera, type Yta, ytansKvot } from "./motor";
 import type { Uppstallningen } from "./uppstallning";
@@ -363,6 +363,9 @@ export async function kopieradeYtor(ytor: readonly Yta[], foto: Buffer): Promise
 /** Fotots längsta sida när motivet ska hålla för en affisch: mallar med sammansatta motiv, grupper och detaljer. */
 export const SKARP = 3000;
 
+/** En yta utan delar: wordmarket fyller den. */
+const HELA: MotivDel[] = [{ id: "del-1", slag: "wordmark", x: 0, y: 0, w: 1, h: 1 }];
+
 /** Mallen ritad för klubben: bilden (PNG i fotots format), och det som saknas eller bör ses över. `liten`: en snabb förhandsbild. `del`: `mall` och `foto` är en del av mallens foto (./detalj.ts `forhandsbild`), i andelar av det. */
 export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten?: number; del?: Ruta } = {}): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
   const club = await pocClub(clubId);
@@ -380,22 +383,26 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
   const otydligt = "Märket är inte omritat som vektor och kan bli otydligt i stora format.";
   const oritat = vektor?.k !== "godkand" && !arEgetMarke(club.logo);
   for (const y of mall.ytor) {
-    // Ett sammansatt motiv, eller en sparad design i stället för ett wordmark: ritas för plaggets färg.
-    if (y.delar?.length || (design.design && y.motiv === "wordmark" && y.metod !== "stick" && !y.egen)) {
+    // Ett sammansatt motiv, en sparad design i stället för ett wordmark, eller ett wordmark där plaggets färg är känd:
+    // ritas för den färgen, så att ett grönt wordmark inte försvinner på en röd tröja.
+    const forFargen = y.motiv === "wordmark" && y.metod !== "stick" && !y.egen && Boolean(design.design || (design.wordmark && y.plagg));
+    if (y.delar?.length || forFargen) {
       const plagg = await plaggfarg(y, foto, mall.bredd, mall.hojd);
       const b = await underlag();
       if (!b) {
         undantag.push("Klubben går inte att rita.");
         continue;
       }
-      const delar: MotivDel[] = y.delar?.length ? y.delar : [{ id: "del-1", slag: "wordmark", x: 0, y: 0, w: 1, h: 1 }];
+      const delar: MotivDel[] = y.delar?.length ? y.delar : HELA;
       const kvot = Math.round(ytansKvot(y.yta, mall.bredd, mall.hojd) * 200) / 200;
       const enTon = egna?.iEnFarg(y) ?? false;
       const nyckel = JSON.stringify([delar, plagg, y.delar ? kvot : 0, enTon]);
       let k = klara.get(nyckel);
       if (!k) {
         const sparad = !y.delar && design.design ? await getDesign(design.design, mall.companyId) : null;
-        k = sparad ? { png: await designPa(sparad, b, mall.companyId, plagg), undantag: [] } : await komponera(delar, kvot, b, { bolag: mall.companyId, plagg, enTon, ...(y.plagg ? {} : { iFotot: await fargenIFotot(y, foto, mall.bredd, mall.hojd) }), wordmark: design.wordmark, design: design.design, ...(o.liten ? { skala: Math.min(1, (o.liten * 1.2) / 2400) } : {}) });
+        // Utan delar får motivet sin egen form, som förut: bara ett sammansatt motiv behöver ytans duk.
+        const helt = !y.delar && !sparad && design.wordmark ? await wordmarkPa(design.wordmark, b, mall.companyId, plagg, {}) : null;
+        k = helt ? { png: helt, undantag: [] } : sparad ? { png: await designPa(sparad, b, mall.companyId, plagg), undantag: [] } : await komponera(delar, kvot, b, { bolag: mall.companyId, plagg, enTon, ...(y.plagg ? {} : { iFotot: await fargenIFotot(y, foto, mall.bredd, mall.hojd) }), wordmark: design.wordmark, design: design.design, ...(o.liten ? { skala: Math.min(1, (o.liten * 1.2) / 2400) } : {}) });
         klara.set(nyckel, k);
       }
       if (y.metod === "stick" && k.png) k = { ...k, png: await stickad(k.png, y.cm) };

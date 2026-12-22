@@ -121,6 +121,35 @@ function delarna(inne: Uint8Array, W: number, H: number): { nr: Int32Array; anta
   return { nr, antal };
 }
 
+/**
+ * Springan mellan ärmen och kroppen smalnar uppåt, och bottnen stannar där den blir för trång. Den följs hela vägen så
+ * länge den har tyg i skugga på båda sidorna: ett utfrätt parti på ett vitt plagg har inte det.
+ */
+function foljSpringor(inne: Uint8Array, avstand: Float32Array, grans: number, W: number, H: number) {
+  const max = Math.max(6, Math.round(W * 0.014));
+  const smal = new Uint8Array(W * H);
+  const ute = new Uint8Array(W * H);
+  const vagg = (y: number, x: number, dit: number) => {
+    for (let k = 0; k < 5; k++) if (x + dit * k >= 0 && x + dit * k < W && avstand[y * W + x + dit * k] > grans + 14) return true;
+    return false;
+  };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const p = y * W + x;
+      if (!inne[p]) {
+        ute[p] = 1;
+        continue;
+      }
+      if (avstand[p] > grans) continue;
+      let b = x;
+      while (b < W && inne[y * W + b] && avstand[y * W + b] <= grans) b++;
+      if (b - x <= max && vagg(y, x - 1, -1) && vagg(y, b, 1)) smal.fill(1, p, y * W + b);
+      x = b - 1;
+    }
+  const n = franKanten(smal, W, H, ute);
+  for (let p = 0; p < W * H; p++) if (inne[p] && n[p]) inne[p] = 0;
+}
+
 /** Hålen genom produkten: bottnen inne i ett handtag eller mellan två fransar, som inte hänger ihop med kanten. */
 function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, grans: number, W: number, H: number, ljus: boolean) {
   const lika = new Uint8Array(W * H);
@@ -266,6 +295,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
     const flertal = ruta(Float32Array.from(inne), W, H, 4);
     for (let p = 0; p < N; p++) inne[p] = flertal[p] > 40 ? 1 : 0;
   }
+  foljSpringor(inne, avstand, grans, W, H);
   oppnaHal(inne, avstand, stark, grans, W, H, springa === 2);
   const skugga = o.skugga ? skuggan(px, bg, avstand, inne, W, H) : null;
   if (skugga) {
