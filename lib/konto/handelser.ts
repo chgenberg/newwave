@@ -11,7 +11,7 @@ export const KONTO_HANDELSER: Record<string, string> = {
   borttagen: "tog bort en användare",
   avstangd: "stängde av ett konto",
   avstangd_slut: "slog på ett konto igen",
-  bolag: "bytte till",
+  bolag: "valde bolaget",
   entra: "kopplade en roll från Microsoft",
   "entra-borttagen": "tog bort en koppling från Microsoft",
   klubbar: "kopplade klubbar till en användare",

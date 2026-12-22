@@ -1,3 +1,4 @@
+import { medAi } from "@/lib/ai/logg";
 import { aiSparat } from "@/lib/ai/sammanhang";
 import sharp from "sharp";
 import { generateJson, hasOpenAIKey, TEXT_MODEL } from "@/lib/openai";
@@ -161,14 +162,18 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   const foto = await nwgFoto(nr, fargkod, zon.vy);
   if (!foto) return null;
   try {
-    const svar = await generateJson<{ hinder: string[]; utanforKroppen: boolean; godkand: boolean; motivering: string }>({
-      ai: "granskning",
-      system: arm ? SYSTEM_ARM : snorenOver ? SYSTEM_SNOREN : SYSTEM,
-      user: `Plagg: ${plagg.namn}, ${vald.namn}, sett ${zon.vy === "fram" ? "framifrån" : zon.vy === "bak" ? "bakifrån" : "från sidan"}. Ytan: ${zon.yta.toLowerCase()}${zon.breddCm ? `, ${zon.breddCm} × ${zon.hojdCm} cm` : ""}. Är placeringen godkänd?`,
-      schemaName: "placering",
-      schema: JSON_SCHEMA,
-      images: await bilder(foto, iBild(zon, bild.ruta), morkHex(vald.hex)),
-    });
+    const underlag = await bilder(foto, iBild(zon, bild.ruta), morkHex(vald.hex));
+    // Raden i AI-loggen säger vad som granskades.
+    const svar = await medAi({ detalj: { plagg: nr, farg: fargkod, yta: zon.id } }, () =>
+      generateJson<{ hinder: string[]; utanforKroppen: boolean; godkand: boolean; motivering: string }>({
+        ai: "granskning",
+        system: arm ? SYSTEM_ARM : snorenOver ? SYSTEM_SNOREN : SYSTEM,
+        user: `Plagg: ${plagg.namn}, ${vald.namn}, sett ${zon.vy === "fram" ? "framifrån" : zon.vy === "bak" ? "bakifrån" : "från sidan"}. Ytan: ${zon.yta.toLowerCase()}${zon.breddCm ? `, ${zon.breddCm} × ${zon.hojdCm} cm` : ""}. Är placeringen godkänd?`,
+        schemaName: "placering",
+        schema: JSON_SCHEMA,
+        images: underlag,
+      }),
+    );
     const res: Granskning = { godkand: svar.godkand, hinder: svar.hinder ?? [], utanfor: Boolean(svar.utanforKroppen), motivering: svar.motivering ?? "" };
     await query(
       `INSERT INTO nwg_granskningar (nyckel, nr, fargkod, zon, godkand, hinder, utanfor, motivering, modell, i_ai_loggen) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, true) ON CONFLICT (nyckel) DO NOTHING`,

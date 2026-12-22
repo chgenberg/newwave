@@ -6,8 +6,8 @@ import { OMKOPPLARHANDELSER, ROLLHANDELSER } from "@/lib/konto/handelser";
 import { bolagetsAnvandare } from "@/lib/konto/repo";
 import { harRatt, justerbara, RATT_NAMN, ROLL_NAMN, rollensRatt } from "@/lib/konto/roller";
 import { query } from "@/lib/poc/db";
-import { csvHuvud, csvRad } from "./csv";
-import { type AiRad, allAiAnvandning, allaHandelser, type HistorikRad, type Period } from "./rader";
+import { aiCsvRad, aiHuvud, csvHuvud, csvRad } from "./csv";
+import { allAiAnvandning, allaHandelser, type HistorikRad, type Period } from "./rader";
 
 /**
  * Revisionsunderlaget för hela bolaget (leverantörssvaret 5.6, AI-riktlinjerna §12): händelserna och AI-användningen i
@@ -17,9 +17,6 @@ import { type AiRad, allAiAnvandning, allaHandelser, type HistorikRad, type Peri
 
 const HANDELSEKOLUMNER = ["tid_utc", "id", "slag", "handelse", "text", "vem_id", "vem", "design", "klubb", "produkt", "galler", "ai_funktion", "ai_modell", "detalj"] as const;
 const handelseceller = (r: HistorikRad) => [r.at, r.id, r.typ === "design" ? "design" : "konto", r.handelse, r.text, r.vemId, r.vem, r.design, r.klubb, r.produkt, r.galler, r.ai?.funktion, r.ai?.modell, Object.keys(r.detalj).length ? r.detalj : ""];
-
-const AIKOLUMNER = ["tid_utc", "id", "funktion", "namn", "leverantor", "modell", "utfall", "antal", "vem_id", "vem", "design", "klubb", "produkt", "wordmark", "godkand_av", "godkand_utc", "harledd", "detalj"] as const;
-const aiceller = (r: AiRad) => [r.at, r.id, r.funktion, r.namn, AI_LEVERANTOR, r.modell, r.utfallText, r.antal, r.vemId, r.vem, r.design, r.klubb, r.produkt, r.wordmark, r.godkandAv, r.godkandAt, r.harledd ? "ja" : "nej", Object.keys(r.detalj).length ? r.detalj : ""];
 
 const jaNej = (v: boolean) => (v ? "ja" : "nej");
 const lokal = (d: Date) => d.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm", dateStyle: "short", timeStyle: "short" });
@@ -66,10 +63,10 @@ export async function revisionsunderlag(v: Revisionsval): Promise<ReadableStream
   handelsefil("handelser.csv", period);
   strom("ai-anvandning.csv", async function* () {
     antal["ai-anvandning.csv"] = 0;
-    yield csvHuvud(AIKOLUMNER);
+    yield aiHuvud();
     for await (const rader of allAiAnvandning(v.bolag, period)) {
       antal["ai-anvandning.csv"] += rader.length;
-      yield rader.map((r) => csvRad(aiceller(r))).join("");
+      yield rader.map(aiCsvRad).join("");
     }
   });
   handelsefil("roller-historik.csv", franBorjan, ROLLHANDELSER);

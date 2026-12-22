@@ -313,8 +313,8 @@ function SeasonBanner({ season }: { season: PresetSeason }) {
 }
 
 /**
- * Tre punkter vid en sparad design som finns i klubbarnas shoppar: rutan med uppgifterna och knappen som tar bort den
- * ur alla shoppar (frågan före ställs av `onTaBort`).
+ * Tre punkter vid en sparad design: rutan med versionerna, AI:n, händelserna och uppgifterna, och – för en design som
+ * finns i klubbarnas shoppar – knappen som tar bort den ur alla (frågan före ställs av `onTaBort`).
  */
 function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, onNyVersion }: { name: string; clubs: number; published: number; busy: boolean; onTaBort: () => void; design: SavedDesign; templates: TemplateOption[]; onNyVersion: (d: SavedDesign) => void }) {
   const far = useFar();
@@ -332,7 +332,7 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
           <dd>{fmtN(published)}</dd>
         </div>
       </dl>
-      {far.publicera ? <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} /> : null}
+      {far.publicera && published ? <TaBortOverallt clubs={clubs} busy={busy} onTaBort={onTaBort} /> : null}
       <div className="mt-3">
         <Radera omfang={{ typ: "design", designId: design.id }} etikett="Radera designen" onKlar={(p) => p.design && window.location.reload()} />
       </div>
@@ -1263,11 +1263,11 @@ export function CollectionBuilder({
                     )}
                     <span className="m-dam hidden sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
                     <span className="flex items-center gap-2">
-                      {saved?.published ? (
+                      {saved ? (
                         <FlerVal
                           name={saved.name}
                           clubs={saved.clubs ?? 0}
-                          published={saved.published}
+                          published={saved.published ?? 0}
                           busy={removing === saved.id}
                           onTaBort={() => removeEverywhere(saved)}
                           design={saved}

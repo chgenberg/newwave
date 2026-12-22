@@ -17,7 +17,6 @@ export const metadata: Metadata = { title: "Bolaget · Next Wave" };
 const GEMENSAMT = [
   { namn: "Klubbregistret", rad: "Klubbarnas uppgifter, färger och märken", href: "/newwave/craft/register" },
   { namn: "Tryckytorna", rad: "Ytorna och hindren på varje plagg", href: "/newwave/craft/produkter" },
-  { namn: "AI", rad: "Modellerna och märkningen av bilderna", href: "/newwave/craft/anvandare" },
 ];
 
 /** Bolagets inställningar (krav 10.2, 14.2, 14.5): klubbarna och produkterna det arbetar med, vart det publicerar, och vad som är gemensamt. */

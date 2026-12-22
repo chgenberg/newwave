@@ -42,7 +42,8 @@ export async function POST(req: Request) {
   const saved = await recall(key);
   // Varumärket är agentens bedömning – Craft rättar roller och färger, inte den.
   const [vem, bolag] = [await vemFran(req), await bolagFran(req).catch(() => null)];
-  const sammanhang = { companyId: bolag, vem, detalj: { fil: kortFil(parsed.data.name) } };
+  // Filens namn kan bära ett personnamn: det står bara i händelsen, inte i AI-loggen.
+  const sammanhang = { companyId: bolag, vem };
   if (saved && !parsed.data.fresh) await medAi({ ...sammanhang, ref: saved.correctedAt ?? saved.at }, () => loggaAi({ funktion: "lasning", modell: saved.model, utfall: "sparat" }));
   if (saved && !parsed.data.fresh) return Response.json({ ...(saved.corrected ?? saved.agent), mark: saved.agent.mark, key, memory: saved.corrected ? "corrected" : "read", at: saved.correctedAt ?? saved.at, model: saved.model, lessons: 0 } satisfies ReadResult);
   if (!hasOpenAIKey("lasning", bolag)) return Response.json({ error: "Läsagenten är inte tillgänglig just nu." }, { status: 503 });

@@ -5,6 +5,8 @@ import { pipeline } from "node:stream/promises";
 import JSZip from "jszip";
 import { korningensBild } from "@/lib/bildmallar/korning";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
+import { aiSomCsv } from "@/lib/historik/csv";
+import { designAi } from "@/lib/historik/designAi";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { bolagetsWordmarks } from "@/lib/newwave/wordmark/store";
 import { vektormarke } from "@/lib/nwg/filer";
@@ -371,17 +373,19 @@ async function registret(bolag: string): Promise<Fil[]> {
 async function designfiler(id: string, bolag: string): Promise<Fil[]> {
   const design = await getDesign(id, bolag);
   if (!design) return [];
-  const [kedja, handelser, material, bild] = await Promise.all([
+  const [kedja, handelser, material, bild, anvandning] = await Promise.all([
     versionskedja(id, bolag).catch(() => []),
     designHandelser(id, bolag, 100_000),
     query<Record<string, unknown>>("SELECT club_id, club_name, season, shop_url, texts, mail, status, sent_at FROM poc_content_drafts WHERE design_id = $1 ORDER BY club_id", [id]).catch(() => []),
     designArt(design).catch(() => null),
+    designAi(id, bolag),
   ]);
   const mapp = `designer/${slug(design.name)}-${design.id.slice(-6)}`;
   return [
     json(`${mapp}/design.json`, { id: design.id, namn: design.name, kalla: { ...design.source, ...("artUrl" in design.source ? { artUrl: bild ? "motiv.png" : null } : {}) }, skapad: design.createdAt, versioner: kedja }),
     ...(bild ? [{ namn: `${mapp}/motiv.${bild[0] === 0x89 ? "png" : bild[0] === 0xff ? "jpg" : "svg"}`, data: bild }] : []),
     text(`${mapp}/handelser.csv`, somCsv(handelser)),
+    text(`${mapp}/ai-anvandning.csv`, aiSomCsv(anvandning?.rader ?? [])),
     ...(material.length ? [json(`${mapp}/material.json`, material.map((m) => ({ klubb: m.club_id, namn: m.club_name, sasong: m.season, shop: m.shop_url, texter: m.texts, mejl: m.mail, status: m.status, skickat: m.sent_at })))] : []),
   ];
 }

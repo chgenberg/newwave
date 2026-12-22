@@ -129,7 +129,7 @@ export async function aiLage(bolag: string = HEMBOLAG): Promise<AiLage> {
     godkanda: egen?.godkanda ?? {},
     standard: standard(),
     markning: l?.markning ?? MARKNING_STANDARD,
-    ...(sist?.andrad_at ? { andradAv: sist.namn ?? (sist.andrad_av === "craft" ? "Craft" : (sist.andrad_av ?? undefined)), andradAt: new Date(sist.andrad_at).toISOString() } : {}),
+    ...(sist?.andrad_at ? { andradAv: sist.namn ?? (sist.andrad_av === "craft" ? "Craft" : undefined), andradAt: new Date(sist.andrad_at).toISOString() } : {}),
   };
 }
 
