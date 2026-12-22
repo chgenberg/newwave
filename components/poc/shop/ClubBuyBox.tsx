@@ -10,7 +10,8 @@ import type { Namnfalt } from "@/lib/namn/installning";
 import { NAMN_MAX_TECKEN } from "@/lib/namn/regler";
 import { incomingText, type SizeStock } from "@/lib/poc/hub/stock-rules";
 
-const KIDS = /^\d/;
+/** Barnstorlekarna är längder (120/130); 3XL och uppåt börjar också med en siffra men är vuxenstorlekar. */
+const KIDS = /^\d(?!XL)/i;
 
 /** Vad det finns kvar av storleken, i kundens ord; inget när det finns gott om den. */
 function sizeNote(s: SizeStock | undefined, oneSize: boolean) {
@@ -38,11 +39,18 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
   const [nummer, setNummer] = useState("");
   const [forhand, setForhand] = useState<{ url?: string; fel?: string; laddar?: boolean } | null>(null);
   const egen = plagg ? (namn.trim() || nummer ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined) : personlig && namn.trim().length >= 2 ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined;
-  const visa = async (): Promise<unknown> => {
-    if (!egen) return setForhand({ fel: plagg ? (plagg.namn ? "Skriv ett namn." : "Skriv ett nummer.") : "Skriv ett namn på minst två bokstäver." });
+  /** Visar förhandsbilden. Falskt när namnet inte går att trycka; att bilden inte går att visa just nu är inget fel på namnet. */
+  const visa = async (): Promise<boolean> => {
+    if (!egen) {
+      setForhand({ fel: plagg ? (plagg.namn ? "Skriv ett namn." : "Skriv ett nummer.") : "Skriv ett namn på minst två bokstäver." });
+      return false;
+    }
     setForhand({ laddar: true });
     const res = await fetch(`${plagg ? "/api/v1/namn/bild" : "/api/v1/halsduk/personlig"}?${new URLSearchParams({ cp: item.clubProductId ?? "", namn: egen.namn, nummer: egen.nummer ?? "" })}`).catch(() => null);
-    if (!res?.ok) return setForhand({ fel: ((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "Förhandsbilden gick inte att visa." });
+    if (!res?.ok) {
+      setForhand({ fel: ((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "Förhandsbilden gick inte att visa." });
+      return res?.status !== 400 && res?.status !== 404;
+    }
     setForhand({ url: URL.createObjectURL(await res.blob()) });
     return true;
   };
@@ -77,7 +85,8 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
     if (chosen?.state === "slut") return setError("Storleken är slut. Välj en annan.");
     if (max <= 0) return setError(inCart ? "Du har redan alla som finns kvar i varukorgen." : "Storleken är slut. Välj en annan.");
     // Namnet på plagget prövas innan det läggs i korgen: ett som inte går att trycka syns här och inte först i kassan.
-    if (plagg && egen && !forhand?.url && (await visa()) !== true) return;
+    // Går bilden inte att visa just nu köps plagget ändå; kassan prövar namnet igen när ordern läggs.
+    if (plagg && egen && !forhand?.url && !(await visa())) return;
     const n = Math.min(qty, max);
     setError("");
     update((c) => addLine(c, { item: item.id, name: item.name, image: item.image, href: item.href, priceSek: item.priceSek, size, qty: n, clubProductId: item.clubProductId, ...(egen ? { personlig: egen } : {}) }));

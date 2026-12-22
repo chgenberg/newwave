@@ -76,6 +76,9 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
 
   const klar = () => {
     const ifyllda = rader.filter((r) => r.namn.trim() || r.nummer.trim());
+    // En rad med storlek men utan namn får inte falla bort tyst: då saknas en tröja i ordern.
+    const halva = storlekar.length > 1 ? rader.filter((r) => r.size && !ifyllda.includes(r)) : [];
+    if (halva.length) return setRader(rader.map((r) => (halva.includes(r) ? { ...r, fel: `${medNamn ? (medNummer ? "Skriv ett namn eller ett nummer" : "Skriv ett namn") : "Skriv ett nummer"}, eller ta bort raden` } : r)));
     if (!ifyllda.length) {
       onSpara([]);
       return onStang();

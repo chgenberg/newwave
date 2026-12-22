@@ -5,7 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { useFar } from "@/components/newwave/Behorighet";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import type { NamnPlagg, NamnTypsnitt, Provning } from "@/lib/namn/installning";
-import { FARGVAL, FARGVAL_NAMN, type Fargval, HOJD_CM, type NamnDel, type NamnNummer as Val, STANDARD_HOJD_CM } from "@/lib/namn/regler";
+import { FARGVAL, FARGVAL_NAMN, type Fargval, HOJD_CM, hojderPaYtan, type NamnDel, type NamnNummer as Val, STANDARD_HOJD_CM, standardY } from "@/lib/namn/regler";
 import type { NamnVal } from "@/lib/namn/val";
 import { Reglage } from "./JusteraTryck";
 
@@ -32,6 +32,8 @@ function Hamta({ designId }: { designId: string }) {
   const [fel, setFel] = useState(false);
   const [sku, setSku] = useState("");
   const [klubb, setKlubb] = useState("");
+  // Klubbarna där det sparade inte går att trycka, och vilken gång i ordningen det sparades (rutan läser då om det sparade).
+  const [svar, setSvar] = useState<{ for: string; provning: Provning | null; nr: number }>({ for: "", provning: null, nr: 0 });
   useEffect(() => {
     let med = true;
     void fetch(`/api/v1/craft/designs/${designId}/namn`)
@@ -54,19 +56,21 @@ function Hamta({ designId }: { designId: string }) {
         <Valj etikett="Plagg" varde={plagg.sku} onVal={(v) => { setSku(v); setKlubb(""); }} val={lage.plagg.map((p) => [p.sku, p.namn])} data="namn-plagg" />
         <Valj etikett="Klubbar" varde={klubb} onVal={setKlubb} val={[["", plagg.klubbar.length === 1 ? "Alla" : `Alla ${plagg.klubbar.length} klubbar`], ...plagg.klubbar.map((k): [string, string] => [k.id, `${k.namn}${lage.val.some((v) => v.sku === plagg.sku && v.clubId === k.id) ? " – egen" : ""}`])]} data="namn-klubb" />
       </div>
-      <Installning key={`${plagg.sku}|${klubb}|${JSON.stringify((egen ?? alla)?.val ?? null)}`} designId={designId} plagg={plagg} klubb={klubb} sparat={(egen ?? alla)?.val ?? null} egen={Boolean(egen)} allas={Boolean(alla)} typsnitt={lage.typsnitt} onSparat={setLage} />
+      <Installning key={`${plagg.sku}|${klubb}|${svar.nr}`} designId={designId} plagg={plagg} klubb={klubb} sparat={(egen ?? alla)?.val ?? null} egen={Boolean(egen)} allas={Boolean(alla)} typsnitt={lage.typsnitt} svar={svar.for === `${plagg.sku}|${klubb}` ? svar.provning : null} onSparat={(l, provning) => {
+        setLage(l);
+        setSvar((s) => ({ for: `${plagg.sku}|${klubb}`, provning, nr: s.nr + 1 }));
+      }} />
     </div>
   );
 }
 
-function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, onSparat }: { designId: string; plagg: NamnPlagg; klubb: string; sparat: Val | null; egen: boolean; /** Alla klubbar har en inställning som klubben kan följa. */ allas: boolean; typsnitt: NamnTypsnitt[]; onSparat: (l: Lage) => void }) {
+function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, svar, onSparat }: { designId: string; plagg: NamnPlagg; klubb: string; sparat: Val | null; egen: boolean; /** Alla klubbar har en inställning som klubben kan följa. */ allas: boolean; typsnitt: NamnTypsnitt[]; svar: Provning | null; onSparat: (l: Lage, provning: Provning | null) => void }) {
   const [val, setVal] = useState<Val | null>(sparat);
   const [prov, setProv] = useState({ namn: "Andersson", nummer: "10" });
   const [bild, setBild] = useState<string | null>(null);
   const [fel, setFel] = useState<string | null>(null);
   const [laddar, setLaddar] = useState(false);
   const [sparar, setSparar] = useState(false);
-  const [svar, setSvar] = useState<Provning | null>(null);
   const url = `/api/v1/craft/designs/${designId}/namn`;
   const vald = klubb ? plagg.klubbar.find((k) => k.id === klubb) : plagg.klubbar[0];
   const cp = vald?.cp;
@@ -98,17 +102,35 @@ function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, on
   }, [cp, text, prov.namn, prov.nummer, url]);
   useEffect(() => () => void (bild && URL.revokeObjectURL(bild)), [bild]);
 
-  const satt = (vad: Vad, d: NamnDel | undefined) =>
+  const satt = (vad: Vad, d: NamnDel | undefined) => {
+    setFel(null);
     setVal((v) => {
       const ny = { ...v, [vad]: d };
       if (!d) delete ny[vad];
       return ny.namn || ny.nummer ? (ny as Val) : null;
     });
+  };
+  /** Lägger delen på ytan i en storlek som ryms, tillsammans med den andra när den redan ligger där. Falskt när de inte ryms ihop. */
+  const lagg = (vad: Vad, d: NamnDel): boolean => {
+    const annan: Vad = vad === "namn" ? "nummer" : "namn";
+    const andra = val?.[annan]?.yta === d.yta ? val[annan] : undefined;
+    const h = hojderPaYtan(plagg.ytor.find((y) => y.id === d.yta)?.hojdCm ?? 10, { [vad]: d.hojdCm, ...(andra ? { [annan]: andra.hojdCm } : {}) });
+    if (!h) return false;
+    satt(vad, { ...d, hojdCm: h[vad]!, ...(andra ? { x: andra.x, y: andra.y } : {}) });
+    if (andra) satt(annan, { ...andra, hojdCm: h[annan]! });
+    return true;
+  };
   const pa = (vad: Vad) => {
     const andra = val?.[vad === "namn" ? "nummer" : "namn"];
-    // Den största ytan först: hela ryggen, eller den som det andra redan ligger på.
-    const yta = (andra?.yta ?? plagg.ytor[0].id) as NamnDel["yta"];
-    satt(vad, { yta, typsnitt: andra?.typsnitt ?? STANDARDTYPSNITT, ...(andra?.klubbens ? { klubbens: true } : {}), farg: andra?.farg ?? "auto", hojdCm: storlek(vad, plagg, yta), ...(andra?.x ? { x: andra.x } : {}), ...(andra?.y !== undefined ? { y: andra.y } : {}) });
+    // Den största ytan först: hela ryggen, eller den som det andra redan ligger på. Ryms de inte ihop får det en egen.
+    const ny = (yta: string): NamnDel => ({ yta: yta as NamnDel["yta"], typsnitt: andra?.typsnitt ?? STANDARDTYPSNITT, ...(andra?.klubbens ? { klubbens: true } : {}), farg: andra?.farg ?? "auto", hojdCm: STANDARD_HOJD_CM[vad] });
+    const egen = plagg.ytor.find((y) => y.id !== andra?.yta) ?? plagg.ytor[0];
+    if (!lagg(vad, ny(andra?.yta ?? plagg.ytor[0].id))) lagg(vad, ny(egen.id));
+  };
+  const bytYta = (vad: Vad, yta: NamnDel["yta"]) => {
+    const d = { ...val![vad]!, yta, x: undefined, y: undefined };
+    // Ryms de inte ihop ligger storleken kvar, och servern säger vad som är fel.
+    if (!lagg(vad, d)) satt(vad, d);
   };
 
   async function spara(v: Val | null | "alla") {
@@ -118,8 +140,7 @@ function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, on
     const j = (await r?.json().catch(() => null)) as (Lage & { provning?: Provning; error?: string }) | null;
     setSparar(false);
     if (!r?.ok || !j?.plagg) return setFel(j?.error ?? "Kunde inte spara.");
-    setSvar(j.provning ?? null);
-    onSparat(j);
+    onSparat(j, j.provning ?? null);
   }
 
   const delar = (["namn", "nummer"] as const).filter((x) => val?.[x]);
@@ -152,10 +173,10 @@ function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, on
               <span className="m-rubrik2 text-[17px]">{VAD[vad]}</span>
               <button type="button" role="switch" aria-checked={Boolean(val?.[vad])} aria-label={VAD[vad]} className="m-brytare" onClick={() => (val?.[vad] ? satt(vad, undefined) : pa(vad))} data-namn-pa={vad} />
             </label>
-            {val?.[vad] ? <Del vad={vad} d={val[vad]} plagg={plagg} typsnitt={typsnitt} onVal={(d) => satt(vad, d)} onYta={(yta) => satt(vad, { ...val[vad]!, yta, hojdCm: Math.min(val[vad]!.hojdCm, storlek(vad, plagg, yta)), x: undefined, y: undefined })} /> : null}
+            {val?.[vad] ? <Del vad={vad} d={val[vad]} plagg={plagg} typsnitt={typsnitt} onVal={(d) => satt(vad, d)} onYta={(yta) => bytYta(vad, yta)} /> : null}
             {val?.[vad] && !(samma && vad === "namn") ? (
               <>
-                <Reglage etikett="Höjdled" min={-1} max={1} steg={0.05} varde={val[vad].y ?? (/^rygg/.test(val[vad].yta) ? -1 : 0)} visa={plats(val[vad].y ?? (/^rygg/.test(val[vad].yta) ? -1 : 0), "Högre", "Lägre")} onVal={(y) => flytta(vad, { y })} />
+                <Reglage etikett="Höjdled" min={-1} max={1} steg={0.05} varde={val[vad].y ?? standardY(val[vad].yta)} visa={plats(val[vad].y ?? standardY(val[vad].yta), "Högre", "Lägre")} onVal={(y) => flytta(vad, { y })} />
                 <Reglage etikett="Sidled" min={-1} max={1} steg={0.05} varde={val[vad].x ?? 0} visa={plats(val[vad].x ?? 0, "Vänster", "Höger")} onVal={(x) => flytta(vad, { x })} />
               </>
             ) : null}
@@ -193,12 +214,6 @@ function Installning({ designId, plagg, klubb, sparat, egen, allas, typsnitt, on
       </div>
     </div>
   );
-}
-
-/** Standardstorleken, eller den som ryms på ytan. */
-function storlek(vad: Vad, plagg: NamnPlagg, yta: string): number {
-  const hojd = plagg.ytor.find((y) => y.id === yta)?.hojdCm ?? 10;
-  return Math.max(HOJD_CM[vad][0], Math.min(STANDARD_HOJD_CM[vad], Math.floor(hojd * (vad === "namn" ? 0.5 : 0.7) * 2) / 2));
 }
 
 function Del({ vad, d, plagg, typsnitt, onVal, onYta }: { vad: Vad; d: NamnDel; plagg: NamnPlagg; typsnitt: NamnTypsnitt[]; onVal: (d: NamnDel) => void; onYta: (yta: NamnDel["yta"]) => void }) {

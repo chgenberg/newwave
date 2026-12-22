@@ -4,8 +4,8 @@ import { query } from "@/lib/poc/db";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
-import type { NamnNummer } from "./regler";
-import { exempel, kontrolleraTryck, ritaTrycktext, standardY, tryckplagg, valbaraYtor, ytan } from "./tryck";
+import { type NamnNummer, standardY } from "./regler";
+import { exempel, kontrolleraTryck, plaggStampel, ritaTrycktext, tryckplagg, valbaraYtor, ytan } from "./tryck";
 import { designensNamnval, type NamnVal, plaggnr, produkternasNamnval } from "./val";
 
 /** Tillvalet namn och nummer som Craft ställer in det: valen som finns, och hur det går på klubbarnas produkter. */
@@ -85,31 +85,44 @@ export async function provaInstallning(designId: string, sku: string, val: NamnN
 }
 
 /** Går tillvalet på produkten? Prövas en gång per produkt och inställning, så att shoppen och beställningen går fort. */
-const provade = new Map<string, Promise<boolean>>();
-function garPa(p: Pick<ClubProduct, "spec">, val: NamnNummer, bolag: string | null): Promise<boolean> {
-  const nyckel = createHash("md5").update(JSON.stringify([p.spec, val, bolag])).digest("hex");
-  let hit = provade.get(nyckel);
-  if (!hit) {
-    hit = (async () => {
-      const plagg = tryckplagg(p.spec);
-      return Boolean(plagg && (await kontrolleraTryck(plagg, val, exempel(val), bolag)).ok);
-    })();
-    provade.set(nyckel, hit);
-    if (provade.size > 2000) provade.delete(provade.keys().next().value!);
-    // Ett nej kan bero på att bildgranskaren inte gick att nå: det prövas igen nästa gång.
-    hit.then((ok) => !ok && provade.delete(nyckel)).catch(() => provade.delete(nyckel));
-  }
-  return hit.catch(() => false);
+type Provad = { klar: Promise<boolean>; /** Svaret, när det finns. */ svar?: boolean };
+const provade = new Map<string, Provad>();
+const provnyckel = (p: Pick<ClubProduct, "spec">, val: NamnNummer, bolag: string | null) => createHash("md5").update(JSON.stringify([plaggStampel(), p.spec, val, bolag])).digest("hex");
+function garPa(nyckel: string, p: Pick<ClubProduct, "spec">, val: NamnNummer, bolag: string | null): Promise<boolean> {
+  const hit = provade.get(nyckel);
+  if (hit) return hit.klar;
+  const plagg = tryckplagg(p.spec);
+  const ny: Provad = { klar: plagg ? kontrolleraTryck(plagg, val, exempel(val), bolag).then((k) => k.ok, () => false) : Promise.resolve(false) };
+  provade.set(nyckel, ny);
+  if (provade.size > 5000) provade.delete(provade.keys().next().value!);
+  // Ett nej kan bero på att bildgranskaren inte gick att nå: det prövas igen nästa gång.
+  void ny.klar.then((ok) => (ok ? (ny.svar = true) : provade.delete(nyckel)));
+  return ny.klar;
 }
 
 /** Det beställaren kan fylla i på en produkt: namn, nummer eller båda. Produkter där tillvalet inte går är inte med. */
 export type Namnfalt = { namn: boolean; nummer: boolean; somSkrivet?: boolean };
-export async function namnfalten(produkter: Pick<ClubProduct, "id" | "designId" | "clubId" | "sku" | "kind" | "spec">[], bolagFor: (designId: string) => Promise<string | null> | string | null): Promise<Map<string, Namnfalt>> {
+/** Så länge väntar en sida på ett svar som inte finns än. Prövningen går klart ändå, och svaret finns till nästa gång. */
+const VANTA_MS = 3000;
+/** Så många produkter prövas åt gången. */
+const SAMTIDIGA = 8;
+
+export async function namnfalten(produkter: Pick<ClubProduct, "id" | "designId" | "clubId" | "sku" | "kind" | "spec">[], bolagFor: (designId: string) => Promise<string | null> | string | null, vantaMs = VANTA_MS): Promise<Map<string, Namnfalt>> {
   const val = await produkternasNamnval(produkter);
   const ut = new Map<string, Namnfalt>();
-  for (const p of produkter) {
-    const v = val.get(p.id);
-    if (v && (await garPa(p, v, await bolagFor(p.designId)))) ut.set(p.id, { namn: Boolean(v.namn), nummer: Boolean(v.nummer), ...(v.somSkrivet ? { somSkrivet: true } : {}) });
-  }
+  const kvar = await Promise.all(produkter.flatMap((p) => (val.has(p.id) ? [Promise.resolve(bolagFor(p.designId)).then((bolag) => ({ p, v: val.get(p.id)!, bolag }))] : [])));
+  let slut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tiden = new Promise<false>((r) => (timer = setTimeout(() => ((slut = true), r(false)), vantaMs)));
+  const arbeta = async () => {
+    for (let x = kvar.shift(); x; x = kvar.shift()) {
+      const { p, v, bolag } = x;
+      const nyckel = provnyckel(p, v, bolag);
+      const ok = provade.get(nyckel)?.svar ?? (slut ? false : await Promise.race([garPa(nyckel, p, v, bolag), tiden]));
+      if (ok) ut.set(p.id, { namn: Boolean(v.namn), nummer: Boolean(v.nummer), ...(v.somSkrivet ? { somSkrivet: true } : {}) });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SAMTIDIGA, kvar.length) }, arbeta));
+  clearTimeout(timer);
   return ut;
 }

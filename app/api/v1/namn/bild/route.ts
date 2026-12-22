@@ -1,4 +1,5 @@
 import { clientIp, createLimiter } from "@/lib/demoLimit";
+import { inloggningFran } from "@/lib/konto/session";
 import { hash } from "@/lib/konto/token";
 import { farSeProdukt } from "@/lib/koppling/bildatkomst";
 import { nyckelUr } from "@/lib/koppling/kanaler";
@@ -7,8 +8,12 @@ import { designensBolag, getClubProduct } from "@/lib/poc/store";
 
 export const maxDuration = 60;
 
-/** Som förhandsbilden av en halsduk med namn: högst 60 bilder per besökare och 600 totalt i timmen, en butik 600. */
+/**
+ * Som förhandsbilden av en halsduk med namn: högst 60 bilder per besökare och 600 totalt i timmen. En butik, och en
+ * inloggad som fyller i ett helt lag, får 600 var och räknas för sig.
+ */
 const sparr = createLimiter(() => ({ perKey: 60, global: 600, windowMs: 60 * 60 * 1000 }));
+const inloggade = createLimiter(() => ({ perKey: 600, global: 3000, windowMs: 60 * 60 * 1000 }));
 const butiker = createLimiter(() => ({ perKey: 600, global: 1200, windowMs: 60 * 60 * 1000 }));
 
 /**
@@ -22,7 +27,8 @@ export async function GET(req: Request) {
   const produkt = await getClubProduct(q.get("cp") ?? "", null).catch(() => null);
   if (!produkt || !(await farSeProdukt(req, produkt))) return Response.json({ error: "Produkten finns inte." }, { status: 404 });
   const nyckel = nyckelUr(req);
-  const v = (nyckel ? butiker : sparr).take(nyckel ? hash(nyckel) : clientIp(req));
+  const inne = nyckel ? null : await inloggningFran(req);
+  const v = nyckel ? butiker.take(hash(nyckel)) : inne ? inloggade.take(inne.user.id) : sparr.take(clientIp(req));
   if (!v.ok) return Response.json({ error: "Många förhandsbilder på kort tid. Försök igen om en stund." }, { status: 429, headers: { "Retry-After": String(v.retryAfterSec) } });
   const size = Math.min(1000, Math.max(300, Math.round(Number(q.get("s")) || 720)));
   try {

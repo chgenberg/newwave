@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { paletteFor, saknadeTecken, textShape } from "@/lib/newwave/wordmark/render";
 import type { TextLayerT } from "@/lib/newwave/wordmark/schema";
-import { iBild, isNwgBase, nwgData, nwgFarg, nwgMockup, nwgMotorId, nwgNr, nwgZoner, tryckPaFoto, type NwgTryck } from "@/lib/nwg/bas";
+import { iBild, isNwgBase, nwgData, nwgFarg, nwgMockup, nwgMotorId, nwgNr, nwgZon, nwgZoner, tryckPaFoto, type NwgTryck } from "@/lib/nwg/bas";
 import { granskarenPa, granskaZon } from "@/lib/nwg/granska";
 import { nwgFotoKvadrat } from "@/lib/nwg/foto";
 import { kontrolleraPlats, nwgPlats } from "@/lib/nwg/filer";
+import { plaggAdminStamp } from "@/lib/nwg/plaggAdmin";
+import { sortimentStamp } from "@/lib/nwg/sortiment";
 import type { NwgFarg, NwgZon, Ruta } from "@/lib/nwg/types";
 import { beskedOk, nwgValjZon } from "@/lib/nwg/val";
 import { motYtor } from "@/lib/nwg/ytor";
@@ -13,7 +15,7 @@ import { garmentArt, type GarmentSpec, readSpec, wordmarkLook } from "@/lib/poc/
 import { baseById } from "@/lib/poc/catalog";
 import { ritklubb } from "@/lib/register/ritklubb";
 import { arTypsnittRef, klubbensTypsnitt } from "@/lib/register/typsnitt";
-import { type Fargval, MINSTA_BOKSTAV_CM, type NamnNummer, type Personlig, type Trycktext, type Yta } from "./regler";
+import { type Fargval, MINSTA_BOKSTAV_CM, type NamnNummer, type Personlig, standardY, type Trycktext, type Yta } from "./regler";
 
 /**
  * Namnet och numret som de trycks: typsnittet, färgen, storleken och platsen för en person, som vektor i skala 1:1.
@@ -219,15 +221,18 @@ export async function losTryck(spec: GarmentSpec, val: NamnNummer, bolag: string
   return ut;
 }
 
-/** Utan egen plats: överst på ryggen och bröstet, mitt i de små ytorna. */
-export const standardY = (yta: string) => (yta.startsWith("rygg") || yta === "brost" ? -1 : 0);
-
 const korsar = (a: Ruta, b: Ruta) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/** Allt om plagget som ett sparat svar beror på: ytorna, måtten och färgerna, som ändras i sortimentet och i dashboarden. */
+export const plaggStampel = () => `${sortimentStamp()}|${plaggAdminStamp()}`;
+
+/** Sitter klubbens eget tryck på den här sidan av plagget? */
+const egetPa = (spec: GarmentSpec, nr: string, vy: NwgZon["vy"]) => nwgZon(nr, spec.print.zone)?.vy === vy;
 
 /** Klubbens eget tryck på produkten, uträknat en gång per specifikation. */
 const platser = new Map<string, Promise<NwgTryck | null>>();
 function klubbtrycket(spec: GarmentSpec): Promise<NwgTryck | null> {
-  const nyckel = createHash("md5").update(JSON.stringify(spec)).digest("hex");
+  const nyckel = createHash("md5").update(plaggStampel() + JSON.stringify(spec)).digest("hex");
   let hit = platser.get(nyckel);
   if (!hit) {
     hit = nwgPlats(spec).then((p) => p.tryck);
@@ -263,8 +268,9 @@ export async function kontrolleraTryck(plagg: NonNullable<ReturnType<typeof tryc
     if (stopp) return nej(`${stopp}.`);
     const plats = kontrolleraPlats(nr, farg, r);
     if (plats.length) return nej(`${plats[0]}.`);
-    const eget = await klubbtrycket(spec);
-    if (eget && eget.zon.vy === r.zon.vy && korsar(eget.ruta, r.ruta)) return nej(`${t.delar.length > 1 ? "Namnet och numret" : t.delar[0].vad === "namn" ? "Namnet" : "Numret"} ligger över klubbens tryck. Välj en annan plats.`);
+    // Klubbens tryck ritas bara när det sitter på samma sida av plagget.
+    const eget = egetPa(spec, nr, r.zon.vy) ? await klubbtrycket(spec) : null;
+    if (eget && korsar(eget.ruta, r.ruta)) return nej(`${t.delar.length > 1 ? "Namnet och numret" : t.delar[0].vad === "namn" ? "Namnet" : "Numret"} ligger över klubbens tryck. Välj en annan plats.`);
     ritade.push(r);
   }
   // Två ytor på samma sida får inte heller ligga över varandra ("vänster bröst" inuti "mitt på bröstet").
@@ -284,13 +290,12 @@ export async function namnbild(plagg: NonNullable<ReturnType<typeof tryckplagg>>
   const base = baseById(spec.product.baseId);
   const vyer = [...new Set(ritade.map((r) => r.zon.vy))].slice(0, 2);
   if (!base || !vyer.length) return null;
-  const eget = await klubbtrycket(spec);
   const bilder = await Promise.all(
     vyer.map(async (vy) => {
       const foto = await nwgFotoKvadrat(nr, farg.kod, vy, size);
       if (!foto) return null;
       let data = foto.data;
-      if (eget?.zon.vy === vy) {
+      if (egetPa(spec, nr, vy)) {
         const art = await garmentArt(spec, 1200);
         const med = art ? await nwgMockup(base, art.png, size, spec.print.zone, farg.hex, spec.print.justering) : null;
         if (med) data = med;

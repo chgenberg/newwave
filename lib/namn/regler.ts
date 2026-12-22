@@ -12,6 +12,23 @@ export const MINSTA_BOKSTAV_CM = 1;
 export const HOJD_CM = { namn: [2, 12], nummer: [4, 30] } as const;
 export const STANDARD_HOJD_CM = { namn: 5, nummer: 18 } as const;
 
+/**
+ * Storlekarna som ryms på en yta, när tillvalet slås på eller flyttas: standarden, eller mindre på en liten yta. Ligger
+ * namnet och numret på samma yta delar de på höjden, med plats för ringen över Å och luften mellan dem. Null när de inte
+ * ryms tillsammans ens i minsta storlek.
+ */
+export function hojderPaYtan(ytaCm: number, vill: { namn?: number; nummer?: number }): { namn?: number; nummer?: number } | null {
+  const halv = (v: number) => Math.floor(v * 2 + 1e-6) / 2;
+  const inom = (vad: "namn" | "nummer", v: number) => Math.max(HOJD_CM[vad][0], Math.min(HOJD_CM[vad][1], halv(v)));
+  if (vill.namn === undefined || vill.nummer === undefined) {
+    return { ...(vill.namn !== undefined ? { namn: inom("namn", Math.min(vill.namn, ytaCm * 0.5)) } : {}), ...(vill.nummer !== undefined ? { nummer: inom("nummer", Math.min(vill.nummer, ytaCm * 0.7)) } : {}) };
+  }
+  const plats = (namn: number) => namn * 1.9;
+  const namn = plats(vill.namn) + vill.nummer <= ytaCm ? vill.namn : inom("namn", Math.min(vill.namn, ytaCm * 0.2));
+  const nummer = inom("nummer", Math.min(vill.nummer, ytaCm - plats(namn)));
+  return plats(namn) + nummer <= ytaCm + 1e-6 ? { namn, nummer } : null;
+}
+
 /** Färgen: den som syns bäst på plagget, vitt, svart, eller klubbens första, andra eller tredje färg. */
 export const FARGVAL = ["auto", "vit", "svart", "klubb1", "klubb2", "klubb3"] as const;
 export type Fargval = (typeof FARGVAL)[number];
@@ -20,6 +37,9 @@ export const FARGVAL_NAMN: Record<Fargval, string> = { auto: "Automatiskt", vit:
 /** Ytorna i motorns namn (lib/nwg/bas.ts `nwgMotorId`), och hela ryggen (lib/namn/tryck.ts `helaRyggen`). */
 export const YTOR = ["rygg-hel", "rygg", "brost", "vanster", "vanster-rek", "hoger", "hoger-rek", "arm", "arm-hoger"] as const;
 export type Yta = (typeof YTOR)[number];
+
+/** Utan egen plats: överst på ryggen och bröstet, mitt i de små ytorna. */
+export const standardY = (yta: string) => (yta.startsWith("rygg") || yta === "brost" ? -1 : 0);
 
 const del = (vad: "namn" | "nummer") =>
   z.object({
@@ -84,6 +104,25 @@ export type ListRad = { rad: number; size: string; namn: string; nummer: string;
 
 const RUBRIK = { size: /^(storlek|size|stl|str|gr(ö|oe)(ß|ss)e)$/i, namn: /^(namn|name|spelare|efternamn|player)$/i, nummer: /^(nr|nummer|number|no|tröjnummer|#)\.?$/i, qty: /^(antal|qty|st|menge|anzahl)$/i };
 
+/** Cellerna på en rad med skiljetecken. Ett fält inom citattecken får ha skiljetecknet i sig, som i filer från Excel. */
+function delaRad(r: string, delare: string): string[] {
+  const ut: string[] = [];
+  let [cell, citat] = ["", false];
+  for (let i = 0; i < r.length; i++) {
+    const t = r[i];
+    if (citat) {
+      if (t === '"' && r[i + 1] === '"') [cell, i] = [cell + '"', i + 1];
+      else if (t === '"') citat = false;
+      else cell += t;
+    } else if (t === '"' && !cell.trim()) [cell, citat] = ["", true];
+    else if (t === delare) {
+      ut.push(cell.trim());
+      cell = "";
+    } else cell += t;
+  }
+  return [...ut, cell.trim()];
+}
+
 /**
  * Lagets lista, inklistrad från ett kalkylark eller en CSV-fil: storlek, namn och nummer per rad, i vilken ordning
  * kolumnerna än står. Med en rubrikrad läses kolumnerna efter rubrikerna; annars är kolumnen med en av produktens
@@ -93,7 +132,7 @@ export function lasLista(text: string, storlekar: readonly string[]): ListRad[] 
   const rader = text.replace(/^﻿/, "").split(/\r?\n/).map((r, i) => ({ r, rad: i + 1 })).filter((x) => x.r.trim());
   if (!rader.length) return [];
   const delare = ["\t", ";", ","].find((d) => rader.some((x) => x.r.includes(d))) ?? null;
-  const celler = (r: string) => (delare ? r.split(delare) : r.trim().split(/\s{2,}|\s*\|\s*/)).map((c) => c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"').trim());
+  const celler = (r: string) => (delare ? delaRad(r, delare) : r.trim().split(/\s{2,}|\s*\|\s*/).map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim()));
   const storlek = (c: string) => storlekar.find((s) => s.toLowerCase() === c.toLowerCase());
   const huvud = celler(rader[0].r);
   const kol = { size: -1, namn: -1, nummer: -1, qty: -1 };

@@ -7,7 +7,9 @@ import sharp from "sharp";
 import { GET as LAGE, PUT } from "@/app/api/v1/craft/designs/[id]/namn/route";
 import { GET as BILD } from "@/app/api/v1/namn/bild/route";
 import { namnfalten, provaInstallning } from "@/lib/namn/installning";
-import { lasLista, type NamnNummer, rensaNamnNummer } from "@/lib/namn/regler";
+import { kanalensFlode } from "@/lib/koppling/flode";
+import { skapaKanal } from "@/lib/koppling/kanaler";
+import { hojderPaYtan, lasLista, type NamnNummer, rensaNamnNummer, standardY } from "@/lib/namn/regler";
 import { ritaTrycktext, tryckfargen, valbaraYtor, ytan } from "@/lib/namn/tryck";
 import { produktensNamnval, provaNamn, sparaNamnval } from "@/lib/namn/val";
 import { nwgBaser, nwgNr } from "@/lib/nwg/bas";
@@ -84,8 +86,34 @@ test("lagets lista: med och utan rubriker, tabbar, semikolon och kommatecken, oc
   assert.deepEqual(utan(lasLista("\uFEFFStorlek;Namn;Nummer;Antal\r\nS;Lind;4;2\r\n\r\nXXL;Öst;5;1\r\n", S)), [["S", "Lind", "4", 2], ["XXL", "Öst", "5", 1, "Storleken XXL finns inte"]]);
   assert.deepEqual(utan(lasLista("M;Andersson;10\n7;Lind;L\nEk;S", S)), [["M", "Andersson", "10", 1], ["L", "Lind", "7", 1], ["S", "Ek", "", 1]]);
   assert.deepEqual(utan(lasLista("10 Andersson M\n#7 Åsa Lind XL\nBerg", S)), [["M", "Andersson", "10", 1], ["XL", "Åsa Lind", "7", 1], ["", "Berg", "", 1, "Storlek saknas"]]);
-  assert.deepEqual(utan(lasLista('"Namn","Storlek"\n"Ek, Per","M"', S)).length, 1);
+  // Skiljetecknet inom citattecken hör till namnet, och två citattecken är ett.
+  assert.deepEqual(utan(lasLista('"Namn","Nr","Storlek"\n"Ek, Per","10","M"\n"Sara ""Sessan"" Lind",,"L"', S)), [["M", "Ek, Per", "10", 1], ["L", 'Sara "Sessan" Lind', "", 1]]);
   assert.deepEqual(lasLista("  \n ", S), []);
+});
+
+test("storlekarna som ryms: namn, nummer eller båda går att slå på direkt på varje yta, tillsammans när ytan räcker", async (t) => {
+  const plagg = nwgBaser().map(({ plagg: p }) => p.nr);
+  if (!plagg.length) return t.skip("New Waves sortiment finns inte här");
+  assert.deepEqual(hojderPaYtan(30, { namn: 5, nummer: 18 }), { namn: 5, nummer: 18 });
+  assert.equal(hojderPaYtan(6, { namn: 5, nummer: 18 }), null);
+  const sedda = new Set<string>();
+  let tillsammans = 0;
+  for (const nr of plagg)
+    for (const y of valbaraYtor(nr)) {
+      if (sedda.has(`${y.id} ${y.hojdCm}`)) continue;
+      sedda.add(`${y.id} ${y.hojdCm}`);
+      for (const vill of [{ namn: 5 }, { nummer: 18 }, { namn: 5, nummer: 18 }]) {
+        const h = hojderPaYtan(y.hojdCm, vill);
+        if (!h) continue;
+        if (h.namn && h.nummer) tillsammans++;
+        const delar = (["namn", "nummer"] as const).flatMap((vad) => (h[vad] ? [{ vad, typsnitt: "anton", farg: "#111111", hojdCm: h[vad]! }] : []));
+        // En yta som är lägre än minsta storleken på ett nummer är inget att slå på numret i.
+        if (delar.some((d) => d.hojdCm > y.hojdCm)) continue;
+        const r = await ritaTrycktext(nr, { yta: y.id, x: 0, y: standardY(y.id), delar }, { namn: h.namn ? "ANDERSSON" : "", ...(h.nummer ? { nummer: "10" } : {}) });
+        assert.ok(r && !("fel" in r), `${nr} ${y.id} ${y.hojdCm} cm ${JSON.stringify(h)}: ${JSON.stringify(r)}`);
+      }
+    }
+  assert.ok(tillsammans >= 2);
 });
 
 test("trycket: vektor i rätt storlek, samma höjd för alla namn, och ett långt namn krymper till ytan", async (t) => {
@@ -134,6 +162,37 @@ test("tillvalet: av från början, för alla klubbar, eget eller avstängt för 
   assert.equal(await produktensNamnval(p), null);
   await slaPa(p, { nummer: VAL.nummer }, KLUBB);
   assert.deepEqual(await produktensNamnval(p), { nummer: VAL.nummer });
+});
+
+test("sidan väntar inte på en prövning som tar tid, och svaret finns till nästa gång", async (t) => {
+  const p = await plagget();
+  if (!p) return t.skip("New Waves sortiment eller klubben finns inte här");
+  // Ett typsnitt som inget annat prov har läst in än: det tar längre tid än sidan väntar.
+  await slaPa(p, { nummer: { ...VAL.nummer!, typsnitt: "knewave", hojdCm: 13.5 } });
+  assert.equal((await namnfalten([p], () => "craft", 0)).size, 0);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.deepEqual([...(await namnfalten([p], () => "craft", 0)).values()], [{ namn: false, nummer: true }]);
+});
+
+test("produktflödet: tillvalet syns, och produkten räknas som ändrad när det ändras", async (t) => {
+  const p = await plagget();
+  if (!p) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const { kanal } = await skapaKanal("craft", "flode", { namn: "Shoppen", alla: true }, "Elin");
+  const flodet = async () => (await kanalensFlode(kanal, "https://exempel.se")).products.find((x) => x.id === p.id)!;
+  const fore = await flodet();
+  assert.deepEqual([fore.personalizable, fore.personalization], [false, undefined]);
+  await new Promise((r) => setTimeout(r, 20));
+  const url = `http://localhost/api/v1/craft/designs/${p.designId}/namn`;
+  const put = async (val: NamnNummer | null) => PUT(new Request(url, { method: "PUT", headers: { cookie: await inloggadSom("admin"), "content-type": "application/json" }, body: JSON.stringify({ sku: p.sku, val }) }), { params: Promise.resolve({ id: p.designId }) });
+  assert.equal((await put(VAL)).status, 200);
+  const pa = await flodet();
+  assert.deepEqual([pa.personalizable, pa.personalization], [true, { name: true, number: true }]);
+  assert.ok(pa.updatedAt > fore.updatedAt, `${fore.updatedAt} → ${pa.updatedAt}`);
+  await query("TRUNCATE users CASCADE");
+  assert.equal((await put(null)).status, 200);
+  const av = await flodet();
+  assert.equal(av.personalizable, false);
+  assert.ok(av.updatedAt > pa.updatedAt);
 });
 
 test("tecken som typsnittet saknar, och en yta som klubbens tryck ligger i, nekas", async (t) => {
