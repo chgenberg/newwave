@@ -122,7 +122,7 @@ export async function registryClubs(bolag: string | null = null): Promise<Regist
     return [c.id, p?.namn ?? c.name, c.county, c.municipality, c.sport, clubColors(p?.farger.length ? p.farger : c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", p?.marke || c.vector?.k === "godkand" ? "1" : "", p?.smeknamn ?? "", p ? profilensLogga(p) : "", ...slut(c.id)];
   });
   const kanda = new Set(fran.map((r) => r[0]));
-  const egna = [...profiler.values()].filter((p) => !kanda.has(p.id) && p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", p.marke ? "1" : "", p.smeknamn ?? "", profilensLogga(p), ...slut(p.id)]);
+  const egna = [...profiler.values()].filter((p) => !kanda.has(p.id) && p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "", "", p.marke ? "1" : "", p.smeknamn ?? "", profilensLogga(p), ...slut(p.id)]);
   return [...fran, ...egna];
 }
 
@@ -134,7 +134,7 @@ export async function registryClubs(bolag: string | null = null): Promise<Regist
 export async function ogranskadeKlubbar(kanda: Set<string>): Promise<{ rader: RegistryRow[]; lage: Record<string, "vantar" | "bild"> }> {
   const alla = await vantande();
   return {
-    rader: alla.filter((p) => p.egen && p.namn && !kanda.has(p.id)).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", "", p.smeknamn ?? "", p.marke || p.logga ? loggaAdress(p.id, p.marke) : "", p.typ, p.land, "", ""]),
+    rader: alla.filter((p) => p.egen && p.namn && !kanda.has(p.id)).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "", "", "", p.smeknamn ?? "", p.marke || p.logga ? loggaAdress(p.id, p.marke) : "", p.typ, p.land, "", ""]),
     lage: Object.fromEntries(alla.flatMap((p) => (p.marke ? [[p.id, p.vektor ? "vantar" : "bild"]] : []))),
   };
 }

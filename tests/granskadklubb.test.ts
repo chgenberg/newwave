@@ -21,7 +21,7 @@ import { wordmarkExportUrl, wordmarkSocialUrlNu, wordmarkUrlNu } from "@/lib/new
 import { nwgBaser, nwgFarg, nwgNr, nwgZon } from "@/lib/nwg/bas";
 import { granskaZon, granskningsnyckel } from "@/lib/nwg/granska";
 import { baseProduct, catalogProduct, pocCatalog } from "@/lib/poc/catalog";
-import { clubColors, clubProductDrafts, garmentArt, garmentColor, garmentOptions, type GarmentSpec, godkandaUtkast, jobFiles, pocClub, readSpec, registryClubs } from "@/lib/poc/build";
+import { clubColors, clubProductDrafts, garmentArt, garmentColor, garmentOptions, type GarmentSpec, godkandaUtkast, jobFiles, ogranskadeKlubbar, pocClub, readSpec, registryClubs } from "@/lib/poc/build";
 import { createDrafts, listDrafts } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { produktMockup } from "@/lib/poc/fotoko";
@@ -338,6 +338,9 @@ test("studions klubbval: godkända uppgifter och bolagets egna klubbar, men inga
   type Sida = { total: number; items: { id: string; name: string; logo?: string; vector?: { k: string } }[] };
   const sok = async (kaka: string, q: string, valbara = true) => (await (await studionsKlubbar(req(`/api/v1/newwave/registry?q=${encodeURIComponent(q)}${valbara ? "&valbara=1" : ""}`, kaka))).json()) as Sida;
   assert.equal((await sok(craft, "Zebraklubben")).total, 0, "ogranskad");
+  // Utan märke finns ingen bild att hämta: klubbvalet i flödet visar initialerna.
+  const utanMarke = (await ogranskadeKlubbar(new Set())).rader.find((r) => r[0] === egen.id);
+  assert.deepEqual([utanMarke?.[6], utanMarke?.[10]], ["", ""]);
   await laggMarke(egen.id, SKOLD(), "image/svg+xml", JA);
   await godkannKlubb(egen.id, "sara");
   assert.deepEqual((await sok(craft, "Zebraklubben")).items.map((c) => [c.id, c.vector?.k, c.logo?.includes("/logga?v=")]), [[egen.id, "godkand", true]]);

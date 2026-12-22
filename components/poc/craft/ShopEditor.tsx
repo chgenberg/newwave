@@ -47,7 +47,7 @@ const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo, 
   municipality,
   sport,
   colors: colors.split(","),
-  logo: logo || `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  logo: logo || (v ? `/api/v1/newwave/registry/${id}/logo.png?v=${v}` : ""),
   founded: Number(founded) || undefined,
   land,
   text: fold(`${name} ${municipality} ${sport}`),
@@ -299,7 +299,9 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
       {items && !items.length ? <p className="m-kort m-tomt border-t-0">Inga produkter än.</p> : null}
       {items?.length ? (
         <div className="m-verktyg">
-          <SearchBox mall value={pq} onChange={setPq} placeholder={`Sök bland ${fmtN(items.length)} produkter`} />
+          <div className="flex min-w-[240px] flex-1">
+            <SearchBox mall value={pq} onChange={setPq} placeholder={`Sök bland ${fmtN(items.length)} ${items.length === 1 ? "produkt" : "produkter"}`} />
+          </div>
           {lagen.length > 1 ? (
             <div className="m-filter" role="group" aria-label="Läge">
               <button type="button" aria-pressed={!lage} onClick={() => setLage(null)}>

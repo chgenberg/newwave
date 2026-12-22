@@ -161,7 +161,7 @@ const toClub = ([id, name, county, municipality, sport, colors, v, founded, vect
   municipality,
   sport,
   colors: colors.split(","),
-  logo: logo || `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  logo: logo || (v ? `/api/v1/newwave/registry/${id}/logo.png?v=${v}` : ""),
   nickname: nickname || undefined,
   founded: Number(founded) || undefined,
   vector: vector === "1",
