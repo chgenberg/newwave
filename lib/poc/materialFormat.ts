@@ -19,3 +19,6 @@ export const isGodkannFormat = (v: unknown): v is GodkannFormat => typeof v === 
 /** Namnen som visas för formaten som inte är bildformat (bildformatens namn står i MEDIA_FORMAT). */
 export const FORMAT_NAMN: Partial<Record<BasFormat, string>> = { nyhetsbrev: "Nyhetsbrev", texter: "Texter", produktbilder: "Produktbilder", film: "Film" };
 export const AI_BILD_NAMN = { miljo: "AI-bild i miljö", plagg: "AI-bild av plagget" } as const;
+
+/** Så liten del av en AI-bild får beskäras fram (lib/poc/beskar.ts), i andel av bredden: mindre än så blir den suddig. */
+export const MINSTA_DEL = 0.4;

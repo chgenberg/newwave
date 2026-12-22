@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AiMarke } from "@/components/newwave/AiMarke";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
 import type { Markning } from "@/lib/ai/lage";
+import { Beskar } from "./Beskar";
 
 /**
  * AI-bilden i miljö – en person i klubbens miljö bär plagget – görs bara när Craft ber om den: per produkt, eller för
@@ -98,7 +99,7 @@ export function SceneCard({ product, scene, garment, markning, ai, filer }: { pr
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
           {([["miljo", url, "I miljö"], ["plagg", plagg, "Av plagget"]] as const)
             .filter(([, finns]) => finns)
-            .map(([slag, , namn]) => (
+            .map(([slag, bild, namn]) => (
               <span key={slag} className="m-dam">
                 {namn}:{" "}
                 {ai ? (
@@ -109,6 +110,7 @@ export function SceneCard({ product, scene, garment, markning, ai, filer }: { pr
                     ·{" "}
                   </>
                 ) : null}
+                <Beskar bild={{ clubProductId: product.id, slag, url: bild!, alt: `${product.title}. ${AI_ETIKETT}` }} disabled={busy} /> ·{" "}
                 <button type="button" disabled={busy} className="m-lank underline underline-offset-4" onClick={() => andra(slag, "bort")} data-ta-bort={slag}>
                   Ta bort
                 </button>

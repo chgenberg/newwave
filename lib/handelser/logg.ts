@@ -22,6 +22,7 @@ export const HANDELSER = {
   produkt_andrad: "Produkten ändrad",
   tryck_justerat: "Trycket justerat",
   ai_bild: "AI-bild gjord",
+  ai_bild_beskuren: "AI-bild beskuren",
   ai_bild_borttagen: "AI-bild borttagen",
   ai_lasning: "Designen läst med AI",
   material_godkant: "Material godkänt",

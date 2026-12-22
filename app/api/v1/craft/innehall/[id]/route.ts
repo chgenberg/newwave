@@ -1,3 +1,4 @@
+import { behorigFran } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -37,6 +38,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange status, texterna eller mejlet." }, { status: 400 });
   const b = parsed.data;
+  if (!("status" in b) && !(await behorigFran(req, "design"))) return Response.json({ error: "Din roll får inte ändra texterna." }, { status: 403 });
   try {
     const vem = await vemFran(req);
     const draft = "status" in b ? await setDraftStatus(id, b.status, bolag) : "aterstall" in b ? await aterstallTexter(id, bolag, b.aterstall) : await sparaTexter(id, bolag, b, vem.namn);
