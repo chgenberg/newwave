@@ -324,7 +324,7 @@ export function ScarfStudio({ fonts, spara }: { fonts: Fonts; spara?: StudioSpar
             <span className="font-normal text-[#86868B]">Halsduk</span>
           </span>
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Link href="/halsduk/agent" className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-[#1D1D1F] underline decoration-black/20 underline-offset-4 hover:decoration-black/60">
             Låt agenten föreslå
           </Link>
@@ -333,7 +333,7 @@ export function ScarfStudio({ fonts, spara }: { fonts: Fonts; spara?: StudioSpar
               value={clubId ?? ""}
               onChange={(e) => setClubId(e.target.value)}
               aria-label="Klubb"
-              className="h-10 rounded-full bg-[#F5F5F7] px-4 text-[13px] font-medium outline-none"
+              className="h-10 min-w-0 rounded-full bg-[#F5F5F7] px-4 text-[13px] font-medium outline-none"
             >
               {clubs.map((c) => (
                 <option key={c.id} value={c.id}>

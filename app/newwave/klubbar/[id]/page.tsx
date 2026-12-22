@@ -75,7 +75,7 @@ export default async function ClubPreviewPage({ params }: Props) {
             { url: links.club, title: `Länken till ${club.name}`, text: "Förhandsvisningen, klubbens dashboard och butiken, utan lösenord. Det klubben rättar och godkänner syns direkt i Craft." },
             { url: links.shop, title: "Länken till butiken", text: "För klubbens medlemmar och supportrar: bara butiken – de kan inte rätta eller godkänna." },
           ].map((l) => (
-            <li key={l.url} className="flex flex-col gap-3 min-[760px]:flex-row min-[760px]:items-center">
+            <li key={l.url} className="flex min-w-0 flex-col gap-3 min-[760px]:flex-row min-[760px]:items-center">
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold">{l.title}</p>
                 <p className="mt-0.5 text-[13px] text-[#6F6B63]">{l.text}</p>

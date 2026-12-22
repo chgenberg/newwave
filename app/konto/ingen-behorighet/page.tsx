@@ -8,7 +8,7 @@ import { loggaUt } from "../actions";
 export const metadata: Metadata = { title: "Ingen behörighet · Next Wave", robots: { index: false } };
 
 const VAD: Record<string, string> = {
-  anvandare: "hantera användare",
+  anvandare: "ändra användare och inställningar",
   design: "skapa och ändra designer",
   register: "ändra klubbregistret",
   godkanna: "godkänna",

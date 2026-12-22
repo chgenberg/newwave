@@ -131,7 +131,7 @@ export function ScarfBank({ bank, demo, places }: { bank: BankScarf[]; demo: Dem
 
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
           {shown.map((c) => (
-            <article key={c.key} className="flex flex-col rounded-3xl border border-black/[0.08] p-5">
+            <article key={c.key} className="flex min-w-0 flex-col rounded-3xl border border-black/[0.08] p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
