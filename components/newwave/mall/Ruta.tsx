@@ -1,7 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+
+/** Falskt på servern och medan sidan tas över i webbläsaren: rutan ligger i dokumentet, som inte finns på servern. */
+const aldrig = () => () => {};
+const useKlient = () => useSyncExternalStore(aldrig, () => true, () => false);
 
 const Stang = createContext<() => void>(() => {});
 /** Stänger rutan man står i (för en knapp inne i rutan). */
@@ -33,6 +37,7 @@ export function Ruta({
   oppen: styrd,
   onStang,
   last = false,
+  stang = "Stäng",
   children,
 }: {
   /** Knappen som öppnar rutan. Utan den styrs rutan utifrån med `oppen` och `onStang`. */
@@ -45,10 +50,13 @@ export function Ruta({
   onStang?: () => void;
   /** Medan något pågår i rutan: den går inte att stänga. */
   last?: boolean;
+  /** Kryssets namn, på en sida med ett annat språk. */
+  stang?: string;
   children: React.ReactNode;
 }) {
   const [egen, setEgen] = useState(false);
-  const oppen = styrd ?? egen;
+  const klient = useKlient();
+  const oppen = (styrd ?? egen) && klient;
   const setOppen = useCallback(
     (v: boolean) => {
       if (!v && last) return;
@@ -89,7 +97,7 @@ export function Ruta({
                   <h2 id={id} className="m-rut-titel">
                     {titel}
                   </h2>
-                  <button type="button" data-stang className="m-rund m-kryss" aria-label="Stäng" disabled={last} onClick={() => setOppen(false)}>
+                  <button type="button" data-stang className="m-rund m-kryss" aria-label={stang} disabled={last} onClick={() => setOppen(false)}>
                     <Kryss />
                   </button>
                 </div>

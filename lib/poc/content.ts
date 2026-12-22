@@ -31,7 +31,7 @@ import { loadFontFile } from "@/lib/scarfEngine";
 import { FAITHFUL, references, scarfReferences, SNAPSHOT, UPRIGHT, worn } from "@/lib/scarfPhoto";
 import { klubbensBildstil } from "@/lib/newwave/clubStyle";
 import { personFor, type Season, settingOf } from "@/lib/scarfScene";
-import { deleteFile, loadFile, saveFile } from "@/lib/store";
+import { loadFile, saveFile } from "@/lib/store";
 import { pocClub, type PocClub } from "./build";
 import { catalogProduct, pocCatalog } from "./catalog";
 import { SERVER_RUBRIK, serverNyckel } from "@/lib/koppling/bildatkomst";
@@ -39,6 +39,7 @@ import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { bildlank } from "./delning";
 import { type Identitet, identitetAv } from "./identitet";
+import { glomOriginal, slappFil } from "./original";
 import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { prisIValutan, type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
@@ -316,10 +317,6 @@ export async function fetchImage(url: string, ctx: FetchCtx): Promise<Buffer | n
   }
 }
 
-const taBortFil = async (url: string) => {
-  const file = FILE_URL.exec(url);
-  if (file) await deleteFile(file[1]);
-};
 const fileExists = async (url: string) => {
   const file = FILE_URL.exec(url);
   return Boolean(file && (await loadFile(file[1])));
@@ -562,6 +559,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
        ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = EXCLUDED.cost_sek, nyckel = EXCLUDED.nyckel, created_at = now()`,
       [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost, fotoNyckel(kind, product)],
     );
+    await glomOriginal(kind, product.id);
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
     await logga({ handelse: "ai_bild", vem: opts.vem, clubProductId, ai: { funktion: kind === "miljo" ? "AI-bild i miljö" : "AI-bild av plagget", modell: `${IMAGE_MODEL}/${IMAGE_QUALITY}` }, detalj: { url, ...(opts.nytt ? { gjordOm: true } : {}) } });
     return { url, cached: false, costSek: cost };
@@ -576,14 +574,14 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
 
 /**
  * Tar bort AI-bilden för en klubbprodukt före utskicket (leverantörssvaret 5.5.1). Raden tas bort; filen ligger kvar
- * bara om en annan produkt använder samma bild. Ger false när det inte fanns någon bild.
+ * bara om en annan produkt använder samma bild, eller har den som original. Ger false när det inte fanns någon bild.
  */
 export async function taBortFoto(kind: PhotoKind, clubProductId: string): Promise<boolean> {
   const table = PHOTO_TABLE[kind];
   const [r] = await q(`DELETE FROM ${table} WHERE club_product_id = $1 RETURNING url`, [clubProductId]);
   if (!r) return false;
-  const [annan] = await q(`SELECT 1 FROM ${table} WHERE url = $1 LIMIT 1`, [r.url]);
-  if (!annan) await taBortFil(r.url as string).catch(() => {});
+  await glomOriginal(kind, clubProductId);
+  await slappFil(r.url as string);
   return true;
 }
 
@@ -751,7 +749,7 @@ const VARDAGSNAMN_DE: [RegExp, string][] = [
 ];
 export const inTextDe = (title: string) => VARDAGSNAMN_DE.find(([re]) => re.test(title))?.[1] ?? title.replace(/^Craft\s+/i, "").trim();
 /** Produktens titel på tyska: "SV Beispielstadt Strickschal". Ett plagg utan vardagsnamn behåller sin titel. */
-const titelDe = (klubb: string, title: string) => (VARDAGSNAMN_DE.some(([re]) => re.test(title)) ? `${klubb} ${inTextDe(title)}` : title);
+export const titelDe = (klubb: string, title: string) => (VARDAGSNAMN_DE.some(([re]) => re.test(title)) ? `${klubb} ${inTextDe(title)}` : title);
 /** En klubbprodukt som den står i utkastet: på klubbens språk och i dess valuta (lib/sprak.ts). Samma för nya utkast och när gammalt material letas upp (./gammalt.ts). */
 export const utkastVara = (p: Pick<ClubProduct, "id" | "sku" | "title" | "priceSek" | "priceEur" | "mockupUrl">, club: Pick<PocClub, "name" | "land">): DraftProduct => {
   const de = sprakFor(club.land) === "de";
@@ -1165,14 +1163,14 @@ const lum = (hex: string) => {
 const onColor = (hex: string) => (lum(hex) < 150 ? "#FFFFFF" : "#111111");
 
 /** Bilden sätts i klubbens mörkaste färg; accenten är en klubbfärg som syns mot den. */
-function lookOf(colors: string[]) {
+export function lookOf(colors: string[]) {
   const sorted = [...colors].sort((a, b) => lum(a) - lum(b));
   const stage = sorted[0] && lum(sorted[0]) < 170 ? sorted[0] : "#111111";
   const accent = colors.find((c) => Math.abs(lum(c) - lum(stage)) > 70) ?? onColor(stage);
   return { stage, onStage: onColor(stage), accent, onAccent: onColor(accent) };
 }
 
-async function crestOf(club: PocClub): Promise<Buffer | null> {
+export async function crestOf(club: PocClub): Promise<Buffer | null> {
   if (arEgetMarke(club.logo)) return readAsset(club.logo);
   for (const dir of ["logos-hd", "logos"]) {
     const f = await readFile(path.join(CLUBS_DIR, dir, `${club.id}.png`)).catch(() => null);
@@ -1608,10 +1606,11 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   const knapp = lum(look.accent) > 230 ? { accent: look.stage, onAccent: look.onStage } : { accent: look.accent, onAccent: look.onAccent };
   // Bilderna via en signerad adress (lib/poc/delning.ts): mottagarna av nyhetsbrevet är aldrig inloggade.
   const bilder = `/api/v1/material/${bildlank(draft.id)}`;
+  const marke = await crestOf(await materialKlubb(draft)).catch(() => null);
   return newsletterHtml({
     // Bilderna ligger hos oss även när klubbens shop har en egen adress.
     origin: egenOrigin(draft.shopUrl, draft.clubId),
-    club: { name: draft.clubName, logo: `${bilder}/marke.png`, website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
+    club: { name: draft.clubName, logo: marke ? `${bilder}/marke.png` : "", website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
     colors: { primary: look.stage, ...knapp },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,

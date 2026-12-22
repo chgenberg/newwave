@@ -541,6 +541,21 @@ ställas in: utan en inläst fil eller ett anslutet system räknas bara ordrarna
 (`OPEN` i `lib/access.ts`). Tabellerna heter `salj_kallor`, `salj_inlasningar`, `salj_rader` och `salj_par` och
 innehåller inga kunduppgifter. Excel-filerna skrivs medan de skickas, så även en stor fil börjar laddas ner direkt.
 
+### Säljmaterial och förslag (22 december 2026)
+
+Säljblad, kataloger och presentationer (`lib/salj/`) och förslag till kunder (`lib/forslag/`), i portalen och dashboarden.
+Inga miljövariabler, ingen AI.
+
+- **Uppgifterna i materialet** – kontakt, leveranstid och tyska villkor – skrivs på sidan Säljargument av en administratör.
+  Det som inte är ifyllt utelämnas. Minsta antal och de svenska villkoren är beställningarnas egna. Utan kontakt står den
+  som gjorde materialet.
+- **Filerna** (PDF, PowerPoint, bilder) görs första gången någon hämtar dem och ligger i `.data/salj` på volymen i 14 dagar.
+  De görs om när innehållet ändras, eller när `VERSION` i `lib/salj/fil.ts` höjs. PDF och bilder kräver Chrome, som i övrigt.
+- **Länkarna** är signerade med kontonas nyckel (`KONTO_SECRET`) och gäller 7, 30 eller 90 dagar. De går att återkalla
+  direkt. Byts nyckeln slutar alla länkar gälla.
+- **Svaren på ett förslag**: högst 12 per förslag och 6 i timmen. Olästa svar räknas för säljaren och Craft var för sig.
+- **Tabellerna**: `sales_settings`, `sales_arguments`, `sales_docs`, `sales_links`, `proposal_customers`, `proposal_replies`.
+
 ## Scheman
 
 | Vad | Anrop | Hur ofta | Nyckel |
@@ -590,6 +605,8 @@ de bort (`lib/poc/privacy.ts`):
 - **På begäran:** driften skickar kundens e-post till samma adress (Craft kan också, inloggad). Alla kundens avslutade ordrar rensas direkt. En
   pågående order rensas inte, eftersom adressen behövs för leveransen; den kommer tillbaka i svaret (`kept`), och
   begäran görs om när ordern är skickad eller avbruten.
+- **Förslagen:** det en kund själv skrivit i sitt svar på ett förslag tas bort efter samma tid (`lib/b2b/gallring.ts`),
+  liksom nya kunder som inget förslag gäller längre. Antalet kommer i svaret som `forslag`.
 
 ```sh
 # Räkna först (torrkörning), sedan på riktigt.

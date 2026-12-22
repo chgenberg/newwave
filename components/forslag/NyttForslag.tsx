@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { SortimentRad } from "@/lib/b2b/order";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
@@ -8,19 +9,19 @@ import { perKollektion, sok } from "@/components/newwave/mall/grupper";
 import { kr } from "@/lib/b2b/belopp";
 import { nyttForslag } from "./actions";
 
-/** Ett nytt förslag: produkterna som väljs ur klubbens sortiment, rubriken och meddelandet; sedan länken och PDF:en. */
-export function NyttForslag({ klubb, sortiment, priser }: { klubb: { id: string; namn: string }; sortiment: SortimentRad[]; priser: boolean }) {
+/** Ett nytt förslag: produkterna som väljs ur klubbens sortiment, rubriken och meddelandet. Länken och svaren finns på förslagets sida. */
+export function NyttForslag({ bas, klubb, sortiment, priser }: { bas: string; klubb: { id: string; /** Förslagets rubrik från början, på klubbens språk. */ rubrik: string }; sortiment: SortimentRad[]; priser: boolean }) {
   const [val, setVal] = useState<Set<string>>(() => new Set());
   const [q, setQ] = useState("");
   const [oppna, setOppna] = useState<Record<string, boolean>>({});
   const grupper = perKollektion(sok(sortiment, q, (p) => [p.title, p.designName, p.sku]));
   // Den senaste kollektionen står öppen; en sökning visar allt som matchar.
   const arOppen = (id: string) => (q.trim() ? true : (oppna[id] ?? id === sortiment[0]?.designId));
-  const [rubrik, setRubrik] = useState(`Klubbkollektion till ${klubb.namn}`);
+  const [rubrik, setRubrik] = useState(klubb.rubrik);
   const [meddelande, setMeddelande] = useState("");
   const [visaPriser, setVisaPriser] = useState(priser);
-  const [svar, setSvar] = useState<{ url?: string; fel?: string } | null>(null);
-  const [kopierad, setKopierad] = useState(false);
+  const router = useRouter();
+  const [fel, setFel] = useState("");
   const [vantar, start] = useTransition();
   return (
     <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -95,27 +96,20 @@ export function NyttForslag({ klubb, sortiment, priser }: { klubb: { id: string;
           type="button"
           className="m-knapp m-bred"
           disabled={vantar || !val.size}
-          onClick={() => start(async () => setSvar(await nyttForslag({ clubId: klubb.id, rubrik, meddelande, produkter: [...val], visaPriser })))}
+          onClick={() =>
+            start(async () => {
+              const r = await nyttForslag({ clubId: klubb.id, rubrik, meddelande, produkter: [...val], visaPriser }).catch(() => ({ fel: "Det gick inte just nu. Försök igen." }));
+              if ("fel" in r) setFel(r.fel);
+              else router.push(`${bas}/${r.id}`);
+            })
+          }
         >
           {vantar ? "Skapar…" : "Skapa förslaget"}
         </button>
-        {svar?.fel ? (
+        {fel ? (
           <p role="alert" className="m-fel">
-            {svar.fel}
+            {fel}
           </p>
-        ) : null}
-        {svar?.url ? (
-          <div className="grid gap-2">
-            <p className="m-dam break-all">{svar.url}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="m-knapp-tyst m-liten" onClick={() => void navigator.clipboard.writeText(svar.url!).then(() => setKopierad(true))}>
-                {kopierad ? "Kopierad" : "Kopiera länken"}
-              </button>
-              <a href={svar.url} target="_blank" rel="noopener" className="m-knapp-tyst m-liten">
-                Öppna
-              </a>
-            </div>
-          </div>
         ) : null}
       </aside>
     </div>

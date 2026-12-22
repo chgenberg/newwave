@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     if (d && !t && (!design || !(await farSeDesign(req, design.id, club.id)))) return new Response("Hittades inte", { status: 404 });
     const spec: ScarfSpec = design
       ? await scarfSpecFor(design, club, (klubb.profil && (await ritklubb(club.id, klubb.profil))) || undefined, t ? variantFromQuery(q) : undefined, klubb.profil, garnUrAdress(q))
-      : { v: 1, kind: "halsduk", club, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, idea: scarfIdea(club), design: { id: "", name: "" } };
+      : { v: 1, kind: "halsduk", club, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, idea: scarfIdea(club), design: { id: "", name: "" }, ...(klubb.profil ? { profil: klubb.profil } : {}) };
     const jpg = await cachedImage(["halsduk", ...scarfKey(spec), club.logo, size], () => scarfPreview(spec, size));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });

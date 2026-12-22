@@ -3,6 +3,7 @@ import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel } from "@/components/newwave/mall/meny";
 import { insynFor, iPortalen } from "@/lib/b2b/insyn";
 import { antalPerLage } from "@/lib/b2b/order";
+import { olastaSvar } from "@/lib/forslag/svar";
 import { far } from "@/lib/konto/atkomst";
 import { inloggad } from "@/lib/konto/session";
 import { serForsaljning } from "@/lib/oversikt/portal";
@@ -18,11 +19,19 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
   const v = await iPortalen(BASE);
   const inne = (await inloggad())!;
   // Ordrar som skickats tillbaka för rättning står som ett antal i menyn.
-  const attRatta = (await antalPerLage(v.companyId, await insynFor(v))).nekad;
+  const insyn = await insynFor(v);
+  const attRatta = (await antalPerLage(v.companyId, insyn)).nekad;
+  // Kundernas svar på förslagen, tills någon har läst dem.
+  const svar = far(v, "salj") ? await olastaSvar(v.companyId, insyn) : 0;
   const meny: MenyDel[] = [
     { href: BASE, label: "Klubbar", icon: "shield" },
     { href: `${BASE}/ordrar`, label: "Ordrar", icon: "truck", antal: attRatta || undefined },
-    ...(far(v, "salj") ? [{ href: `${BASE}/forslag`, label: "Förslag", icon: "doc" }] : []),
+    ...(far(v, "salj")
+      ? [
+          { href: `${BASE}/forslag`, label: "Förslag", icon: "doc", antal: svar || undefined },
+          { href: `${BASE}/saljmaterial`, label: "Säljmaterial", icon: "image" },
+        ]
+      : []),
     ...(serForsaljning(v) ? [{ href: `${BASE}/forsaljning`, label: "Försäljning", icon: "chart" }] : []),
     { href: `${BASE}/material`, label: "Material", icon: "layers" },
   ];

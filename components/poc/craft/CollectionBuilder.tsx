@@ -90,7 +90,7 @@ export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; t
 export type PresetSeason = { id: string; label?: string; date?: string; hook?: string };
 /** Förval ur adressen (se docs/poc-flode.md, kontraktet mellan D och E). */
 /** `clubIds`: klubbarna som redan är valda, t.ex. efter att ett eget märke gjorts till en design för dem. */
-export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
+export type Preset = { templates?: string[]; designIds?: string[]; name?: string; skus?: string[]; /** Plaggens färger, per artikelnummer. */ colors?: Record<string, string>; clubIds?: string[]; sport?: string; county?: string; municipality?: string; season?: PresetSeason };
 
 /** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret och "1" när märket är godkänt som vektor. */
 type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?, Typ?, Land?, string?, string?];
@@ -503,7 +503,7 @@ export function CollectionBuilder({
     return own.length ? own : defaultSkus(products);
   });
   /** Plaggets färg per artikelnummer: "auto", "klubb" eller en färg. */
-  const [colors, setColors] = useState<Record<string, string>>({});
+  const [colors, setColors] = useState<Record<string, string>>(preset.colors ?? {});
   /** Tryckets plats per artikelnummer på New Waves plagg; saknas = mitt på bröstet. */
   const [zones, setZones] = useState<Record<string, PrintZoneOption["id"]>>({});
   /** Plagget vars färg och tryckyta visas i panelen (en ruta på mindre skärmar): det senast valda, eller det första. */

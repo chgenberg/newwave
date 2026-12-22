@@ -24,9 +24,9 @@ async function makeScene(clubProductId: string): Promise<{ ok: boolean; status: 
 
 /**
  * Produkten med sin mockup, och AI-bilden i miljö när den finns – annars knappen som skapar den. `garment`: AI-bilden av
- * plagget för sig, när den är gjord. `filer`: adressen till utkastets märkta filer, som bilderna öppnas från.
+ * plagget för sig, när den är gjord. `beskurna`: bilderna som går att få tillbaka hela. `filer`: adressen till utkastets märkta filer, som bilderna öppnas från.
  */
-export function SceneCard({ product, scene, garment, markning, ai, filer }: { product: { id: string; title: string; mockupUrl: string }; scene?: string; garment?: string; markning: Markning; ai: boolean; filer: string }) {
+export function SceneCard({ product, scene, garment, beskurna = [], markning, ai, filer }: { product: { id: string; title: string; mockupUrl: string }; scene?: string; garment?: string; beskurna?: ("miljo" | "plagg")[]; markning: Markning; ai: boolean; filer: string }) {
   const router = useRouter();
   const [url, setUrl] = useState(scene);
   const [plagg, setPlagg] = useState(garment);
@@ -110,7 +110,7 @@ export function SceneCard({ product, scene, garment, markning, ai, filer }: { pr
                     ·{" "}
                   </>
                 ) : null}
-                <Beskar bild={{ clubProductId: product.id, slag, url: bild!, alt: `${product.title}. ${AI_ETIKETT}` }} disabled={busy} /> ·{" "}
+                <Beskar bild={{ clubProductId: product.id, slag, url: bild!, alt: `${product.title}. ${AI_ETIKETT}`, beskuren: beskurna.includes(slag) }} disabled={busy} /> ·{" "}
                 <button type="button" disabled={busy} className="m-lank underline underline-offset-4" onClick={() => andra(slag, "bort")} data-ta-bort={slag}>
                   Ta bort
                 </button>

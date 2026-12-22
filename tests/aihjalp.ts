@@ -16,7 +16,7 @@ const filer: string[] = [];
 
 export async function tomMaterial() {
   await modelCosts();
-  await query("TRUNCATE design_events, designs, club_products, poc_content_drafts, poc_scene_photos, poc_garment_photos, poc_material_godkant, ai_markning, ai_anmalan CASCADE");
+  await query("TRUNCATE design_events, designs, club_products, poc_content_drafts, poc_scene_photos, poc_garment_photos, poc_ai_original, poc_material_godkant, ai_markning, ai_anmalan CASCADE");
 }
 export async function stadaFiler() {
   for (const f of filer.splice(0)) await deleteFile(f);

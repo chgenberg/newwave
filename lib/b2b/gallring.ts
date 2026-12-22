@@ -1,4 +1,4 @@
-import { query } from "@/lib/poc/db";
+import { query, tx } from "@/lib/poc/db";
 
 /**
  * Lagens namn och nummer i beställningarna är personuppgifter, ofta barns. De tas bort när tryckfilerna inte behövs
@@ -20,4 +20,28 @@ export async function gallraLagnamn(manader: number, bolag: string | null, torr 
   const rader = await query(`UPDATE b2b_order_lines l SET personlig = NULL ${URVAL} RETURNING l.id`, p);
   if (rader.length) console.info(`b2b/gallring: namn och nummer borttagna ur ${rader.length} orderrader (${manader} månader)`);
   return rader.length;
+}
+
+const HAR_ORD = "(r.kommentar <> '' OR EXISTS (SELECT 1 FROM jsonb_array_elements(r.varor) v WHERE coalesce(v->>'kommentar', '') <> ''))";
+
+/**
+ * Det kunden själv skrev i svaret på ett förslag (lib/forslag/svar.ts) tas bort efter samma tid. Att kunden gillade
+ * eller ville ändra står kvar. Nya kunder som inget förslag gäller längre tas bort med sitt märke. Ger antalet svar och kunder.
+ */
+export async function gallraForslag(manader: number, bolag: string | null, torr = false): Promise<number> {
+  const p = [manader, bolag];
+  const svar = `r.created_at < now() - make_interval(months => $1::int) AND ($2::text IS NULL OR r.company_id = $2) AND ${HAR_ORD}`;
+  const kunder = "k.created_at < now() - make_interval(months => $1::int) AND ($2::text IS NULL OR k.company_id = $2) AND NOT EXISTS (SELECT 1 FROM proposals f WHERE f.customer_id = k.id)";
+  if (torr) {
+    const [r] = await query<{ n: number }>(`SELECT ((SELECT count(*) FROM proposal_replies r WHERE ${svar}) + (SELECT count(*) FROM proposal_customers k WHERE ${kunder}))::int AS n`, p);
+    return r.n;
+  }
+  const a = await query(`UPDATE proposal_replies r SET kommentar = '', varor = (SELECT coalesce(jsonb_agg(v || '{"kommentar":""}'::jsonb), '[]'::jsonb) FROM jsonb_array_elements(r.varor) v) WHERE ${svar} RETURNING r.id`, p);
+  const b = await tx(async (db) => {
+    const bort = await query<{ id: string }>(`DELETE FROM proposal_customers k WHERE ${kunder} RETURNING k.id`, p, db);
+    if (bort.length) await query("DELETE FROM club_marks WHERE club_id = ANY($1)", [bort.map((x) => x.id)], db);
+    return bort;
+  });
+  if (a.length + b.length) console.info(`b2b/gallring: ${a.length} kundsvar och ${b.length} nya kunder (${manader} månader)`);
+  return a.length + b.length;
 }

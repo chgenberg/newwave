@@ -116,6 +116,38 @@ export async function laggMarke(clubId: string, bytes: Buffer, uppgivenTyp: stri
 }
 
 /**
+ * Märket för en ny kund i ett förslag (lib/forslag/nykund.ts), som inte finns i registret: samma omvandling och samma
+ * bekräftelse av rätten. Det blir registrets först när kunden läggs in där, och då granskas det som andra märken.
+ */
+export async function laggKundmarke(kundId: string, bytes: Buffer, uppgivenTyp: string, vem: { userId: string; ratt: boolean }): Promise<{ hash: string; farger: string[] } | { fel: string }> {
+  if (!vem.ratt) return { fel: RATT_KRAVS };
+  if (!bytes.length) return { fel: "Välj en fil med märket." };
+  if (bytes.length > MAX_MARKE) return { fel: "Märket är för stort (högst 10 MB)." };
+  const typ = typAv(bytes, uppgivenTyp);
+  let v: VektorMarke | null = null;
+  let problem: string | null = null;
+  try {
+    v = await markeTillVektor(bytes);
+  } catch (e) {
+    problem = e instanceof ConvertError ? e.message : "Filen går inte att läsa. Välj SVG, PDF, PNG eller JPG.";
+    if (!/^image\/(png|jpeg|webp)$/.test(typ)) return { fel: problem };
+  }
+  const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  await query(
+    `INSERT INTO club_marks (hash, club_id, original, original_type, svg, png, method, mismatch, colors, problem, rights_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11) ON CONFLICT (club_id, hash) DO UPDATE SET rights_by = EXCLUDED.rights_by, rights_at = now()`,
+    [hash, kundId, bytes, typ, v?.svg ?? null, v?.png ?? null, v?.metod ?? "", v?.avvikelse ?? null, JSON.stringify(v?.farger ?? []), problem, vem.userId],
+  );
+  return { hash, farger: v ? await fargerUr(v) : [] };
+}
+
+/** Originalet till kundens märke och vem som bekräftade rätten, när kunden läggs in i registret. */
+export async function kundmarket(kundId: string, hash: string): Promise<{ bytes: Buffer; typ: string; rattAv: string } | null> {
+  const [r] = await query<{ original: Buffer; original_type: string; rights_by: string }>("SELECT original, original_type, rights_by FROM club_marks WHERE club_id = $1 AND hash = $2", [kundId, hash]);
+  return r ? { bytes: r.original, typ: r.original_type, rattAv: r.rights_by } : null;
+}
+
+/**
  * Ett märke som laddades upp innan märkena sparades för sig (club_marks) finns bara på raden. Det sparas som bild innan
  * det nya tar dess plats: är klubben godkänd med det fortsätter det att gälla tills det nya godkänns, och går att få tillbaka.
  */

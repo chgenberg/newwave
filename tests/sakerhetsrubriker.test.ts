@@ -47,6 +47,7 @@ test("andra system når API:erna de har nyckel till, också med vanliga HTTP-kli
 const BARA_WEBBLASAREN: Record<string, string> = {
   "/api/v1/besok": "Räknar besökare; ett skript är ingen besökare.",
   "/api/v1/forslag/": "Kunden öppnar säljarens förslag i webbläsaren.",
+  "/api/v1/salj/": "Säljmaterialets bilder och filer hämtas av den som öppnat länken i webbläsaren.",
   "/api/mock-intersport": "Den låtsade butiken i demot.",
 };
 

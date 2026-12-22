@@ -189,11 +189,11 @@ export async function farSeAdress(req: Request, adress: string): Promise<boolean
 }
 
 /**
- * Klubbprodukterna som en sparad fil är en bild av: miljöbilden, plaggfotot och 3D-bilden. Samma fotografi kan höra
+ * Klubbprodukterna som en sparad fil är en bild av: miljöbilden, plaggfotot, originalet till en beskuren och 3D-bilden. Samma fotografi kan höra
  * till flera. Tomt för alla andra filer (halsduksagentens, loggor, demons), som inte hör till en klubbprodukt.
  */
 export async function filensProdukter(filId: string): Promise<Bildprodukt[]> {
-  const tabeller = await query<{ namn: string }>("SELECT t AS namn FROM unnest(ARRAY['poc_scene_photos', 'poc_garment_photos', 'nwg_trebilder']) t WHERE to_regclass(t) IS NOT NULL");
+  const tabeller = await query<{ namn: string }>("SELECT t AS namn FROM unnest(ARRAY['poc_scene_photos', 'poc_garment_photos', 'poc_ai_original', 'nwg_trebilder']) t WHERE to_regclass(t) IS NOT NULL");
   if (!tabeller.length) return [];
   return query<Bildprodukt>(
     `SELECT c.id, c.design_id AS "designId", c.club_id AS "clubId", c.status FROM club_products c

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { delatTexter } from "@/lib/delat/texter";
+import type { Sprak } from "@/lib/sprak";
 
 /** Kopierar texten och säger till att den är kopierad. */
-export function Kopiera({ text }: { text: string }) {
+export function Kopiera({ text, sprak = "sv" }: { text: string; sprak?: Sprak }) {
   const [klar, setKlar] = useState(false);
   return (
     <button
@@ -16,7 +18,7 @@ export function Kopiera({ text }: { text: string }) {
         })
       }
     >
-      {klar ? "Kopierad" : "Kopiera"}
+      {klar ? delatTexter(sprak).kopierad : delatTexter(sprak).kopiera}
     </button>
   );
 }

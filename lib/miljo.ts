@@ -15,6 +15,7 @@ const SIDOR = [
   "/logga-in",
   "/portal",
   "/forslag",
+  "/saljmaterial",
   "/material",
   "/producent",
   "/newwave/tre",
@@ -39,7 +40,7 @@ export function miljofel(env: Record<string, string | undefined> = process.env):
 }
 
 /** Crafts dashboard: klubbflödet och sidorna det leder till, och Crafts egna verktyg. Prov- och konceptsidorna är inte med. */
-const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "halsdukar", "produkter", "kanaler", "export", "ai", "historik"];
+const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "forslag", "saljmaterial", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "halsdukar", "produkter", "kanaler", "export", "ai", "historik"];
 
 /** API:er för demo, koncept, chattsupport, kameran, halsduksagenten, de äldre AI-tjänsterna och bevakningen. Allt annat API svarar som förut (och kräver inloggning). */
 const STANGDA_API = [
