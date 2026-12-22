@@ -9,7 +9,7 @@ import { aktivtBolag } from "@/lib/konto/bolag";
 import { requireRole } from "@/lib/poc/auth";
 import { type ContentDraft, listDrafts, MEDIA_FORMAT, isMediaKind } from "@/lib/poc/content";
 import { filmLage } from "@/lib/poc/film";
-import { godkannandenFor } from "@/lib/poc/material";
+import { aiAttGodkanna, godkannandenFor, utanAttVisas } from "@/lib/poc/material";
 import { type BasFormat, FORMAT_NAMN, GODKANN_FORMAT, type GodkannFormat, lasAiBildFormat } from "@/lib/poc/materialFormat";
 import { materialRutor } from "@/lib/poc/materialVy";
 import type { Stamplar } from "@/lib/poc/stampel";
@@ -58,7 +58,7 @@ export default async function Granska({ searchParams }: { searchParams: Promise<
     return ruta ? [{ id: draft.id, klubb: draft.clubName, ruta, ...textFor(visa, draft) }] : [];
   });
   // AI-innehåll godkänns bara när det visats. Resten går att godkänna för alla klubbar på en gång.
-  const utanAi = visa === "ai" ? 0 : visa === "texter" || visa === "nyhetsbrev" ? kvar.filter((x) => !x.draft.ai).length : kvar.length;
+  const utanAi = visa === "ai" ? 0 : kvar.filter(({ draft: d }) => utanAttVisas(visa, d, aiAttGodkanna(d, stamplar.get(d.id)!).filter((f) => !godkant.get(d.id)?.has(f)))).length;
 
   return (
     <div className="m-sida">

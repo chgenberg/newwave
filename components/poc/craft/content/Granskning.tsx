@@ -27,8 +27,9 @@ export function Granskning({ designId, visa, rader, kvar, forAlla, markning }: {
     startar(async () => {
       setFel("");
       const res = await fetch("/api/v1/craft/innehall/godkann", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ designId, ...kropp }) });
-      const svar = (await res.json().catch(() => null)) as { error?: string } | null;
+      const svar = (await res.json().catch(() => null)) as { godkanda?: number; error?: string } | null;
       if (!res.ok) return setFel(svar?.error ?? "Det gick inte att spara.");
+      if (!svar?.godkanda) setFel("Något har ändrats sedan sidan öppnades. Titta igen.");
       router.refresh();
     });
   const vaxla = (r: GranskningRad) => setBort((b) => new Set(b.has(nyckel(r)) ? [...b].filter((x) => x !== nyckel(r)) : [...b, nyckel(r)]));

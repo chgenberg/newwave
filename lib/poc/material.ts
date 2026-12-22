@@ -1,6 +1,6 @@
-import { type ContentDraft, listDrafts } from "./content";
+import { type ContentDraft, isMediaKind, listDrafts, MED_AI_FOTO } from "./content";
 import { query } from "./db";
-import { aiBildFormat, type GodkannFormat } from "./materialFormat";
+import { aiBildFormat, type BasFormat, type GodkannFormat, lasAiBildFormat } from "./materialFormat";
 import { aiStamplar, type Stamplar, stamplar } from "./stampel";
 
 export { delningslank, lasDelning } from "./delning";
@@ -124,4 +124,14 @@ export const aiAttGodkanna = (draft: ContentDraft, s: Stamplar): GodkannFormat[]
 export async function aiVantar(drafts: ContentDraft[]): Promise<Map<string, GodkannFormat[]>> {
   const { godkant, stamplar: s } = await godkannandenFor(drafts, await aiStamplar(drafts));
   return new Map(drafts.map((d) => [d.id, aiAttGodkanna(d, s.get(d.id)!).filter((f) => !godkant.get(d.id)?.has(f))]));
+}
+
+/**
+ * Går formatet att godkänna för en klubb utan att det visats? Inte texterna när AI skrivit om dem, och inte bilder
+ * eller film med en AI-bild som ingen godkänt. `vantar`: det av utkastets AI-innehåll som väntar.
+ */
+export function utanAttVisas(format: BasFormat, draft: Pick<ContentDraft, "ai">, vantar: GodkannFormat[]): boolean {
+  if (format === "texter" || format === "nyhetsbrev") return !draft.ai;
+  const slag = vantar.flatMap((f) => lasAiBildFormat(f)?.kind ?? []);
+  return format === "film" ? !slag.length : !(isMediaKind(format) && MED_AI_FOTO.includes(format) && slag.includes("miljo"));
 }

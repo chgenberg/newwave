@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { logga } from "@/lib/handelser/logg";
 import { behorigFran } from "@/lib/konto/atkomst";
-import { listDrafts, MED_AI_FOTO } from "@/lib/poc/content";
+import { listDrafts } from "@/lib/poc/content";
 import { filmLage } from "@/lib/poc/film";
-import { aiVantar, godkannFlera } from "@/lib/poc/material";
-import { type BasFormat, GODKANN_FORMAT, type GodkannFormat, isGodkannFormat, lasAiBildFormat } from "@/lib/poc/materialFormat";
+import { aiVantar, godkannFlera, utanAttVisas } from "@/lib/poc/material";
+import { type BasFormat, GODKANN_FORMAT, type GodkannFormat, isGodkannFormat } from "@/lib/poc/materialFormat";
 
 export const maxDuration = 120;
 
@@ -58,13 +58,10 @@ export async function POST(req: Request) {
   return Response.json({ godkanda, hoppade: bett - godkanda });
 }
 
-/** Utkasten där formatet går att godkänna utan att ha visats: inte AI-texter, inte med en AI-bild som ingen godkänt, och bara filmer som är gjorda. */
+/** Utkasten där formatet går att godkänna utan att ha visats (lib/poc/material.ts), och bara filmer som är gjorda. */
 async function valbaraFor(format: BasFormat, alla: Awaited<ReturnType<typeof listDrafts>>) {
-  if (format === "texter" || format === "nyhetsbrev") return alla.filter((d) => !d.ai);
-  const slag = format === "film" ? ["miljo", "plagg"] : (MED_AI_FOTO as readonly string[]).includes(format) ? ["miljo"] : [];
-  if (!slag.length) return alla;
   const vantar = await aiVantar(alla);
-  const drafts = alla.filter((d) => !vantar.get(d.id)?.some((f) => slag.includes(lasAiBildFormat(f)?.kind ?? "")));
+  const drafts = alla.filter((d) => utanAttVisas(format, d, vantar.get(d.id) ?? []));
   if (format !== "film") return drafts;
   const ut: typeof drafts = [];
   for (let i = 0; i < drafts.length; i += 50) {

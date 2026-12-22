@@ -113,7 +113,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const sent = designs.reduce((n, d) => n + d.sent, 0);
   // Statusfiltrets tal: för den valda designen, annars för alla.
   const tal = design ? { alla: design.drafts, skickat: design.sent } : { alla: total, skickat: sent };
-  const noEmail = designs.reduce((n, d) => n + d.noEmail, 0);
+  const noEmail = design ? design.noEmail : designs.reduce((n, d) => n + d.noEmail, 0);
   const statusHref = (s?: "utkast" | "skickat") => keep({ status: s, utkast: undefined });
 
   return (
