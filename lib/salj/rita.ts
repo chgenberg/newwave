@@ -308,12 +308,14 @@ const rad1 = (t: string | undefined, w: number, z: number, fet = false) => (t ? 
 function tabellBred(s: Extract<Innehall, { slag: "detaljer" | "priser" }>): Utkast[] {
   const t = saljTexter(s.sprak);
   const priser = s.slag === "priser";
-  const kol = priser ? [{ w: 516 }, { w: 200 }, { w: 180 }, { w: 240, just: "h" as const }] : [{ w: 356 }, { w: 150 }, { w: 170 }, { w: 130 }, { w: 330 }];
-  const huvud = priser ? [t.produkt, t.artikelnr, t.minstaAntal, t.pris] : [t.produkt, t.artikelnr, t.farg, t.storlekar, t.tryck];
+  // Tillvalet får en egen kolumn när någon av produkterna har det: bara de första har egna sidor.
+  const tillval = !priser && s.varor.some((v) => v.tillval);
+  const kol = priser ? [{ w: 516 }, { w: 200 }, { w: 180 }, { w: 240, just: "h" as const }] : tillval ? [{ w: 281 }, { w: 122 }, { w: 131 }, { w: 114 }, { w: 300 }, { w: 188 }] : [{ w: 356 }, { w: 150 }, { w: 170 }, { w: 130 }, { w: 330 }];
+  const huvud = priser ? [t.produkt, t.artikelnr, t.minstaAntal, t.pris] : [t.produkt, t.artikelnr, t.farg, t.storlekar, t.tryck, ...(tillval ? [t.tillval] : [])];
   const delar = delat(s.varor, 10);
   return delar.map((varor, nr) => {
     const topp_ = topp(s, [priser ? s.prisnot : "", delar.length > 1 ? `${nr + 1}/${delar.length}` : ""].filter(Boolean).join(" · "));
-    const rader = varor.map((v) => (priser ? [namnet(v, s.varor), v.artikelnr, t.st(v.minst), v.pris ?? "–"] : [namnet(v, s.varor), v.artikelnr, v.farg, v.storlekar, v.tryck]).map((c, i) => rad1(c ?? undefined, kol[i].w, 15, i === 0 || kol[i].just === "h")));
+    const rader = varor.map((v) => (priser ? [namnet(v, s.varor), v.artikelnr, t.st(v.minst), v.pris ?? "–"] : [namnet(v, s.varor), v.artikelnr, v.farg, v.storlekar, v.tryck, ...(tillval ? [v.tillval] : [])]).map((c, i) => rad1(c ?? undefined, kol[i].w, 15, i === 0 || kol[i].just === "h")));
     return { bakgrund: VIT, namn: s.rubrik, delar: [...topp_.delar, { t: "tabell", x: M, y: topp_.y, w: B.w - M * 2, h: 48 * (rader.length + 1), kolumner: kol, huvud, rader, radh: 48, storlek: 15, farg: SVART, dov: DOV, linje: LINJE }] };
   });
 }
