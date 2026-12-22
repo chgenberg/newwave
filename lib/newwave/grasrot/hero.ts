@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { toFile } from "openai";
 import sharp from "sharp";
+import { aiXmp } from "@/lib/ai/markning";
 import { IMAGE_MODEL, openai } from "@/lib/openai";
 import { grasrotClub } from "./clubs";
 import { heroMarks, marksFile, stampMarks } from "./heroMarks";
@@ -97,5 +98,5 @@ export async function generateHero(id: string): Promise<Buffer | null> {
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
   const [W, H] = HERO_SIZE;
-  return sharp(Buffer.from(b64, "base64")).resize(W, H, { fit: "cover", kernel: "lanczos3" }).sharpen({ sigma: 0.5 }).jpeg({ quality: 90, mozjpeg: true }).toBuffer();
+  return sharp(Buffer.from(b64, "base64")).resize(W, H, { fit: "cover", kernel: "lanczos3" }).sharpen({ sigma: 0.5 }).withXmp(aiXmp("ai")).jpeg({ quality: 90, mozjpeg: true }).toBuffer();
 }

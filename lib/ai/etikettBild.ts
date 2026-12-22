@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { EU_IKON, type EuIkon, ikonBredd, ikonFil } from "./ikoner";
 import type { Markning } from "./lage";
-import { type AiTyp, markeraAi } from "./markning";
+import { type AiTyp, aiXmp, markeraAi } from "./markning";
 
 /**
  * Den synliga AI-märkningen, inbränd i bilderna som laddas ner (leverantörssvaret 5.2.2, 5.2.5): EU:s ikon och
@@ -84,12 +84,18 @@ export const pa = (e: Etikett, x: number, y: number) => `<g transform="translate
  */
 export async function marktBild(bild: Buffer, m: Markning, typ: AiTyp = "ai", alltid = false): Promise<Buffer> {
   if (m.placering !== "i" && !alltid) return markeraAi(bild, typ);
-  const rak = await sharp(bild).rotate().toBuffer();
-  const { width: W = 0, height: H = 0 } = await sharp(rak).metadata();
+  const { width = 0, height = 0, format, orientation = 1 } = await sharp(bild).metadata();
+  // Rättvänd bild: med orientering 5–8 är bredden och höjden omkastade i filen.
+  const [W, H] = orientation >= 5 ? [height, width] : [width, height];
   if (!W || !H) return markeraAi(bild, typ);
   const h = Math.max(22, Math.round(Math.min(W, H) * 0.052));
   const e = await etikett(m, typ, h, W * 0.92);
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${Math.ceil(e.w)}" height="${Math.ceil(e.h)}">${e.svg}</svg>`)).png().toBuffer();
   const kant = Math.round(Math.min(W, H) * 0.028);
-  return markeraAi(await sharp(rak).composite([{ input: png, left: kant, top: Math.max(0, H - kant - Math.ceil(e.h)) }]).toFormat((await sharp(bild).metadata()).format === "png" ? "png" : "jpeg", { quality: 95 }).toBuffer(), typ);
+  // Allt i ett steg, så att bilden packas om en enda gång.
+  const ut = sharp(bild)
+    .rotate()
+    .composite([{ input: png, left: kant, top: Math.max(0, H - kant - Math.ceil(e.h)) }])
+    .withXmp(aiXmp(typ));
+  return format === "png" ? ut.png().toBuffer() : ut.jpeg({ quality: 92, chromaSubsampling: "4:4:4" }).toBuffer();
 }

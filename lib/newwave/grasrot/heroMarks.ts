@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { aiXmp } from "@/lib/ai/markning";
 import { type Quad, surface } from "@/lib/newwave/printSurface";
 import { type Flat, recolor } from "@/lib/newwave/vector/svg";
 import { emblemSet } from "./emblem";
@@ -182,6 +183,7 @@ export async function stampMarks(jpg: Buffer, id: string, products: GrasrotProdu
   if (front.length) await inFront(px, base, info.width, info.height, front);
   return sharp(Buffer.from(px.buffer, px.byteOffset, px.length), { raw: { width: info.width, height: info.height, channels: 4 } })
     .removeAlpha()
+    .withXmp(aiXmp("ai"))
     .jpeg({ quality: 90, mozjpeg: true })
     .toBuffer();
 }
