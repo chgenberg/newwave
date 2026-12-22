@@ -84,11 +84,13 @@ test("kunderna och förslagen: säljarens egna, företagets och personalens, ald
 
 test("mockuperna är bara ett förslag: inga klubbprodukter, inget i översikten och inget till New Wave", async () => {
   const fore = await oversikten();
+  const underlag = async () => ((await query("SELECT to_regclass('nwg_styles')::text AS t"))[0].t ? antal("nwg_styles") : 0);
+  const underlagFore = await underlag();
   const f = await forslag(await kund());
   assert.equal(f.varor!.length, SKUS().length);
   assert.deepEqual([await antal("club_products"), await antal("designs")], [0, 0]);
   assert.deepEqual(await oversikten(), fore);
-  assert.equal((await query("SELECT to_regclass('nwg_styles')::text AS t"))[0].t ? (await query("SELECT 1 FROM nwg_styles")).length : 0, 0);
+  assert.equal(await underlag(), underlagFore);
   await sattPris("craft", SKUS()[0], 187, 12);
   const pris = new Map((await forslagetsUnderlag(f, AV)).klubbar[0].varor.map((v) => [v.sku, v.pris]));
   assert.match(pris.get(SKUS()[0])!, /^187\skr$/, "priset ur prislistan");
