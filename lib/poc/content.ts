@@ -709,7 +709,7 @@ export function contentTexts(input: { club: string; sport: string; products: Dra
 
 /** Produktens namn i tysk löptext: New Waves blankplagg och halsduken med vardagsnamn, annars namnet som det står. */
 const VARDAGSNAMN_DE: [RegExp, string][] = [
-  [/halsduk/i, "Strickschal"],
+  [/halsduk|strickschal/i, "Strickschal"],
   [/full zip hoodie/i, "Zip-Hoodie"],
   [/hoodie/i, "Hoodie"],
   [/polo/i, "Poloshirt"],
@@ -718,6 +718,8 @@ const VARDAGSNAMN_DE: [RegExp, string][] = [
   [/t-shirt|\btee\b/i, "T-Shirt"],
 ];
 export const inTextDe = (title: string) => VARDAGSNAMN_DE.find(([re]) => re.test(title))?.[1] ?? title.replace(/^Craft\s+/i, "").trim();
+/** Produktens titel på tyska: "SV Beispielstadt Strickschal". Ett plagg utan vardagsnamn behåller sin titel. */
+const titelDe = (klubb: string, title: string) => (VARDAGSNAMN_DE.some(([re]) => re.test(title)) ? `${klubb} ${inTextDe(title)}` : title);
 const undDe = (items: string[]) => {
   const list = [...new Set(items)];
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} und ${list.at(-1)}`;
@@ -833,7 +835,7 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
         const sprak = sprakFor(club.land);
         const products: DraftProduct[] = [...list]
           .sort((a, b) => order(a.sku) - order(b.sku) || a.title.localeCompare(b.title, "sv"))
-          .map((p) => ({ id: p.id, sku: p.sku, title: p.title, name: sprak === "de" ? inTextDe(p.title) : inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: prisIValutan(p, club.land), mockupUrl: p.mockupUrl }));
+          .map((p) => ({ id: p.id, sku: p.sku, title: sprak === "de" ? titelDe(club.name, p.title) : p.title, name: sprak === "de" ? inTextDe(p.title) : inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: prisIValutan(p, club.land), mockupUrl: p.mockupUrl }));
         const shopUrl = `${opts.origin}${intersportPath(clubId)}`;
         const to = await clubEmails(club);
         const { texts, mail } = textsFor(sprak, { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });

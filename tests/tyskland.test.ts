@@ -4,11 +4,10 @@ import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
 import { publishedClubProduct } from "@/components/poc/shop/data";
-import { nwgBaser } from "@/lib/nwg/bas";
+import { intersportClub } from "@/lib/intersport";
 import { clubProductDrafts, godkandaUtkast } from "@/lib/poc/build";
 import { pocCatalog, SCARF_SKU } from "@/lib/poc/catalog";
-import { type ContentDraft, createDrafts, draftNewsletter, omskrivning } from "@/lib/poc/content";
-import { listDrafts } from "@/lib/poc/content";
+import { type ContentDraft, createDrafts, draftNewsletter, listDrafts, omskrivning } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { byggKlubbmejl } from "@/lib/poc/klubbmejl";
 import { MEJLTEXTER } from "@/lib/poc/klubbmejlTexter";
@@ -39,7 +38,7 @@ after(stang);
 const SKOLD = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240"><path d="M10 10H190V130C190 190 140 220 100 235C60 220 10 190 10 130Z" fill="#1B4F9C"/></svg>`);
 const JA = { userId: "elin", ratt: true };
 /** Svenska ord som inte får stå i något som går till en tysk klubb. "Klubb" i en adress räknas inte. */
-const SVENSKA = /\b(och|eller|ligger|bilagor|bilderna|Färdigt|Kopiera|klubbkollektion(en)?|Klubbshoppen|klubbshop(pen)?|Till|Vill ni|Trycks|varje|köp|butik|kr|SEK|plagget|Hälsningar|Hej)\b/;
+const SVENSKA = /\b(och|eller|ligger|bilagor|bilderna|Färdigt|Kopiera|klubbkollektion(en)?|Klubbshoppen|klubbshop(pen)?|[Hh]alsduk|Till|Vill ni|Trycks|varje|köp|butik|kr|SEK|plagget|Hälsningar|Hej)\b/;
 const utanAdresser = (s: string) => s.replace(/https?:\/\/\S+|\/intersport\/\S+|src="[^"]*"|href="[^"]*"/g, "");
 
 async function klubbMedProdukter(land: string, namn: string) {
@@ -57,6 +56,11 @@ const JULEN = { id: "jul", label: "Jul", hook: "Julklappen från klubben", line:
 test("en tysk klubb får texter, nyhetsbrev och mejl på tyska, med pris i euro", async (t) => {
   const { k, design, halsduk, tee } = await klubbMedProdukter("DE", "SV Beispielstadt");
   if (!halsduk || !tee) return t.skip("katalogen saknar halsduken eller plagget");
+  // Klubbshoppen som QR-koden, mejlet och nyhetsbrevet länkar till finns också för en tillagd klubb.
+  const shop = await intersportClub(k.id);
+  assert.deepEqual([shop?.name, shop?.color], ["SV Beispielstadt", "#1B4F9C"]);
+  assert.match(shop!.logo, new RegExp(k.id));
+  assert.equal(await intersportClub("de-finns-inte-000000"), null);
   // Utan europris visas inget pris alls: kronorna räknas inte om och skrivs inte ut.
   assert.deepEqual([(await publishedClubProduct(k.id, halsduk.id))!.pris, (await publishedClubProduct(k.id, halsduk.id))!.kop], ["", false]);
   await setClubProducts({ ids: [halsduk.id], bolag: "craft" }, { priceEur: 24.9 });
@@ -65,6 +69,7 @@ test("en tysk klubb får texter, nyhetsbrev och mejl på tyska, med pris i euro"
   await createDrafts(design.id, [k.id], { origin: "https://exempel.se", season: JULEN });
   const [d] = await listDrafts({ bolag: "craft", designId: design.id });
   assert.equal(d.products.find((p) => p.id === halsduk.id)!.name, "Strickschal");
+  assert.deepEqual(d.products.map((p) => p.title), ["SV Beispielstadt T-Shirt", "SV Beispielstadt Strickschal"]);
   assert.equal(d.products.find((p) => p.id === halsduk.id)!.priceSek, 24.9);
   assert.match(d.texts.newsletter.body, /Strickschal \(24,90 €\)/);
 
@@ -72,7 +77,8 @@ test("en tysk klubb får texter, nyhetsbrev och mejl på tyska, med pris i euro"
   assert.match(brev, /<html lang="de">/);
   assert.match(brev, /Vereinskollektion – neu im Vereinsshop/);
   assert.match(brev, />24,90 €</);
-  assert.doesNotMatch(utanAdresser(brev).replace(/<[^>]*(alt|title)="[^"]*"[^>]*>/g, "").replace(new RegExp([halsduk.title, tee.title].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g"), ""), SVENSKA);
+  assert.match(brev, />SV Beispielstadt Strickschal</);
+  assert.doesNotMatch(utanAdresser(brev), SVENSKA);
 
   // Bilderna hämtas inte i testet: produkterna får en tom bild ur minnet.
   const bild = await sharp({ create: { width: 40, height: 40, channels: 3, background: "#FFFFFF" } }).png().toBuffer();
