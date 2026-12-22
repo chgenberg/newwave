@@ -51,7 +51,7 @@ export function Bilder({ oga, klubb, bilder, format }: { oga: React.ReactNode; k
       </Sidhuvud>
       <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-4">
         {bilder.map((b) => (
-          <li key={b.run} className="m-kort grid content-start gap-3 p-3" data-bild={b.run}>
+          <li key={b.run} className="m-kort grid grid-cols-[minmax(0,1fr)] content-start gap-3 p-3" data-bild={b.run}>
             <button type="button" className="m-bild aspect-[4/5] cursor-zoom-in border-0 p-0" onClick={() => setStor(b)} aria-label={`Visa ${b.namn} större`}>
               <img src={`${bas}/${b.run}?w=480`} alt="" loading="lazy" />
             </button>
