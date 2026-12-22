@@ -21,7 +21,7 @@ export function Nycklar({ nycklar, adress }: { nycklar: Historiknyckel[]; adress
           ].map(([namn, varde]) => (
             <div key={namn}>
               <dt>{namn}</dt>
-              <dd className="font-[family-name:var(--m-mono)] text-[12.5px]">
+              <dd className="font-[family-name:var(--m-mono)] text-[11.5px]">
                 GET {new URL(adress).origin}
                 <wbr />
                 {new URL(adress).pathname}

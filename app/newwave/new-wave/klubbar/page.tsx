@@ -46,7 +46,7 @@ export default async function NwClubs() {
           {sorted.map((c) => (
             <li key={c.id} className={`m-rad grid-cols-[minmax(0,1fr)_auto] py-3 ${KOLUMNER}`}>
               <div className="flex min-w-0 items-center gap-3">
-                <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                <span className="m-bild grid-rows-1 h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
                   {c.logo ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.logo} alt="" />

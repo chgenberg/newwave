@@ -34,7 +34,7 @@ function Besked({ s }: { s: Svar }) {
 
 function RollSelect({ name = "roll", defaultValue, onChange, liten }: { name?: string; defaultValue?: Roll; onChange?: (roll: Roll) => void; liten?: boolean }) {
   return (
-    <select name={name} defaultValue={defaultValue ?? ""} required onChange={(e) => onChange?.(e.target.value as Roll)} aria-label="Roll" className={`m-in ${liten ? "min-h-9 px-3 text-[13.5px]" : ""}`}>
+    <select name={name} defaultValue={defaultValue ?? ""} required onChange={(e) => onChange?.(e.target.value as Roll)} aria-label="Roll" className={`m-in ${liten ? "min-h-9 pl-3 pr-9 text-[13.5px]" : ""}`}>
       {defaultValue ? null : (
         <option value="" disabled>
           Välj roll

@@ -384,7 +384,7 @@ function AgentPanel({ clubs, variant, onSave, onEdit }: { clubs: LabClub[]; vari
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {refs.map((r, i) => (
-          <span key={i} className="m-bild h-20 w-20 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+          <span key={i} className="m-bild grid-rows-1 h-20 w-20 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
             {/* eslint-disable-next-line @next/next/no-img-element -- uppladdad referens */}
             <img src={r} alt={`Referens ${i + 1}`} className="absolute inset-1.5 h-[calc(100%-12px)] w-[calc(100%-12px)] object-contain" />
             <button type="button" aria-label={`Ta bort referens ${i + 1}`} onClick={() => setRefs((x) => x.filter((_, j) => j !== i))} className="m-rund m-kryss absolute right-1 top-1 h-6 w-6 bg-[var(--m-surface)] [&_svg]:h-3 [&_svg]:w-3">

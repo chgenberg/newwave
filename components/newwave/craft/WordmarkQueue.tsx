@@ -68,7 +68,7 @@ export function WordmarkQueue({ onFocus }: { onFocus: (c: LabClub) => void }) {
           const shown = c.issues.filter((i) => i.level !== "info");
           return (
             <li key={c.id} className="m-rad grid-cols-[44px_minmax(0,1fr)] px-0 py-3 min-[760px]:grid-cols-[44px_minmax(0,1fr)_auto]">
-              <span className="m-bild h-11 w-11 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
+              <span className="m-bild grid-rows-1 h-11 w-11 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
                 {/* eslint-disable-next-line @next/next/no-img-element -- klubbens märke */}
                 {c.logo ? <img src={c.logo} alt="" loading="lazy" className="absolute inset-1 h-[calc(100%-8px)] w-[calc(100%-8px)] object-contain" /> : null}
               </span>

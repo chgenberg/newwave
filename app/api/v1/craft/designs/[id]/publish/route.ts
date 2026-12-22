@@ -82,11 +82,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const rows = drafts.length ? await upsertClubProducts(drafts.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
     const clubIds = [...new Set(rows.map((r) => r.clubId))];
     const vem = await vemFran(req);
+    // Det hävda stoppet först: publiceringen är följden av det, och historiken läses i den ordningen.
+    if (havda) await logga({ handelse: "stopp_havt", vem, companyId: bolag, designId: id, detalj: { antal: havda, motivering: parsed.data.havStopp?.motivering } });
     if (rows.length) await logga({ handelse: "publicerad", vem, companyId: bolag, designId: id, detalj: { produkter: rows.length, klubbar: clubIds.length, artiklar: [...new Set(rows.map((r) => r.sku))] } });
     // Personen som publicerar står för bildgranskarens besked om produkterna (AI-loggen, lib/ai/logg.ts).
     if (rows.length) await godkannAiLogg({ bolag, funktioner: ["granskning"], vem, design: id });
     if (stoppade.length) await logga({ handelse: "stoppad", vem, companyId: bolag, designId: id, detalj: { antal: stoppade.length, exempel: stoppade.slice(0, 200) } });
-    if (havda) await logga({ handelse: "stopp_havt", vem, companyId: bolag, designId: id, detalj: { antal: havda, motivering: parsed.data.havStopp?.motivering } });
     return Response.json({ design, published: rows.length, clubs: clubIds.length, clubIds, skus: [...new Set(rows.map((r) => r.sku))], stoppade: stoppade.slice(0, 200), stoppadeAntal: stoppade.length });
   } catch (e) {
     console.error("craft/designs/publish", id, e instanceof Error ? e.message : e);

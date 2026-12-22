@@ -41,11 +41,11 @@ function Job({ j, n }: { j: HubJob; n: number }) {
             <img src={fileUrl(j.key, j.preview)} alt={`Korrektur ${j.product}`} loading="lazy" />
           </a>
           <div className="mt-2 flex flex-wrap gap-2">
-            <span className="m-bild h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
+            <span className="m-bild grid-rows-1 h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
               <img src={j.mockup} alt={`${j.product} med trycket`} loading="lazy" />
             </span>
             {thumbs.map((f) => (
-              <a key={f.name} href={fileUrl(j.key, f.name)} target="_blank" rel="noreferrer" title={f.label} className="m-bild h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
+              <a key={f.name} href={fileUrl(j.key, f.name)} target="_blank" rel="noreferrer" title={f.label} className="m-bild grid-rows-1 h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
                 <img src={fileUrl(j.key, f.name)} alt={f.label} loading="lazy" />
               </a>
             ))}

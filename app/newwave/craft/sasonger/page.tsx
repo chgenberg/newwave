@@ -120,7 +120,7 @@ export default async function CraftSeasons() {
             const days = daysUntil(r.date, today);
             return (
               <li key={r.id} className="m-rad grid-cols-[minmax(0,1fr)] gap-x-5 gap-y-3 py-4 md:grid-cols-[72px_minmax(0,1fr)_auto]">
-                <span className="m-bild hidden aspect-square w-[72px] p-2 md:grid" aria-hidden>
+                <span className="m-bild hidden aspect-square w-[72px] grid-rows-1 p-2 md:grid" aria-hidden>
                   <img src={wordmarkUrl({ template: r.template, icon: true, ornament: true }, SAMPLE, "light", 480)} alt="" loading="lazy" />
                 </span>
                 <div className="min-w-0">

@@ -480,7 +480,7 @@ export function RangePicker({ products, markup, onChange, catalog = SHOP_CATALOG
                           onClick={() => toggle([p.id], !on)}
                           className={`relative block w-full overflow-hidden rounded-[var(--m-r-sm)] text-left transition-shadow ${on ? "shadow-[inset_0_0_0_2px_var(--m-accent)]" : "shadow-[inset_0_0_0_1px_var(--m-line)] hover:shadow-[inset_0_0_0_1px_var(--m-line-2)]"}`}
                         >
-                          <span className="m-bild aspect-square w-full p-1.5">
+                          <span className="m-bild aspect-square w-full grid-rows-1 p-1.5">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={p.photo} alt="" loading="lazy" />
                           </span>

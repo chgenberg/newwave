@@ -28,7 +28,7 @@ function Farger({ farger }: { farger: string[] }) {
 export function Marke({ k }: { k: Pick<RegKlubb, "id" | "source" | "harLogga" | "marke" | "namn"> }) {
   const url = loggaUrl(k);
   return (
-    <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+    <span className="m-bild grid-rows-1 h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
       {/* eslint-disable-next-line @next/next/no-img-element -- märkena kommer från registrets egen route */}
       {url ? <img src={url} alt="" loading="lazy" /> : <span className="text-[15px] font-extrabold">{k.namn.slice(0, 1)}</span>}
     </span>

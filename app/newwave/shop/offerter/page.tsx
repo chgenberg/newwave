@@ -55,7 +55,7 @@ export default async function Offerter({ searchParams }: { searchParams: Promise
                   <span className="m-dam hidden font-mono text-[12.5px] md:block">{q.id}</span>
                   <span className="flex min-w-0 items-center gap-3">
                     {q.lines[0]?.logo ? (
-                      <span className="m-bild hidden h-10 w-10 shrink-0 p-1 shadow-[inset_0_0_0_1px_var(--m-line)] sm:grid">
+                      <span className="m-bild hidden grid-rows-1 h-10 w-10 shrink-0 p-1 shadow-[inset_0_0_0_1px_var(--m-line)] sm:grid">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={q.lines[0].logo} alt="" />
                       </span>

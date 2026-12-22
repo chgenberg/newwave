@@ -64,7 +64,7 @@ export default async function NwOrdrar({ searchParams }: { searchParams: Promise
                 <li key={q.id} className={`m-rad grid-cols-[minmax(0,1fr)] gap-y-3 py-4 ${i === 0 ? "max-lg:border-t-0" : ""} ${KOLUMNER}`}>
                   <div className="flex min-w-0 items-center gap-3">
                     {q.lines[0]?.logo ? (
-                      <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                      <span className="m-bild grid-rows-1 h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={q.lines[0].logo} alt="" />
                       </span>
@@ -128,7 +128,7 @@ export default async function NwOrdrar({ searchParams }: { searchParams: Promise
                               {l.proofs?.length ? (
                                 <div className="mt-3 flex flex-wrap gap-2">
                                   {l.proofs.map((pr) => (
-                                    <a key={pr.image} href={pr.image} target="_blank" rel="noreferrer" title={pr.label} className="m-bild h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
+                                    <a key={pr.image} href={pr.image} target="_blank" rel="noreferrer" title={pr.label} className="m-bild grid-rows-1 h-16 w-16 p-1 shadow-[inset_0_0_0_1px_var(--m-line)]">
                                       {/* eslint-disable-next-line @next/next/no-img-element */}
                                       <img src={pr.image} alt={pr.label} />
                                     </a>

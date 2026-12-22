@@ -32,7 +32,7 @@ export default async function OffertDetalj({ params }: { params: Promise<{ id: s
         titel={
           <span className="flex items-center gap-4">
             {quote.lines[0]?.logo ? (
-              <span className="m-bild h-14 w-14 shrink-0 p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
+              <span className="m-bild grid-rows-1 h-14 w-14 shrink-0 p-2 shadow-[inset_0_0_0_1px_var(--m-line)]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={quote.lines[0].logo} alt="" />
               </span>

@@ -15,7 +15,7 @@ import type { Slag, Undantag } from "@/lib/register/undantag";
 export function UndantagRad({ slag, u }: { slag: Slag; u: Undantag }) {
   return (
     <div className="m-rad grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[44px_minmax(0,1fr)_auto]" data-undantag={u.id}>
-      <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
+      <span className="m-bild grid-rows-1 h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
         {/* eslint-disable-next-line @next/next/no-img-element -- klubbregistrets egna bilder */}
         {u.logga ? <img src={u.logga} alt="" loading="lazy" /> : <span className="text-[15px] font-extrabold">{u.namn.slice(0, 1)}</span>}
       </span>
