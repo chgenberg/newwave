@@ -29,10 +29,12 @@ export async function workspaceId() {
   }
 }
 
-type Opts = { shared?: boolean; perBolag?: boolean };
+/** `bolag`: läs eller skriv det bolagets filer, för arbete i bakgrunden där ingen är inloggad (exporten, raderingen). */
+type Opts = { shared?: boolean; perBolag?: boolean; bolag?: string };
 type Omfang = { bolag: string } | { ws: string } | null;
 
 async function omfang(opts: Opts): Promise<Omfang> {
+  if (opts.bolag && /^[a-z0-9-]{1,60}$/.test(opts.bolag)) return { bolag: opts.bolag };
   if (!opts.shared || opts.perBolag) {
     const bolag = await kontoBolag();
     if (bolag) return { bolag };

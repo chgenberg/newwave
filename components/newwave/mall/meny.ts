@@ -8,6 +8,14 @@ export const arGrupp = (d: MenyDel): d is MenyGrupp => "barn" in d;
 /** Alla val i menyn, grupperna utplattade. */
 export const allaVal = (meny: MenyDel[]): MenyVal[] => meny.flatMap((d) => (arGrupp(d) ? d.barn : [d]));
 
+/** Menyn med bara de val som `behall` släpper igenom; en grupp utan val försvinner. */
+export const sallaMeny = (meny: MenyDel[], behall: (v: MenyVal) => boolean): MenyDel[] =>
+  meny.flatMap((d): MenyDel[] => {
+    if (!arGrupp(d)) return behall(d) ? [d] : [];
+    const barn = d.barn.filter(behall);
+    return barn.length ? [{ ...d, barn }] : [];
+  });
+
 /**
  * Valet man står på: det vars adress är den längsta början på sidans adress. Översikten (`home`) gäller bara sig själv
  * och undersidorna i `overview` (t.ex. "godkann").

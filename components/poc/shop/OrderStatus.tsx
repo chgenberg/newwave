@@ -57,7 +57,7 @@ function stepTimes(o: OrderView): (string | undefined)[] {
   return [o.createdAt, REACHED[o.status] >= 1 ? confirmed : undefined, REACHED[o.status] >= 2 ? making : undefined, o.status === "skickad" ? shipped : undefined];
 }
 
-export function OrderStatusView({ order, clubName, home }: { order: OrderView; clubName: string; home: string }) {
+export function OrderStatusView({ order, clubName, home }: { order: OrderView; clubName: string; home: string | null }) {
   const o = order;
   const reached = REACHED[o.status];
   const times = stepTimes(o);
@@ -180,9 +180,11 @@ export function OrderStatusView({ order, clubName, home }: { order: OrderView; c
       </p>
 
       {where && (o.status !== "avbruten" || customerRemoved(o.customer)) ? <p className="mt-6 text-[14px] text-[#4A4740]">{where}</p> : null}
-      <Link href={home} className="mt-6 inline-flex h-12 items-center rounded-full bg-[var(--shop)] px-6 text-[15px] font-semibold text-[var(--shop-on)]">
-        Till klubbshoppen
-      </Link>
+      {home ? (
+        <Link href={home} className="mt-6 inline-flex h-12 items-center rounded-full bg-[var(--shop)] px-6 text-[15px] font-semibold text-[var(--shop-on)]">
+          Till klubbshoppen
+        </Link>
+      ) : null}
     </div>
   );
 }

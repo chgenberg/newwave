@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Konceptlank } from "@/components/koppling/Shoplank";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import type { ClubDetail, ClubItem } from "@/lib/newwave/clubRegistry";
 import { VECTOR_LABEL, vectorAsset, type VectorKind } from "@/lib/newwave/clubVector";
@@ -437,13 +438,13 @@ function Drawer({ club, onClose }: { club: ClubItem; onClose: () => void }) {
           <h2 className="m-rut-titel mt-5">{c.name}</h2>
           <p className="m-dam mt-1.5">{[c.municipality, c.county && `${c.county} län`, c.sport].filter(Boolean).join(" · ")}</p>
 
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Link href={`/newwave/klubbar/${c.id}`} className="m-knapp m-liten">
+          <div className="mt-5 flex flex-wrap gap-2 empty:hidden">
+            <Konceptlank flik={false} href={`/newwave/klubbar/${c.id}`} className="m-knapp m-liten">
               Wordmarks och förhandsvisning för klubben
-            </Link>
-            <Link href={`/newwave/klubbar/${c.id}/butik`} className="m-knapp-tyst m-liten">
+            </Konceptlank>
+            <Konceptlank flik={false} href={`/newwave/klubbar/${c.id}/butik`} className="m-knapp-tyst m-liten">
               Klubbens butik
-            </Link>
+            </Konceptlank>
           </div>
 
           {d?.url && (

@@ -1,0 +1,167 @@
+openapi: 3.1.0
+info:
+  title: Next Wave för webbshoppar
+  version: 1.0.0
+  description: |
+    En webbshop hämtar sin kanals godkända klubbprodukter, svarar med vad som hände med dem och skickar sina ordrar.
+
+    - Nyckeln kommer från sidan Kanaler och skickas i `x-api-key` (eller `Authorization: Bearer`). Den gäller bara den egna kanalen.
+    - Hämta hellre ofta och litet än sällan och stort: en gång i timmen räcker. Tider är ISO 8601 i UTC, priser kronor inklusive moms.
+    - Bildernas adresser går att hämta utan nyckel och ändras en gång i månaden. Spara bilden i den egna shoppen.
+    - Produkterna tillverkas efter beställning och har inget lagersaldo.
+servers:
+  - url: /
+security:
+  - nyckel: []
+paths:
+  /api/v1/kanal/produkter:
+    get:
+      summary: Kanalens produkter
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per, in: query, schema: { type: integer, minimum: 1, maximum: 250, default: 100 } }
+        - { name: clubId, in: query, description: Bara en klubb, schema: { type: string } }
+        - { name: format, in: query, description: "`csv` ger alla produkter i Shopifys importformat", schema: { type: string, enum: [csv] } }
+      responses:
+        "200":
+          description: En sida av produkterna
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  channel: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                  page: { type: integer }
+                  per: { type: integer }
+                  pages: { type: integer }
+                  total: { type: integer }
+                  products: { type: array, items: { $ref: "#/components/schemas/Produkt" } }
+                  removed: { type: array, description: Produkter som ska tas bort ur shoppen, items: { type: string } }
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Nyckel" }
+  /api/v1/kanal/status:
+    post:
+      summary: Vad som hände med produkterna i shoppen
+      description: Visas per kanal och produkt. Ett fel står kvar tills produkten har publicerats eller felet är rättat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [products]
+              properties:
+                products:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { type: string, description: Produktens id i flödet }
+                      status: { type: string, enum: [published, unpublished, error] }
+                      message: { type: string, maxLength: 2000 }
+                      externalId: { type: string, maxLength: 200 }
+                      url: { type: string, format: uri, maxLength: 500 }
+      responses:
+        "200": { description: Sparat }
+        "400": { description: Kroppen går inte att läsa }
+        "401": { $ref: "#/components/responses/Nyckel" }
+  /api/v1/orders:
+    post:
+      summary: En ny order
+      description: |
+        Priset räknas av plattformen. `externalRef` är butikens eget ordernummer: samma nummer och samma innehåll igen ger den order som redan finns (200).
+        Samma nummer med ett annat innehåll ger 409, också när bara namnet eller numret på en halsduk skiljer. Då är ingenting ändrat: avbryt ordern och lägg en ny med ett nytt ordernummer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clubId, customer, lines]
+              properties:
+                clubId: { type: string }
+                externalRef: { type: string, maxLength: 100 }
+                customer:
+                  type: object
+                  required: [name, email]
+                  properties: { name: { type: string }, email: { type: string, format: email }, phone: { type: string }, address: { type: string } }
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [clubProductId, qty]
+                    properties:
+                      clubProductId: { type: string, description: Produktens id i flödet }
+                      size: { type: string }
+                      qty: { type: integer, minimum: 1, maximum: 100 }
+                      personlig: { type: object, description: Namnet och numret på en halsduk, properties: { namn: { type: string }, nummer: { type: string } } }
+      responses:
+        "201": { description: "Ordern är mottagen: `order` och `statusUrl`, kundens statussida" }
+        "200": { description: Samma order fanns redan }
+        "400": { description: "`issues` säger vad som är fel" }
+        "401": { $ref: "#/components/responses/Nyckel" }
+        "409": { description: "Ordernumret finns redan med ett annat innehåll. `issues` säger vilken rad" }
+    get:
+      summary: Butikens egna ordrar
+      parameters:
+        - { name: clubId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Ordrarna som butiken själv har lagt }
+        "401": { $ref: "#/components/responses/Nyckel" }
+  /api/v1/orders/{id}/cancel:
+    post:
+      summary: Avbryt en order som inte börjat tillverkas
+      parameters:
+        - { name: id, in: path, required: true, description: Orderns id eller nummer, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, maxLength: 300 } } }
+      responses:
+        "200": { description: Ordern är avbruten }
+        "401": { $ref: "#/components/responses/Nyckel" }
+        "404": { description: Ordern finns inte hos butiken }
+        "409": { description: Ordern har börjat tillverkas }
+  /api/v1/halsduk/personlig:
+    get:
+      summary: Förhandsbilden av en halsduk med namn och nummer
+      parameters:
+        - { name: cp, in: query, required: true, description: Produktens id i flödet, schema: { type: string } }
+        - { name: namn, in: query, required: true, schema: { type: string } }
+        - { name: nummer, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Bilden, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "400": { description: "Namnet går inte att sticka: `error` säger varför" }
+        "404": { description: Produkten finns inte i kanalen }
+        "429": { description: Vänta så länge som `Retry-After` säger }
+components:
+  securitySchemes:
+    nyckel: { type: apiKey, in: header, name: x-api-key }
+  responses:
+    Nyckel: { description: Fel eller saknad nyckel }
+  schemas:
+    Produkt:
+      type: object
+      properties:
+        id: { type: string }
+        sku: { type: string }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [active, draft], description: "`draft` går inte att sälja än, `problems` säger varför" }
+        problems: { type: array, items: { type: string } }
+        type: { type: string }
+        club: { type: object, properties: { id: { type: string }, name: { type: string }, shopUrl: { type: [string, "null"] } } }
+        collection: { type: object, properties: { id: { type: string }, name: { type: string }, version: { type: integer } } }
+        color: { type: [object, "null"], properties: { name: { type: string }, hex: { type: string } } }
+        price: { type: [object, "null"], properties: { amount: { type: number }, currency: { type: string, const: SEK }, includesVat: { type: boolean, const: true } } }
+        variants: { type: array, items: { type: object, properties: { sku: { type: string }, size: { type: [string, "null"] }, barcode: { type: [string, "null"] } } } }
+        images: { type: array, items: { type: string, format: uri } }
+        personalizable: { type: boolean }
+        updatedAt: { type: string, format: date-time }

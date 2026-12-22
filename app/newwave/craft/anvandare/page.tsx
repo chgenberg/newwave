@@ -1,5 +1,6 @@
 import { Radera } from "@/components/newwave/Radera";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { entraFinns } from "@/lib/konto/entra";
 import { klubbarMedSortiment } from "@/lib/b2b/order";
@@ -44,6 +45,13 @@ const HANDELSE: Record<string, string> = {
   "bolagets-publicering": "ändrade vart bolaget publicerar",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
+  kanal_ny: "lade till en försäljningskanal",
+  kanal_andrad: "ändrade en försäljningskanal",
+  kanal_borttagen: "tog bort en försäljningskanal",
+  kanal_nyckel: "gjorde en ny nyckel till en försäljningskanal",
+  nwg_tillval: "ändrade vad som skickas till New Wave",
+  export: "startade en export",
+  radering: "raderade material",
 };
 
 const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px] lg:grid-cols-[minmax(0,1fr)_380px_120px_36px]";
@@ -174,12 +182,16 @@ export default async function Anvandare() {
         <Markning text={ai.markning.text} ikon={ai.markning.ikon} placering={ai.markning.placering} />
       </Kort>
 
-      <Kort rubrik="Radering">
-        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 sm:max-w-[420px]">
-          <Radera omfang={{ typ: "allt" }} etikett="Radera allt material i bolaget" />
+      <Kort rubrik="Export och radering">
+        <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 min-[760px]:grid-cols-2 min-[760px]:items-start">
+          <Link className="m-knapp-tyst m-bred" href="/newwave/craft/export">
+            Exportera allt
+          </Link>
           <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
             Ladda ner händelseloggen
           </a>
+          <Radera omfang={{ typ: "material" }} etikett="Radera allt material" />
+          <Radera omfang={{ typ: "allt" }} etikett="Radera allt i bolaget" bekrafta={inne.company.name} />
         </div>
       </Kort>
 

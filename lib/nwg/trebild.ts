@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Browser } from "playwright-core";
 import sharp from "sharp";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
+import { bildSignatur } from "@/lib/koppling/bildatkomst";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type DraftProduct, koUtkast } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
@@ -201,7 +202,7 @@ async function taBild(id: string): Promise<Buffer> {
       const u = r.request().url();
       return u.startsWith(origin) && !u.includes("/api/v1/besok") ? r.continue() : r.abort();
     });
-    const svar = await sida.goto(`${origin}/newwave/tre/${encodeURIComponent(id)}`, { waitUntil: "domcontentloaded", timeout: TIDSGRANS_MS });
+    const svar = await sida.goto(`${origin}/newwave/tre/${encodeURIComponent(id)}?n=${encodeURIComponent(bildSignatur(id, 1 / 24))}`, { waitUntil: "domcontentloaded", timeout: TIDSGRANS_MS });
     if (!svar || svar.status() !== 200) throw new Error(`sidan svarade ${svar?.status() ?? "inte"}`);
     const webgl = await sida.evaluate(() => {
       const c = document.createElement("canvas");

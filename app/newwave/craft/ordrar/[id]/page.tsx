@@ -4,14 +4,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Crest, fmtKr } from "@/components/newwave/craft/parts";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
+import { FilerIgen } from "@/components/koppling/FilerIgen";
 import { OrderActions } from "@/components/poc/craft/OrderActions";
 import { AutoRefresh } from "@/components/poc/craft/OrderControls";
 import { ACTOR_NAME, fmtWhen, HubPill, hubLine, JobPill, OrderPill, PRODUCER_NAME } from "@/components/poc/craft/orderParts";
+import { Shoplank } from "@/components/koppling/Shoplank";
+import { kanal } from "@/lib/koppling/kanaler";
 import { requireRole } from "@/lib/poc/auth";
 import { pocClub } from "@/lib/poc/build";
 import { hubConfig } from "@/lib/poc/hub/config";
 import { MAX_ATTEMPTS, outboxForOrder } from "@/lib/poc/hub/outbox";
 import type { OutboxItem } from "@/lib/poc/hub/types";
+import { trasigaFiler } from "@/lib/poc/orders";
 import { customerRemoved } from "@/lib/poc/privacy";
 import { getOrderView } from "@/lib/poc/store";
 
@@ -31,9 +35,11 @@ const UPPGIFTER = "m-uppgifter [&>div:first-child]:border-t-0";
 export default async function CraftOrder({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireRole("craft", `/newwave/craft/ordrar/${id}`);
-  const order = await getOrderView(decodeURIComponent(id), await aktivtBolag(`/newwave/craft/ordrar/${id}`)).catch(() => null);
+  const bolag = await aktivtBolag(`/newwave/craft/ordrar/${id}`);
+  const order = await getOrderView(decodeURIComponent(id), bolag).catch(() => null);
   if (!order) notFound();
-  const [club, hubItems] = await Promise.all([pocClub(order.clubId).catch(() => null), outboxForOrder(order.id).catch((): OutboxItem[] => [])]);
+  const [club, hubItems, kanalen] = await Promise.all([pocClub(order.clubId).catch(() => null), outboxForOrder(order.id).catch((): OutboxItem[] => []), order.channel === "intersport" ? null : kanal(order.channel, bolag).catch(() => null)]);
+  const trasiga = await trasigaFiler(order.jobs.map((j) => j.id)).catch(() => []);
   const hub = hubConfig();
   const submit = hubItems.find((i) => i.kind === "order.submit");
   const removed = customerRemoved(order.customer) ? order.customer : null;
@@ -68,7 +74,7 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
         "Väntar på bekräftelse"
       ),
     },
-    { label: "Kanal", value: `${order.channel === "intersport" ? "Intersport" : order.channel}${order.externalRef ? ` · ${order.externalRef}` : ""}` },
+    { label: "Kanal", value: `${order.channel === "intersport" ? "Intersport" : (kanalen?.namn ?? order.channel)}${order.externalRef ? ` · ${order.externalRef}` : ""}` },
     { label: "Lagd", value: fmtWhen(order.createdAt) },
     {
       label: "Klubb",
@@ -78,9 +84,9 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
             <Crest name={clubName} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={24} />
             <span className="truncate font-semibold">{clubName}</span>
           </span>
-          <a href={`/intersport/${order.clubId}`} target="_blank" rel="noreferrer" className="m-lank justify-self-start text-[13px] underline underline-offset-4">
+          <Shoplank clubId={order.clubId} className="m-lank justify-self-start text-[13px] underline underline-offset-4">
             Klubbens shop ↗
-          </a>
+          </Shoplank>
         </span>
       ),
     },
@@ -107,6 +113,8 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
           <span className="font-semibold">Avbruten.</span> {order.cancelReason ? `Orsak: ${order.cancelReason}` : "Ingen orsak angavs."}
         </p>
       ) : null}
+
+      {trasiga.length ? <FilerIgen orderId={order.id} fel={trasiga.map((t) => t.text)} /> : null}
 
       <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)]">
         <div className="grid min-w-0 gap-[14px]">

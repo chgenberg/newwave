@@ -5,9 +5,13 @@ import { type Tone, when } from "@/components/poc/craft/integration/parts";
 import { nwgBaser, nwgEjKlara } from "@/lib/nwg/bas";
 import { nwgLage } from "@/lib/nwg/config";
 import { granskarenPa } from "@/lib/nwg/granska";
+import { pausTill } from "@/lib/nwg/paus";
 import { sortiment } from "@/lib/nwg/sortiment";
 import { type NwgStil, stilar, stilLage, type StilLage } from "@/lib/nwg/stil";
 import { listClubProducts } from "@/lib/poc/store";
+import { Tillval } from "@/components/koppling/Tillval";
+import { har, inloggad } from "@/lib/konto/session";
+import { tillval } from "@/lib/koppling/tillval";
 import { MerchKnapp } from "./MerchKnapp";
 import { NwgAtgarder } from "./NwgAtgarder";
 import { nwgStatus, type NwgSummor } from "./summor";
@@ -51,6 +55,8 @@ export async function MerchPanel({ design }: { design?: string }) {
   const bolag = await aktivtBolag();
   const lage = nwgLage();
   const tillatet = { kontrollerar: lage.kontrollerar, skickar: lage.skickar };
+  const [inne, val, vantar] = await Promise.all([inloggad(), tillval(bolag).catch(() => ({ extrafalt: false })), pausTill("api")]);
+  const admin = !inne || har(inne, "anvandare");
   const s = sortiment();
   const baser = nwgBaser();
   const ejKlara = nwgEjKlara();
@@ -75,6 +81,7 @@ export async function MerchPanel({ design }: { design?: string }) {
           <Marke tone={lage.redo ? "grön" : "röd"}>{lage.redo ? "Klar" : "Inställningar saknas"}</Marke>
           <Marke tone={lage.skickar ? "blå" : "grå"}>{lage.skickar ? "Uppladdning på" : lage.kontrollerar ? "Bara kontroll hos New Wave" : "Bara hämtning"}</Marke>
           <Marke tone={granskarenPa() ? "grön" : "grå"}>{granskarenPa() ? "Bildgranskning på" : "Bildgranskning av"}</Marke>
+          {vantar ? <Marke tone="gul">New Wave har bett oss vänta till {vantar}</Marke> : null}
         </div>
         {lage.problem.length ? (
           <ul className="grid gap-1.5 px-6 pb-4">
@@ -89,7 +96,16 @@ export async function MerchPanel({ design }: { design?: string }) {
           <MerchKnapp vad="synka" disabled={!lage.redo} ghost={Boolean(s)} />
           <MerchKnapp vad="forbered" disabled={!baser.length || !tal?.vantar} />
           {(tal?.uppladdade ?? 0) + (tal?.andrade ?? 0) + (tal?.avstangda ?? 0) > 0 ? <MerchKnapp vad="stamAv" disabled={!lage.redo} ghost /> : null}
+          <Link href="/newwave/craft/kanaler" className="m-knapp-tyst">
+            Kanaler
+          </Link>
         </div>
+        {admin ? (
+          <div className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto]">
+            <span>Skicka designens version och tryckets färger (hex och PMS)</span>
+            <Tillval pa={val.extrafalt} />
+          </div>
+        ) : null}
       </Kort>
 
       <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
@@ -127,6 +143,17 @@ export async function MerchPanel({ design }: { design?: string }) {
                     <p className="m-dam truncate text-[12.5px]">
                       {x.matt ? `${x.matt.yta} · ${cm(x.matt.breddCm)} × ${cm(x.matt.hojdCm)} cm · ${x.matt.farg} · ${x.matt.vektor ? "vektor" : "bild"}${x.matt.marke ? ` · ${x.matt.marke}` : ""} · ${x.matt.granskad}` : x.produktnummer}
                     </p>
+                    {x.matt?.farger?.length ? (
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]" data-tryckfarger>
+                        {x.matt.farger.map((f) => (
+                          <span key={f.hex} className="inline-flex items-center gap-1.5">
+                            <i className="h-3 w-3 rounded-full outline outline-1 outline-[var(--m-line-2)]" style={{ background: f.hex }} aria-hidden />
+                            {f.hex} · {f.pms}
+                          </span>
+                        ))}
+                        {x.matt.version ? <span className="m-dam">version {x.matt.version}</span> : null}
+                      </p>
+                    ) : null}
                     <p className="mt-0.5 truncate font-[family-name:var(--m-mono)] text-[11.5px] text-[var(--m-muted)]">
                       PUT /styles/{x.referens}/{x.produktnummer}
                       {x.styleId ? ` · styleId ${x.styleId}` : ""}
@@ -137,6 +164,11 @@ export async function MerchPanel({ design }: { design?: string }) {
                       </p>
                     ))}
                     {x.nwFel ? <p className="m-fel mt-1 text-[12.5px]">New Wave: {x.nwFel}</p> : null}
+                    {x.hosNw?.skiljer ? (
+                      <p className="m-fel mt-1 text-[12.5px]">
+                        {x.hosNw.aktiv ? "Påslagen hos New Wave, avstängd här" : "Syns inte hos New Wave, påslagen här"} ({when(x.hosNw.at)})
+                      </p>
+                    ) : null}
                   </div>
                   <div className="col-span-2 flex flex-col gap-2 sm:col-span-1 sm:items-end">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] sm:justify-end">

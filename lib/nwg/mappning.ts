@@ -65,6 +65,8 @@ export const REFERENS = /^[A-Za-z0-9._]+(?:-[A-Za-z0-9._]+)*$/;
 
 export type StilIn = {
   butik: string;
+  /** Butikens namn hos New Wave, när en egen kanal har ett (lib/koppling/kanaler.ts). Annars `NWG_BUTIKSNAMN`. */
+  butiksnamn?: string | null;
   klubb: { id: string; namn: string; idrott: string };
   /**
    * Klubbens id:n i New Waves produktträd som de sparades vid första uppladdningen (tabellen `nwg_lag`). Finns de
@@ -93,7 +95,7 @@ export function stilData(i: StilIn) {
     source: NWG_KALLA,
     shop: {
       shopId: i.butik,
-      shopName: NWG_BUTIKSNAMN,
+      shopName: i.butiksnamn || NWG_BUTIKSNAMN,
       leagueId: liga.id,
       leagueName: liga.namn,
       teamId: i.lag?.teamId ?? nwgId(i.klubb.id),

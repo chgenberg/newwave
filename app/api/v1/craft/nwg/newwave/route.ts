@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   // Har bolaget stängt av New Wave går det bara att stänga av det som redan ligger där, och att avbryta.
   if (vad && vad !== "av" && vad !== "avbryt" && !(await kanalPa(bolag, "newwave"))) return Response.json({ error: KANAL_AV.newwave }, { status: 403 });
   try {
-    const begart = vad === "avbryt" ? { begarda: await avbrytBegarda({ designIds, ids, bolag }) } : vad ? await begar({ designIds, ids, bolag }, vad) : null;
+    const begart = vad === "avbryt" ? { begarda: await avbrytBegarda({ designIds, ids, bolag }) } : vad ? await begar({ designIds, ids, bolag, vem: (await vemFran(req)).namn }, vad) : null;
     // Händelseloggen: vem som begärde vad hos New Wave, per design eller produkt (leverantörssvaret 5.5.2, 5.6).
     if (vad && begart?.begarda) {
       const vem = await vemFran(req);

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CartLink } from "@/components/newwave/clubshop/ShopParts";
 import { ShopBeacon } from "@/components/newwave/clubshop/track";
 import { intersportClub, intersportPath } from "@/lib/intersport";
+import { nwgMiljo } from "@/lib/miljo";
 import { shopVars } from "@/lib/newwave/theme";
 
 type Props = { params: Promise<{ clubId: string }>; children: React.ReactNode };
@@ -12,6 +13,7 @@ const INTERSPORT = shopVars({ primary: "#164194", accent: "#E30613", background:
 
 export async function generateMetadata({ params }: { params: Promise<{ clubId: string }> }): Promise<Metadata> {
   const club = await intersportClub((await params).clubId);
+  if (nwgMiljo()) return { title: club?.name ?? "Order" };
   return { title: club ? `${club.name} klubbshop · Intersport` : "Intersport" };
 }
 
@@ -20,6 +22,14 @@ export default async function IntersportLayout({ params, children }: Props) {
   const { clubId } = await params;
   const club = await intersportClub(clubId);
   if (!club) notFound();
+  // I New Waves miljö finns bara kundens orderstatus (lib/miljo.ts): ingen butik, ingen kassa och inget demobesked.
+  if (nwgMiljo())
+    return (
+      <div style={INTERSPORT} className="flex min-h-screen flex-col bg-white text-[#1D1D1F]">
+        <header className="border-b border-[#E5E5EA] px-4 py-5 text-center text-[15px] font-semibold">{club.name}</header>
+        <main className="flex-1 pb-16">{children}</main>
+      </div>
+    );
   const home = intersportPath(clubId);
   return (
     <div style={INTERSPORT} className="flex min-h-screen flex-col bg-white text-[#1D1D1F]">

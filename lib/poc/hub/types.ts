@@ -40,7 +40,8 @@ export type HubOrderLine = {
 export type HubOrder = {
   /** Vårt ordernummer ("IS-100001"); också nyckeln (Idempotency-Key) som gör att ett nytt försök aldrig blir två ordrar. */
   orderNumber: string;
-  channel: "intersport";
+  /** "intersport", eller id:t på försäljningskanalen som ordern kom genom. */
+  channel: string;
   /** Butikens eget ordernummer, när butiken skickat ett. */
   externalRef?: string;
   createdAt: string;

@@ -1,12 +1,15 @@
 import { antalPerLage } from "@/lib/b2b/order";
+import { ShopadressGivare } from "@/components/koppling/Shoplank";
 import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
-import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
+import { type MenyDel, type MenyVal, sallaMeny } from "@/components/newwave/mall/meny";
 import { KANAL_AV, type Kanal, kanalerPa } from "@/lib/bolag/publicering";
 import { CRAFT } from "@/lib/konto/bolag";
 import { redirect } from "next/navigation";
 import { arKlubbsparr } from "@/lib/konto/roller";
 import { har, inloggad, OVERSIKT, personal, PORTAL } from "@/lib/konto/session";
+import { shopadresser } from "@/lib/koppling/shoplank";
+import { iNwgMiljo, nwgMiljo } from "@/lib/miljo";
 import { craftOverview } from "@/lib/newwave/craft";
 import { demoKollektionUrl } from "@/lib/poc/demolage";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
@@ -28,12 +31,15 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const craft = !inne?.company || inne.company.id === "craft";
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
   const admin = har(inne, "anvandare");
+  const shoppar = await shopadresser(inne?.company?.id ?? CRAFT);
+  // New Waves miljö har inte alla sidor (lib/miljo.ts): menyn visar bara dem som finns.
+  const synlig = (meny: MenyDel[]) => (nwgMiljo() ? sallaMeny(meny, (m) => iNwgMiljo(m.href) === "ja") : meny);
   // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
   const publicera = !inne || har(inne, "publicera");
   const redigera = !inne || har(inne, "design");
   const pa = await kanalerPa(inne?.company?.id ?? CRAFT).catch(() => null);
   const hinder = (k: Kanal) => (!publicera ? (k === "mejl" ? "En granskare eller administratör skickar mejlen." : "En granskare eller administratör publicerar.") : pa && !pa[k] ? KANAL_AV[k] : null);
-  const innehall = <BehorighetGivare far={{ redigera, publicera, godkanna: !inne || har(inne, "godkanna"), hinder: { shoppar: hinder("shoppar"), newwave: hinder("newwave"), mejl: hinder("mejl") } }}>{children}</BehorighetGivare>;
+  const innehall = <BehorighetGivare far={{ redigera, publicera, godkanna: !inne || har(inne, "godkanna"), hinder: { shoppar: hinder("shoppar"), newwave: hinder("newwave"), mejl: hinder("mejl") } }}><ShopadressGivare adress={shoppar}>{children}</ShopadressGivare></BehorighetGivare>;
   // Läsaren ser översikten; klubbflödet är för personalen (rollerna med behörighet att skapa, godkänna eller publicera).
   const flodet = !inne || personal(inne);
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
@@ -58,7 +64,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), ...(flodet ? [v("klubbkollektion", "Klubbkollektion", "layers")] : []), ...bildmallar, ...bestallningar, ...register, ...(flodet ? bevakning : []), ...produkter, ...bolaget, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
-        <DashShell portal="craft" base={BASE} home={flodet ? FLODET : OVERSIKT} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={cta} demo={craft && flodet ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
+        <DashShell portal="craft" base={BASE} home={flodet ? FLODET : OVERSIKT} items={[]} meny={synlig(meny)} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={cta} demo={craft && flodet && !nwgMiljo() ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
           {innehall}
         </DashShell>
       </div>
@@ -70,13 +76,13 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     v("", "Klubbar", "shield"),
     ...register,
     { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || har(inne, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
-    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...bestallningar.map((b) => ({ ...b, icon: undefined }))] },
+    { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("kanaler", "Kanaler"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...bestallningar.map((b) => ({ ...b, icon: undefined }))] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
-    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), ...(!inne || admin ? [v("produkter", "Produkter"), v("bolag", "Bolaget")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
+    { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), v("export", "Export"), ...(!inne || admin ? [v("produkter", "Produkter"), v("bolag", "Bolaget")] : []), ...(admin ? [v("anvandare", "Användare")] : [])] },
   ];
   return (
     <div className="nw-club nw-club--plain" style={STIL}>
-      <DashShell portal="craft" base={BASE} items={[]} meny={meny} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={cta} konto={konto} width={980}>
+      <DashShell portal="craft" base={BASE} items={[]} meny={synlig(meny)} label={`${bolag}s dashboard`} title={bolag} overview={["klubb/"]} cta={cta} konto={konto} width={980}>
         {innehall}
       </DashShell>
     </div>

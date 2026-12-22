@@ -41,6 +41,10 @@ const OPEN = [
   // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
   "/forslag/",
   "/api/v1/forslag/",
+  // Förhandsbilden av en halsduk med namn, och produktflödet till andra webbshoppar: båda kontrollerar själva nyckel,
+  // signatur eller inloggning (lib/koppling).
+  "/api/v1/halsduk/personlig",
+  "/api/v1/kanal/",
 ];
 
 /** Bilderna i public: bildoptimeringen hämtar dem internt utan besökarens cookie, och delningsbilden ska synas i chattar. Filmerna kräver lösenordet. */

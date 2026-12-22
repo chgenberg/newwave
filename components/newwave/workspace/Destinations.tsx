@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Shoplank } from "@/components/koppling/Shoplank";
 import { type BrandKit, isOwnKit } from "@/lib/newwave/brandKit";
 import type { ClubItem } from "@/lib/newwave/clubRegistry";
 import { registryAsset } from "@/lib/newwave/clubAssets";
@@ -131,9 +132,9 @@ export function PublishTab({ clubId, kit, items, onStart, onSent }: { clubId: st
               <Link href="/newwave/klubb/webshop" className={SOLID}>
                 Se butiken
               </Link>
-              <Link href={`/intersport/${clubId}`} className={GHOST}>
+              <Shoplank clubId={clubId} className={GHOST}>
                 Så ser det ut hos Intersport
-              </Link>
+              </Shoplank>
             </Done>
           ) : (
             <div className="flex flex-wrap items-center gap-3">

@@ -11,6 +11,7 @@ import type { ShopProductView } from "@/app/api/v1/craft/products/view";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { Pil } from "@/components/newwave/craft/mall";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
+import { Shoplank } from "@/components/koppling/Shoplank";
 import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import type { ClubProductStatus } from "@/lib/poc/types";
 import { type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
@@ -224,9 +225,9 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
               setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
             }}
           /> : null}
-          <a href={`/intersport/${clubId}`} target="_blank" rel="noreferrer" className="m-knapp-tyst m-liten">
+          <Shoplank clubId={clubId} className="m-knapp-tyst m-liten">
             Öppna shoppen ↗
-          </a>
+          </Shoplank>
           <button type="button" onClick={() => pick("")} className="m-knapp-tyst m-liten">
             Byt klubb
           </button>

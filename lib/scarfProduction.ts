@@ -244,7 +244,7 @@ export const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "halsduk";
 
-export type PackageInput = { club: string; title: string; why?: string; front: string; back: string; consent?: string | null; knit: Knitted; report: ProductionReport; date: string; pdf?: (html: string) => Promise<Buffer> };
+export type PackageInput = { club: string; title: string; why?: string; front: string; back: string; consent?: string | null; knit: Knitted; report: ProductionReport; date: string; pdf?: (html: string) => Promise<Buffer>; /** Designens namn och version, när halsduken hör till en design. Utan den är paketet som förut. */ version?: string };
 
 /** Fransens färg i ord: samma garn i båda ändar, eller ett per ände. */
 function fringeText(knit: Knitted) {
@@ -266,6 +266,7 @@ export async function buildPackage(input: PackageInput): Promise<{ files: Packag
     version: 3,
     club: input.club,
     design: input.title,
+    ...(input.version ? { designVersion: input.version } : {}),
     date: input.date,
     machine: { factory: SCARF.factory, model: SCARF.machine, software: SCARF.software, needles: W, rows: ROWS, widthMm: SCARF.widthMm, lengthMm: SCARF.lengthMm, finishedMm: SCARF.finishedMm, fromMachineMm: [SCARF.machineMm.length, SCARF.machineMm.width], tube: true },
     layout: {
@@ -303,6 +304,7 @@ export async function buildPackage(input: PackageInput): Promise<{ files: Packag
   const readme = [
     `Stickad halsduk – ${input.club}: ${input.title}`,
     `Skapad ${input.date} av Halsduksagenten`,
+    ...(input.version ? [`Design: ${input.version}`] : []),
     "",
     `Maskin: ${SCARF.machine} hos ${SCARF.factory}   Mönsterprogram: ${SCARF.software}`,
     `Storlek: ${W} nålar × ${ROWS} varv, cirka ${SCARF.machineMm.length / 10} × ${SCARF.machineMm.width / 10} cm ur maskinen, ångtumlad till cirka ${SCARF.finishedMm / 10} × ${SCARF.widthMm / 10} cm plus fransar. Text och märken är ritade för de färdiga måtten.`,
@@ -373,7 +375,7 @@ ${report.yarns.map((y) => `<tr><td><span class="sw" style="background:${y.hex}">
 <tr><td>Mönster</td><td>${W} nålar × ${ROWS} varv, tub. Färdig cirka ${SCARF.finishedMm / 10} cm plus fransar.</td></tr>
 <tr><td>System</td><td>${report.maxColorsPerRow <= FAST_COLORS ? `Högst ${report.maxColorsPerRow} garner per varv – kan köras i dubbelsystem` : `Upp till ${report.maxColorsPerRow} garner per varv – enkelsystem`}</td></tr>
 <tr><td>Fil</td><td>En BMP för hela halsduken, ${W} × ${ROWS}, i garnernas egna färger</td></tr>
-<tr><td>Frans</td><td>${html(fringeText(knit))}</td></tr>
+<tr><td>Frans</td><td>${html(fringeText(knit))}</td></tr>${input.version ? `\n<tr><td>Design</td><td>${html(input.version)}</td></tr>` : ""}
 ${input.consent ? `<tr><td>Godkännande</td><td>${html(input.consent)}</td></tr>` : ""}
 </table>
 </div><div>

@@ -1,4 +1,6 @@
+import { korrelationUr, loggaAnrop, type LoggMal } from "./anropslogg";
 import { nwgHemlighet, nwgInstallning, nwgLage } from "./config";
+import { type Mal, pausKvar, sattPaus } from "./paus";
 
 /**
  * Klienten mot New Waves Merch API (docs/merch-api-plan.md, avsnitt 2). Token hämtas med klientens hemlighet, gäller
@@ -12,8 +14,11 @@ import { nwgHemlighet, nwgInstallning, nwgLage } from "./config";
  * testbutik: en produkt som laddas upp utan `dryRun` syns för Intersport direkt, om den inte laddas upp avstängd
  * (`"active": false` i JSON:en) – så laddar vi upp allt nytt.
  *
- * New Waves gränser hålls här, för alla anrop: högst två skrivande samtidigt och högst 120 i minuten. Går vi ändå
- * över (429) eller har New Wave ett tillfälligt fel (503) görs samma anrop om efter den tid de anger.
+ * New Waves gränser hålls här, för alla anrop: högst två skrivande samtidigt och högst 120 i minuten. Anger New Wave
+ * en väntetid i ett svar vilar alla anrop så länge (paus.ts), också efter en omstart. Ett anrop görs högst fyra gånger;
+ * den som skickar en stil håller räkningen över flera omgångar med en `Raknare`.
+ *
+ * Varje anrop står i loggen (anropslogg.ts) med väg, svarskod och tid.
  *
  * Varken hemligheten eller token hamnar i ett felmeddelande eller i loggen.
  */
@@ -23,9 +28,8 @@ const USER_AGENT = "NextWave-Merch/1.0";
 const TIMEOUT_MS = 20_000;
 /** En uppladdning är upp till 90 MB. */
 const SKICKA_TIMEOUT_MS = 180_000;
-const FORSOK = 3;
-/** Längsta paus mellan två försök. Ber New Wave oss vänta längre (Retry-After) ger vi upp i stället. */
-const MAX_PAUS_MS = 30_000;
+/** Så många gånger görs ett anrop som mest, det första inräknat, innan felet läggs fram. */
+export const MAX_FORSOK = 4;
 /**
  * New Waves gränser per konto (3 december 2026): högst 2 skrivande anrop samtidigt – allt som inte är GET – och högst
  * 120 anrop i minuten, läsande och skrivande tillsammans. Vi håller oss en bit under minutgränsen, så att ett prov
@@ -33,9 +37,7 @@ const MAX_PAUS_MS = 30_000;
  */
 const SKRIVANDE_SAMTIDIGT = 2;
 const PER_MINUT = 100;
-/** Så många gånger görs samma anrop om när New Wave ber oss vänta (429) eller har ett tillfälligt fel (503). */
-const VANTA_FORSOK = 4;
-/** Längsta väntan på New Waves begäran. Ber de om mer kastas felet, och kön kommer tillbaka senare. */
+/** Så länge väntar ett anrop självt på att få gå. Ber New Wave om mer kastas felet, och kön kommer tillbaka när tiden är ute. */
 const MAX_VANTA_MS = 60_000;
 /** Token byts så här långt innan den går ut. */
 const MARGINAL_MS = 60_000;
@@ -58,13 +60,16 @@ export class NwgFel extends Error {
   igen: boolean;
   /** New Waves Retry-After, i millisekunder. */
   pausMs?: number;
-  constructor(message: string, status?: number, mer: { svar?: unknown; igen?: boolean; pausMs?: number } = {}) {
+  /** Anropet gjordes aldrig: New Wave har bett oss vänta. Räknas inte som ett försök. */
+  vilar?: boolean;
+  constructor(message: string, status?: number, mer: { svar?: unknown; igen?: boolean; pausMs?: number; vilar?: boolean } = {}) {
     super(message);
     this.name = "NwgFel";
     this.status = status;
     this.svar = mer.svar;
     this.igen = mer.igen ?? false;
     this.pausMs = mer.pausMs;
+    this.vilar = mer.vilar;
   }
 }
 
@@ -100,22 +105,57 @@ function utanSvar(vem: string, e: unknown, timeoutMs: number, token?: string): N
   return new NwgFel(`${vem} gick inte att nå (${orsak})`, undefined, { igen: true });
 }
 
-/** Efter ett misslyckat försök: väntar inför nästa, eller kastar felet vidare när ett nytt försök inte hjälper. */
-async function inforNasta(e: unknown, n: number, max: number): Promise<void> {
-  if (!(e instanceof NwgFel) || !e.igen || n >= max) throw e;
-  const paus = e.pausMs ?? 400 * 3 ** (n - 1);
-  if (paus > MAX_PAUS_MS) throw e;
-  await new Promise((r) => setTimeout(r, paus));
+/** Räknar försöken för en sändning. `kvar` minskar med ett för varje misslyckat försök. */
+export type Raknare = { kvar: number };
+
+const vila = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const klockan = (ms: number) => new Date(Date.now() + ms).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
+
+/** Väntar tills New Waves väntetid är ute. Är den längre än ett anrop väntar kastas felet, utan att något har skickats. */
+async function vantaUtPausen(mal: Mal): Promise<void> {
+  for (let kvar = await pausKvar(mal); kvar > 0; kvar = await pausKvar(mal)) {
+    if (kvar > MAX_VANTA_MS) throw new NwgFel(`New Wave har bett oss vänta till ${klockan(kvar)}.`, undefined, { igen: true, pausMs: kvar, vilar: true });
+    await vila(kvar + 20);
+  }
 }
 
-/** Ett anrop med tidsgräns, utan omdirigering. Ger svarskoden och kroppen som text, eller kastar när inget svar kom. */
-async function hamta(vem: string, url: string, init: RequestInit, timeoutMs: number, token?: string): Promise<{ status: number; text: string; pausMs?: number }> {
+/**
+ * Efter ett misslyckat försök nummer `n`: väntar inför nästa, eller kastar felet vidare när försöken är slut, när ett
+ * nytt inte hjälper eller när väntan blir för lång. Väntetiden som New Wave angav gäller alla anrop till värden.
+ */
+async function inforNasta(e: unknown, n: number, r: Raknare, mal: Mal): Promise<void> {
+  if (!(e instanceof NwgFel) || e.vilar) throw e;
+  r.kvar--;
+  // 429 utan angiven tid: gränsen gäller hela kontot, så alla anrop vilar en stund.
+  const begard = e.pausMs ?? (e.status === 429 ? 5_000 * 2 ** (n - 1) : undefined);
+  if (begard) {
+    await sattPaus(mal, begard);
+    e.pausMs = begard;
+  }
+  if (!e.igen || r.kvar <= 0 || (begard ?? 0) > MAX_VANTA_MS) throw e;
+  await vila(begard ?? (e.status === 503 ? 2_000 * 2 ** (n - 1) : 400 * 3 ** (n - 1)));
+}
+
+/** Ett anrop med tidsgräns, utan omdirigering. Ger svarskoden och kroppen som text, eller kastar när inget svar kom. Varje anrop loggas. */
+async function hamta(mal: LoggMal, vem: string, url: string, init: RequestInit, timeoutMs: number, token?: string): Promise<{ status: number; text: string; pausMs?: number }> {
+  const fran = Date.now();
+  const rad = { mal, metod: init.method ?? "GET", url };
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
-    return { status: res.status, text: await res.text(), pausMs: retryAfter(res.headers.get("retry-after")) };
+    const text = await res.text();
+    loggaAnrop({ ...rad, status: res.status, ms: Date.now() - fran, korrelation: korrelationUr(res.headers), ...(res.status >= 400 ? { fel: mal === "token" ? tokenfel(text) : feltext(tolka(utanHemligheter(text, token)).varde) } : {}) });
+    return { status: res.status, text, pausMs: retryAfter(res.headers.get("retry-after")) };
   } catch (e) {
-    throw utanSvar(vem, e, timeoutMs, token);
+    const fel = utanSvar(vem, e, timeoutMs, token);
+    loggaAnrop({ ...rad, ms: Date.now() - fran, fel: fel.message });
+    throw fel;
   }
+}
+
+/** Inloggningstjänstens korta felkod ("invalid_client"), aldrig hela svaret. */
+function tokenfel(text: string): string {
+  const svar = tolka(text).varde as { error?: unknown } | undefined;
+  return svar && typeof svar === "object" && typeof svar.error === "string" && /^[a-z_]{1,40}$/.test(svar.error) ? svar.error : "";
 }
 
 function tolka(text: string): { json: boolean; varde: unknown } {
@@ -162,11 +202,13 @@ function installd(): Installd {
 async function hamtaToken(k: Installd, nyckel: string): Promise<Token> {
   const vem = "New Waves inloggningstjänst";
   const body = new URLSearchParams({ grant_type: "client_credentials", client_id: k.clientId, client_secret: k.hemlighet, scope: k.scope }).toString();
+  const raknare: Raknare = { kvar: MAX_FORSOK };
   for (let n = 1; ; n++) {
     try {
+      await vantaUtPausen("api");
       const fran = Date.now();
-      const r = await hamta(vem, k.tokenUrl, { method: "POST", headers: { accept: "application/json", "user-agent": USER_AGENT, "content-type": "application/x-www-form-urlencoded" }, body }, TIMEOUT_MS);
-      const svar = tolka(r.text).varde as { access_token?: unknown; expires_in?: unknown; error?: unknown } | undefined;
+      const r = await hamta("token", vem, k.tokenUrl, { method: "POST", headers: { accept: "application/json", "user-agent": USER_AGENT, "content-type": "application/x-www-form-urlencoded" }, body }, TIMEOUT_MS);
+      const svar = tolka(r.text).varde as { access_token?: unknown; expires_in?: unknown } | undefined;
       if (r.status >= 200 && r.status < 300) {
         const varde = svar && typeof svar === "object" ? svar.access_token : undefined;
         if (typeof varde !== "string" || !varde) throw new NwgFel(`${vem} gav ingen token`, r.status);
@@ -174,11 +216,11 @@ async function hamtaToken(k: Installd, nyckel: string): Promise<Token> {
         return { nyckel, varde, gallerTill: fran + sekunder * 1000 };
       }
       // Bara tjänstens korta felkod återges ("invalid_client"), aldrig hela svaret.
-      const kod = svar && typeof svar === "object" && typeof svar.error === "string" && /^[a-z_]{1,40}$/.test(svar.error) ? `, ${svar.error}` : "";
+      const kod = tokenfel(r.text) ? `, ${tokenfel(r.text)}` : "";
       if (IGEN(r.status)) throw new NwgFel(`${vem} svarade ${r.status}`, r.status, { igen: true, pausMs: r.pausMs });
       throw new NwgFel(`${vem} nekade klienten (${r.status}${kod}) – kontrollera NWG_CLIENT_ID, NWG_CLIENT_SECRET och NWG_SCOPE`, r.status);
     } catch (e) {
-      await inforNasta(e, n, FORSOK);
+      await inforNasta(e, n, raknare, "api");
     }
   }
 }
@@ -242,12 +284,15 @@ export function nwgTakt(): { senasteMinuten: number; skrivande: number; vantar: 
 // ── Anropen ─────────────────────────────────────────────────────────────────
 
 type Svar = { status: number; body: unknown };
-/** `body` är ett formulär (stilen med sina filer) eller JSON som text. */
-type Anrop = { body?: FormData | string; forsok: number; timeoutMs: number };
+/**
+ * `body` är ett formulär (stilen med sina filer) eller JSON som text. `raknare` är försöken som är kvar. Med
+ * `baraVanta` görs ett nytt försök direkt bara när New Wave ber oss vänta (429) eller har ett tillfälligt fel (503).
+ */
+type Anrop = { body?: FormData | string; raknare?: Raknare; baraVanta?: boolean; timeoutMs: number };
 
 async function ettAnrop(metod: "GET" | "PUT", url: string, token: string, o: Anrop): Promise<Svar> {
   const headers = { accept: "application/json", "user-agent": USER_AGENT, authorization: `Bearer ${token}`, ...(typeof o.body === "string" ? { "content-type": "application/json" } : {}) };
-  const r = await hamta("New Wave", url, { method: metod, headers, body: o.body }, o.timeoutMs, token);
+  const r = await hamta("api", "New Wave", url, { method: metod, headers, body: o.body }, o.timeoutMs, token);
   const text = utanHemligheter(r.text, token);
   const svar = tolka(text);
   if (r.status >= 200 && r.status < 300) {
@@ -270,35 +315,45 @@ async function anrop(metod: "GET" | "PUT", path: string, o: Anrop): Promise<Svar
   }
   if (!path.startsWith("/")) throw new NwgFel("Sökvägen till New Wave ska börja med ett snedstreck.");
   const { merchUrl } = installd();
+  const raknare = o.raknare ?? { kvar: MAX_FORSOK };
   let nyToken = false;
-  let vantat = 0;
   for (let n = 1; ; ) {
-    // Tokenhämtningen har egna försök; ett fel där går rakt ut.
-    const token = await nwgToken();
+    await vantaUtPausen("api");
+    // Tokenhämtningen har egna försök; ett fel där går rakt ut och räknas som ett försök för sändningen.
+    let token: string;
+    try {
+      token = await nwgToken();
+    } catch (e) {
+      if (e instanceof NwgFel && !e.vilar) raknare.kvar--;
+      throw e;
+    }
     const lamna = await plats(metod !== "GET");
+    // Medan vi väntade på vår tur kan New Wave ha bett oss vila.
+    if ((await pausKvar("api")) > 0) {
+      lamna();
+      continue;
+    }
     try {
       return await ettAnrop(metod, `${merchUrl}${path}`, token, o);
     } catch (e) {
       // Platsen lämnas innan vi väntar, så att ett annat anrop kan gå under tiden.
       lamna();
-      if (e instanceof NwgFel && e.status === 401 && !nyToken) {
+      if (e instanceof NwgFel && e.status === 401 && !nyToken && raknare.kvar > 1) {
         // Token kan ha dragits in i förtid: en ny hämtas, en gång.
         nyToken = true;
+        raknare.kvar--;
         if (sparad?.varde === token) sparad = null;
         continue;
       }
       // 429: vi gick över en gräns, och ingenting av anropet är utfört. 503: ett tillfälligt fel hos New Wave, och
-      // samma anrop ger samma resultat hur många gånger det än görs. Båda görs om efter den tid New Wave anger –
-      // också en uppladdning, som annars inte får nya försök här.
-      if (e instanceof NwgFel && (e.status === 429 || e.status === 503) && vantat < VANTA_FORSOK) {
-        const paus = e.pausMs ?? (e.status === 429 ? 5_000 : 2_000) * 2 ** vantat;
-        if (paus <= MAX_VANTA_MS) {
-          vantat++;
-          await new Promise((r) => setTimeout(r, paus));
-          continue;
-        }
+      // samma anrop ger samma resultat hur många gånger det än görs. Båda görs om här efter den tid New Wave anger –
+      // också en uppladdning, som för andra fel går tillbaka till kön.
+      if (e instanceof NwgFel && o.baraVanta && e.status !== 429 && e.status !== 503) {
+        raknare.kvar--;
+        if (e.pausMs) await sattPaus("api", e.pausMs);
+        throw e;
       }
-      await inforNasta(e, n++, o.forsok);
+      await inforNasta(e, n++, raknare, "api");
     } finally {
       lamna();
     }
@@ -307,7 +362,7 @@ async function anrop(metod: "GET" | "PUT", path: string, o: Anrop): Promise<Svar
 
 /** Läser ur API:et, t.ex. `nwgGet("/garments?page=1&pageSize=100")`. Ger svarets JSON, annars kastas `NwgFel` med `status`. */
 export async function nwgGet<T = unknown>(path: string): Promise<T> {
-  return (await anrop("GET", path, { forsok: FORSOK, timeoutMs: TIMEOUT_MS })).body as T;
+  return (await anrop("GET", path, { timeoutMs: TIMEOUT_MS })).body as T;
 }
 
 /** Referensen och produktnumret hamnar i adressen. */
@@ -322,13 +377,13 @@ const PRODUKTNUMMER = /^[0-9]{1,20}$/;
  * Ger svaret vid 2xx. Allt annat kastas som `NwgFel` med `status` och New Waves svar i `svar` (felen per fält), så
  * att inget kast alltid betyder att New Wave tog emot stilen. Nya försök görs bara när New Wave ber oss vänta (429)
  * eller har ett tillfälligt fel (503); för allt annat avgör kön som skickar när det är dags igen (`igen` säger om
- * felet kan gå över).
+ * felet kan gå över). `raknare` är försöken som sändningen har kvar.
  */
-export async function nwgPutStyle(referens: string, produktnummer: string, form: FormData, opts: { dryRun: boolean }): Promise<{ status: number; body: unknown }> {
+export async function nwgPutStyle(referens: string, produktnummer: string, form: FormData, opts: { dryRun: boolean; raknare?: Raknare }): Promise<{ status: number; body: unknown }> {
   const lage = nwgLage();
   if (!lage.skickar && !(opts.dryRun && lage.kontrollerar)) throw new NwgFel(opts.dryRun ? KONTROLL_AVSTANGD : AVSTANGD);
   kontrolleraAdress(referens, produktnummer);
-  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}${opts.dryRun ? "?dryRun=true" : ""}`, { body: form, forsok: 1, timeoutMs: SKICKA_TIMEOUT_MS });
+  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}${opts.dryRun ? "?dryRun=true" : ""}`, { body: form, baraVanta: true, raknare: opts.raknare, timeoutMs: SKICKA_TIMEOUT_MS });
 }
 
 function kontrolleraAdress(referens: string, produktnummer: string): void {
@@ -344,10 +399,10 @@ function kontrolleraAdress(referens: string, produktnummer: string): void {
  * Svaret innehåller produktens `styleId` – också när läget inte ändras, vilket är sättet att få veta id:t för en
  * produkt som laddats upp avstängd (då är uppladdningens `items` tomt).
  */
-export async function nwgSetActive(referens: string, produktnummer: string, aktiv: boolean): Promise<{ status: number; body: unknown }> {
+export async function nwgSetActive(referens: string, produktnummer: string, aktiv: boolean, raknare?: Raknare): Promise<{ status: number; body: unknown }> {
   if (!nwgLage().skickar) throw new NwgFel(AVSTANGD);
   kontrolleraAdress(referens, produktnummer);
-  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}/active`, { body: JSON.stringify({ active: aktiv }), forsok: FORSOK, timeoutMs: TIMEOUT_MS });
+  return anrop("PUT", `/styles/${encodeURIComponent(referens)}/${encodeURIComponent(produktnummer)}/active`, { body: JSON.stringify({ active: aktiv }), raknare, timeoutMs: TIMEOUT_MS });
 }
 
 // ── Bilderna ────────────────────────────────────────────────────────────────
@@ -369,8 +424,11 @@ export async function nwgBild(url: string, timeoutMs: number = TIMEOUT_MS): Prom
   const vem = "New Waves bildvärd";
   const adress = nwgBildadress(url);
   if (!adress) throw new NwgFel("Bildens adress ligger inte hos New Waves bildvärd.");
+  const raknare: Raknare = { kvar: MAX_FORSOK };
   for (let n = 1; ; n++) {
     try {
+      await vantaUtPausen("bild");
+      const fran = Date.now();
       let res: Response;
       let data: ArrayBuffer;
       try {
@@ -380,14 +438,17 @@ export async function nwgBild(url: string, timeoutMs: number = TIMEOUT_MS): Prom
           throw new NwgFel(`${vem} gav en orimligt stor bild`, res.status);
         }
         data = await res.arrayBuffer();
+        loggaAnrop({ mal: "bild", metod: "GET", url: adress, status: res.status, ms: Date.now() - fran, korrelation: korrelationUr(res.headers) });
       } catch (e) {
-        throw e instanceof NwgFel ? e : utanSvar(vem, e, timeoutMs);
+        const fel = e instanceof NwgFel ? e : utanSvar(vem, e, timeoutMs);
+        loggaAnrop({ mal: "bild", metod: "GET", url: adress, status: fel.status, ms: Date.now() - fran, fel: fel.message });
+        throw fel;
       }
       if (res.status !== 200) throw new NwgFel(`${vem} svarade ${res.status}`, res.status, { igen: IGEN(res.status), pausMs: retryAfter(res.headers.get("retry-after")) });
       if (!data.byteLength || data.byteLength > MAX_BILD_BYTE) throw new NwgFel(`${vem} gav en tom eller orimligt stor bild`, res.status);
       return Buffer.from(data);
     } catch (e) {
-      await inforNasta(e, n, FORSOK);
+      await inforNasta(e, n, raknare, "bild");
     }
   }
 }

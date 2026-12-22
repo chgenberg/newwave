@@ -2,6 +2,7 @@
 
 import { AnimatePresence } from "motion/react";
 import { useEffect, useState } from "react";
+import { Konceptlank } from "@/components/koppling/Shoplank";
 import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import type { Converted } from "@/lib/newwave/wordmark/convert";
 import { FONT_ROLE_LABEL, FONT_ROLES, type FontRole, FONTS } from "@/lib/newwave/wordmark/fonts";
@@ -1069,9 +1070,9 @@ export function ClubBatch({ template, variant, onNew, newLabel = "Ladda upp en n
                       Tryckfiler
                     </button>
                     {s === "published" ? (
-                      <a href={`/newwave/klubbar/${c.id}/butik`} target="_blank" rel="noopener noreferrer" className="m-marke m-gron no-underline">
+                      <Konceptlank href={`/newwave/klubbar/${c.id}/butik`} className="m-marke m-gron no-underline">
                         ✓ I shoppen ↗
-                      </a>
+                      </Konceptlank>
                     ) : (
                       <button type="button" disabled={s === "busy" || s === "checking"} onClick={() => void publish(c)} className={`m-lank text-[13px] ${s === "error" ? "text-[var(--m-danger)]" : ""}`}>
                         {s === "busy" ? "Publicerar…" : s === "checking" ? "…" : s === "error" ? "Försök igen" : "Publicera"}

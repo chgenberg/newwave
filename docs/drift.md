@@ -458,12 +458,30 @@ Hur pris, lager, lägen, avvikelser och godkännanden hänger ihop står i `docs
 
 | Variabel | Vad |
 |---|---|
-| `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`); demo- och konceptsidor, chattsupporten, kameran och halsduksagenten svarar 404, och startsidan leder till inloggningen. |
+| `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`). Demo- och konceptsidorna, demobutikerna (`/intersport`, `/newwave/shop`, `/newwave/s/`, `/newwave/sportshop`, `/newwave/klubbar`), konceptstudion, chattsupporten, kameran, halsduksagenten, de äldre AI-tjänsterna, omvärlds- och prisbevakningen och Circle K svarar 404, omvärldsbevakningens timer går inte, och startsidan leder till inloggningen. Kundens orderstatus finns kvar. Demobutiken finns inte att länka till: ange klubbarnas shop på en kanal. |
+| `SITE_URL` | Miljöns publika adress, t.ex. `https://klubb.exempel.se`, i inloggningsmejlen, delade länkar och Entra ID:s svarsadress. Utan den gäller `https://www.nextwaveproduction.se`. |
 | `AI=av` | Stänger av all AI på plattformen, oavsett omkopplaren på sidan Användare (`lib/ai/lage.ts`). |
 | `AI_STANDARD=av` | Varje AI-funktion (AI-bilder, bildgranskningen, designläsningen, texterna, wordmark-agenten) är av tills den slås på under Användare → AI. Sätts i New Waves miljö. |
 | `IP_UPPSLAG=pa` | Besöksloggen slår upp IP-adressernas plats hos ipinfo.io. Utan den lämnar ingen adress plattformen. Loggen sparas i 30 dagar. |
 
-Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att ladda ner per design (Klubbkollektion → Fler val → Händelser) och för hela bolaget (Användare → Radering). Radering med torrkörning: `lib/radering.ts`. Exportpaket per design i öppna format: `lib/export.ts`. Plaggens ytor, hinder och mått administreras under Produkter (`lib/nwg/plaggAdmin.ts`, tabellen `nwg_plagg_admin`) och går före `lib/nwg/plagg.json`.
+Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att ladda ner per design (Klubbkollektion → Fler val → Händelser) och för hela bolaget (Användare → Radering). Radering med torrkörning: `lib/radering.ts`. Exportpaket per design i öppna format: `lib/export.ts`; allt för bolaget, och stora designer, byggs i bakgrunden på sidan Export (`lib/koppling/export.ts`). Radering av allt i bolaget kräver administratör och bolagets namn; det som ligger i en order eller hos New Wave står kvar och redovisas. Plaggens ytor, hinder och mått administreras under Produkter (`lib/nwg/plaggAdmin.ts`, tabellen `nwg_plagg_admin`) och går före `lib/nwg/plagg.json`.
+
+### Kanaler, anropslogg, larm och export (22 december 2026)
+
+Alla variablerna är valfria; utan dem gäller standardvärdet.
+
+| Variabel | Standard | Vad |
+|---|---|---|
+| `NWG_LOGG_DAGAR` | 90 | Så länge sparas loggen över anropen till New Wave (tabellen `nwg_anrop`, visas och laddas ner under Integration). Aldrig nycklar eller innehåll. |
+| `NWG_AVLASNING=av` | på | Stänger av den dagliga läsningen av New Waves katalog. Den görs bara när något är uppladdat, och bara som läsning. |
+| `EXPORT_DAGAR` | 7 | Så länge ligger en färdig export kvar att ladda ner. |
+| `EXPORT_DEL_MB` | 120 | Ungefärlig storlek på exportens delar. De ligger i `.data/exporter`, på volymen. |
+
+- **Kanaler** (`lib/koppling/kanaler.ts`, sidan Kanaler): en butik hos New Wave per bolag eller kampanj, och produktflöden till andra webbshoppar. Utan en kanal gäller `NWG_SHOP_ID` och demobutikens adress, som förut. Flödet: `GET /api/v1/kanal/produkter` (JSON, eller `?format=csv` i Shopifys importformat) med kanalens nyckel, och `POST /api/v1/kanal/status` med shoppens besked. Samma nyckel lägger, läser och avbryter shoppens egna ordrar (`/api/v1/orders`). Beskrivningen ligger på `/api/v1/kanal/openapi` (`docs/kanal-api.yaml`). Bara nyckelns avtryck sparas.
+- **Klubbens shop i QR-koder och länkar**: kanalens adress med `{klubb}`, eller en egen adress per klubb.
+- **Väntetiden från New Wave** sparas i `koppling_lage` och gäller alla anrop, också efter en omstart. En sändning får högst fyra försök sammanlagt och blir sedan ett larm.
+- **Larm i appen** (`larm`): produktionsfiler och underlag som inte gick att bygga, sändningar och exporter som inte gick. De syns i Översikten och under Integration. Krysset gömmer larmet, men en trasig fil går att bygga igen på ordern tills den är lagad. Larmen går dessutom till `ALERT_WEBHOOK_URL` när den är satt.
+- **Tillvalet** att skicka designens version och tryckets färger till New Wave är avstängt tills en administratör slår på det under Integration.
 
 ## Scheman
 

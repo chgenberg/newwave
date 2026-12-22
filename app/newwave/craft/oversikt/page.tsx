@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Larm } from "@/components/koppling/Larm";
 import { Kurva } from "@/components/newwave/mall/Kurva";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { antalPerLage } from "@/lib/b2b/order";
@@ -76,6 +77,8 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
           Excel
         </a>
       </Sidhuvud>
+
+      <Larm bolag={vem.companyId} />
 
       <div className="m-verktyg justify-between">
         <nav className="m-filter" aria-label="Period">
