@@ -98,7 +98,8 @@ async function prova(produkt: Pick<ClubProduct, "kind" | "spec" | "status">, p: 
   if (k.varningar.some((v) => v.startsWith("Märket"))) return { ok: false, fel: "Klubbens halsduk behöver ses över innan den kan få ett namn. Kontakta Craft." };
   if (!text) return { ok: false, fel: "Namnet går inte att sticka läsbart. Prova ett kortare namn." };
   const [, hojd, minst] = /versalhöjd (\d+) mm.*?minst (\d+) mm/.exec(k.varningar.find((v) => v.startsWith("För liten text")) ?? "") ?? [];
-  return { ok: false, fel: hojd ? `Texten blir för liten att läsa: bokstäverna blir ${hojd} mm höga, och minst ${minst} mm behövs. ${kortare(p)}` : `Texten går inte att sticka läsbart. ${kortare(p)}` };
+  // Höjden är avrundad i kontrollen: strax under gränsen är den samma tal som gränsen.
+  return { ok: false, fel: hojd ? `Texten blir för liten att läsa: bokstäverna blir ${Number(hojd) < Number(minst) ? `${hojd} mm höga, och minst ${minst} mm behövs` : `lägre än ${minst} mm`}. ${kortare(p)}` : `Texten går inte att sticka läsbart. ${kortare(p)}` };
 }
 
 /** Förhandsbilden av den personifierade halsduken (krav 12.2). */

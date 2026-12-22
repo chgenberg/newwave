@@ -93,6 +93,14 @@ test("gränsen kommer ur stickeriets kontroll, och kunden får skälet och sin f
   assert.equal(lang.ok, false);
   const [, hojd, minst] = /blir (\d+) mm höga, och minst (\d+) mm/.exec((lang as { fel: string }).fel) ?? [];
   assert.ok(Number(hojd) < Number(minst), (lang as { fel: string }).fel);
+  // Strax under gränsen avrundas höjden till gränsens eget tal: beskedet får inte säga emot sig självt.
+  const beskeden: string[] = [];
+  for (let n = 54; n <= 58; n += 1) {
+    const k = await kontrolleraPersonlig(p, { namn: "", text: "VI STÅR HÄR ".repeat(8).slice(0, n).trim() });
+    if (!k.ok) beskeden.push(k.fel);
+  }
+  assert.ok(beskeden.some((f) => /bokstäverna blir lägre än 15 mm\. Prova en kortare text/.test(f)), beskeden.join("\n"));
+  for (const f of beskeden) assert.doesNotMatch(f, /blir (\d+) mm höga, och minst \1 mm/);
   // Tecken som typsnittet saknar skulle bli en tom ruta på halsduken.
   assert.match(((await kontrolleraPersonlig(p, { namn: "", text: "KRAM ♥" })) as { fel: string }).fel, /Tecknet ♥ går inte att sticka/);
 
