@@ -33,6 +33,7 @@ export function Ruta({
   oppen: styrd,
   onStang,
   last = false,
+  stang = "Stäng",
   children,
 }: {
   /** Knappen som öppnar rutan. Utan den styrs rutan utifrån med `oppen` och `onStang`. */
@@ -45,6 +46,8 @@ export function Ruta({
   onStang?: () => void;
   /** Medan något pågår i rutan: den går inte att stänga. */
   last?: boolean;
+  /** Kryssets namn, på en sida med ett annat språk. */
+  stang?: string;
   children: React.ReactNode;
 }) {
   const [egen, setEgen] = useState(false);
@@ -89,7 +92,7 @@ export function Ruta({
                   <h2 id={id} className="m-rut-titel">
                     {titel}
                   </h2>
-                  <button type="button" data-stang className="m-rund m-kryss" aria-label="Stäng" disabled={last} onClick={() => setOppen(false)}>
+                  <button type="button" data-stang className="m-rund m-kryss" aria-label={stang} disabled={last} onClick={() => setOppen(false)}>
                     <Kryss />
                   </button>
                 </div>

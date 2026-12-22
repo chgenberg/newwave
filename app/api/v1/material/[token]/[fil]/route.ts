@@ -2,7 +2,7 @@ import { aiBilderna, getDraft, internCtx, nyhetsbrevBild } from "@/lib/poc/conte
 import { lasBildlank } from "@/lib/poc/delning";
 import { filmSvar } from "@/lib/poc/filSvar";
 import { godkantMaterial, lasDelning } from "@/lib/poc/material";
-import { deladFil, paketNamn, paketZip } from "@/lib/poc/materialPaket";
+import { deladFil, materialetsSprak, paketNamn, paketZip } from "@/lib/poc/materialPaket";
 
 export const maxDuration = 120;
 
@@ -31,7 +31,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string; 
     if (fil === "paket.zip") {
       if (!godkanda.size) return new Response("Inget material är godkänt än.", { status: 404 });
       return new Response(new Uint8Array(await paketZip(u, godkanda, at)), {
-        headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${paketNamn(draft)}"`, "Cache-Control": "private, no-store" },
+        headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${paketNamn(draft, false, await materialetsSprak(draft))}"`, "Cache-Control": "private, no-store" },
       });
     }
     const f = await deladFil(u, godkanda, fil, at);
