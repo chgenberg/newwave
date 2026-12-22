@@ -22,8 +22,10 @@ const KLUBB = "aik-friidrott";
 const KUND = { name: "Kim", email: "kim@exempel.se" };
 
 before(testdatabas);
+const tom = () => query("TRUNCATE designs, club_products, orders, order_lines, production_jobs, order_events, hub_outbox, kanaler CASCADE");
 beforeEach(async () => {
-  await query("TRUNCATE designs, club_products, orders, order_lines, production_jobs, order_events, hub_outbox, kanaler CASCADE");
+  // Den förra orderns efterarbete kan hålla samma tabeller i en annan ordning: då avbryter databasen en av dem.
+  await tom().catch((e: { code?: string }) => (e.code === "40P01" ? tom() : Promise.reject(e)));
   await tomKonton();
 });
 after(async () => {
