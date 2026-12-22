@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { Ruta } from "@/components/newwave/mall/Ruta";
+import { LISTFIL_FOR_STOR, LISTFIL_MAX } from "@/lib/b2b/listgrans";
 import type { SortimentRad } from "@/lib/b2b/order";
 import { TEXT_TAK } from "@/lib/halsduk/text";
 import { lasLista, lasTexter, NAMN_MAX_TECKEN, personligText } from "@/lib/namn/regler";
@@ -97,6 +98,10 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
 
   const lasFil = (f: File | undefined) => {
     if (!f) return;
+    if (f.size > LISTFIL_MAX) {
+      if (fil.current) fil.current.value = "";
+      return setFel(LISTFIL_FOR_STOR);
+    }
     start(async () => {
       const form = new FormData();
       form.set("fil", f);

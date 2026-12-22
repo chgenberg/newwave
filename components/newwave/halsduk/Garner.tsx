@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { type HalsdukSvar, lasGarnfil, raderaGarnpaket, raderaHalsduksniva, sparaGarnpaket, sparaGarnval, sparaHalsduksniva } from "@/app/newwave/craft/bolag/halsduk";
 import { Kryss, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
+import { LISTFIL_FOR_STOR, LISTFIL_MAX } from "@/lib/b2b/listgrans";
 import { INGAR, INGAR_NAMN, type Ingar, type Niva, type Paket } from "@/lib/halsduk/garn";
 
 const NERE = { fel: "Det gick inte just nu. Försök igen." };
@@ -107,6 +108,8 @@ function PaketForm({ paket }: { paket?: Paket }) {
   const satt = (i: number, d: Partial<Rad>) => setGarner((l) => l.map((g, k) => (k === i ? { ...g, ...d } : g)));
 
   const las = async (form: FormData) => {
+    const fil = form.get("fil");
+    if (fil instanceof File && fil.size > LISTFIL_MAX) return setFel(LISTFIL_FOR_STOR);
     setLaser(true);
     setFel(null);
     const r = await lasGarnfil(form).catch(() => NERE);

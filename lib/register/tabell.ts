@@ -1,4 +1,4 @@
-import type ExcelJS from "exceljs";
+import { lasKalkylark } from "./excel";
 
 /** En importerad fil som rader av text: Excel (.xlsx) eller CSV, med de avgränsare och teckentabeller Excel sparar i. */
 
@@ -45,32 +45,19 @@ export function csvText(b: Buffer): string {
   }
 }
 
-const cell = (v: ExcelJS.CellValue): string => {
-  if (v === null || v === undefined) return "";
-  if (typeof v !== "object") return String(v).trim();
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if ("richText" in v) return v.richText.map((x) => x.text).join("").trim();
-  if ("hyperlink" in v) return String(typeof v.text === "object" ? cell(v.text as ExcelJS.CellValue) : (v.text ?? v.hyperlink)).trim();
-  if ("result" in v) return cell(v.result as ExcelJS.CellValue);
-  return "";
-};
+/**
+ * En fil med försäljning får ha 200 000 rader (lib/forsaljning/tolka.ts). Som Excel skriver dem är en rad 60 byte och en
+ * cell 45, så med 25 kolumner blir det 240 MB uppackat. Raderna efter den högsta gränsen läses inte: `MARGINAL` är för
+ * rubriker och tomma rader överst, så att den som läser ser att filen har för många.
+ */
+const TAK = 250_000_000;
+const HOGST = 200_000;
+const MARGINAL = 100;
 
 async function lasExcel(b: Buffer): Promise<string[][]> {
-  const { default: Excel } = await import("exceljs");
-  const bok = new Excel.Workbook();
-  try {
-    await bok.xlsx.load(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
-  } catch {
-    throw new TabellFel("Excelfilen går inte att läsa. Spara den som .xlsx eller CSV.");
-  }
-  const blad = bok.worksheets.find((s) => s.actualRowCount > 1) ?? bok.worksheets[0];
-  if (!blad) return [];
-  const rader: string[][] = [];
-  blad.eachRow({ includeEmpty: true }, (rad) => {
-    const ut: string[] = [];
-    for (let i = 1; i <= Math.min(blad.columnCount, 60); i++) ut.push(cell(rad.getCell(i).value));
-    rader.push(ut);
-  });
+  const rader = await lasKalkylark(b, { tak: TAK, minneMb: 2048, sekunder: 240, rader: HOGST + MARGINAL, kolumner: 60 });
+  if (rader === "stor") throw new TabellFel("Excelfilen är för stor. Dela den i flera filer.");
+  if (rader === "trasig") throw new TabellFel("Excelfilen går inte att läsa. Spara den som .xlsx eller CSV.");
   return rader;
 }
 
