@@ -44,10 +44,11 @@ bekräftas och ändras inte av att listan ändras. Moms och villkor visas i samm
 - I beställningen skrivs lagets lista in rad för rad, klistras in eller laddas upp som Excel eller CSV: storlek, namn,
   nummer och antal. Kolumnerna får ligga i vilken ordning som helst.
 - Servern kontrollerar varje rad: längden, att typsnittet har tecknen, att storleken finns och att trycket ryms. Det
-  finns ingen kontroll av olämpliga ord.
+  finns ingen kontroll av olämpliga ord. En rad med storlek men utan namn och nummer tas inte emot.
 - Personalen hämtar tryckfilerna på orderns sida: en PDF per person och ett blad med vem som får vad
   (`GET /api/v1/b2b/ordrar/{id}/tryckfiler`).
 - Trycket sparas med raden som det var när ordern lades. Ändras tillvalet senare ändras inte ordern.
+- Namnen tas bort när tiden har gått ut efter leveransen eller avbeställningen (docs/drift.md, gallringen).
 
 ## Lager
 

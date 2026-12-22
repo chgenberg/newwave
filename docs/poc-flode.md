@@ -169,12 +169,16 @@ Kontraktet mellan D och E:
   färg, en rad kan få egen text och allt går att dölja. Ändringen gäller alla klubbar eller en. Klubbens namn och år
   skrivs bara om för en klubb i taget. En rad får inte bli lägre än 8 mm (eller lägre än i designen, om den redan är
   det), delar får inte ligga på varandra och färgen ska synas mot underlaget: annars går ändringen inte att spara.
+- Ändringen gäller tryck i samma storlek: över 10 cm eller upp till 10 cm breda. Blir en rad för liten på ett annat
+  plagg eller hos en annan klubb stoppas den produkten i förhandsvisningen, med måttet. Det stoppet går inte att häva.
 - Ändringarna ligger i tabellen `tryckdelar`, med varje sparning som en egen rad så att det går att ångra. De ritas av
   samma motor som wordmarket (`lib/delar`) och skrivs in i produkten (`spec.design.delar`) när den publiceras. Produkter
   som redan finns ändras inte. En design utan ändringar ritas exakt som förut.
 - **En ny version** av en design tar med ytan, justeringen, färgen, priset, texterna, hävda stopp, namntillvalet och
   delarnas ändringar. Ett annat wordmark börjar om från sin egen mall, utan delarnas ändringar. En design från egen fil
-  får en ny fil. Alla eller några klubbar får den, och den gamla tas bort eller ligger kvar bredvid.
+  får en ny fil. Alla eller några klubbar får den, och den gamla tas bort eller ligger kvar bredvid. Det går också att
+  byta till en version som redan finns.
+- Klubbarna som hade inlägg, affischer och mejl till den förra versionen får nya utkast till den nya. Inget skickas.
 
 ## Steg 4: kopplingen mot New Waves hubb, åt båda hållen
 

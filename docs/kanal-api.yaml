@@ -178,4 +178,4 @@ components:
         images: { type: array, items: { type: string, format: uri } }
         personalizable: { type: boolean }
         personalization: { type: object, description: Vad som går att fylla i. Saknas när produkten inte går att beställa med namn, properties: { name: { type: boolean }, number: { type: boolean } } }
-        updatedAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, description: "Ändras också när tillvalet namn och nummer slås på, av eller ändras" }
