@@ -1,4 +1,4 @@
-import { farSeDesign } from "@/lib/koppling/bildatkomst";
+import { farSeDesign, farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { cachedImage, designById, mockupKlubb, scarfIdea, scarfKey, scarfPreview, scarfSpecFor, type ScarfSpec, variantFromQuery } from "@/lib/poc/build";
 import { garnUrAdress } from "@/lib/halsduk/garn";
 import type { Design } from "@/lib/poc/types";
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const [t, d] = [q.get("t"), q.get("d")];
   const klubb = await mockupKlubb(q, req.url);
   const club = klubb?.club;
-  if (!club || !SIZES.has(size) || (t && !TEMPLATE.test(t))) return new Response("Hittades inte", { status: 404 });
+  if (!club || !SIZES.has(size) || (t && !TEMPLATE.test(t)) || !(await farSeKlubb(req, club.id))) return new Response("Hittades inte", { status: 404 });
   try {
     const design: Design | null = t
       ? { id: "forhandsvisning", name: "Förhandsvisning", source: { type: "ordmall", template: t }, createdAt: new Date(0).toISOString() }

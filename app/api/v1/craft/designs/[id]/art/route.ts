@@ -1,4 +1,5 @@
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { clubArtwork, designArt, designById, pocClub } from "@/lib/poc/build";
 import { designensBolag } from "@/lib/poc/store";
@@ -18,7 +19,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const art = design ? await designArt(design) : null;
   if (!art) return new Response("Hittades inte", { status: 404 });
   const club = clubId ? await pocClub(clubId) : null;
-  if (clubId && !club) return new Response("Hittades inte", { status: 404 });
+  if (clubId && (!club || !(await farSeKlubb(req, club.id)))) return new Response("Hittades inte", { status: 404 });
   const png = club ? await clubArtwork(art, club, "#F4F3EF", 800) : art;
   return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400" } });
 }
