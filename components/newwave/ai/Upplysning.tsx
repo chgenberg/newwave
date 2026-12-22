@@ -6,7 +6,7 @@ export async function Upplysning({ sida, nyckel, bolag, epost }: { sida: Anmalan
   const kontakt = await aiKontakt(bolag);
   return (
     <footer className="m-dam flex flex-wrap items-center gap-x-4 gap-y-1 pt-6">
-      <span>En del bilder, texter och mönster är gjorda med AI. AI-bilderna är märkta.</span>
+      <span>Bilder, texter och mönster kan vara gjorda med AI. AI-bilderna är märkta.</span>
       <Anmalan sida={sida} nyckel={nyckel} epost={epost} />
       {kontakt ? (
         <a href={`mailto:${kontakt}`} className="m-lank underline">

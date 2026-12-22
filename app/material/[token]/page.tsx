@@ -73,7 +73,7 @@ export default async function Material({ params }: { params: Promise<{ token: st
                 .map((f, i) => (
                   <figure key={f.fil} className="m-kort m-upp grid content-start gap-4 p-4" style={{ "--i": i } as React.CSSProperties}>
                     {f.omslag ? (
-                      <video controls preload="none" playsInline poster={`${bas}/${f.omslag}`} src={`${bas}/${f.fil}`} aria-label={`${f.namn}, ${draft.clubName}`} className="m-bild aspect-[4/5] w-full bg-[var(--m-tint)] object-contain" />
+                      <video controls preload="none" playsInline poster={`${bas}/${f.omslag}`} src={`${bas}/${f.fil}`} aria-label={[f.namn, draft.clubName, f.ai ? AI_ETIKETT_KOMPOSIT : null].filter(Boolean).join(". ")} className="m-bild aspect-[4/5] w-full bg-[var(--m-tint)] object-contain" />
                     ) : (
                       <a href={`${bas}/${f.fil}`} target="_blank" rel="noopener" className="m-bild aspect-[4/5] bg-[var(--m-tint)]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}

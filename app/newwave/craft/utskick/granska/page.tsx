@@ -27,7 +27,7 @@ const NAMN = (v: Visa) => (v === "ai" ? "AI-bilder" : isMediaKind(v) ? MEDIA_FOR
 const vantarI = (visa: Visa, s: Stamplar, godkant: Map<GodkannFormat, string> | undefined, film: boolean): GodkannFormat[] =>
   (visa === "ai" ? [...s.format.keys()].filter((f) => lasAiBildFormat(f)) : visa === "film" && !film ? [] : [visa]).filter((f) => !godkant?.has(f));
 
-/** Alla klubbars material i en design att titta på och godkänna, ett slag i taget (krav 8.4). Bara det som väntar visas. */
+/** Alla klubbars material i en design att titta på och godkänna, ett slag i taget (krav 8.4). Bara det som väntar visas, de som inte är skickade först. */
 export default async function Granska({ searchParams }: { searchParams: Promise<{ design?: string; visa?: string }> }) {
   const p = await searchParams;
   const design = /^[a-z0-9-]{1,40}$/.test(p.design ?? "") ? p.design! : null;
@@ -35,7 +35,7 @@ export default async function Granska({ searchParams }: { searchParams: Promise<
   const har = `/newwave/craft/utskick/granska?design=${design}`;
   await requireRole("craft", har);
   const bolag = await aktivtBolag(har);
-  const drafts = (await listDrafts({ designId: design, bolag, limit: 5000 })).sort((a, b) => a.clubName.localeCompare(b.clubName, "sv"));
+  const drafts = (await listDrafts({ designId: design, bolag, limit: 5000 })).sort((a, b) => Number(a.status === "skickat") - Number(b.status === "skickat") || a.clubName.localeCompare(b.clubName, "sv"));
   if (!drafts.length) redirect("/newwave/craft/utskick");
   const [{ godkant, stamplar }, markning, filmer] = await Promise.all([
     godkannandenFor(drafts),

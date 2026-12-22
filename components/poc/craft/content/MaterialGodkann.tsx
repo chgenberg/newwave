@@ -10,14 +10,14 @@ import type { Markning } from "@/lib/ai/lage";
 import type { MaterialRuta } from "@/lib/poc/materialVy";
 
 /** AI-märkningen i ord, för den som får bilden uppläst. */
-export const aiOrd = (r: Pick<MaterialRuta, "ai" | "bild">) => (r.ai === "ai" ? AI_ETIKETT : r.ai ? (r.bild ? AI_ETIKETT_KOMPOSIT : AI_ETIKETT_TEXT) : null);
+export const aiOrd = (r: Pick<MaterialRuta, "ai" | "bild" | "aiText">) => (r.aiText ? r.aiText : r.ai === "ai" ? AI_ETIKETT : r.ai ? (r.bild ? AI_ETIKETT_KOMPOSIT : AI_ETIKETT_TEXT) : null);
 
 /** En ruta med materialet: bilden, produkternas bilder eller formatets namn. Märkningen står alltid under, eftersom den i bilden är för liten att läsa här. */
 export function MaterialBild({ r, klubb, markning }: { r: MaterialRuta; klubb: string; markning: Markning }) {
   const ai = aiOrd(r);
   return (
     <>
-      <a href={r.url} target={r.url.startsWith("#") ? undefined : "_blank"} rel="noreferrer" className={`m-bild ${r.kvot} bg-[var(--m-tint)] shadow-[inset_0_0_0_1px_var(--m-line)] ${r.bilder && r.bilder.length > 1 ? "grid-cols-2" : ""}`}>
+      <a href={r.url} target={r.url.startsWith("#") ? undefined : "_blank"} rel="noreferrer" className={`m-bild ${r.kvot} bg-[var(--m-tint)] shadow-[inset_0_0_0_1px_var(--m-line)] ${!r.bilder || r.bilder.length < 2 ? "" : r.bilder.length > 9 ? "grid-cols-4" : r.bilder.length > 4 ? "grid-cols-3" : "grid-cols-2"}`}>
         {r.bilder ? r.bilder.map((b) => <img key={b} src={b} alt={r.namn} loading="lazy" />) : r.bild ? <img src={r.bild} alt={[r.namn, r.matt, klubb, ai].filter(Boolean).join(". ")} loading="lazy" className="absolute inset-0" /> : <span className="m-oga-utan">{r.namn}</span>}
       </a>
       {r.ai ? <AiMarke m={markning} plats="under" text={r.ai === "ai" ? undefined : (ai ?? undefined)} alltid /> : null}
@@ -74,9 +74,11 @@ export function MaterialGodkann({ id, designId, klubb, rutor, godkanda, andrat, 
               {vantar ? "Sparar…" : "Godkänn alla"}
             </button>
           ) : null}
-          <button type="button" className="m-knapp m-liten" disabled={vantar || !inne.size} onClick={dela}>
-            Dela med klubben
-          </button>
+          {far.publicera ? (
+            <button type="button" className="m-knapp m-liten" disabled={vantar || !inne.size} onClick={dela}>
+              Dela med klubben
+            </button>
+          ) : null}
         </div>
       </div>
       {lank ? (

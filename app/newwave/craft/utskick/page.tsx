@@ -26,7 +26,6 @@ import {
   draftUrls,
   listDrafts,
   mailText,
-  modelCosts,
   garmentPhotos,
   scenePhotos,
   scenesLeft,
@@ -67,14 +66,12 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   let failed = false;
   let designs: Awaited<ReturnType<typeof draftDesigns>> = [];
   let drafts: ContentDraft[] = [];
-  let costs: Awaited<ReturnType<typeof modelCosts>> = { miljobild: { calls: 0, costSek: 0 }, text: { calls: 0, costSek: 0 } };
   let published: Awaited<ReturnType<typeof pastDesigns>> = [];
   let left = 0;
   try {
-    [designs, drafts, costs, published, left] = await Promise.all([
+    [designs, drafts, published, left] = await Promise.all([
       draftDesigns(bolag),
       listDrafts({ designId: p.design, status, limit: 5000, bolag }),
-      modelCosts(),
       pastDesigns(bolag),
       scenesLeft(),
     ]);
@@ -102,7 +99,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   // Hela designen när en är vald, annars bara klubbarna i listan.
   const iListan = p.design ? drafts : shown;
   const [vantar, gamla, markning] = await Promise.all([aiVantar(iListan).catch(() => new Map<string, string[]>()), gammalt(iListan).catch(() => new Map() as Awaited<ReturnType<typeof gammalt>>), markningFor(bolag)]);
-  const attGodkanna = iListan.filter((d) => vantar.get(d.id)?.length);
+  const attGodkanna = iListan.filter((d) => d.status === "utkast" && vantar.get(d.id)?.length);
   const gamlaKvar = iListan.filter((d) => gamla.get(d.id)?.skal.length && gamla.get(d.id)?.gar);
   const detGamla = selected ? gamla.get(selected.id) : undefined;
   const ai = { bilder: hasOpenAIKey("bilder"), texter: hasOpenAIKey("texter") };
@@ -110,7 +107,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const lage = mejlLage();
   const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);
   // Klumpen skickar inte utkast vars AI-innehåll väntar på godkännande (lib/poc/klubbmejl.ts).
-  const vantarMedAdress = attGodkanna.filter((d) => d.status === "utkast" && d.mail.to.length).length;
+  const vantarMedAdress = attGodkanna.filter((d) => d.mail.to.length).length;
   const attSkicka = Math.max(0, (ko?.kvar ?? 0) - vantarMedAdress);
   const total = designs.reduce((n, d) => n + d.drafts, 0);
   const sent = designs.reduce((n, d) => n + d.sent, 0);
@@ -166,7 +163,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
               </Link>
             </nav>
             <p className="m-dam lg:ml-auto">
-              {noEmail ? <span className="text-[var(--m-danger)]">{fmtN(noEmail)} saknar e-post</span> : "Alla har e-post"} · {fmtN(costs.miljobild.calls)} AI-bilder
+              {noEmail ? <span className="text-[var(--m-danger)]">{fmtN(noEmail)} saknar e-post</span> : "Alla har e-post"} · {fmtN(scenes.size + garments.size)} AI-bilder
             </p>
           </div>
 
@@ -324,7 +321,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   </div>
                   <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
                     {selected.products.map((x) => (
-                      <SceneCard key={x.id} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} ai={ai.bilder} filer={`/api/v1/craft/innehall/${selected.id}/filer`} />
+                      <SceneCard key={`${x.id}|${scenes.get(x.id)}|${garments.get(x.id)}`} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} ai={ai.bilder} filer={`/api/v1/craft/innehall/${selected.id}/filer`} />
                     ))}
                   </ul>
                   {ai.bilder ? <SceneBulk ids={selected.products.map((x) => x.id).filter((id) => !scenes.get(id))} left={left} label={selected.clubName} /> : null}
