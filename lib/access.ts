@@ -45,6 +45,8 @@ const OPEN = [
   // signatur eller inloggning (lib/koppling).
   "/api/v1/halsduk/personlig",
   "/api/v1/kanal/",
+  // Händelserna och AI-användningen till bolagets egna system: egen läsnyckel (lib/historik/nycklar.ts).
+  "/api/v1/historik/",
 ];
 
 /** Bilderna i public: bildoptimeringen hämtar dem internt utan besökarens cookie, och delningsbilden ska synas i chattar. Filmerna kräver lösenordet. */

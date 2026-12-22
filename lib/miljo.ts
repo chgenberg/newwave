@@ -24,7 +24,7 @@ const SIDOR = [
 const ORDERSTATUS = /^\/intersport\/[a-z0-9-]{1,120}\/order\/(?!hitta$)[^/]+$/;
 
 /** Crafts dashboard: klubbflödet och sidorna det leder till, och Crafts egna verktyg. Prov- och konceptsidorna är inte med. */
-const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "produkter", "kanaler", "export"];
+const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "produkter", "kanaler", "export", "ai", "historik"];
 
 /** API:er för demo, koncept, chattsupport, kameran, halsduksagenten, de äldre AI-tjänsterna och bevakningen. Allt annat API svarar som förut (och kräver inloggning). */
 const STANGDA_API = [
