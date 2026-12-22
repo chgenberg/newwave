@@ -103,6 +103,7 @@ test("översikten som Excel: säljaren spärras, den utan inloggning nekas och l
 });
 
 test("säljarens klubbar väljs i databasfrågan före gränsen", async () => {
+  await listDrafts({ bolag: "craft", limit: 1 }); // skapar tabellen i en tom databas
   await query("DELETE FROM poc_content_drafts");
   const d = await insertDesign({ name: "Prov", source: { type: "ordmall", template: "stadion" }, companyId: "craft" });
   for (let i = 0; i < 6; i++)
