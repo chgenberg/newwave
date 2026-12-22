@@ -329,11 +329,15 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
         const langd = (f[0] - bg[0]) ** 2 + (f[1] - bg[1]) ** 2 + (f[2] - bg[2]) ** 2;
         // Ett vitt plagg liknar bottnen så mycket att färgen inte räcker: då avgör formen.
         const efterFarg = springa === 1 && langd > 2700;
+        const andel = langd > 200 ? ((c[0] - bg[0]) * (f[0] - bg[0]) + (c[1] - bg[1]) * (f[1] - bg[1]) + (c[2] - bg[2]) * (f[2] - bg[2])) / langd : 1;
         if (efterFarg) {
-          const andel = ((c[0] - bg[0]) * (f[0] - bg[0]) + (c[1] - bg[1]) * (f[1] - bg[1]) + (c[2] - bg[2]) * (f[2] - bg[2])) / langd;
           // Utanför produkten räknas bara tydliga kantpunkter: resten är störningar i fotot.
           a = Math.max(0, Math.min(1, inne[p] ? andel : (andel - 0.08) / 0.92));
-        } else a = inne[p] ? Math.max(0, Math.min(1, (inneSumma[p] / hel - 0.28) / 0.34)) : 0;
+        } else {
+          a = inne[p] ? Math.max(0, Math.min(1, (inneSumma[p] / hel - 0.28) / 0.34)) : 0;
+          // En ljus produkt som inte är vit: bottnen som lyser i kanten byts mot produktens egen färg.
+          if (andel < 0.85) farg = f;
+        }
         if (efterFarg && a < 0.999 && a > 0.02) farg = c.map((k, n) => Math.max(0, Math.min(255, (k - (1 - a) * bg[n]) / a))).map((k, n) => (a < 0.5 ? k * a * 2 + f[n] * (1 - a * 2) : k));
       }
       if (skugga?.[p] && a < 0.5) {
