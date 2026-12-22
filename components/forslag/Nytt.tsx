@@ -34,7 +34,7 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
     return (
       <div className="m-sida">
         <Sidhuvud oga={oga} titel={k.namn} />
-        <Mockuper bas={bas} till={{ kund: k.id }} {...await forslagsvalen(s.v.companyId, { kund: k.id })} priser={priserFor(k.land)} max={MAX_MOCKUPER} />
+        <Mockuper bas={bas} till={{ kund: k.id }} {...await forslagsvalen(s.v.companyId, { kund: k.id, profil: k.profil })} priser={priserFor(k.land)} max={MAX_MOCKUPER} />
       </div>
     );
   }

@@ -4,7 +4,10 @@ import { avvaldaProdukter } from "@/lib/bolag/produkter";
 import { andrasEgna } from "@/lib/egna/lager";
 import { AUTO_COLOR, clubProductDrafts, godkandaUtkast, pocClub, readSpec, type StoppatUtkast } from "@/lib/poc/build";
 import { newId, query, tx } from "@/lib/poc/db";
+import { catalogProduct } from "@/lib/poc/catalog";
+import { crestOf } from "@/lib/poc/content";
 import { listDesigns } from "@/lib/poc/store";
+import { klubbenFor } from "@/lib/salj/bild";
 import type { Design } from "@/lib/poc/types";
 import { laggTillKlubb } from "@/lib/register/klubbar";
 import { kundmarket, laggKundmarke, laggMarke } from "@/lib/register/marke";
@@ -92,15 +95,27 @@ async function motiven(companyId: string, val: Forslagsval): Promise<{ design: D
   ];
 }
 
+/** Har kunden ett märke? Halsduken stickas med det, och går inte att visa utan. */
+export async function harMarke(id: string, profil?: string | null): Promise<boolean> {
+  const k = await klubbenFor(id, profil ?? undefined);
+  return Boolean(k && (await crestOf(k).catch(() => null)));
+}
+
+/** En mockup som inte gick att göra, och varför. */
+export type Stoppad = Pick<StoppatUtkast, "clubId" | "sku" | "title" | "skal">;
+
 /** Mockuperna för kunden: varje design på varje plagg som bildgranskaren godkänner. Inget sparas som klubbprodukt. */
-export async function goraMockuper(companyId: string, mottagare: { klubb: string } | { kund: NyKund }, val: Mockupval): Promise<{ varor: Forslagsvara[]; stoppade: StoppatUtkast[] }> {
+export async function goraMockuper(companyId: string, mottagare: { klubb: string } | { kund: NyKund }, val: Mockupval): Promise<{ varor: Forslagsvara[]; stoppade: Stoppad[] }> {
   const [motiv, bort] = await Promise.all([motiven(companyId, val), avvaldaProdukter(companyId)]);
   const andras = new Set(andrasEgna(companyId));
-  const skus = [...new Set(val.skus)].filter((s) => !bort.has(s) && !andras.has(s));
-  if (!motiv.length) throw new Error("Välj minst en design.");
-  if (!skus.length) throw new Error("Välj minst ett plagg.");
-  if (motiv.length * skus.length > MAX_MOCKUPER) throw new Error(`Högst ${MAX_MOCKUPER} mockuper i ett förslag. Välj färre designer eller plagg.`);
+  const valda = [...new Set(val.skus)].filter((s) => !bort.has(s) && !andras.has(s));
   const id = "kund" in mottagare ? mottagare.kund.id : mottagare.klubb;
+  const stickade = valda.filter((s) => catalogProduct(s)?.kind === "halsduk");
+  const utanMarke = stickade.length && !(await harMarke(id, "kund" in mottagare ? mottagare.kund.profil : null)) ? stickade : [];
+  const skus = valda.filter((s) => !utanMarke.includes(s));
+  if (!motiv.length) throw new Error("Välj minst en design.");
+  if (!skus.length) throw new Error(utanMarke.length ? "Halsduken stickas med kundens märke, som saknas. Välj ett annat plagg." : "Välj minst ett plagg.");
+  if (motiv.length * skus.length > MAX_MOCKUPER) throw new Error(`Högst ${MAX_MOCKUPER} mockuper i ett förslag. Välj färre designer eller plagg.`);
   const klubb: RitKlubb | undefined = "kund" in mottagare ? klubben(mottagare.kund) : undefined;
   if (!klubb && !(await pocClub(id))) throw new Error("Klubben finns inte i registret.");
   const colors = Object.fromEntries(skus.map((s) => [s, val.farger?.[s] ?? AUTO_COLOR]));
@@ -108,7 +123,7 @@ export async function goraMockuper(companyId: string, mottagare: { klubb: string
   for (const m of motiv) utkast.push(...(await clubProductDrafts(m.design, [id], skus, { bolag: companyId, forhandsvisning: true, colors, ...(klubb ? { klubb } : {}) })).map((u) => ({ u, m })));
   const { ok, stoppade } = godkandaUtkast(utkast.map((x) => ({ ...x.u, m: x.m })));
   return {
-    stoppade,
+    stoppade: [...stoppade, ...utanMarke.map((sku) => ({ clubId: id, sku, title: catalogProduct(sku)!.name, skal: "Halsduken stickas med kundens märke, som saknas" }))],
     varor: ok.map(({ m, ...u }): Forslagsvara => ({ id: newId("fv"), designId: m.design.id, designNamn: m.design.name, ...(m.mall ? { mall: m.mall } : {}), sku: u.sku, titel: u.title, mockupUrl: u.mockupUrl ?? "", spec: u.spec as Record<string, unknown> })).filter((v) => v.mockupUrl),
   };
 }
@@ -117,7 +132,7 @@ const klubben = (k: NyKund): RitKlubb => ({ id: k.id, name: k.namn, colors: k.fa
 export type Avsandare = { userId: string; namn: string; epost: string; kundId?: string | null };
 
 /** Ett utkast till förslag med mockuperna. Det går inte att öppna för kunden förrän det skickas (`andraForslag`). */
-export async function skapaMockupforslag(companyId: string, mottagare: { klubb: string } | { kund: NyKund }, val: Mockupval, av: Avsandare, visaPriser: boolean): Promise<{ forslag: Forslag; stoppade: StoppatUtkast[] } | { fel: string; stoppade: StoppatUtkast[] }> {
+export async function skapaMockupforslag(companyId: string, mottagare: { klubb: string } | { kund: NyKund }, val: Mockupval, av: Avsandare, visaPriser: boolean): Promise<{ forslag: Forslag; stoppade: Stoppad[] } | { fel: string; stoppade: Stoppad[] }> {
   const { varor, stoppade } = await goraMockuper(companyId, mottagare, val);
   if (!varor.length) return { fel: "Inget av plaggen går att trycka med designen. Välj andra plagg eller en annan design.", stoppade };
   const id = "kund" in mottagare ? mottagare.kund.id : mottagare.klubb;

@@ -5,15 +5,19 @@ import { after, before, beforeEach, test } from "node:test";
 import { GET as valbild } from "@/app/api/v1/b2b/forslag/bild/route";
 import { POST as nyKundRoute } from "@/app/api/v1/b2b/forslag/kund/route";
 import { GET as bildRoute } from "@/app/api/v1/forslag/[token]/bild/[nr]/route";
+import { GET as halsduksbild } from "@/app/api/v1/craft/halsduk/route";
 import { GET as pdfRoute } from "@/app/api/v1/forslag/[token]/pdf/route";
 import { POST as svarRoute } from "@/app/api/v1/forslag/[token]/svar/route";
+import { forslagsvalen } from "@/components/forslag/val";
+import { productOptions } from "@/components/poc/craft/catalogOptions";
 import { gallraForslag } from "@/lib/b2b/gallring";
 import type { Insyn } from "@/lib/b2b/insyn";
 import { sattPris } from "@/lib/b2b/order";
 import { andraForslag, aterkallaForslag, farForslag, type Forslag, forslagetsUnderlag, forslagsvisning, forslagslank, hamtaForslag, listaForslag, oppnaForslag, skapaForslag, taBortForslag } from "@/lib/forslag/forslag";
-import { farNyKund, flodetsAdress, hamtaNyKund, klubbTillKollektion, markeraKollektion, MAX_MOCKUPER, nastaSteg, type NyKund, nyaKunder, skapaMockupforslag, skapaNyKund, taBortNyKund } from "@/lib/forslag/nykund";
+import { farNyKund, flodetsAdress, hamtaNyKund, goraMockuper, klubbTillKollektion, markeraKollektion, MAX_MOCKUPER, nastaSteg, type NyKund, nyaKunder, skapaMockupforslag, skapaNyKund, taBortNyKund } from "@/lib/forslag/nykund";
 import { lasNyttSvar, markeraSedda, MAX_SVAR, olastaSvar, sparaSvar, svarPa } from "@/lib/forslag/svar";
 import { dashboard } from "@/lib/oversikt/dashboard";
+import { scarfPreviewUrl } from "@/lib/poc/build";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { purgeExpired } from "@/lib/poc/privacy";
@@ -105,6 +109,22 @@ test("mockuperna är bara ett förslag: inga klubbprodukter, inget i översikten
   await assert.rejects(skapaMockupforslag("craft", { kund: await kund() }, { mallar: pocMallar(), designer: [], skus: pocCatalog().map((p) => p.sku) }, AV, true), new RegExp(`Högst ${MAX_MOCKUPER}`));
 });
 const pocMallar = () => ["kapsel", "hjalmen", "retro-skript"];
+
+test("halsduken stickas med kundens märke: utan märke finns den inte att välja, med märke går den att visa", async () => {
+  const halsduk = pocCatalog().find((p) => p.kind === "halsduk")!.sku;
+  const visar = async (url: string) => (await halsduksbild(new Request(`http://x${url}`))).status;
+  const utan = await kund();
+  const valbara = async (k: NyKund) => (await forslagsvalen("craft", { kund: k.id, profil: k.profil })).plagg.some((p) => p.sku === halsduk);
+  assert.equal(await valbara(utan), false);
+  await assert.rejects(goraMockuper("craft", { kund: utan }, { ...val(), skus: [halsduk] }), /kundens märke, som saknas/);
+  const r = await goraMockuper("craft", { kund: utan }, { ...val(), skus: [halsduk, SKUS()[0]] });
+  assert.deepEqual([r.varor.map((v) => v.sku), r.stoppade.map((x) => x.sku)], [[SKUS()[0]], [halsduk]]);
+  const med = await kund({ marke: { bytes: SKOLD, typ: "image/svg+xml", ratt: true } });
+  // Listan i valet följer flödets egen omkopplare för halsduken.
+  assert.equal(await valbara(med), (await productOptions({ bara: "nwg", bolag: "craft" })).some((p) => p.sku === halsduk));
+  const [v] = (await goraMockuper("craft", { kund: med }, { ...val(), skus: [halsduk] })).varor;
+  assert.deepEqual([await visar(v.mockupUrl), await visar(scarfPreviewUrl(med.id, 480, undefined, undefined, med.profil!))], [200, 200], "mockupen och bilden i valet");
+});
 
 test("ett utkast går inte att öppna förrän det skickats, och länken går att stänga av", async () => {
   const f = await forslag(await kund(), false);
