@@ -60,6 +60,7 @@ i koden, i ärenden eller i chattar. Variabler i fetstil måste vara satta i pro
 Så tas kontona i drift:
 
 1. Se till att någon kan logga in: med Microsoft (`ENTRA_*`) eller med en länk i mejlet (`RESEND_API_KEY`, `NW_MAIL_FROM`).
+   Finns inget av dem än skriver `scripts/konto-lank.ts namn@bolaget.se` ut en inloggningslänk i tjänstens skal.
 2. Sätt `FORSTA_ADMIN` till adressen som ska bli administratör, och låt personen logga in på `/konto/logga-in`. Den får
    rollen Administratör i bolaget, bara om bolaget då saknar en aktiv administratör och bara en gång per adress. Det
    står i händelseloggen (`forsta_admin`).
@@ -448,7 +449,10 @@ Beskeden inne i appen (menyn, översikten och portalen) syns alltid. Är mejl in
 får de som får godkänna i bolaget ett mejl när en order väntar, och adresserna under Beställningar → Priser och villkor →
 Villkor. Mejl till beställaren är av tills administratören slår på det på samma sida.
 
-Klubbarna och produkterna ett bolag arbetar med väljs under Bolaget. Utan val gäller alla.
+Klubbarna och produkterna ett bolag arbetar med, och vart det publicerar, väljs under Bolaget. Utan val gäller allt.
+En bekräftad order räknas av i lagret tills New Wave skickar ett nytt saldo.
+
+Hur pris, lager, lägen, avvikelser och godkännanden hänger ihop står i `docs/bestallningar.md`.
 
 ### New Waves miljö, AI och spårbarhet (18 december 2026)
 
