@@ -999,7 +999,7 @@ function toneCut(px: Buffer, lum: (i: number) => number): number | null {
   return hi - lo < 0.2 ? null : (lo + hi) / 2;
 }
 
-async function tintArt(art: Buffer, a: string, b: string | null, max = 1600) {
+export async function tintArt(art: Buffer, a: string, b: string | null, max = 1600) {
   const [ra, ga, ba] = hexToRgb(a);
   const [rb, gb, bb] = hexToRgb(b ?? a);
   const src = await sharp(art).resize(max, max, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });

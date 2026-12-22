@@ -2,7 +2,9 @@ import { type Mall, nyMall } from "@/lib/bildmallar/mallar";
 import type { Pt, Yta } from "@/lib/bildmallar/motor";
 import { ritklubb } from "@/lib/register/ritklubb";
 import { egetUnderlag, type EgenRitning } from "@/lib/poc/build";
+import { designensDelar } from "@/lib/delar/lagring";
 import { query } from "@/lib/poc/db";
+import type { Design } from "@/lib/poc/types";
 import { wordmarkSpec } from "@/lib/newwave/clubShop";
 import { egenAvBas, iFotot } from "./bas";
 import { lasFoto } from "./foto";
@@ -60,8 +62,8 @@ export async function importeraEgna(companyId: string, anvandare: string, max = 
  * Motivet till en mallyta som hör till en egen produkt: samma underlag som i produktionen, för klubben och wordmarket.
  * Null när ytan inte gör det, eller produkten inte är bolagets eller inte finns kvar.
  */
-export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: string, wordmark: string | undefined): Promise<{ png: Buffer; stopp?: string } | null> {
-  if (!y.egen || (y.motiv === "wordmark" && !wordmark)) return null;
+export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: string, wordmark: string | undefined, sparad?: Design | null): Promise<{ png: Buffer; stopp?: string } | null> {
+  if (!y.egen || (y.motiv === "wordmark" && !wordmark && !sparad)) return null;
   // Versionen som mallen gjordes ur kan vara borttagen: då gäller produkten som den är nu.
   const id = lasBasId(y.egen.bas)?.id;
   const nu = egnaLage().produkter.find((p) => p.id === id && p.companyId === mall.companyId);
@@ -76,6 +78,18 @@ export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: s
     print: { zone: y.motiv === "marke" ? `${yta.id}-m` : yta.id },
     design: { id: "", name: "", type: "ordmall", wordmark: wordmarkSpec(wordmark ?? "") },
   };
+  // En sparad design i stället för ett wordmark: filen, eller wordmarket den bygger på, med designens ändrade delar.
+  if (sparad) {
+    const delar = (await designensDelar(sparad.id))(clubId) ?? undefined;
+    r.design = sparad.source.type === "fil" ? { id: sparad.id, name: sparad.name, type: "fil", ...(delar ? { delar } : {}) } : { id: "", name: "", type: "ordmall", wordmark: wordmarkSpec(sparad.source.template), ...(delar ? { delar } : {}) };
+  }
   const u = await egetUnderlag(r);
   return { png: yta.teknik === "gravyr" ? await gravyrton(u.png, y.egen.farg) : u.png, ...(u.stopp ? { stopp: u.stopp } : {}) };
+}
+
+/** Ett sammansatt motiv på en egen produkts yta, i produktens teknik: graverat blir det materialets ton. */
+export async function iProduktensTeknik(y: Yta, png: Buffer): Promise<Buffer> {
+  const e = y.egen ? egenAvBas(y.egen.bas) : null;
+  const teknik = e?.data.ytor.find((x) => x.id === y.egen!.yta)?.teknik;
+  return teknik === "gravyr" ? gravyrton(png, y.egen!.farg) : png;
 }

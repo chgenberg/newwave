@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
 import { newId, query } from "@/lib/poc/db";
-import { type Design, hamtaMall, helTyp, mallFoto, renderaForKlubb } from "./mallar";
+import { formatFor, iFormaten } from "./detalj";
+import { bolagetsVal, type Design, hamtaMall, mallFoto, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
 import { FORMAT, type FormatId, iFormat } from "./motor";
 
 /**
@@ -32,10 +33,13 @@ export async function klubbarMedProdukter(companyId: string): Promise<string[]> 
 export async function skapaKorning(companyId: string, templateId: string, design: Design, clubIds: string[], anvandare: string): Promise<string> {
   const mall = await hamtaMall(templateId, companyId);
   if (!mall) throw new Error("Mallen finns inte.");
+  if (utgangen(mall)) throw new Error(UTGANGEN);
+  const val = await bolagetsVal(design, companyId);
+  if (!val) throw new Error("Designen finns inte.");
   const klubbar = [...new Set(clubIds.filter((c) => /^[a-z0-9-]{1,80}$/.test(c)))].slice(0, 6000);
   if (!klubbar.length) throw new Error("Välj minst en klubb.");
   const id = newId("bk");
-  await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ($1, $2, $3, $4, $5, $6)", [id, companyId, templateId, JSON.stringify(design), klubbar, anvandare]);
+  await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ($1, $2, $3, $4, $5, $6)", [id, companyId, templateId, JSON.stringify(val), klubbar, anvandare]);
   return id;
 }
 
@@ -48,6 +52,7 @@ export async function korOmgang(runId: string, companyId: string): Promise<{ rit
   if (!nasta.length) return { ritade: 0, kvar: 0 };
   const [mall, foto] = await Promise.all([hamtaMall(run.template_id, companyId), mallFoto(run.template_id, companyId)]);
   if (!mall || !foto) throw new Error("Mallen finns inte längre.");
+  if (utgangen(mall)) throw new Error(UTGANGEN);
   await mkdir(path.join(DIR, runId), { recursive: true });
   for (const clubId of nasta) {
     const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [`Bilden gick inte att rita: ${e instanceof Error ? e.message : e}`], clubName: clubId }));
@@ -108,7 +113,7 @@ export async function bild(runId: string, companyId: string, clubId: string, for
   const png = await readFile(fil(runId, clubId)).catch(() => null);
   if (!png || !format) return png;
   const mall = await hamtaMall(k.templateId, companyId);
-  return iFormat(png, format, { hel: mall ? helTyp(mall.typ) : true });
+  return iFormat(png, format, iFormaten(mall));
 }
 
 const slug = (s: string) =>
@@ -121,7 +126,12 @@ const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 60) || "klubb";
 
-/** De godkända bilderna i formaten, som zip: en mapp per klubb. */
+/** Filens namn i formatet: mallen, formatet, måtten, och att bilden är till för visning och inte för tryck (krav 16.10). */
+const iFormatet = (mall: string | undefined, f: FormatId) => `${slug(mall ?? "bild")}-${f}-${FORMAT[f].bredd}x${FORMAT[f].hojd}-visning.jpg`;
+/** Namnet på en bild som laddas ner för sig, med klubben först. */
+export const filnamn = (klubb: string, mall: string | undefined, f?: FormatId) => (f ? `${slug(klubb)}-${iFormatet(mall, f)}` : `${slug(klubb)}-${slug(mall ?? "bild")}-visning.png`);
+
+/** De godkända bilderna i formaten, som zip: en mapp per klubb. En närbild tas bara ut i format som fotot räcker till. */
 export async function zip(runId: string, companyId: string, format: FormatId[]): Promise<Buffer | null> {
   const k = await hamtaKorning(runId, companyId);
   if (!k) return null;
@@ -130,7 +140,7 @@ export async function zip(runId: string, companyId: string, format: FormatId[]):
   for (const r of k.resultat.filter((x) => x.status === "godkand")) {
     const png = await readFile(fil(runId, r.clubId)).catch(() => null);
     if (!png) continue;
-    for (const f of format) z.file(`${slug(r.clubName)}/${slug(mall?.namn ?? "bild")}-${f}-${FORMAT[f].bredd}x${FORMAT[f].hojd}.jpg`, await iFormat(png, f, { hel: mall ? helTyp(mall.typ) : true }));
+    for (const f of mall ? formatFor(mall, format) : format) z.file(`${slug(r.clubName)}/${iFormatet(mall?.namn, f)}`, await iFormat(png, f, iFormaten(mall)));
   }
   return z.generateAsync({ type: "nodebuffer", compression: "STORE" });
 }

@@ -1,17 +1,23 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
+import { DelarSchema } from "@/lib/delar/regler";
 import { readAsset } from "@/lib/newwave/asset";
 import { arEgetMarke } from "@/lib/register/profil";
-import { CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
+import { arTypsnittRef } from "@/lib/register/typsnitt";
+import { clubVector } from "@/lib/newwave/clubRegistry";
 import { wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
-import { nwgFoto } from "@/lib/nwg/foto";
+import { bolagetsMall } from "@/lib/newwave/wordmark/store";
+import { iBild, nwgData } from "@/lib/nwg/bas";
+import { lokaltNwgFoto, nwgFoto } from "@/lib/nwg/foto";
 import { sortiment } from "@/lib/nwg/sortiment";
-import type { Ruta } from "@/lib/nwg/types";
+import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "@/lib/nwg/types";
 import { pocClub, readSpec, scarfYta } from "@/lib/poc/build";
 import { newId, query } from "@/lib/poc/db";
-import { METODER, type Pt, rendera, type Yta } from "./motor";
+import { getDesign } from "@/lib/poc/store";
+import { designPa, komponera, marke, stadadPlaggfarg, stickad, taligtForMultiply, type Underlag, underlagFor } from "./motiv";
+import { DEL_SLAG, isDelFarg, MAX_DELAR, type MotivDel } from "./motivdel";
+import { METODER, type Pt, rendera, type Yta, ytansKvot } from "./motor";
+import type { Uppstallningen } from "./uppstallning";
 
 /**
  * Bildmallarna (krav 16): fotot och ytorna i databasen, kontrollen av ytorna, importen ur New Waves egna produktfoton
@@ -26,7 +32,37 @@ export const isMallTyp = (v: unknown): v is MallTyp => TYPER.includes(v as MallT
 /** Produkten syns hel i formaten (aldrig beskuren) för de här typerna; person och lifestyle fyller formatet. */
 export const helTyp = (t: MallTyp) => t !== "person" && t !== "lifestyle";
 
-const P = z.tuple([z.number().min(-0.5).max(1.5), z.number().min(-0.5).max(1.5)]);
+const andel = z.number().min(0).max(1);
+const DelSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    slag: z.enum(DEL_SLAG),
+    x: andel,
+    y: andel,
+    w: z.number().min(0.01).max(1),
+    h: z.number().min(0.01).max(1),
+    rot: z.number().min(-180).max(180).optional(),
+    farg: z.custom<MotivDel["farg"]>((v) => v === undefined || isDelFarg(v)).optional(),
+    mall: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(),
+    andring: DelarSchema.pick({ stor: true }).optional(),
+    design: z.string().regex(/^ds-[a-z0-9]{1,30}$/).optional(),
+    utanMarke: z.boolean().optional(),
+    grafik: z.string().regex(/^bg-[a-f0-9]{12}$/).optional(),
+    text: z.string().max(300).optional(),
+    typsnitt: z.custom<string>((v) => v === undefined || v === "klubb" || arTypsnittRef(v)).optional(),
+    versal: z.boolean().optional(),
+    sparr: z.number().min(-0.1).max(1).optional(),
+    rad: z.number().min(0.5).max(3).optional(),
+    bryt: z.boolean().optional(),
+    just: z.enum(["vanster", "mitt", "hoger"]).optional(),
+    bage: z.number().min(-200).max(200).optional(),
+    storlek: z.number().min(0.01).max(1).optional(),
+  })
+  // Rutan ligger alltid inom ytan; avrundningen får vara en tusendel.
+  .refine((d) => d.x + d.w <= 1.001 && d.y + d.h <= 1.001, "Delen går utanför ytan.");
+
+/** Andelar av fotot. En detaljbild visar en del av en yta, så hörnen kan ligga långt utanför. */
+const P = z.tuple([z.number().min(-6).max(7), z.number().min(-6).max(7)]);
 export const YtaSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
   etikett: z.string().trim().min(1).max(60),
@@ -35,14 +71,15 @@ export const YtaSchema = z.object({
     z.object({
       cx: z.number(),
       cy: z.number(),
-      w: z.number().min(0.005).max(2),
-      h: z.number().min(0.005).max(2),
+      w: z.number().min(0.005).max(12),
+      h: z.number().min(0.005).max(12),
       rx: z.number().min(-80).max(80).optional(),
       ry: z.number().min(-80).max(80).optional(),
       rz: z.number().min(-180).max(180).optional(),
       bend: z.number().min(0).max(270).optional(),
       top: z.boolean().optional(),
-      round: z.object({ r: z.number().min(0.01).max(2), e: z.number().min(-60).max(60) }).optional(),
+      round: z.object({ r: z.number().min(0.01).max(12), e: z.number().min(-60).max(60) }).optional(),
+      avstand: z.number().min(0.5).max(60).optional(),
     }),
   ]),
   mask: z.array(z.array(P).min(3).max(200)).max(20).optional(),
@@ -52,8 +89,12 @@ export const YtaSchema = z.object({
   mjuk: z.boolean(),
   motiv: z.enum(["wordmark", "marke"]),
   egen: z.object({ bas: z.string().regex(/^egen-[a-z0-9]+\.\d+$/), yta: z.string().regex(/^yta-[a-j]$/), farg: z.string().regex(/^#[0-9A-F]{6}$/) }).optional(),
+  delar: z.array(DelSchema).min(1).max(MAX_DELAR).optional(),
+  plagg: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
+  cm: z.number().min(0.5).max(500).optional(),
+  lager: z.object({ nr: z.number().int().min(0).max(20), x: z.number().min(-3).max(3), y: z.number().min(-3).max(3), s: z.number().min(0.01).max(6) }).optional(),
 });
-export const YtorSchema = z.array(YtaSchema).min(1).max(12);
+export const YtorSchema = z.array(YtaSchema).min(1).max(24);
 
 /** Högst så här stort uppladdat foto: proxyn (proxy.ts) buffrar 10 MB av varje anrop. */
 export const MAX_FOTO = 9_500_000;
@@ -61,7 +102,29 @@ export const MAX_FOTO = 9_500_000;
 /** Den första ytan i en ny mall: en plan yta mitt på fotot, som man sedan flyttar. */
 export const ytaMitt = (): Yta => ({ id: "yta-1", etikett: "Yta 1", yta: { quad: [[0.38, 0.32], [0.62, 0.32], [0.62, 0.5], [0.38, 0.5]] }, metod: "tryck", mork: false, mjuk: true, motiv: "wordmark" });
 
-export type Mall = { id: string; companyId: string; namn: string; typ: MallTyp; bredd: number; hojd: number; ytor: Yta[]; kalla?: string; status: "utkast" | "godkand"; updatedAt: string };
+/** Rätten till ett eget foto (krav 16.3): fotografen, var bilden kommer ifrån och sista dagen den får användas. */
+export type Ratt = { fotograf?: string; kalla?: string; till?: string };
+export type Mall = {
+  id: string;
+  companyId: string;
+  namn: string;
+  typ: MallTyp;
+  bredd: number;
+  hojd: number;
+  ytor: Yta[];
+  kalla?: string;
+  status: "utkast" | "godkand";
+  updatedAt: string;
+  ratt?: Ratt;
+  /** Uppställningen i en gruppbild (./grupp.ts). */
+  grupp?: Uppstallningen;
+};
+
+/** Dagens datum i Sverige, som ÅÅÅÅ-MM-DD. */
+export const idag = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+/** Rätten till fotot har gått ut: det går inte att använda för nya bilder. Sista dagen gäller hela dagen. */
+export const utgangen = (m: Pick<Mall, "ratt">) => Boolean(m.ratt?.till && m.ratt.till < idag());
+export const UTGANGEN = "Rätten att använda fotot har gått ut.";
 
 const till = (r: Record<string, unknown>): Mall => ({
   id: String(r.id),
@@ -72,10 +135,12 @@ const till = (r: Record<string, unknown>): Mall => ({
   hojd: Number(r.hojd),
   ytor: (r.ytor as Yta[]) ?? [],
   ...(r.kalla ? { kalla: String(r.kalla) } : {}),
+  ...(r.fotograf || r.ratt_kalla || r.ratt_till ? { ratt: { ...(r.fotograf ? { fotograf: String(r.fotograf) } : {}), ...(r.ratt_kalla ? { kalla: String(r.ratt_kalla) } : {}), ...(r.ratt_till ? { till: String(r.ratt_till) } : {}) } } : {}),
+  ...(r.grupp ? { grupp: r.grupp as Uppstallningen } : {}),
   status: r.status as Mall["status"],
   updatedAt: new Date(r.updated_at as string).toISOString(),
 });
-const KOL = "id, company_id, namn, typ, bredd, hojd, ytor, kalla, status, updated_at";
+const KOL = "id, company_id, namn, typ, bredd, hojd, ytor, kalla, status, updated_at, fotograf, ratt_kalla, to_char(ratt_till, 'YYYY-MM-DD') AS ratt_till, grupp";
 
 export async function listaMallar(companyId: string): Promise<Mall[]> {
   return (await query(`SELECT ${KOL} FROM image_templates WHERE company_id = $1 ORDER BY updated_at DESC`, [companyId])).map(till);
@@ -102,14 +167,48 @@ async function las(foto: Buffer): Promise<{ data: Buffer; typ: string; bredd: nu
   return { data, typ: "image/jpeg", bredd: ny.width!, hojd: ny.height! };
 }
 
-export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp; foto: Buffer; ytor: Yta[]; kalla?: string }, anvandare: string): Promise<Mall> {
+export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp; foto: Buffer; ytor: Yta[]; kalla?: string; ratt?: Ratt; grupp?: Uppstallningen }, anvandare: string): Promise<Mall> {
   const ytor = YtorSchema.parse(m.ytor);
   const f = await las(m.foto);
   const [r] = await query(
-    `INSERT INTO image_templates (id, company_id, namn, typ, foto, foto_typ, bredd, hojd, ytor, kalla, skapad_av) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING ${KOL}`,
-    [newId("bm"), m.companyId, m.namn.trim().slice(0, 80), m.typ, f.data, f.typ, f.bredd, f.hojd, JSON.stringify(ytor), m.kalla ?? null, anvandare],
+    `INSERT INTO image_templates (id, company_id, namn, typ, foto, foto_typ, bredd, hojd, ytor, kalla, skapad_av, fotograf, ratt_kalla, ratt_till, ratt_at, grupp)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::date, CASE WHEN $15 THEN now() END, $16) RETURNING ${KOL}`,
+    [newId("bm"), m.companyId, m.namn.trim().slice(0, 80), m.typ, f.data, f.typ, f.bredd, f.hojd, JSON.stringify(ytor), m.kalla ?? null, anvandare, ...rattrad(m.ratt), Boolean(m.ratt), m.grupp ? JSON.stringify(m.grupp) : null],
   );
   return till(r);
+}
+
+/** Rätten som den sparas. Ett datum som inte finns är ett fel, inte "för alltid". */
+function rattrad(r: Ratt | undefined): [string | null, string | null, string | null] {
+  const dag = r?.till ? Date.parse(`${r.till}T12:00:00Z`) : null;
+  if (r?.till && (!/^\d{4}-\d{2}-\d{2}$/.test(r.till) || !Number.isFinite(dag) || new Date(dag!).toISOString().slice(0, 10) !== r.till)) throw new Error("Datumet är fel.");
+  return [r?.fotograf?.trim().slice(0, 200) || null, r?.kalla?.trim().slice(0, 200) || null, r?.till || null];
+}
+
+/** Ändrar rätten till fotot. Bilderna som redan är gjorda och mallens läge ändras inte. */
+export async function sparaRatt(id: string, companyId: string, ratt: Ratt): Promise<Mall | null> {
+  const [r] = await query(`UPDATE image_templates SET fotograf = $3, ratt_kalla = $4, ratt_till = $5::date, ratt_at = now(), updated_at = now() WHERE id = $1 AND company_id = $2 RETURNING ${KOL}`, [id, companyId, ...rattrad(ratt)]);
+  return r ? till(r) : null;
+}
+
+/** En grupp som byggts om: nytt foto och nya platser. Motiven på de ytor som finns kvar behålls. */
+export async function sparaGrupp(id: string, companyId: string, g: { namn: string; foto: Buffer; ytor: Yta[]; grupp: Uppstallningen; ratt?: Ratt }): Promise<Mall | null> {
+  const nu = await hamtaMall(id, companyId);
+  if (!nu?.grupp) return null;
+  const f = await las(g.foto);
+  // Produkterna kan ha bytt ordning: motivet hör till produkten, inte till platsen.
+  const nyckel = (y: Yta, u: Uppstallningen) => `${u.delar[y.lager?.nr ?? -1]?.mall}:${y.id.replace(/^p\d+-/, "")}`;
+  const forut = new Map(nu.ytor.map((y) => [nyckel(y, nu.grupp!), y]));
+  const ytor = YtorSchema.parse(g.ytor.map((y) => {
+    const b = forut.get(nyckel(y, g.grupp));
+    return b ? { ...y, motiv: b.motiv, metod: b.metod, ...(b.delar ? { delar: b.delar } : {}) } : y;
+  }));
+  const [r] = await query(
+    `UPDATE image_templates SET namn = $3, foto = $4, foto_typ = $5, bredd = $6, hojd = $7, ytor = $8, grupp = $9, fotograf = $10, ratt_kalla = $11, ratt_till = $12::date, status = 'utkast', updated_at = now()
+     WHERE id = $1 AND company_id = $2 RETURNING ${KOL}`,
+    [id, companyId, g.namn.trim().slice(0, 80) || nu.namn, f.data, f.typ, f.bredd, f.hojd, JSON.stringify(ytor), JSON.stringify(g.grupp), ...rattrad(g.ratt)],
+  );
+  return r ? till(r) : null;
 }
 
 /** Ändrar namn, typ, ytor eller läge. En godkänd mall som ändras blir ett utkast igen. */
@@ -139,92 +238,170 @@ const lum = (hex: string) => {
   return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255);
 };
 
+const VY: Record<Exclude<Vinkel, "fram">, { id: string; etikett: string; namn: string; zoner: string[]; motiv: Yta["motiv"] }> = {
+  bak: { id: "rygg", etikett: "Ryggen", namn: "rygg", zoner: ["rygg"], motiv: "wordmark" },
+  vanster: { id: "arm-v", etikett: "Vänster ärm", namn: "vänster sida", zoner: ["arm-v"], motiv: "marke" },
+  hoger: { id: "arm-h", etikett: "Höger ärm", namn: "höger sida", zoner: ["arm-h"], motiv: "marke" },
+};
+
+/** Ytan i New Waves foto: den de ritat in, med gränsen och det som inte går att trycka på. Annars den i måttunderlaget. */
+function nwgYta(nr: string, bild: NwgBild, vy: Vinkel): { ruta: Ruta; cm?: number; mask?: Yta["mask"]; klipp?: Yta["klipp"] } | null {
+  const data = nwgData(nr);
+  const zon = vy === "fram" ? undefined : data?.zoner.find((z) => z.vy === vy && VY[vy].zoner.includes(z.id) && z.granskad?.godkand !== false);
+  const ruta = bild.yta ?? (zon ? iBild(zon, bild.ruta) : undefined);
+  if (!ruta) return null;
+  const grans = bild.ytor?.find((y) => y.typ === "grans");
+  const ejtryck = bild.ytor?.filter((y) => y.typ === "ejtryck") ?? [];
+  // Bredden på plagget framifrån och bakifrån är känd; från sidan räknas ytan i höjdled, som är densamma.
+  const cm = !data ? undefined : vy === "fram" || vy === "bak" ? data.breddCm && (ruta.w / bild.ruta.w) * data.breddCm : data.hojdCm && (((ruta.h / bild.ruta.h) * data.hojdCm) * (ruta.w * bild.bredd)) / (ruta.h * bild.hojd);
+  return { ruta, ...(cm ? { cm: Math.round(cm * 10) / 10 } : {}), ...(ejtryck.length ? { mask: ejtryck.map(horn) } : {}), ...(grans ? { klipp: horn(grans) } : {}) };
+}
+
 /**
- * Mallar ur New Waves egna produktfoton (framifrån), en per plagg och färg som har en rekommenderad yta: ytan blir
- * mallens bröstyta, "ej tryck" blir masker och gränsen klippytan. Redan importerade foton hoppas över.
+ * Mallar ur New Waves egna produktfoton, en per plagg, färg och vy som har en yta: den rekommenderade ytan blir
+ * mallens, "ej tryck" blir masker och gränsen klippytan. Framsidan hämtas från New Wave om den inte finns här; ryggen
+ * och sidorna tas med när fotot redan ligger på volymen, och `saknas` är hur många som inte gör det. Redan importerade
+ * foton hoppas över.
  */
-export async function importeraNwg(companyId: string, anvandare: string, opts: { max?: number } = {}): Promise<{ nya: number; hoppade: number }> {
+export async function importeraNwg(companyId: string, anvandare: string, opts: { max?: number } = {}): Promise<{ nya: number; hoppade: number; saknas: number }> {
   const s = sortiment();
-  if (!s) return { nya: 0, hoppade: 0 };
+  if (!s) return { nya: 0, hoppade: 0, saknas: 0 };
   const finns = new Set((await query<{ kalla: string }>("SELECT kalla FROM image_templates WHERE company_id = $1 AND kalla IS NOT NULL", [companyId])).map((r) => r.kalla));
-  let [nya, hoppade] = [0, 0];
-  for (const plagg of s.plagg) {
-    for (const farg of plagg.farger) {
-      if (nya >= (opts.max ?? 400)) return { nya, hoppade };
-      const bild = farg.bilder.fram;
-      const kalla = `nwg:${plagg.nr}:${farg.kod}:fram`;
-      if (!bild?.yta || finns.has(kalla)) {
-        hoppade++;
-        continue;
+  let [nya, hoppade, saknas] = [0, 0, 0];
+  for (const vy of VINKLAR)
+    for (const plagg of s.plagg) {
+      for (const farg of plagg.farger) {
+        if (nya >= (opts.max ?? 400)) return { nya, hoppade, saknas };
+        const bild = farg.bilder[vy];
+        const kalla = `nwg:${plagg.nr}:${farg.kod}:${vy}`;
+        const yta = bild && !finns.has(kalla) ? nwgYta(plagg.nr, bild, vy) : null;
+        if (!yta) {
+          hoppade++;
+          continue;
+        }
+        const foto = await (vy === "fram" ? nwgFoto : lokaltNwgFoto)(plagg.nr, farg.kod, vy).catch(() => null);
+        if (!foto) {
+          hoppade++;
+          saknas++;
+          continue;
+        }
+        const v = vy === "fram" ? null : VY[vy];
+        const ny: Yta = {
+          id: v?.id ?? "brost",
+          etikett: v?.etikett ?? "Bröstet",
+          yta: { quad: horn(yta.ruta) },
+          ...(yta.mask ? { mask: yta.mask } : {}),
+          ...(yta.klipp ? { klipp: yta.klipp } : {}),
+          metod: "tryck",
+          mork: lum(farg.hex) < 110,
+          mjuk: true,
+          motiv: v?.motiv ?? "wordmark",
+          ...(/^#[0-9A-F]{6}$/i.test(farg.hex) ? { plagg: farg.hex.toUpperCase() } : {}),
+          ...(yta.cm ? { cm: yta.cm } : {}),
+        };
+        await nyMall({ companyId, namn: `${plagg.namn} · ${farg.namn}${v ? ` · ${v.namn}` : ""}`, typ: "studio", foto, ytor: [ny], kalla }, anvandare);
+        nya++;
       }
-      const foto = await nwgFoto(plagg.nr, farg.kod, "fram").catch(() => null);
-      if (!foto) {
-        hoppade++;
-        continue;
-      }
-      const grans = bild.ytor?.find((y) => y.typ === "grans");
-      const yta: Yta = {
-        id: "brost",
-        etikett: "Bröstet",
-        yta: { quad: horn(bild.yta) },
-        ...(bild.ytor?.some((y) => y.typ === "ejtryck") ? { mask: bild.ytor.filter((y) => y.typ === "ejtryck").map(horn) } : {}),
-        ...(grans ? { klipp: horn(grans) } : {}),
-        metod: "tryck",
-        mork: lum(farg.hex) < 110,
-        mjuk: true,
-        motiv: "wordmark",
-      };
-      await nyMall({ companyId, namn: `${plagg.namn} · ${farg.namn}`, typ: "studio", foto, ytor: [yta], kalla }, anvandare);
-      nya++;
     }
-  }
-  return { nya, hoppade };
+  return { nya, hoppade, saknas };
 }
 
 // ── En klubbs bild ──────────────────────────────────────────────────────────
 
-/** Vad som läggs på ytorna: ett av klubbens wordmarks, eller klubbens märke. */
-export type Design = { wordmark?: string };
+/**
+ * Vad som läggs på ytorna: ett av klubbens wordmarks eller en sparad design (`design`: designs.id, med designens egna
+ * ändringar av tryckets delar), annars klubbens märke.
+ */
+export type Design = { wordmark?: string; design?: string };
 
-async function marke(clubId: string, logo: string): Promise<Buffer | null> {
-  if (arEgetMarke(logo)) return readAsset(logo);
-  for (const dir of ["logos-hd", "logos"]) {
-    const f = await readFile(path.join(CLUBS_DIR, dir, `${clubId}.png`)).catch(() => null);
-    if (f) return f;
-  }
-  return logo ? readAsset(logo) : null;
+/** Valet är bolagets eget: ett inbyggt wordmark eller ett av bolagets, och en design som bolaget äger. */
+export async function bolagetsVal(design: Design, companyId: string): Promise<Design | null> {
+  if (design.design) return (await getDesign(design.design, companyId)) ? { design: design.design } : null;
+  if (design.wordmark) return (await bolagetsMall(design.wordmark, companyId)) ? { wordmark: design.wordmark } : null;
+  return {};
 }
 
 /** Klubbens senast godkända eller publicerade halsduk i bolaget, som den stickas (för en stickad yta). */
-async function halsduk(clubId: string, companyId: string): Promise<Buffer | null> {
+async function halsduk(clubId: string, companyId: string, bredd = 2400): Promise<Buffer | null> {
   const [r] = await query<{ spec: Record<string, unknown> }>(
     "SELECT spec FROM club_products WHERE club_id = $1 AND kind = 'halsduk' AND status IN ('godkand', 'publicerad') AND design_id IN (SELECT id FROM designs WHERE company_id = $2) ORDER BY updated_at DESC LIMIT 1",
     [clubId, companyId],
   );
   const spec = r ? readSpec(r.spec) : null;
-  return spec?.kind === "halsduk" ? scarfYta(spec, 2400).catch(() => null) : null;
+  return spec?.kind === "halsduk" ? scarfYta(spec, bredd).catch(() => null) : null;
 }
 
-/** Mallen ritad för klubben: bilden (PNG i fotots format), och det som saknas eller bör ses över. */
-export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
+/** Plaggets färg vid ytan: den som är känd, annars medianen av fotot innanför ytans hörn. */
+export async function plaggfarg(y: Yta, foto: Buffer, bredd: number, hojd: number): Promise<string> {
+  if (y.plagg) return y.plagg;
+  if (y.egen) return y.egen.farg;
+  const [xs, ys] = "quad" in y.yta ? [y.yta.quad.map((p) => p[0]), y.yta.quad.map((p) => p[1])] : [[y.yta.cx - y.yta.w / 2, y.yta.cx + y.yta.w / 2], [y.yta.cy - y.yta.h / 2, y.yta.cy + y.yta.h / 2]];
+  const inne = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v * max)));
+  const [l, t] = [inne(Math.min(...xs), bredd), inne(Math.min(...ys), hojd)];
+  const [w, h] = [Math.max(1, inne(Math.max(...xs), bredd) - l), Math.max(1, inne(Math.max(...ys), hojd) - t)];
+  const px = await sharp(foto).extract({ left: l, top: t, width: w, height: h }).resize(24, 24, { fit: "fill" }).removeAlpha().raw().toBuffer();
+  const median = (c: number) => [...Array(576)].map((_, i) => px[i * 3 + c]).sort((a, b) => a - b)[288];
+  return stadadPlaggfarg(median(0), median(1), median(2));
+}
+
+/** Fotots längsta sida när motivet ska hålla för en affisch: mallar med sammansatta motiv, grupper och detaljer. */
+export const SKARP = 3000;
+
+/** Mallen ritad för klubben: bilden (PNG i fotots format), och det som saknas eller bör ses över. `liten`: en snabb förhandsbild. */
+export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten?: number } = {}): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
   const club = await pocClub(clubId);
   if (!club) return { png: null, undantag: ["Klubben finns inte i registret."], clubName: clubId };
   const undantag: string[] = [];
   const motiv: Record<string, Buffer | null> = {};
   const vektor = await clubVector(clubId).catch(() => undefined);
+  let u: Underlag | null | undefined;
+  const underlag = async () => (u === undefined ? (u = await underlagFor(clubId, mall.companyId)) : u);
+  /** Samma motiv på flera plagg i en grupp ritas en gång. */
+  const klara = new Map<string, Awaited<ReturnType<typeof komponera>>>();
+  const ytor: Yta[] = [];
+  const otydligt = "Märket är inte omritat som vektor och kan bli otydligt i stora format.";
+  const oritat = vektor?.k !== "godkand" && !arEgetMarke(club.logo);
   for (const y of mall.ytor) {
+    // Ett sammansatt motiv, eller en sparad design i stället för ett wordmark: ritas för plaggets färg.
+    if (y.delar?.length || (design.design && y.motiv === "wordmark" && y.metod !== "stick" && !y.egen)) {
+      const plagg = await plaggfarg(y, foto, mall.bredd, mall.hojd);
+      const b = await underlag();
+      if (!b) {
+        undantag.push("Klubben går inte att rita.");
+        continue;
+      }
+      const delar: MotivDel[] = y.delar?.length ? y.delar : [{ id: "del-1", slag: "wordmark", x: 0, y: 0, w: 1, h: 1 }];
+      const kvot = Math.round(ytansKvot(y.yta, mall.bredd, mall.hojd) * 200) / 200;
+      const nyckel = JSON.stringify([delar, plagg, y.delar ? kvot : 0]);
+      let k = klara.get(nyckel);
+      if (!k) {
+        const sparad = !y.delar && design.design ? await getDesign(design.design, mall.companyId) : null;
+        k = sparad ? { png: await designPa(sparad, b, mall.companyId, plagg), undantag: [] } : await komponera(delar, kvot, b, { bolag: mall.companyId, plagg, wordmark: design.wordmark, design: design.design, ...(o.liten ? { skala: Math.min(1, (o.liten * 1.2) / 2400) } : {}) });
+        klara.set(nyckel, k);
+      }
+      if (y.metod === "stick" && k.png) k = { ...k, png: await stickad(k.png, y.cm) };
+      motiv[y.id] = y.egen && k.png ? await (await import("@/lib/egna/bildmallar")).iProduktensTeknik(y, k.png) : k.png;
+      undantag.push(...k.undantag);
+      if (!k.png && !k.undantag.length) undantag.push("Designen gick inte att rita för klubben.");
+      if (oritat && delar.some((d) => d.slag === "marke")) undantag.push(otydligt);
+      // På allt utom nästan vita plagg täcker trycket tyget; på vita syns tyget igenom, som förut.
+      ytor.push({ ...y, mork: y.mork || !taligtForMultiply(plagg) });
+      continue;
+    }
+    ytor.push(y);
     // En yta på bolagets egen produkt (lib/egna) får motivet som det tillverkas.
-    const eget = y.egen ? await (await import("@/lib/egna/bildmallar")).egetMotiv(mall, y, clubId, design.wordmark).catch(() => null) : null;
+    const eget = y.egen ? await (await import("@/lib/egna/bildmallar")).egetMotiv(mall, y, clubId, design.wordmark, design.design ? await getDesign(design.design, mall.companyId) : null).catch(() => null) : null;
     if (eget) {
       motiv[y.id] = eget.png;
       if (eget.stopp) undantag.push(eget.stopp);
     } else if (y.metod === "stick") {
-      motiv[y.id] = await halsduk(clubId, mall.companyId);
+      // I en närbild syns maskorna: då behövs hela stickningens upplösning.
+      motiv[y.id] = await halsduk(clubId, mall.companyId, mall.typ === "detalj" ? 7860 : 2400);
       if (!motiv[y.id]) undantag.push("Klubben har ingen godkänd halsduk.");
     } else if (y.motiv === "marke") {
       motiv[y.id] = await marke(clubId, club.logo);
       if (!motiv[y.id]) undantag.push("Klubbens märke saknas.");
-      else if (vektor?.k !== "godkand" && !arEgetMarke(club.logo)) undantag.push("Märket är inte omritat som vektor och kan bli otydligt i stora format.");
+      else if (oritat) undantag.push(otydligt);
     } else {
       if (!design.wordmark) {
         undantag.push("Ingen design är vald för wordmarket.");
@@ -234,7 +411,16 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
       if (!motiv[y.id]) undantag.push("Wordmarket gick inte att rita för klubben.");
     }
   }
-  if (!Object.values(motiv).some(Boolean)) return { png: null, undantag, clubName: club.name };
-  const r = await rendera(foto, mall.ytor, motiv);
+  if (!Object.values(motiv).some(Boolean)) return { png: null, undantag: [...new Set(undantag)], clubName: club.name };
+  const ny = Boolean(mall.grupp) || mall.typ === "detalj" || mall.ytor.some((y) => y.delar?.length);
+  const tack = mall.grupp ? await tacken(mall) : undefined;
+  const r = await rendera(foto, ytor, motiv, { ...(ny ? { minSida: SKARP } : {}), ...(o.liten ? { maxSida: o.liten } : {}), ...(mall.typ === "detalj" ? { utsnitt: true } : {}), ...(tack ? { tack } : {}) });
   return { png: r.png, undantag: [...new Set(undantag)], clubName: club.name };
+}
+
+/** Det som ligger framför varje ytas produkt i en gruppbild. */
+async function tacken(mall: Mall): Promise<Record<string, Buffer>> {
+  const rader = await query<{ nr: number; tack: Buffer }>("SELECT nr, tack FROM image_template_layers WHERE template_id = $1", [mall.id]);
+  const per = new Map(rader.map((r) => [r.nr, r.tack]));
+  return Object.fromEntries(mall.ytor.flatMap((y) => (y.lager && per.has(y.lager.nr) ? [[y.id, per.get(y.lager.nr)!]] : [])));
 }
