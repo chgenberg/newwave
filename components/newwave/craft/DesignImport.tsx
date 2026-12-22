@@ -346,7 +346,7 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
                   </span>
                   {c.kind !== "text" && isTextRole(role) ? (
                     <>
-                      <select value={style.font} onChange={(e) => setStyle({ font: e.target.value as FontRole })} aria-label={`Typsnittets stil för del ${c.i}`} title="Texten är former i filen – välj typsnittets stil" className={`${select} w-[112px]`}>
+                      <select value={style.font} onChange={(e) => setStyle({ font: e.target.value as FontRole })} aria-label={`Typsnittets stil för del ${c.i}`} title="Texten är former i filen – välj typsnittets stil" className={`${select} m-pil w-[112px]`}>
                         {FONT_ROLES.map((f) => (
                           <option key={f} value={f}>
                             {FONT_ROLE_LABEL[f]}
@@ -367,7 +367,7 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
                       </span>
                     </>
                   ) : null}
-                  <select value={role} onChange={(e) => onChange({ ...reading, roles: { ...reading.roles, [c.i]: e.target.value as ReadRole } })} aria-label={`Roll för del ${c.i}`} className={`${select} w-[148px]`}>
+                  <select value={role} onChange={(e) => onChange({ ...reading, roles: { ...reading.roles, [c.i]: e.target.value as ReadRole } })} aria-label={`Roll för del ${c.i}`} className={`${select} m-pil w-[148px]`}>
                     {READ_ROLES.map((r) => (
                       <option key={r} value={r}>
                         {READ_ROLE_LABEL[r]}

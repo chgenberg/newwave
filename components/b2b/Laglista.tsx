@@ -185,7 +185,7 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
                   )) : null}
                   {medNamn && !text ? <input className={`m-in !px-3 ${stickas ? "" : "max-sm:col-span-full"} ${somSkrivet ? "" : "uppercase"}`} value={r.namn} maxLength={NAMN_MAX_TECKEN * 2} placeholder="Namn" aria-label={`Namn, rad ${i + 1}`} aria-invalid={r.fel ? true : undefined} autoComplete="off" onChange={(e) => andra(r.id, { namn: e.target.value })} onBlur={() => visa(r)} /> : null}
                   {medNummer && !text ? <input className="m-in !px-2 text-center" value={r.nummer} inputMode="numeric" maxLength={3} placeholder="Nr" aria-label={`Nummer, rad ${i + 1}`} autoComplete="off" onChange={(e) => andra(r.id, { nummer: e.target.value.replace(/\D/g, "").slice(0, 2) })} onBlur={() => visa(r)} /> : null}
-                  {stickas && storlekar.length === 1 ? null : <select className="m-in !px-2" value={r.size} aria-label={`Storlek, rad ${i + 1}`} onChange={(e) => andra(r.id, { size: e.target.value })}>
+                  {stickas && storlekar.length === 1 ? null : <select className="m-in m-pil !pl-2" value={r.size} aria-label={`Storlek, rad ${i + 1}`} onChange={(e) => andra(r.id, { size: e.target.value })}>
                     <option value="">Storlek</option>
                     {storlekar.map((s) => (
                       <option key={s}>{s}</option>

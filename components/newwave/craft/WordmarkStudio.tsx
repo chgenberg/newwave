@@ -258,7 +258,7 @@ function Segments<T extends string>({ value, options, onChange, label }: { value
   );
 }
 
-const SELECT = "h-8 w-full min-w-0 rounded-[8px] border-0 bg-[var(--m-falt)] px-2 text-[12.5px] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
+const SELECT = "m-pil h-8 w-full min-w-0 rounded-[8px] border-0 bg-[var(--m-falt)] px-2 text-[12.5px] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
 
 /**
  * Designstudion: en arbetsyta som i ett bildprogram. Verktygen står till vänster, duken i mitten, egenskaperna och
@@ -874,7 +874,7 @@ export function WordmarkStudio({
             Originalet ovanpå
           </button>
         ) : null}
-        <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Visa med klubben" title="Visa med klubben" className="order-6 h-9 min-w-0 flex-1 rounded-[var(--m-r-pill)] border-0 bg-[var(--m-falt)] px-3 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)] min-[700px]:order-none min-[700px]:max-w-[220px] min-[700px]:flex-none">
+        <select value={club} onChange={(e) => setClub(e.target.value)} aria-label="Visa med klubben" title="Visa med klubben" className="m-pil order-6 h-9 min-w-0 flex-1 rounded-[var(--m-r-pill)] border-0 bg-[var(--m-falt)] px-3 text-[13px] font-semibold shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)] min-[700px]:order-none min-[700px]:max-w-[220px] min-[700px]:flex-none">
           {from ? <option value={ORIGINAL}>Originalets namn och färger</option> : null}
           {allaKlubbar.map((c) => (
             <option key={c.id} value={c.id}>

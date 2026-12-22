@@ -36,7 +36,7 @@ function ScopeSelect({ value, onChange }: { value: RuleScope; onChange: (s: Rule
       value={value}
       onChange={(e) => onChange(e.target.value as RuleScope)}
       aria-label="Gäller"
-      className="m-in min-h-9 w-auto shrink-0 rounded-[var(--m-r-pill)] px-3.5 text-[13px] font-semibold"
+      className="m-in m-pil min-h-9 w-auto shrink-0 rounded-[var(--m-r-pill)] pl-3.5 text-[13px] font-semibold"
     >
       {SCOPES.map((s) => (
         <option key={s} value={s}>

@@ -140,7 +140,7 @@ export function PekaUt({ file, described, reading, onChange, knappar }: { file: 
                             value={stilFor(candidates, reading, r)}
                             onChange={(e) => onChange(valjStil(candidates, reading, r as TextRole, e.target.value as FontRole | "auto"))}
                             aria-label={`Typsnittets stil för ${READ_ROLE_LABEL[r]}`}
-                            className={`${select} h-9 w-[124px] shrink-0`}
+                            className={`${select} m-pil h-9 w-[124px] shrink-0`}
                           >
                             <option value="auto">Närmast lika</option>
                             {FONT_ROLES.map((f) => (

@@ -72,7 +72,7 @@ export function Mockuper({ bas, till, motiv, plagg, priser, max }: { bas: string
                     <span className="line-clamp-2 text-[13.5px] font-semibold leading-[1.3]">{p.namn}</span>
                   </button>
                   {vald && p.farger.length > 1 ? (
-                    <select aria-label={`Färg på ${p.namn}`} value={farger[p.sku] ?? ""} onChange={(e) => setFarger((f) => ({ ...f, [p.sku]: e.target.value }))} className="m-in min-h-9 px-3 text-[13px]">
+                    <select aria-label={`Färg på ${p.namn}`} value={farger[p.sku] ?? ""} onChange={(e) => setFarger((f) => ({ ...f, [p.sku]: e.target.value }))} className="m-in m-pil min-h-9 pl-3 text-[13px]">
                       <option value="">Färg som passar</option>
                       {p.farger.map((f) => (
                         <option key={f.hex} value={f.hex}>

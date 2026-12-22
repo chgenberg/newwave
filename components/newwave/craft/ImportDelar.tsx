@@ -51,7 +51,7 @@ export function Farger({ candidates, reading, onChange }: { candidates: Candidat
                 onChange({ ...reading, colors });
               }}
               aria-label={`Färgen ${h}`}
-              className={`${select} flex-1`}
+              className={`${select} m-pil flex-1`}
             >
               {COLOR_CHOICES.map((o) => (
                 <option key={o.value} value={o.value}>
