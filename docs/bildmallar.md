@@ -59,7 +59,8 @@ Ett foto som inte duger får ett nej med skälet. Det förstoras inte till en su
 
 Ett eget foto får typ, rätt att använda, fotograf eller källa, och ett sista datum när det finns ett. När datumet har
 passerat går mallen inte att köra, inte i en grupp eller en närbild heller, och bilderna som redan är gjorda går inte att
-hämta, varken här eller i portalen. De står under "Utgångna" i listan. En grupp får det tidigaste datumet av sina foton.
+hämta, varken här eller i portalen. I exporten av bolaget är fotot och bilderna utelämnade, och det står i `mall.json` och
+`innehall.csv`. De står under "Utgångna" i listan. En grupp får det tidigaste datumet av sina foton.
 Ändras rätten till ett foto följer det med till närbilderna och grupperna som gjordes av det. Varje ändring står i
 händelserna.
 
@@ -71,6 +72,7 @@ händelserna.
 - En bild som hämtas innan den är godkänd slutar på `-ej-godkand`.
 - En vanlig bild tar ungefär 1 MB på volymen, en grupp upp till 5 MB. Körningen stannar när mindre än 500 MB är ledigt.
 - "Ta bort körningen" tar bort bilderna också från portalen. Tas mallen bort följer dess körningar och bilder med.
+- Raderas en klubb tas dess bilder bort ur alla körningar. Raderas bolagets material går alla körningar, men mallarna står kvar.
 
 ## Formaten
 

@@ -432,13 +432,18 @@ export async function filmfiler(draft: ContentDraft): Promise<string[]> {
   return [fil(key, "mp4"), fil(key, "jpg")];
 }
 
+/** En fil som håller på att skrivas (`<fil>.<process>.<tid>`): den får sitt namn när den är hel. En som är äldre än en timme blev kvar efter en omstart. */
+const skrivs = (namn: string) => Date.now() - Number(/\.\d+\.(\d{13})$/.exec(namn)?.[1] ?? 0) < 3_600_000;
+
 /**
- * Tömmer mappen med det ritade materialet, utom `behall` (hela sökvägar). Bilderna ritas om när de behövs; en film
- * klipps bara om av sig själv för ett utkast som inte är skickat.
+ * Tömmer mappen med det ritade materialet, utom det som `behall` ger (hela sökvägar). Mappen läses först: det som ritas
+ * medan `behall` räknas fram, åt ett utkast som just kommit till, rörs inte.
  */
-export async function tomMaterial(behall: Iterable<string>): Promise<void> {
-  const kvar = new Set(behall);
-  for (const namn of await readdir(DIR).catch(() => [])) if (!kvar.has(path.join(DIR, namn))) await rm(path.join(DIR, namn), { recursive: true, force: true });
+export async function tomMaterial(behall: () => Promise<Iterable<string>>): Promise<void> {
+  const filer = (await readdir(DIR).catch(() => [])).filter((namn) => !skrivs(namn));
+  if (!filer.length) return;
+  const kvar = new Set(await behall());
+  for (const namn of filer) if (!kvar.has(path.join(DIR, namn))) await rm(path.join(DIR, namn), { recursive: true, force: true });
 }
 
 /** Filnamnet när filmen laddas ner eller läggs i paketet, utan å, ä och ö. */

@@ -1,3 +1,4 @@
+import "./egendata";
 import "./hjalp";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";

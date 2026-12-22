@@ -9,7 +9,7 @@ import path from "node:path";
  * Importera filen allra först, före allt som räknar ut en sökväg ur `process.cwd()`.
  */
 
-const rot = process.cwd();
+export const rot = process.cwd();
 export const mapp = realpathSync(mkdtempSync(path.join(tmpdir(), "nextwave-prov-")));
 for (const namn of readdirSync(rot)) if (namn !== ".data") symlinkSync(path.join(rot, namn), path.join(mapp, namn));
 mkdirSync(path.join(mapp, ".data"));

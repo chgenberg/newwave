@@ -142,7 +142,10 @@ test("bara materialet: designerna och produkterna står kvar, som förut", async
   await query("INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, shop_url, products, texts, mail) VALUES ('u1', $1, 'A', 'aik', 'AIK', 'x', '[]', '{}', '{}')", [d.id]);
   const filer = [...(await mediafiler((await getDraft("u1", "craft"))!)), ...(await filmfiler((await getDraft("u1", "craft"))!))];
   await mkdir(path.dirname(filer[0]), { recursive: true });
-  const annan = path.join(path.dirname(filer[0]), "ett-annat-utkasts.jpg");
+  // Ett annat bolags utkast har sin egen bild.
+  const e = await insertDesign({ name: "B", source: { type: "ordmall", template: "kapsel" }, companyId: BOLAG });
+  await query("INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, shop_url, products, texts, mail) VALUES ('u2', $1, 'B', 'aik', 'AIK', 'x2', '[]', '{}', '{}')", [e.id]);
+  const annan = (await mediafiler((await getDraft("u2", BOLAG))!))[0];
   for (const f of [...filer, annan]) await writeFile(f, "x");
   const plan = await radera("craft", { typ: "material" }, VEM);
   assert.deepEqual([filer.filter((f) => existsSync(f)).length, existsSync(annan)], [0, true], "bara det egna materialets bilder och film");
