@@ -1,14 +1,22 @@
 import { z } from "zod";
+import { nwgMiljo } from "@/lib/miljo";
 import { MOCK_API_KEY, ProductSchema, addProducts, listProducts } from "@/lib/intersport";
 
 const Body = z.object({ products: z.array(ProductSchema).min(1).max(20) });
 
+/** Finns inte i New Waves egen miljö (lib/miljo.ts). */
+const stangd = () => (nwgMiljo() ? new Response("Hittades inte.", { status: 404 }) : null);
+
 export async function GET(_req: Request, ctx: { params: Promise<{ shopId: string }> }) {
+  const stopp = stangd();
+  if (stopp) return stopp;
   const { shopId } = await ctx.params;
   return Response.json({ products: await listProducts(shopId) });
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ shopId: string }> }) {
+  const stopp = stangd();
+  if (stopp) return stopp;
   if (req.headers.get("authorization") !== `Bearer ${MOCK_API_KEY}`) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

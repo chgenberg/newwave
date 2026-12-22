@@ -102,6 +102,18 @@ test("en butiks nyckel läser bara butikens egna ordrar, och personalen bara sit
   assert.equal((await las({ cookie: await inloggadSom("designer") })).kanaler.length, 2);
   assert.equal((await las({ cookie: await inloggadSom("admin", "merch-mechanics") })).kanaler.length, 0);
 
+  // Butiken rättar ett namn: den avbryter sin egen order och lägger en ny. En annan butiks order når den inte.
+  const { POST: avbryt } = await import("@/app/api/v1/orders/[id]/cancel/route");
+  const egen = (await query<{ id: string }>("SELECT id FROM orders WHERE channel = $1", [kanal.id]))[0].id;
+  const stoppa = (key: string) => avbryt(new Request(`http://localhost/api/v1/orders/${egen}/cancel`, { method: "POST", headers: { "x-api-key": key, "content-type": "application/json" }, body: JSON.stringify({ reason: "Fel namn" }) }), { params: Promise.resolve({ id: egen }) });
+  assert.deepEqual([(await stoppa("fel")).status, (await stoppa(utan.nyckel!)).status, (await stoppa("butikens-nyckel-i-testet")).status], [401, 404, 404]);
+  const svar = await stoppa(nyckel!);
+  assert.equal(svar.status, 200);
+  const { order: avbruten } = (await svar.json()) as { order: { status: string; events: { text: string }[] } };
+  assert.equal(avbruten.status, "avbruten");
+  assert.ok(avbruten.events.some((e) => e.text === "Ordern avbruten av butiken: Fel namn"));
+  assert.equal((await query("SELECT 1 FROM orders WHERE status = 'avbruten'")).length, 1);
+
   const [o] = await query<{ number: string }>("SELECT number FROM orders WHERE channel = $1", [kanal.id]);
   assert.equal(await findOrderForCustomer(o.number, KUND.email), null, "den andra butiken hittar inte ordern");
   assert.match((await findOrderForCustomer(o.number, KUND.email, kanal.id)) ?? "", /\/order\//);

@@ -416,6 +416,7 @@ export async function retryErp(id: string, bolag: Bolag): Promise<OrderView> {
 
 /** Producentens anteckning på jobben när Craft avbryter ordern. */
 export const CANCELLED_NOTE = "Ordern avbruten av Craft";
+export const SHOP_CANCELLED_NOTE = "Ordern avbruten av butiken";
 /** Anteckningen när hubben (Crafts affärssystem) avbryter ordern. */
 export const HUB_CANCELLED_NOTE = "Ordern avbruten i Crafts affärssystem";
 
@@ -447,10 +448,13 @@ async function cancelAtHub(db: Db, o: { id: string; number: string; status: Orde
  * hos producenterna och inte kan tas upp igen. Hubben får en avbokning om den redan har ordern; väntar ordern fortfarande
  * i utkorgen skickas den aldrig. Lagret lämnas tillbaka. Ger den avbrutna ordern; en redan avbruten order ges som den är.
  */
-export async function cancelOrder(id: string, bolag: Bolag, reason?: string): Promise<OrderView> {
+export async function cancelOrder(id: string, bolag: Bolag, reason?: string, o: { kanal?: string } = {}): Promise<OrderView> {
   const why = reason?.trim().slice(0, 300) || undefined;
+  // Butiken som la ordern får också avbryta den, till exempel för att rätta ett namn och lägga en ny.
+  const { kanal } = o;
+  const text = kanal ? SHOP_CANCELLED_NOTE : CANCELLED_NOTE;
   const r = await tx(async (db) => {
-    const [o] = await query<{ id: string; number: string; status: OrderStatus }>("SELECT id, number, status FROM orders WHERE (id = $1 OR number = $1) AND ($2::text IS NULL OR company_id = $2) FOR UPDATE", [id, bolag], db);
+    const [o] = await query<{ id: string; number: string; status: OrderStatus }>("SELECT id, number, status FROM orders WHERE (id = $1 OR number = $1) AND ($2::text IS NULL OR company_id = $2) AND ($3::text IS NULL OR channel = $3) FOR UPDATE", [id, bolag, kanal ?? null], db);
     if (!o) throw new PocError("Ordern finns inte", 404);
     if (o.status === "avbruten") return { orderId: o.id };
     const jobs = await query<{ id: string; producer: Producer; status: JobStatus; tracking: string | null }>(
@@ -464,10 +468,10 @@ export async function cancelOrder(id: string, bolag: Bolag, reason?: string): Pr
       throw new PocError(`Ordern kan inte avbrytas: ${what.join(" och ")}.`, 409);
     }
     await query("UPDATE orders SET status = 'avbruten', cancel_reason = $2, updated_at = now() WHERE id = $1", [o.id, why ?? null], db);
-    await addEvent({ orderId: o.id, actor: "craft", text: `${CANCELLED_NOTE}${why ? `: ${why}` : ""}` }, db);
+    await addEvent({ orderId: o.id, actor: kanal ? "butik" : "craft", text: `${text}${why ? `: ${why}` : ""}` }, db);
     for (const j of jobs) {
-      await query("UPDATE production_jobs SET status = 'fel', note = $2, updated_at = now() WHERE id = $1", [j.id, CANCELLED_NOTE], db);
-      await addEvent({ orderId: o.id, jobId: j.id, actor: "craft", text: `Jobbet hos ${PRODUCER_NAME[j.producer].the} är stoppat` }, db);
+      await query("UPDATE production_jobs SET status = 'fel', note = $2, updated_at = now() WHERE id = $1", [j.id, text], db);
+      await addEvent({ orderId: o.id, jobId: j.id, actor: kanal ? "butik" : "craft", text: `Jobbet hos ${PRODUCER_NAME[j.producer].the} är stoppat` }, db);
     }
     return { orderId: o.id, number: o.number, cancelId: await cancelAtHub(db, o) };
   });
@@ -633,7 +637,7 @@ const mergeTracking = (old: string | null, add?: string) => [...new Set([...(old
 
 /** Vilka jobb händelsen gäller: raderna, annars producenten, annars alla. Jobb som stoppats när ordern avbröts räknas inte. */
 function targetJobs(jobs: JobRow[], d: HubStatus): JobRow[] {
-  const live = jobs.filter((j) => !(j.status === "fel" && (j.note === CANCELLED_NOTE || j.note === HUB_CANCELLED_NOTE)));
+  const live = jobs.filter((j) => !(j.status === "fel" && (j.note === CANCELLED_NOTE || j.note === SHOP_CANCELLED_NOTE || j.note === HUB_CANCELLED_NOTE)));
   if (d.lineIds?.length) return live.filter((j) => j.line_ids.some((id) => d.lineIds!.includes(id)));
   if (d.producer) return live.filter((j) => j.producer === d.producer);
   return live;

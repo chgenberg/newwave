@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { readJson } from "@/lib/demoLimit";
 import { publicOrigin } from "@/lib/origin";
-import { keyOk, loginPath, roleFromRequest, shopKey } from "@/lib/poc/auth";
-import { type Kanal, kanalMedNyckel } from "@/lib/koppling/kanaler";
+import { butikFran } from "@/lib/koppling/kanalAtkomst";
+import { loginPath, roleFromRequest } from "@/lib/poc/auth";
 import { createOrder, customerStatusPath, errorResponse, SHOP_KANAL } from "@/lib/poc/orders";
 import { listOrders } from "@/lib/poc/store";
 import type { NewOrder, OrderStatus } from "@/lib/poc/types";
@@ -34,13 +34,6 @@ export async function POST(req: Request) {
   } catch (e) {
     return errorResponse(e);
   }
-}
-
-/** Butiken bakom nyckeln: den egna shoppens nyckel ur miljön, eller en försäljningskanal med sin nyckel. */
-async function butikFran(req: Request): Promise<{ kanal?: Kanal } | null> {
-  if (keyOk(req.headers.get("x-api-key"), shopKey())) return {};
-  const kanal = await kanalMedNyckel(req.headers.get("x-api-key"));
-  return kanal ? { kanal } : null;
 }
 
 /** Ordervyn: `?clubId=&status=`. Kräver Crafts inloggning eller en butiks nyckel, den visar kunduppgifter. */

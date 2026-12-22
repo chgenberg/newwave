@@ -106,6 +106,14 @@ test("en export som avbryts fortsätter efter den senaste färdiga delen", async
   const igen = await filerna(e.id);
   assert.deepEqual([igen.e.status, igen.namn.sort()], ["klar", hel.namn.sort()]);
 
+  // Delarna är borta från disken (en ny server utan samma volym): exporten görs om från början i stället för att stanna.
+  await rm(path.join(process.cwd(), ".data", "exporter", e.id), { recursive: true, force: true });
+  await query("UPDATE exporter SET status = 'fel', last_till = NULL, klar_at = NULL WHERE id = $1", [e.id]);
+  await fortsattExport(e.id, "craft");
+  await vantaExporter();
+  const omgjord = await filerna(e.id);
+  assert.deepEqual([omgjord.e.status, omgjord.namn.sort()], ["klar", hel.namn.sort()]);
+
   // Exporten av allt tas bort med sina filer, och en ny ersätter den gamla.
   const ny = await startaExport("craft", d.id, VEM);
   gjorda.push(ny.id);

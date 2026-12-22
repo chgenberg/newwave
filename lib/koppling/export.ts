@@ -166,6 +166,9 @@ async function korExporter(ko: Ko): Promise<void> {
        RETURNING id, company_id, design_id, arbete, delar, fel`,
     );
     if (!r) return;
+    // Låset förlängs medan arbetet pågår, också när en enda enhet tar lång tid.
+    const puls = setInterval(() => void query(`UPDATE exporter SET last_till = now() + interval '${LAS_MIN} minutes' WHERE id = $1 AND status = 'bygger'`, [r.id]).catch(() => null), 60_000);
+    puls.unref();
     try {
       await bygg(r);
       await larmKlart(`export:${r.id}`);
@@ -174,26 +177,40 @@ async function korExporter(ko: Ko): Promise<void> {
       console.error("koppling/export", r.id, text);
       if ((await query("UPDATE exporter SET status = 'fel', last_till = NULL, updated_at = now() WHERE id = $1 RETURNING id", [r.id])).length)
         await larma(`export:${r.id}`, `Exporten stannade: ${text}`, { companyId: r.company_id, lank: "/newwave/craft/export" });
+    } finally {
+      clearInterval(puls);
     }
   }
 }
 
 type Rad = { del: number; fil: string; klubb: string; produkt: string; ai: boolean; bytes: number };
 
+/** Delarna som finns hela på disken, i följd, och deras rader till innehållsförteckningen (sparade bredvid varje del). */
+async function fardigaDelar(mapp: string, sparade: Del[]): Promise<{ delar: Del[]; rader: Rad[] }> {
+  const delar: Del[] = [];
+  const rader: Rad[] = [];
+  for (const d of sparade) {
+    const s = await stat(path.join(mapp, filnamn(d.nr))).catch(() => null);
+    const v = s?.size === d.bytes ? await readFile(path.join(mapp, `del-${d.nr}.json`), "utf8").then((t) => JSON.parse(t) as Rad[], () => null) : null;
+    if (!v) break;
+    delar.push(d);
+    rader.push(...v);
+  }
+  return { delar, rader };
+}
+
 async function bygg(r: { id: string; company_id: string; design_id: string | null; arbete: string[]; delar: Del[]; fel: ExportFel[] }): Promise<void> {
   const mapp = path.join(DIR, r.id);
   await mkdir(mapp, { recursive: true });
-  const delar = [...r.delar];
-  // Det som gjorts efter den senaste färdiga delen är borta med processen, och görs om.
+  // Det som gjorts efter den senaste färdiga delen är borta med processen, och görs om. Så också delarna från och med
+  // den första som inte finns kvar på disken (en ny server utan samma volym).
+  const { delar, rader } = await fardigaDelar(mapp, r.delar);
   const fran = delar.at(-1)?.till ?? 0;
   const fel = r.fel.slice(0, 500);
   const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
   const [bolaget] = await query<{ name: string }>("SELECT name FROM companies WHERE id = $1", [r.company_id]);
   const design = r.design_id ? await getDesign(r.design_id, r.company_id) : null;
   const vad = slug(design?.name ?? `allt-${bolaget?.name ?? r.company_id}`);
-  // Raderna till innehållsförteckningen sparas med varje del, så att de finns kvar efter en omstart.
-  const rader: Rad[] = [];
-  for (const d of delar) rader.push(...(JSON.parse(await readFile(path.join(mapp, `del-${d.nr}.json`), "utf8")) as Rad[]));
 
   let zip = new JSZip();
   let nya: Rad[] = [];

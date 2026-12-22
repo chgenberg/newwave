@@ -51,6 +51,14 @@ const STANGDA_API = [
   "/api/v1/newwave/ideas",
   "/api/v1/newwave/weekly",
   "/api/v1/newwave/craft/brief",
+  // Konceptdashboardens godkännanden, kampanjer och regler, demohubben och teknikbladet. Ingen sida som är öppen använder dem.
+  "/api/v1/newwave/approvals",
+  "/api/v1/newwave/craft/campaigns",
+  "/api/v1/newwave/craft/rules",
+  "/api/v1/newwave/designs",
+  "/api/v1/newwave/klubbprofil",
+  "/api/v1/newwave/hub",
+  "/api/v1/newwave/teknik",
   // Demobutikerna, autopiloten och klubblistan med Circle K.
   "/api/v1/clubs",
   "/api/v1/drops",
@@ -59,6 +67,8 @@ const STANGDA_API = [
   "/api/v1/webhooks",
   "/api/v1/newwave/quotes",
   "/api/v1/newwave/reseller",
+  // Den låtsade butiken: proxy.ts släpper förbi den, så den frågar själv.
+  "/api/mock-intersport",
   // Omvärlds- och prisbevakningen.
   "/api/v1/craft/omvarld",
   "/api/v1/craft/prisbevakning",

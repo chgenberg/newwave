@@ -305,8 +305,9 @@ avsnitt 2.
 - Tabellen är sanningen om vad som ligger hos New Wave. En rad som laddats upp tas aldrig bort.
 - `leagueId` och `teamId` sparas per klubb vid första uppladdningen (`nwg_lag`) och gäller sedan alltid.
 - Kontroll, uppladdning, avstängning och påslagning begärs för en kollektion eller en produkt (`begar`) och utförs av
-  kön (`korBegarda`): två stilar åt gången, låsta medan de arbetas med, nya försök efter 2, 4, 8, 16 och 32 minuter
-  vid nätfel och 5xx, och stopp med New Waves feltext när de säger nej.
+  kön (`korBegarda`): två stilar åt gången, låsta medan de arbetas med, nya försök efter 2, 4 och 8 minuter
+  vid nätfel och 5xx, och stopp med New Waves feltext när de säger nej. En sändning får högst fyra försök sammanlagt,
+  också de som görs direkt i samma anrop; sedan står felet kvar på stilen och blir ett larm i appen.
 - En uppladdning är alltid `dryRun` först och sedan det riktiga anropet, med samma filer.
 - **En ny produkt laddas upp avstängd** (`"active": false`, skälet `ny` i tabellen) och blir säljbar först när den slås
   på. En produkt som redan ligger hos New Wave laddas upp med det läge vår tabell har, så att en ny uppladdning aldrig
@@ -315,13 +316,14 @@ avsnitt 2.
   referensens `configId` om ett annat plagg under referensen redan har det, och annars frågas New Wave med en
   avstängning som inte ändrar något.
 - **Gränserna hålls i klienten** (`lib/nwg/client.ts`), för alla anrop: högst två skrivande samtidigt och 100 i
-  minuten, en bit under New Waves 120. 429 och 503 görs om efter `Retry-After`, högst fyra gånger och högst en minut
-  åt gången; sedan tar kön det senare.
+  minuten, en bit under New Waves 120. Väntetiden i `Retry-After` sparas (`lib/nwg/paus.ts`, högst ett dygn)
+  och gäller alla anrop, också efter en omstart. Högst en minut väntas ut i samma anrop; är den längre vilar kön.
 - Det som redan är godkänt eller uppladdat med samma innehåll skickas inte igen. Innehållet jämförs med ett
   fingeravtryck av JSON:en och motivet – inte av PDF-filerna, som får en ny tidsstämpel vid varje bygge.
 - En produkt som tas ur shoppen stängs av hos New Wave, och slås på igen om den publiceras på nytt. Det är det enda
   som sker utan begäran. En produkt som Craft stängt av för hand rörs inte.
-- En begäran som blivit liggande ett dygn släpps, så att inget gammalt skickas när uppladdningen slås på.
+- En begäran som blivit liggande ett dygn släpps, så att inget gammalt skickas när uppladdningen slås på – utom när den
+  väntat för att New Wave bett oss vänta.
 - Stilar byggda med en äldre version byggs om av kön. I produktionen tog det knappt tre minuter för 102 stilar.
 
 **Avstämningen** (`stamAvKatalogen`, knappen "Stäm av mot katalogen" på integrationssidan) läser `GET
