@@ -1482,7 +1482,7 @@ async function egnaProduktfiler(spec: GarmentSpec): Promise<Made> {
 
 type Stickad = Omit<KnitResult, "built"> & { built: { consent: string | null } };
 /** `reserv`: varför wordmarket eller motivet inte stickades. `langt`: färger som ligger långt från sitt garn i paketet. */
-type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]; farger?: string[]; /** Färgpaketets garner skiljer inte märkets färger åt. */ markesfel?: boolean };
+type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]; farger?: string[]; /** Garnerna skiljer inte märkets färger åt. */ markesfel?: boolean };
 
 /** Maskinens gränser: sju garner, och högst fyra per varv för full fart. Ett färgpaket kan ha egna (lib/halsduk/garn.ts). */
 const MASKINENS: Granser = { perHalsduk: SCARF.maxColors, perVarv: FAST_COLORS };
@@ -1502,7 +1502,7 @@ const nearestOf = (hex: string, list: string[]) => list.reduce((best, h) => (del
 /**
  * Stickar märket i sina egna färger när halsduken då ryms i fyra garner, annars i halsdukens garner (botten, text och
  * detalj) – så att inget varv behöver fler än fyra. Varnar kontrollen ändå provas halsdukens garner. `best` är null om
- * ingen variant klarar reglerna. `syns`: om märket syns i garnerna det får (bara med ett färgpaket).
+ * ingen variant klarar reglerna. `syns`: om märket syns i garnerna det får.
  */
 async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: Club) => Promise<KnitResult>, g: Granser = MASKINENS, syns?: (garner: string[]) => Promise<boolean>): Promise<{ best: KnitResult | null; last: KnitResult; markesfel?: boolean }> {
   const ryms = Math.min(g.perVarv, g.perHalsduk);
@@ -1709,14 +1709,17 @@ function knitScarfDelad(spec: ScarfSpec): Promise<Knit> {
 async function stickaMotivet(spec: ScarfSpec, paket: Paket | null): Promise<Knit> {
   const found = await stickklubb(spec);
   if (!found) throw new Error(`Hittar inte ${spec.club.name} för stickningen`);
+  const colors = spec.idea.colors;
   // I ett färgpaket räknas färgerna i märket som stickas, så att de hamnar i varsitt garn när paketet har det.
-  const marke = paket ? found.crest : null;
-  const egna = marke ? await markesfarger(marke) : [];
+  const marke = found.crest;
+  const egna = paket && marke ? await markesfarger(marke) : [];
   const markets = egna.length ? egna : found.club.crestColors;
   const farger = [...new Set([...spec.club.colors, ...markets].map((h) => h.toUpperCase()))];
   const club = { ...found.club, palette: spec.yarns.map((hex) => ({ name: hex, hex })), ...(paket ? { crestColors: somGarner(markets, paket.garner) } : {}) };
   const syns = marke ? async (garner: string[]) => (await markesform(marke, garner)) >= MARKET_SYNS : undefined;
-  const colors = spec.idea.colors;
+  // Den klassiska stickar märket i vitt och svart också, när halsduken har dem.
+  const neutrala = Object.values(colors).filter((h) => deltaE(h, "#FFFFFF") < 8 || deltaE(h, "#0A0A0A") < 8);
+  const synsKlassisk = syns ? (garner: string[]) => syns([...garner, ...neutrala]) : undefined;
   const granser = paket ?? MASKINENS;
   let note = spec.note;
   let reserv: string | undefined;
@@ -1730,12 +1733,12 @@ async function stickaMotivet(spec: ScarfSpec, paket: Paket | null): Promise<Knit
     note = reserv = "Wordmarket klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
   } else if (pattern?.type === "fil") {
     const art = await scarfArt(spec);
-    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art }), granser, syns) : null;
+    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art }), granser, synsKlassisk) : null;
     if (r?.best) return { ...r.best, farger, ...(r.markesfel ? { markesfel: true } : {}) };
     note = reserv = art ? "Motivet klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk." : "Designens fil saknas, så halsduken stickas som klassisk klubbhalsduk.";
   }
   const idea: ScarfIdea = pattern?.type === "fil" ? { ...spec.idea, recipe: "klassisk", art: null, front: { main: spec.idea.front.main, sub: "" } } : spec.idea;
-  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }), granser, syns);
+  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }), granser, synsKlassisk);
   return { ...(r.best ?? r.last), farger, ...(r.markesfel ? { markesfel: true } : {}), ...(note ? { note } : {}), ...(reserv ? { reserv } : {}) };
 }
 
@@ -1790,6 +1793,8 @@ export type Stickkontroll = {
   garner: { hex: string; namn?: string; kod?: string }[];
   /** Klubbens och märkets färger som ligger långt från sitt garn i paketet. */
   langt: Avvikelse[];
+  /** Utan färgpaket: klubbens egna garner skiljer inte märkets färger åt. Med ett paket stoppas halsduken i stället. */
+  market?: boolean;
   note?: string;
 };
 
@@ -1826,6 +1831,7 @@ export async function stickkontroll(spec: ScarfSpec): Promise<Stickkontroll> {
         garnerPerVarv: r.report.maxColorsPerRow,
         garner: r.report.yarns.flatMap((y, i) => (y.stitches > 0 ? [{ hex: y.hex, ...(r.garner?.[i] ? { namn: r.garner[i].namn, kod: r.garner[i].kod } : {}) }] : [])),
         langt: paket ? avvikelser(r.farger ?? [], paket.garner) : [],
+        ...(!paket && r.markesfel ? { market: true } : {}),
         ...(r.reserv ? { reserv: r.reserv } : {}),
       };
       await mkdir(CACHE_DIR, { recursive: true });

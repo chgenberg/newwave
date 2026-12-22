@@ -99,7 +99,7 @@ type Lage = "vantar" | "bild";
 type Klubblista = { clubs: Row[]; vantar?: Row[]; lage?: Record<string, Lage> };
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string; typ: Typ; land: Land; shortName?: string; /** Klubbens typsnitt: finns, saknas hos oss, eller inget angivet. */ typsnitt: "finns" | "saknas" | ""; lage?: Lage };
-type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; /** Färgpaketet som en sparad halsduk inte följer. */ utanforPaketet?: string; tre?: Tre | null };
+type PreviewItem = { /** Halsdukens egna garner skiljer inte märkets färger åt. */ market?: boolean; clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; /** Färgpaketet som en sparad halsduk inte följer. */ utanforPaketet?: string; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
@@ -876,6 +876,7 @@ export function CollectionBuilder({
   const annanKlubb = [...new Map((previewItems ?? []).filter((i) => i.gjordFor).map((i) => [i.clubId, i])).values()];
   const utanforPaketet = (previewItems ?? []).find((i) => i.utanforPaketet)?.utanforPaketet;
   const langtIfran = [...new Map((previewItems ?? []).filter((i) => i.garn?.langt.length).map((i) => [i.clubId, i])).values()];
+  const markesfel = [...new Map((previewItems ?? []).filter((i) => i.market).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
   const at = ORDER.indexOf(steg);
   /** Ett steg går att öppna när stegen före det har det som krävs: en design, en produkt och en klubb. */
@@ -1724,6 +1725,7 @@ export function CollectionBuilder({
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
                                   </div>
                                 ) : null}
+                                {i.market ? <div className="truncate px-0.5 text-[11.5px] font-semibold text-[var(--m-orange)]">Märket syns dåligt</div> : null}
                                 {i.garn?.langt.length ? <div className="truncate px-0.5 text-[11.5px] font-semibold text-[var(--m-orange)]">Garnet ligger långt från färgen</div> : null}
                               </figure>
                             ))}
@@ -1752,6 +1754,12 @@ export function CollectionBuilder({
         {utanforPaketet ? (
           <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-utanfor-paketet>
             Halsduken stickas i sina egna garner, inte i färgpaketet {utanforPaketet}.
+          </p>
+        ) : null}
+        {markesfel.length ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-markesfel>
+            Märket syns dåligt på halsduken i klubbens egna garner för {list(markesfel.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {markesfel.length > 4 ? ` och ${fmtN(markesfel.length - 4)} till` : ""}.
           </p>
         ) : null}
         {langtIfran.length ? (
@@ -1856,6 +1864,7 @@ export function CollectionBuilder({
                   </p>
                 ) : null}
                 {view.note ? <p className="mt-2 text-[13.5px] leading-snug text-[var(--m-muted)]">{view.note}</p> : null}
+                {view.market ? <p className="mt-2 text-[13.5px] font-semibold leading-snug text-[var(--m-orange)]">Märket syns dåligt i klubbens egna garner.</p> : null}
                 {view.garn ? (
                   <div className="mt-4 grid gap-2" data-garn>
                     <p className="m-oga-utan">{[view.garn.paket, view.garn.niva].filter(Boolean).join(" · ")}</p>

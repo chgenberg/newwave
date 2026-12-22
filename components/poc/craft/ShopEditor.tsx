@@ -31,7 +31,7 @@ type Row = [string, string, string, string, string, string, string, string?, str
 /** Produkterna som skapades med äldre uppgifter om klubben än de godkända, och vad som ändrats. */
 type Andrade = { ids: string[]; vad: string };
 type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; land?: string; text: string };
-type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string }; kind?: string; note?: string; review?: { besked: string; skal?: string } };
+type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string }; kind?: string; note?: string; market?: boolean; review?: { besked: string; skal?: string } };
 
 const fold = (s: string) =>
   s
@@ -599,6 +599,7 @@ function AddProductForm({
           </div>
         ) : null}
         {item?.kind === "halsduk" && item.review?.besked === "stoppad" ? <p className="m-fel text-center">Går inte att sticka. {item.review.skal}</p> : item?.note ? <p className="m-dam text-center">{item.note}</p> : null}
+        {item?.market ? <p className="text-center text-[13.5px] font-semibold text-[var(--m-orange)]">Märket syns dåligt i klubbens egna garner.</p> : null}
         {error ? <p className="m-fel">{error}</p> : null}
       </div>
       {catalogNote ? <p className="m-dam border-t border-[var(--m-line)] pt-4 text-[12.5px]">Katalogen: {catalogNote}.</p> : null}

@@ -181,6 +181,16 @@ test("kan paketets garner inte visa märket stoppas halsduken, med skälet i fö
   assert.equal((await query("SELECT 1 FROM club_products")).length, 0);
 });
 
+test("utan färgpaket är stickningen som förut, men förhandsvisningen säger när märket syns dåligt", async (t) => {
+  const klubbar = ["kortedala-if", KLUBB];
+  if (!(await finns()) || !(await pocClub(klubbar[0]))) return t.skip("klubbarna finns inte här");
+  await sattHalsduken("craft", true, "u1");
+  const d = await design();
+  const r = await forhandsvisa(new Request("http://localhost/api", { method: "POST", headers: { "Content-Type": "application/json", cookie: await inloggadSom("admin") }, body: JSON.stringify({ designId: d.id, clubIds: klubbar, skus: [SCARF_SKU] }) }));
+  const { items } = (await r.json()) as { items: { clubId: string; market?: boolean; review: { besked: string } }[] };
+  assert.deepEqual(Object.fromEntries(items.map((i) => [i.clubId, [i.market ?? false, i.review.besked]])), { "kortedala-if": [true, "godkänd"], [KLUBB]: [false, "godkänd"] });
+});
+
 test("märkets former: färgskiftena som blir kvar i garnerna", async () => {
   const marke = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" rx="60" fill="#1D3F8C"/><path d="M60 60h180v40H60zM60 140h180v40H60zM60 220h180v30H60z" fill="#ffffff"/></svg>')).png().toBuffer();
   const farger = await markesfarger(marke);

@@ -93,11 +93,12 @@ async function gjordFor(ref: string, klubb: { id: string; name: string }) {
 
 /** Stickeriets kontroll (gjord när utkastet gjordes) och garnerna, så som förhandsvisningen visar dem. */
 async function halsdukensBesked(spec: ScarfSpec) {
-  const garn = spec.garn?.paket ? await stickkontroll(spec).catch(() => null) : null;
+  const garn = await stickkontroll(spec).catch(() => null);
   return {
     ...(spec.note ? { note: spec.note } : {}),
     // `regel`: stickeriets regler går inte att häva, det blir en oläslig halsduk.
     review: { besked: spec.stopp ? ("stoppad" as const) : ("godkänd" as const), yta: "Halsduken", stickat: true, ...(spec.stopp ? { skal: spec.stopp, regel: true } : {}) },
+    ...(garn?.market ? { market: true } : {}),
     ...(garn && spec.garn?.paket ? { garn: { paket: spec.garn.paket.namn, ...(spec.garn.niva?.namn ? { niva: spec.garn.niva.namn } : {}), garner: garn.garner, langt: garn.langt.map((l) => ({ farg: l.farg, garn: [l.garn.namn, l.garn.kod].filter(Boolean).join(" ") })) } } : {}),
   };
 }

@@ -269,6 +269,7 @@ På Bolaget finns också:
   garner per halsduk och per varv) och nivåerna. Tomt från start: då stickas halsduken i klubbens egna färger, byte för
   byte som förut. Ett ändrat paket blir en ny version; produkter som redan finns behåller sin. Klubbens märke stickas i
   sina egna färgers närmaste garner; kan paketet inte skilja dem åt stoppas halsduken med skälet i förhandsvisningen.
+  Utan paket stoppas den inte, men förhandsvisningen säger när märket syns dåligt i klubbens egna garner.
 - **Spärrade ord** – får inte stickas eller tryckas i kundens namn och texter. Tomt från start. Gäller plagg och
   halsdukar, i shopparna, beställningarna och order-API:et. Kunden ser bara att texten inte kan användas.
 
