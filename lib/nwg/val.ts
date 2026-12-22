@@ -53,12 +53,16 @@ export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonB
 
 const val = new Map<string, Promise<ZonVal | null>>();
 
-export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"): Promise<ZonVal | null> {
+/** `bara`: ytan (motorns namn) som trycket redan ligger i, när en produkt görs om. Bara den provas, så att trycket inte flyttas. */
+export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt", bara?: string): Promise<ZonVal | null> {
   const farg = nwgFarg(nr, hex);
   const ordning = ORDNING[onskad] ?? ORDNING.mitt;
-  const kandidater = nwgZoner(nr)
-    .filter((z) => ordning.includes(z.id))
-    .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
+  const forra = bara ? nwgZoner(nr).filter((z) => nwgMotorId(z) === bara) : [];
+  const kandidater = forra.length
+    ? forra
+    : nwgZoner(nr)
+        .filter((z) => ordning.includes(z.id))
+        .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
   if (!farg || !kandidater.length) return Promise.resolve(null);
   const key = `${sortimentStamp()}|${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
   let hit = val.get(key);

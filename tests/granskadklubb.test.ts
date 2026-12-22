@@ -18,15 +18,17 @@ import { sattRoll, skapaAnvandare, skapaSession } from "@/lib/konto/repo";
 import type { Roll } from "@/lib/konto/roller";
 import { sessionskaka } from "@/lib/konto/token";
 import { wordmarkExportUrl, wordmarkSocialUrlNu, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
-import { nwgBaser } from "@/lib/nwg/bas";
-import { clubProductDrafts, garmentArt, type GarmentSpec, godkandaUtkast, jobFiles, pocClub, readSpec, registryClubs } from "@/lib/poc/build";
-import { pocCatalog } from "@/lib/poc/catalog";
+import { nwgBaser, nwgFarg, nwgNr, nwgZon } from "@/lib/nwg/bas";
+import { granskaZon, granskningsnyckel } from "@/lib/nwg/granska";
+import { baseProduct, catalogProduct, pocCatalog } from "@/lib/poc/catalog";
+import { clubColors, clubProductDrafts, garmentArt, garmentColor, garmentOptions, type GarmentSpec, godkandaUtkast, jobFiles, pocClub, readSpec, registryClubs } from "@/lib/poc/build";
 import { createDrafts, listDrafts } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { produktMockup } from "@/lib/poc/fotoko";
 import { andradeProdukter, gorOm } from "@/lib/poc/gorOm";
 import { type ClubProductDraft, insertDesign, listClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
+import { granskning } from "@/lib/register/granskning";
 import { angraAndring, avvisaKlubb, godkannKlubb, laggTillKlubb, sparaKlubb, synkaRegister } from "@/lib/register/klubbar";
 import { laggMarke, markesFiler } from "@/lib/register/marke";
 import { glomProfiler } from "@/lib/register/profil";
@@ -370,4 +372,88 @@ test("en avvisad klubbs shop går att tömma, och bildmallarna ritas inte för e
   // Fel bolag stannar på klubben (403), rätt bolag kommer förbi den och till att mallen inte finns (404).
   for (const [kaka, status] of [[mm, 403], [craft, 404]] as const) assert.equal((await provaMall(req("/x", kaka, { ytor, clubId: egen.id }), ctx("bm-000000000000"))).status, status);
   assert.equal((await listClubProducts({ bolag: "merch-mechanics" })).length, 0);
+});
+
+test("granskaren ser vad som föreslås, också för en klubb som ingen har godkänt än", async (t) => {
+  await synkaRegister({ tvinga: true });
+  const far = { andra: false, godkanna: true };
+  const ser = async (id: string) => {
+    const g = (await granskning(id, far))!;
+    return { forsta: g.forsta, rader: Object.fromEntries(g.andringar.map((a) => [a.falt, [a.fore, a.efter]])) };
+  };
+  // En egen klubb första gången: alla uppgifterna, utan namnet, färgerna och märket som redan visas.
+  const egen = await laggTillKlubb({ namn: "SV Provdorf", smeknamn: "Die Prover", land: "DE", typ: "lag", sport: "Fußball", farger: ["#112233"], typsnitt: { heading: "Oswald" } }, "johan", "manuell", undefined, "craft");
+  assert.deepEqual(await ser(egen.id), { forsta: true, rader: { Smeknamn: ["", "Die Prover"], Typ: ["", "Lag"], Land: ["", "Tyskland"], Sport: ["", "Fußball"], Typsnitt: ["", "Oswald"] } });
+  await godkannKlubb(egen.id, "sara");
+  assert.deepEqual(await ser(egen.id), { forsta: false, rader: {} });
+  await sparaKlubb(egen.id, { smeknamn: "Die Neuen" }, "johan");
+  assert.deepEqual(await ser(egen.id), { forsta: false, rader: { Smeknamn: ["Die Prover", "Die Neuen"] } });
+
+  const [fran] = await query<{ namn: string; farger: string[] }>("SELECT reg_name AS namn, reg_colors AS farger FROM club_registry WHERE club_id = $1", [KLUBB]);
+  if (!fran) return t.skip("registret finns inte här");
+  assert.deepEqual(await ser(KLUBB), { forsta: false, rader: {} }, "ingen har ändrat något");
+  // Registrets klubb står kvar som "Att granska" när en designer föreslår något: förslaget måste synas ändå.
+  await sparaKlubb(KLUBB, { smeknamn: "Gnaget", farger: [GRON] }, "johan");
+  assert.deepEqual(await ser(KLUBB), { forsta: false, rader: { Smeknamn: ["", "Gnaget"], Färger: [fran.farger.join(" ").toUpperCase(), GRON] } });
+});
+
+test("Gör om ändrar bara klubbens uppgifter: ytan, justeringen, plagget och en egen text står kvar", async (t) => {
+  const k = await laggTillKlubb({ namn: "Provlaget Söder", farger: ["#1B4F9C"] }, "johan");
+  await laggMarke(k.id, SKOLD(), "image/svg+xml", JA);
+  await godkannKlubb(k.id, "sara");
+  await synkaRegister({ tvinga: true });
+  const zones = Object.fromEntries(pocCatalog().map((p) => [p.sku, "vanster" as const]));
+  const variants = { [k.id]: [{ main: { from: "egen" as const, text: "Vi Är Söder" }, sub: { from: "kortnamn" as const } }] };
+  const u = await utkast(await design(), k.id, { zones, variants });
+  if (!u) return t.skip("New Waves sortiment finns inte här");
+  const s = plagg(u);
+  assert.match(s.print.zone, /^vanster/);
+  const justering = { skala: 0.8 };
+  const stopp = { besked: "stoppad" as const, yta: s.review!.yta, skal: "Provstopp" };
+  const havd = { av: "Sara", at: NU(), motivering: "Ser bra ut" };
+  // Tre produkter i samma yta, som bildgranskaren sedan stoppar i färgen: en hävd, en hävd och justerad, en utan hävning.
+  const [d2, d3] = [await design(), await design()];
+  const [a, b, c] = await upsertClubProducts([
+    { ...u, spec: { ...s, review: { ...stopp, havd } }, status: "publicerad" },
+    { ...u, designId: d2.id, spec: { ...s, print: { ...s.print, justering }, review: { ...stopp, havd } }, status: "publicerad" },
+    { ...u, designId: d3.id, status: "publicerad" },
+  ]);
+  const nr = nwgNr(s.product.baseId);
+  const [zon, farg] = [nwgZon(nr, s.print.zone)!, nwgFarg(nr, s.product.garment)!];
+  await granskaZon(nr, farg.kod, zon);
+  await query("INSERT INTO nwg_granskningar (nyckel, nr, fargkod, zon, godkand, hinder, utanfor, motivering, modell) VALUES ($1, $2, $3, $4, false, '[]', false, 'Provstopp', 'prov') ON CONFLICT (nyckel) DO UPDATE SET godkand = false, motivering = 'Provstopp'", [granskningsnyckel(nr, farg.kod, zon), nr, farg.kod, zon.id]);
+  try {
+    await ratta({ farger: ["#0B7A3B"] }, k.id);
+    const r = await gorOm([a.id, b.id, c.id], "craft");
+    assert.deepEqual([r.gjorda, r.hoppade, r.annanFarg, r.stoppade.map((x) => [x.designId, x.skal])], [2, 0, 0, [[d3.id, "Provstopp"]]]);
+    const nu = new Map((await listClubProducts({ bolag: "craft" })).map((p) => [p.id, plagg(p)]));
+    for (const p of [a, b]) {
+      const n = nu.get(p.id)!;
+      assert.deepEqual([n.print.zone, n.product, n.review?.havd, n.club.colors], [s.print.zone, s.product, havd, clubColors(["#0B7A3B"])]);
+      assert.deepEqual(n.design.type === "ordmall" && [n.design.variant?.main, n.design.variant?.sub], s.design.type === "ordmall" && [s.design.variant?.main, s.design.variant?.sub]);
+    }
+    assert.deepEqual(nu.get(b.id)!.print.justering, justering);
+    assert.deepEqual(nu.get(c.id), plagg(c), "den stoppade är precis som den var, i stället för att trycket flyttas");
+  } finally {
+    await query("DELETE FROM nwg_granskningar WHERE modell = 'prov'");
+  }
+});
+
+test("plagget byts när produkten görs om bara om trycket slutade synas", async (t) => {
+  const sku = pocCatalog().find((p) => p.kind === "plagg" && baseProduct(p) && !baseProduct(p)!.id.startsWith("nwg-"))?.sku;
+  if (!sku) return t.skip("inget plagg att prova");
+  const [p, d] = [catalogProduct(sku)!, await design()];
+  const base = baseProduct(p)!;
+  const valj = (nya: string[], garment: string, forra: string[]) => garmentColor(p, base, d, clubColors(nya), undefined, { garment, zone: "brost", klubbfarger: clubColors(forra) }).hex;
+  // En blå klubb blir grön: trycket syns lika bra som förut på det ljusa och det svarta plagget, så de är kvar.
+  const ljusa = garmentOptions(p, base).map((o) => o.hex).filter(ljust);
+  assert.ok(ljusa.length);
+  for (const garment of ["#111111", ...ljusa]) assert.equal(valj(["#0B7A3B"], garment, ["#1B4F9C"]), garment);
+  // Blått syns på det ljusa plagget. Gula detaljer gör det inte: klubben som får gult får ett annat plagg.
+  const [syntes, synsInte] = [["#1B4F9C"], ["#6A1B9A", "#FAF224"]];
+  const nytt = valj(synsInte, ljusa[0], syntes);
+  assert.equal(valj(syntes, ljusa[0], synsInte), ljusa[0]);
+  assert.equal(valj(synsInte, ljusa[0], synsInte), ljusa[0], "det syntes inte bättre förut");
+  assert.notEqual(nytt, ljusa[0]);
+  assert.equal(nytt, garmentColor(p, base, d, clubColors(synsInte)).hex, "samma val som för en ny produkt");
 });

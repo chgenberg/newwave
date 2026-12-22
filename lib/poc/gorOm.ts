@@ -3,12 +3,12 @@ import { beskedOk, valetForYta } from "@/lib/nwg/val";
 import { godkandaProfiler } from "@/lib/register/profil";
 import { type Aktuell, aktuellKlubb, type Falt, FALTEN, frystKlubb, type RitKlubb, skillnad } from "@/lib/register/ritklubb";
 import { klubbensTypsnitt } from "@/lib/register/typsnitt";
-import { clubColors, clubProductDrafts, type GarmentSpec, godkandaUtkast, type ProductSpec, readSpec, type StoppatUtkast } from "./build";
-import { sellable } from "./catalog";
+import { CLUB_COLOR, clubColors, clubDark, clubProductDrafts, type DraftOptions, type GarmentSpec, godkandaUtkast, type ProductSpec, readSpec, type StoppatUtkast } from "./build";
+import { baseProduct, catalogProduct, sellable } from "./catalog";
 import { foljMedMaterialet } from "./content";
 import { query } from "./db";
 import { medSparadeJusteringar } from "./justering";
-import { type Bolag, type ClubProductDraft, getDesign, setClubProducts, upsertClubProducts } from "./store";
+import { type Bolag, type ClubProductDraft, designensBolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
 import type { ClubProduct } from "./types";
 
 /**
@@ -74,15 +74,31 @@ export async function andradeProdukter(f: { bolag: Bolag; clubId?: string; clubI
   return ut;
 }
 
-/** Texten i en variant som ett val igen: kom den från klubbens namn, smeknamn eller förkortning hämtas den nya därifrån. */
+/**
+ * Texten i en variant som ett val igen: kom den från klubbens namn, smeknamn eller förkortning och det har ändrats
+ * hämtas den nya därifrån. Annars står texten kvar som den är.
+ */
 function valet(text: string | undefined, da: Awaited<ReturnType<typeof daVar>>, nu: RitKlubb): TextChoice {
   if (!text) return { from: "mall" };
   const lika = (t?: string) => Boolean(t && cleanText(t) === text);
-  if (lika(da.smeknamn) && nu.smeknamn) return { from: "smeknamn" };
-  if (lika(da.kortnamn) || lika(kortnamn(da.name))) return { from: "kortnamn" };
-  if (lika(da.name)) return { from: "namn" };
-  if (lika(ortOf({ name: da.name }))) return { from: "ort" };
+  const nyttNamn = da.name !== nu.name;
+  if (lika(da.smeknamn) && nu.smeknamn && nu.smeknamn !== da.smeknamn) return { from: "smeknamn" };
+  if ((lika(da.kortnamn) || lika(kortnamn(da.name))) && (nyttNamn || da.kortnamn !== nu.kortnamn)) return { from: "kortnamn" };
+  if (lika(da.name) && nyttNamn) return { from: "namn" };
+  if (lika(ortOf({ name: da.name })) && nyttNamn) return { from: "ort" };
   return { from: "egen", text };
+}
+
+/** New Waves färger har räknats om till sRGB: samma färg kan ha en något annan nyans i en äldre produkt. */
+const sammaPlaggfarg = (a: GarmentSpec, b: GarmentSpec) => a.product.garment.toUpperCase() === b.product.garment.toUpperCase() || Boolean(a.color?.name && a.color.name === b.color?.name);
+
+/** Plaggets färg när produkten görs om: den valda, den nya klubbfärgen om plagget var i klubbens gamla, annars den det har. */
+function fargVal(sku: string, g: GarmentSpec, da: readonly string[], sammaFarger: boolean): Pick<DraftOptions, "colors" | "behall"> {
+  const p = catalogProduct(sku);
+  const base = p && baseProduct(p);
+  const iKlubbfarg = !sammaFarger && p && base && clubDark(p, base, da)?.hex === g.product.garment.toUpperCase();
+  const val = iKlubbfarg ? CLUB_COLOR : g.product.garment;
+  return { ...(g.color?.how === "vald" ? { colors: { [sku]: val } } : {}), behall: { [sku]: { garment: g.product.garment, zone: g.print.zone, klubbfarger: da } } };
 }
 
 export type GjordOm = {
@@ -94,6 +110,8 @@ export type GjordOm = {
   stoppade: (StoppatUtkast & { designId: string })[];
   /** Produkter som inte gick att göra om, t.ex. för att plagget inte säljs längre. */
   hoppade: number;
+  /** Omgjorda som fick ett plagg i en annan färg, för att trycket inte syntes på det förra med klubbens nya färger. */
+  annanFarg: number;
 };
 
 /**
@@ -105,7 +123,7 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
     `SELECT * FROM club_products WHERE id = ANY($1) AND status = 'publicerad' AND ($2::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $2)) ORDER BY club_id, created_at`,
     [ids, bolag],
   );
-  const ut: GjordOm = { gjorda: 0, klubbar: 0, designer: [], stoppade: [], hoppade: 0 };
+  const ut: GjordOm = { gjorda: 0, klubbar: 0, designer: [], stoppade: [], hoppade: 0, annanFarg: 0 };
   const omgjorda = new Map<string, { id: string; designId: string }[]>();
   for (const r of rader) {
     const p = { id: String(r.id), clubId: String(r.club_id), sku: String(r.sku), designId: String(r.design_id), variant: String(r.variant ?? ""), spec: r.spec } as Rad;
@@ -118,13 +136,15 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
     const v = variantAv(s);
     const variant: VariantChoice = v ? { main: valet(v.main, da, nu.klubb), sub: valet(v.sub, da, nu.klubb) } : STANDARD_VARIANT;
     const plagg = s.kind === "plagg" ? s : null;
+    const sammaFarger = !(await andratSedan(p, s, nu, (await designensBolag(p.designId)) ?? "")).includes("farger");
     const [nytt] = await clubProductDrafts(design, [p.clubId], [p.sku], {
       variants: { [p.clubId]: [variant] },
-      ...(plagg?.color?.how === "vald" ? { colors: { [p.sku]: plagg.color.hex } } : {}),
-      ...(plagg ? { zones: { [p.sku]: valetForYta(plagg.print.zone) } } : {}),
+      ...(plagg ? { ...fargVal(p.sku, plagg, clubColors(da.colors), sammaFarger), zones: { [p.sku]: valetForYta(plagg.print.zone) } } : {}),
       ...(plagg?.design.type === "ordmall" && plagg.design.typsnitt ? { klubbensTypsnitt: true } : {}),
     });
-    if (!nytt) {
+    // En färg som någon valt och som inte finns kvar byts inte i tysthet.
+    const ny = nytt && readSpec(nytt.spec);
+    if (!nytt || (sammaFarger && plagg?.color?.how === "vald" && ny?.kind === "plagg" && ny.color?.how !== "vald")) {
       ut.hoppade++;
       continue;
     }
@@ -140,6 +160,7 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
       await setClubProducts({ ids: [p.id], bolag }, { status: "borttagen" });
     }
     ut.gjorda++;
+    if (plagg && ny?.kind === "plagg" && !sammaPlaggfarg(plagg, ny)) ut.annanFarg++;
     omgjorda.set(p.clubId, [...(omgjorda.get(p.clubId) ?? []), { id: p.id, designId: p.designId }]);
   }
   for (const [clubId, produkter] of omgjorda)

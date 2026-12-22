@@ -76,7 +76,7 @@ function GorOm({ u, onKlar }: { u: Undantag; onKlar: (text: string) => void }) {
       const r = await gorOmKlubben(u.id, (klara, av) => setLage(`${klara} av ${av}`));
       const kvar = [r.stoppade.length ? `${r.stoppade.length} stoppade i bildgranskningen` : "", r.hoppade ? `${r.hoppade} säljs inte längre` : ""].filter(Boolean);
       if (kvar.length) setFel([`${r.gjorda} klara`, ...kvar].join(", "));
-      else onKlar(`${r.gjorda} klara`);
+      else onKlar(`${r.gjorda} klara${r.annanFarg ? `, ${r.annanFarg} med ny plaggfärg` : ""}`);
     } catch (e) {
       setFel(e instanceof Error ? e.message : "Det gick inte.");
     } finally {

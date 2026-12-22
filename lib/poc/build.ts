@@ -644,8 +644,10 @@ function inkScore([a, b]: [string, string | null], garment: string, colors: read
 /**
  * Plaggets färg för klubben. `pick` är Crafts val: en av plaggets färger, "klubb" för klubbens mörkaste eller "auto".
  * Automatiskt behålls plaggets egen färg när trycket syns bra på den, annars tas den färg där trycket syns bäst.
+ * `behall` är plagget som produkten redan har när den görs om: det byts bara när trycket syntes bra på det med
+ * klubbens förra färger och inte längre gör det med de nya.
  */
-export function garmentColor(p: CatalogProduct, base: NwProduct, design: Design, colors: readonly string[], pick?: string): GarmentColor {
+export function garmentColor(p: CatalogProduct, base: NwProduct, design: Design, colors: readonly string[], pick?: string, behall?: Behall): GarmentColor {
   const dark = clubDark(p, base, colors);
   const options = [...garmentOptions(p, base), ...(dark ? [dark] : [])];
   if (pick === CLUB_COLOR && dark) return { ...dark, how: "vald" };
@@ -653,6 +655,11 @@ export function garmentColor(p: CatalogProduct, base: NwProduct, design: Design,
   const nu = pick && isNwgBase(base) ? nwgHexNu(nwgNr(base.id), pick) : undefined;
   const chosen = pick && options.find((o) => sameHex(o.hex, nu ?? pick));
   if (chosen) return { ...chosen, how: "vald" };
+  const har = behall && ((isNwgBase(base) ? nwgHexNu(nwgNr(base.id), behall.garment) : undefined) ?? behall.garment);
+  // Vitt i en äldre produkt kan vara plaggets egen vita, som slås ihop med det rena vita i listan.
+  const forra = har && (options.find((o) => sameHex(o.hex, har)) ?? (isNwgBase(base) ? undefined : options.find((o) => deltaE(o.hex, har) < 6)));
+  const syns = (hex: string, farger: readonly string[]) => inkScore(inksOn(design, farger, hex), hex, farger).ok;
+  if (forra && (syns(forra.hex, colors) || !syns(forra.hex, behall.klubbfarger))) return { ...forra, how: "auto" };
   return garmentColorRanking(p, base, design, colors)[0];
 }
 
@@ -701,11 +708,13 @@ const wordmarkMockupUrl = (base: NwProduct, d: Article["d"] & {}, spec: Wordmark
 
 // ── Klubbprodukterna ────────────────────────────────────────────────────────
 
+/** Det som en produkt behåller när den görs om (./gorOm.ts): plaggets färg och tryckytan. `klubbfarger` är färgerna klubben hade då. */
+export type Behall = { garment: string; zone: string; klubbfarger: readonly string[] };
 /**
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
+export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. */
 export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
@@ -742,12 +751,13 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   if (!base || !d) return null;
   // Färgen väljs mot wordmarkets färger (klubbens godkända), eller mot klubbens färger för en uppladdad fil.
   const colors = design.source.type === "ordmall" && wm ? clubColors(wm.colors) : club.colors;
-  let color = garmentColor(p, base, design, colors, opts.colors?.[p.sku]);
+  let color = garmentColor(p, base, design, colors, opts.colors?.[p.sku], opts.behall?.[p.sku]);
   // New Waves blankplagg: ytan väljs och bildgranskas för just den färgen, eftersom snören och knappslå hänger olika
   // på varje foto. Är ytan stoppad i en färg som valts automatiskt provas de närmaste färgerna där trycket syns.
   const nr = isNwgBase(base) ? nwgNr(base.id) : null;
-  let vald = nr ? await nwgValjZon(nr, color.hex, opts.zones?.[p.sku]) : null;
-  if (nr && vald?.besked === "stoppad" && color.how === "auto") {
+  const behall = opts.behall?.[p.sku];
+  let vald = nr ? await nwgValjZon(nr, color.hex, opts.zones?.[p.sku], behall?.zone) : null;
+  if (nr && vald?.besked === "stoppad" && color.how === "auto" && !behall) {
     for (const annan of garmentColorRanking(p, base, design, colors).slice(1, 4)) {
       const v = await nwgValjZon(nr, annan.hex, opts.zones?.[p.sku]);
       if (v && beskedOk(v.besked)) {
