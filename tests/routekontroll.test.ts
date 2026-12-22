@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { stang, testdatabas, tomKonton } from "./hjalp";
+import { KONTO_HANDELSER } from "@/lib/konto/handelser";
 import { inloggadSom } from "./konton";
 
 /**
@@ -134,4 +135,53 @@ test("en läsare, ett klubbkonto och den som inte är inloggad nekas i varje rou
       }
   }
   assert.deepEqual(slappta, []);
+});
+
+/**
+ * Namnen på händelserna som koden skriver i `audit_events`: med `logga({ …, action: … })`, direkt i databasen, eller
+ * genom en egen funktion i filen som tar händelsen som parametern `action`.
+ */
+function kontohandelser(kod: string): string[] {
+  const ren = utanKommentarer(kod);
+  const uttryck = [...ren.matchAll(/\blogga\(\s*\{([\s\S]*?)\}\s*(?:,\s*\w+\s*)?\)/g)].map((m) => /\baction:\s*([\s\S]*?)(?:,\s*(?:target|detail|userId|companyId)\b|$)/.exec(m[1])?.[1] ?? "");
+  for (const [, kolumner, varden] of ren.matchAll(/INSERT INTO audit_events \(([^)]*)\) VALUES \(([^)]*)/g)) uttryck.push(varden.split(",")[kolumner.split(",").findIndex((k) => k.trim() === "action")] ?? "");
+  for (const [, namn, parametrar] of ren.matchAll(/(?:function|const)\s+(\w+)\s*(?:=\s*(?:async\s*)?)?\(([^)]*\baction: string[^)]*)\)/g)) {
+    const plats = parametrar.split(/,(?![^{<]*[}>])/).findIndex((p) => /\baction: string/.test(p));
+    for (const a of ren.matchAll(new RegExp(`\\b${namn}\\(`, "g"))) uttryck.push(argument(ren.slice(a.index + a[0].length))[plats] ?? "");
+  }
+  return [...new Set(uttryck.flatMap((u) => [...u.matchAll(/["']([a-z]+(?:[_-][a-z]+)*)["'](?!\s+in\b)/g)].map((m) => m[1])))];
+}
+
+/** Argumenten i ett anrop, från tecknet efter dess första parentes. Kommatecken i text och i inre parenteser räknas inte. */
+function argument(rest: string): string[] {
+  const ut = [""];
+  let djup = 0;
+  let citat = "";
+  for (const c of rest) {
+    if (citat) citat = c === citat ? "" : citat;
+    else if (/["'`]/.test(c)) citat = c;
+    else if (/[([{]/.test(c)) djup++;
+    else if (/[)\]}]/.test(c) && --djup < 0) break;
+    else if (c === "," && !djup) {
+      ut.push("");
+      continue;
+    }
+    ut[ut.length - 1] += c;
+  }
+  return ut;
+}
+
+test("varje händelse om konton och inställningar har en text på Historik", () => {
+  assert.deepEqual(kontohandelser('await logga({ userId: a, companyId: b, action: "aktiv" in d ? (d.aktiv ? "kalla_pa" : "kalla-av") : "ny", target: "mal" }, db);'), ["kalla_pa", "kalla-av", "ny"]);
+  assert.deepEqual(kontohandelser(`query("INSERT INTO audit_events (user_id, action) VALUES ($1, 'export')", [x])`), ["export"]);
+  assert.deepEqual(kontohandelser('const skriv = (v: Vem, action: string, id: string) => query("INSERT INTO audit_events (user_id, action, target) VALUES ($1, $2, \'mal\')", [v, action]); await skriv(v, av ? "kanal-av" : "kanal_pa", "annat");'), ["kanal-av", "kanal_pa"]);
+  const alla = (dir: string): string[] => readdirSync(path.join(ROT, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? alla(`${dir}/${d.name}`) : /\.tsx?$/.test(d.name) ? [`${dir}/${d.name}`] : []));
+  const skrivs = new Map<string, string>();
+  for (const fil of [...alla("lib"), ...alla("app")]) {
+    const kod = readFileSync(path.join(ROT, fil), "utf8");
+    if (/audit_events|lib\/konto\/repo"|from "\.\/repo"/.test(kod)) for (const h of kontohandelser(kod)) skrivs.set(h, fil);
+  }
+  assert.ok(skrivs.size > 25, `hittade bara ${skrivs.size}`);
+  const utan = [...skrivs].filter(([h]) => !Object.hasOwn(KONTO_HANDELSER, h)).map(([h, fil]) => `${h} (${fil})`);
+  assert.deepEqual(utan, [], "skriv in händelsens text i lib/konto/handelser.ts, annars visas dess interna namn");
 });

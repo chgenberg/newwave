@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import nextConfig from "@/next.config";
-import { isOpen } from "@/lib/access";
+import { isOpen, OPEN } from "@/lib/access";
 import { isBlockedBot } from "@/lib/bots";
 import { sakerhetsrubriker } from "@/lib/sakerhetsrubriker";
 
@@ -41,4 +41,21 @@ test("andra system når API:erna de har nyckel till, också med vanliga HTTP-kli
     }
   // Sidorna och det som kräver inloggning är stängda för dem som förut.
   for (const adress of ["/newwave/craft/historik", "/api/v1/craft/revision", "/api/v1/craft/designs"]) assert.equal(isBlockedBot(adress, "curl/8.7.1"), true, adress);
+});
+
+/** Öppna API:er som bara webbläsaren anropar: där ska skript och crawlers fortfarande stoppas. */
+const BARA_WEBBLASAREN: Record<string, string> = {
+  "/api/v1/besok": "Räknar besökare; ett skript är ingen besökare.",
+  "/api/v1/forslag/": "Kunden öppnar säljarens förslag i webbläsaren.",
+  "/api/mock-intersport": "Den låtsade butiken i demot.",
+};
+
+test("ett nytt API med egen nyckel släpps också förbi skyddet mot robotar", () => {
+  const apier = OPEN.filter((p) => p.startsWith("/api/"));
+  assert.ok(apier.length > 10);
+  for (const p of apier) {
+    const stoppas = isBlockedBot(p.endsWith("/") ? `${p}x` : p, "curl/8.7.1");
+    assert.equal(stoppas, p in BARA_WEBBLASAREN, stoppas ? `${p} står i lib/access.ts men inte i lib/bots.ts: i produktionen får systemet 403 innan nyckeln prövas` : p);
+  }
+  for (const p of Object.keys(BARA_WEBBLASAREN)) assert.ok(OPEN.includes(p), `${p} finns inte längre: ta bort undantaget`);
 });

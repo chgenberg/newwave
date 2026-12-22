@@ -14,8 +14,9 @@ export const STATS_PATH = "/newwave/besok";
  * (ordrar från butiken, producenternas kö och filer, katalogen och säsongsschemat) anropas av Intersport, New Waves hubb,
  * tryckeriet, stickeriet och ett schema – de kontrollerar själva nyckel eller inloggning (lib/poc/auth.ts). Hubbens
  * routes under /api/v1/hub/ kontrollerar själva signaturen (händelserna och fillänkarna) eller nyckeln (schemat).
+ * Ett API som andra system anropar behöver också stå i lib/bots.ts; tests/sakerhetsrubriker.test.ts säger till.
  */
-const OPEN = [
+export const OPEN = [
   LOGIN_PATH,
   // Inloggningen med personligt konto: e-postlänken, Microsoft och svaret därifrån (lib/konto).
   "/konto/logga-in",
