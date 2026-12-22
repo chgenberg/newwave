@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Font, PathCommand } from "opentype.js";
 import QRCode from "qrcode";
@@ -391,6 +391,21 @@ export async function filmLage(draft: ContentDraft, foton?: Foton): Promise<{ fi
 /** Filmens omslagsbild (en ruta ur filmen), om filmen är gjord. */
 export async function filmOmslag(draft: ContentDraft): Promise<Buffer | null> {
   return readFile(fil(nyckel(draft, await fotonAv(draft)), "jpg")).catch(() => null);
+}
+
+/** Filmens filer för utkastets nuvarande underlag, med hela sökvägen. För raderingen. */
+export async function filmfiler(draft: ContentDraft): Promise<string[]> {
+  const key = nyckel(draft, await fotonAv(draft));
+  return [fil(key, "mp4"), fil(key, "jpg")];
+}
+
+/**
+ * Tömmer mappen med det ritade materialet, utom `behall` (hela sökvägar). Bilderna ritas om när de behövs; en film
+ * klipps bara om av sig själv för ett utkast som inte är skickat.
+ */
+export async function tomMaterial(behall: Iterable<string>): Promise<void> {
+  const kvar = new Set(behall);
+  for (const namn of await readdir(DIR).catch(() => [])) if (!kvar.has(path.join(DIR, namn))) await rm(path.join(DIR, namn), { recursive: true, force: true });
 }
 
 /** Filnamnet när filmen laddas ner eller läggs i paketet, utan å, ä och ö. */

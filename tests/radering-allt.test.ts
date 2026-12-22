@@ -1,15 +1,19 @@
+import "./egendata";
 import "./hjalp";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { bolagetsWordmarks } from "@/lib/newwave/wordmark/store";
 import { TEMPLATES } from "@/lib/newwave/wordmark/templates";
+import { getDraft, mediafiler } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
+import { filmfiler } from "@/lib/poc/film";
 import { insertDesign } from "@/lib/poc/store";
 import { saveFile } from "@/lib/store";
 import { radera, raderingsplan } from "@/lib/radering";
+import { mapp } from "./egendata";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -21,23 +25,18 @@ const EGNA = path.join(DATA, "bolag", BOLAG, "newwave", "wordmarks", "templates.
 const DELADE = path.join(DATA, "newwave", "wordmarks", "published.json");
 const AGARE = path.join(DATA, "newwave", "wordmarks", "agare.json");
 const VEM = { id: null, namn: "Mia" };
-const forut = new Map<string, string | null>();
 
 before(async () => {
   await testdatabas();
   await (await import("@/lib/poc/content")).modelCosts();
   await (await import("@/lib/nwg/stil")).stil("finns-inte");
   await (await import("@/lib/poc/seasons")).listPlans(BOLAG).catch(() => []);
-  for (const f of [EGNA, DELADE, AGARE]) forut.set(f, await readFile(f, "utf8").catch(() => null));
 });
 beforeEach(async () => {
   await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, poc_scene_photos, nwg_styles, image_templates, image_runs, image_results, exporter, proposals CASCADE");
   await tomKonton();
 });
-after(async () => {
-  for (const [f, v] of forut) await (v === null ? rm(f, { force: true }) : writeFile(f, v));
-  await stang();
-});
+after(stang);
 
 async function produkt(id: string, designId: string) {
   await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ($1, $2, 'aik', $1, 'plagg', 'T-shirt', 0, '{}', 'publicerad')", [id, designId]);
@@ -49,9 +48,8 @@ test("allt raderas utom ordrarna och det de behöver, och ett annat bolag rörs 
   await mkdir(path.dirname(EGNA), { recursive: true });
   await mkdir(path.dirname(DELADE), { recursive: true });
   await writeFile(EGNA, JSON.stringify([mall("prov-i-order"), mall("prov-fri")]));
-  const delade = JSON.parse(forut.get(DELADE) ?? "[]") as unknown[];
-  await writeFile(DELADE, JSON.stringify([...delade, mall("prov-i-order"), mall("prov-fri"), mall("prov-crafts")]));
-  await writeFile(AGARE, JSON.stringify({ ...JSON.parse(forut.get(AGARE) ?? "{}"), "prov-i-order": BOLAG, "prov-fri": BOLAG, "prov-crafts": "craft" }));
+  await writeFile(DELADE, JSON.stringify([mall("prov-i-order"), mall("prov-fri"), mall("prov-crafts")]));
+  await writeFile(AGARE, JSON.stringify({ "prov-i-order": BOLAG, "prov-fri": BOLAG, "prov-crafts": "craft" }));
 
   const [iOrder, fri, crafts] = [
     await insertDesign({ name: "I order", source: { type: "ordmall", template: "prov-i-order" }, companyId: BOLAG }),
@@ -73,11 +71,22 @@ test("allt raderas utom ordrarna och det de behöver, och ett annat bolag rörs 
   const bild = path.join(DATA, "bildmallar", "prov-korning", "aik.png");
   await mkdir(path.dirname(bild), { recursive: true });
   await writeFile(bild, "png");
+  // Materialet som är gjort av utkasten: Crafts film ska stå kvar, och Merchs egna ska bort.
+  const utkast = async (id: string, designId: string, klubb: string) => {
+    await query("INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, shop_url, products, texts, mail, status) VALUES ($1, $2, 'A', $3, 'AIK', 'x', '[]', '{}', '{}', 'skickat')", [id, designId, klubb]);
+    const [film, bilden] = [(await filmfiler((await getDraft(id, null))!))[0], (await mediafiler((await getDraft(id, null))!))[0]];
+    await mkdir(path.dirname(film), { recursive: true });
+    await writeFile(film, "film");
+    await writeFile(bilden, "bild");
+    return { film, bilden };
+  };
+  const [merchs, craftsMaterial] = [await utkast("u-merch", fri.id, "aik"), await utkast("u-craft", crafts.id, "hammarby")];
+  assert.ok(merchs.film.startsWith(mapp), "testet skriver bara i sin egen mapp");
 
   const plan = await raderingsplan(BOLAG, { typ: "allt" });
   assert.deepEqual(plan, {
     produkter: 2,
-    utkast: 0,
+    utkast: 1,
     bilder: 1,
     design: false,
     kvar: { iOrder: 1, hosNewWave: 0 },
@@ -94,6 +103,8 @@ test("allt raderas utom ordrarna och det de behöver, och ett annat bolag rörs 
   assert.equal((await query("SELECT 1 FROM orders")).length, 1, "ordern står kvar");
   assert.equal((await query("SELECT 1 FROM nwg_styles")).length, 0);
   assert.ok(!existsSync(bild) && !existsSync(path.join(DATA, "files", fil)), "filerna på disk är borta");
+  assert.ok(!existsSync(merchs.film) && !existsSync(merchs.bilden));
+  assert.ok(existsSync(craftsMaterial.film), "ett annat bolags film klipps inte om, och ska stå kvar");
   assert.deepEqual((await bolagetsWordmarks(BOLAG)).map((t) => t.id), ["prov-i-order"]);
   assert.ok((await bolagetsWordmarks("craft")).some((t) => t.id === "prov-crafts"));
   const [h] = await query<{ vem: string; detalj: { allt: unknown } }>("SELECT vem, detalj FROM design_events WHERE handelse = 'raderad'");
@@ -127,7 +138,12 @@ test("bara materialet: designerna och produkterna står kvar, som förut", async
   const d = await insertDesign({ name: "A", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
   await produkt("p1", d.id);
   await query("INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, shop_url, products, texts, mail) VALUES ('u1', $1, 'A', 'aik', 'AIK', 'x', '[]', '{}', '{}')", [d.id]);
+  const filer = [...(await mediafiler((await getDraft("u1", "craft"))!)), ...(await filmfiler((await getDraft("u1", "craft"))!))];
+  await mkdir(path.dirname(filer[0]), { recursive: true });
+  const annan = path.join(path.dirname(filer[0]), "ett-annat-utkasts.jpg");
+  for (const f of [...filer, annan]) await writeFile(f, "x");
   const plan = await radera("craft", { typ: "material" }, VEM);
+  assert.deepEqual([filer.filter((f) => existsSync(f)).length, existsSync(annan)], [0, true], "bara det egna materialets bilder och film");
   assert.deepEqual(plan, { produkter: 0, utkast: 1, bilder: 0, design: false, kvar: { iOrder: 0, hosNewWave: 0 } });
   assert.equal((await query("SELECT 1 FROM club_products")).length, 1);
 });

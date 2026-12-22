@@ -54,7 +54,11 @@ test("butiken hos New Wave: miljöns är standard, bolagets kanal ersätter den 
   assert.equal((await nwgButikFor(a.id, "standardshop")).id, "craftshop");
   assert.equal((await nwgButikFor(b.id, "standardshop")).id, "derby1");
   assert.equal((await nwgButikFor(annan.id, "standardshop")).id, "standardshop", "det andra bolagets kampanj påverkas inte");
-  assert.deepEqual((await nwgButiker("standardshop")).sort(), ["craftshop", "derby1", "standardshop"]);
+  assert.deepEqual(await nwgButiker("standardshop"), [
+    { id: "standardshop", companyId: null },
+    { id: "craftshop", companyId: "craft" },
+    { id: "derby1", companyId: "craft" },
+  ]);
   await andraKanal(egen.kanal.id, "craft", { aktiv: false });
   assert.equal((await nwgButikFor(b.id, "standardshop")).id, "craftshop");
   await assert.rejects(skapaKanal("merch-mechanics", "newwave", { namn: "X", butikId: "craftshop" }, "Y"), /annat bolag/);

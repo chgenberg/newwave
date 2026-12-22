@@ -56,7 +56,7 @@ export async function MerchPanel({ design }: { design?: string }) {
   const bolag = await aktivtBolag();
   const lage = nwgLage();
   const tillatet = { kontrollerar: lage.kontrollerar, skickar: lage.skickar };
-  const [inne, val, vantar] = await Promise.all([inloggad(), tillval().catch(() => ({ extrafalt: false })), pausTill("api")]);
+  const [inne, val, vantar] = await Promise.all([inloggad(), tillval(bolag).catch(() => ({ extrafalt: false })), pausTill("api")]);
   const admin = !inne || kan(inne.role, "anvandare");
   const s = sortiment();
   const baser = nwgBaser();

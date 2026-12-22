@@ -56,8 +56,9 @@ export async function forberedAction(): Promise<MerchState> {
 export async function tillvalAction(extrafalt: boolean): Promise<MerchState> {
   const inne = await inloggad().catch(() => null);
   if (inne ? !kan(inne.role, "anvandare") : !(await hasRole("craft"))) return { error: "Bara administratören kan ändra det." };
-  await sattTillval({ extrafalt }, inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)");
-  await query("INSERT INTO audit_events (user_id, company_id, action, detail) VALUES ($1, $2, 'nwg_tillval', $3)", [inne?.user.id ?? null, await aktivtBolag(), JSON.stringify({ extrafalt })]);
+  const bolag = await aktivtBolag();
+  await sattTillval(bolag, { extrafalt }, inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)");
+  await query("INSERT INTO audit_events (user_id, company_id, action, detail) VALUES ($1, $2, 'nwg_tillval', $3)", [inne?.user.id ?? null, bolag, JSON.stringify({ extrafalt })]);
   refresh();
   return {};
 }

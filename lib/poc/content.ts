@@ -1380,13 +1380,24 @@ async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
 const MEDIA_VERSION = 4;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 
-/** Ritar en bild en gång per innehåll och sparar den på disk. */
-async function cached(kind: string, draft: ContentDraft, scenes: string[], make: () => Promise<Buffer>) {
+/** Filen som en ritad bild sparas i: namnet följer av allt den ritas av. */
+function mediafil(kind: string, draft: ContentDraft, scenes: string[]) {
   const key = createHash("sha256")
     .update(JSON.stringify([MEDIA_VERSION, kind, draft.clubId, draft.clubName, draft.season?.id ?? "", draft.shopUrl, draft.products.map((p) => p.mockupUrl), scenes]))
     .digest("hex")
     .slice(0, 40);
-  const file = path.join(MEDIA_DIR, `${key}.jpg`);
+  return path.join(MEDIA_DIR, `${key}.jpg`);
+}
+
+/** Utkastets sparade bilder i alla format, med hela sökvägen. För raderingen. */
+export async function mediafiler(draft: ContentDraft): Promise<string[]> {
+  const scenes = [...(await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>())).values()];
+  return MEDIA_KINDS.map((kind) => mediafil(kind, draft, scenes));
+}
+
+/** Ritar en bild en gång per innehåll och sparar den på disk. */
+async function cached(kind: string, draft: ContentDraft, scenes: string[], make: () => Promise<Buffer>) {
+  const file = mediafil(kind, draft, scenes);
   const hit = await readFile(file).catch(() => null);
   if (hit) return hit;
   const made = await make();

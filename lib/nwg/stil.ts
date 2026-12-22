@@ -11,7 +11,7 @@ import { MAX_FORSOK, NwgFel, nwgGet, nwgPutStyle, nwgSetActive, type Raknare } f
 import { nwgLage } from "./config";
 import { nwgUnderlag, sha256, type NwgUnderlag } from "./filer";
 import { granskaZon } from "./granska";
-import { kontrolleraData, nwgFelrader, nwgIdn, nwgNekadISvar, nwgReferens, REFERENS, stilData } from "./mappning";
+import { kontrolleraData, NWG_BUTIKSNAMN, nwgFelrader, nwgIdn, nwgNekadISvar, nwgReferens, REFERENS, stilData } from "./mappning";
 import { pausKvar } from "./paus";
 import { nwgPlagg } from "./sortiment";
 import { fargtext } from "./tryckfarger";
@@ -237,7 +237,7 @@ const VANTAR = `NOT EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id =
 
 // ── Bygget ──────────────────────────────────────────────────────────────────
 
-type Byggd = { underlag: NwgUnderlag; referens: string; data: ReturnType<typeof stilData>; problem: string[]; granskad: string; fingeravtryck: string };
+type Byggd = { designId: string; underlag: NwgUnderlag; referens: string; data: ReturnType<typeof stilData>; problem: string[]; granskad: string; fingeravtryck: string };
 
 /** Klubbens sparade id:n i New Waves produktträd, om något av klubbens plagg har laddats upp. */
 async function sparatLag(clubId: string): Promise<{ teamId: string; leagueId: string; leagueName: string } | undefined> {
@@ -263,8 +263,10 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const lag = await sparatLag(p.clubId);
   // Kollektionen är designen: trädet hos New Wave blir idrott → klubb → kollektion. Utan namn används id:t som namn där.
   const design = await getDesign(p.designId, null);
+  const butik = await nwgButikFor(p.designId, nwgLage().butik);
   const data = stilData({
-    butik: (await nwgButikFor(p.designId, nwgLage().butik)).id,
+    butik: butik.id,
+    butiksnamn: butik.namn,
     klubb: { id: p.clubId, namn: club?.name ?? spec.club.name, idrott: club?.sport ?? "" },
     ...(lag ? { lag } : {}),
     kollektion: { id: p.designId, namn: design?.name.trim() || p.designId },
@@ -282,7 +284,7 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   const [annan] = await q("SELECT club_id FROM nwg_lag WHERE team_id = $1 AND club_id <> $2", [data.shop.teamId, p.clubId]);
   if (annan) problem.push(`Lag-id:t ${data.shop.teamId} används redan hos New Wave av en annan klubb`);
   const fingeravtryck = sha256(Buffer.from(JSON.stringify([data, underlag.motiv])));
-  return { underlag, referens, data, problem, granskad, fingeravtryck };
+  return { designId: p.designId, underlag, referens, data, problem, granskad, fingeravtryck };
 }
 
 /**
@@ -368,15 +370,21 @@ export async function forberedPublicerade(f: { bolag: Bolag; designId?: string; 
 }
 
 /**
- * Kampanjernas butik hos New Wave har ändrats (lib/koppling/kanaler.ts): stilarna som är byggda för en annan butik
- * byggs om av kön. Ger hur många. Stilar vars butik är densamma rörs inte.
+ * Kampanjernas butik hos New Wave har ändrats (lib/koppling/kanaler.ts): stilarna som är byggda för en annan butik, eller
+ * med ett annat butiksnamn, byggs om av kön. Ger hur många. Stilar vars butik är densamma rörs inte.
  */
 export async function byggOmForNyButik(bolag: string): Promise<number> {
-  const rader = await q("SELECT DISTINCT s.design_id, s.data->'shop'->>'shopId' AS butik FROM nwg_styles s JOIN designs d ON d.id = s.design_id WHERE d.company_id = $1 AND s.data IS NOT NULL", [bolag]);
+  const rader = await q("SELECT DISTINCT s.design_id FROM nwg_styles s JOIN designs d ON d.id = s.design_id WHERE d.company_id = $1 AND s.data IS NOT NULL", [bolag]);
   let antal = 0;
-  for (const designId of new Set(rader.map((r) => String(r.design_id)))) {
-    const { id } = await nwgButikFor(designId, nwgLage().butik);
-    if (rader.some((r) => r.design_id === designId && r.butik !== id)) antal += (await q("UPDATE nwg_styles SET spec_finger = '' WHERE design_id = $1 AND data->'shop'->>'shopId' IS DISTINCT FROM $2 RETURNING club_product_id", [designId, id])).length;
+  for (const { design_id } of rader) {
+    const b = await nwgButikFor(String(design_id), nwgLage().butik);
+    antal += (
+      await q(
+        `UPDATE nwg_styles SET spec_finger = '' WHERE design_id = $1 AND data IS NOT NULL
+           AND (data->'shop'->>'shopId' IS DISTINCT FROM $2 OR data->'shop'->>'shopName' IS DISTINCT FROM $3) RETURNING club_product_id`,
+        [design_id, b.id, b.namn || NWG_BUTIKSNAMN],
+      )
+    ).length;
   }
   return antal;
 }
@@ -452,6 +460,12 @@ const medExtrafalt = (b: Pick<Byggd, "data" | "underlag">) => ({
   prints: b.data.prints.map((p) => ({ ...p, colors: b.underlag.farger.map(({ hex, pms }) => ({ hex, pms })) })),
 });
 
+/** Har kampanjens bolag slagit på att de fälten följer med i anropet? */
+async function medExtra(designId: string): Promise<boolean> {
+  const [d] = await q("SELECT company_id FROM designs WHERE id = $1", [designId]);
+  return d ? (await tillval(String(d.company_id))).extrafalt : false;
+}
+
 /** Allt som skulle skickas för klubbprodukten, byggt på nytt: JSON:en och filerna. */
 export async function stilUnderlag(clubProductId: string, bolag: Bolag): Promise<(Byggd & { produkt: ClubProduct }) | null> {
   const p = await getClubProduct(clubProductId, bolag);
@@ -464,7 +478,7 @@ export async function stilPaket(clubProductId: string, bolag: Bolag): Promise<{ 
   const b = await stilUnderlag(clubProductId, bolag);
   if (!b) return null;
   const zip = new JSZip();
-  const { extrafalt } = await tillval();
+  const extrafalt = await medExtra(b.designId);
   zip.file("data.json", JSON.stringify(medExtrafalt(b), null, 2));
   for (const f of b.underlag.filer) zip.file(f.namn, f.data);
   zip.file(
@@ -518,7 +532,7 @@ async function aktivVidUppladdning(clubProductId: string): Promise<boolean> {
  */
 async function skicka(b: Byggd, dryRun: boolean, aktiv: boolean, r: Forsok): Promise<Utfall> {
   const form = new FormData();
-  form.append("data", JSON.stringify({ ...((await tillval()).extrafalt ? medExtrafalt(b) : b.data), active: aktiv }));
+  form.append("data", JSON.stringify({ ...((await medExtra(b.designId)) ? medExtrafalt(b) : b.data), active: aktiv }));
   for (const f of b.underlag.filer) form.append(f.namn, new Blob([new Uint8Array(f.data)], { type: f.mime }), f.namn);
   try {
     const s = await nwgPutStyle(b.referens, b.underlag.nr, form, { dryRun, raknare: r });

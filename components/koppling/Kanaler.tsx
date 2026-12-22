@@ -6,6 +6,7 @@ import { Kryss, Punkter, Ruta } from "@/components/newwave/mall/Ruta";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import type { KanalLage } from "@/lib/koppling/flode";
 import type { Kanal, KanalTyp } from "@/lib/koppling/kanaler";
+import { NWG_BUTIKSNAMN } from "@/lib/nwg/mappning";
 
 type Val = { id: string; namn: string };
 type Andring = Partial<Pick<Kanal, "namn" | "butikNamn" | "alla" | "aktiv" | "lank" | "designer" | "lankar">> & { butikId?: string };
@@ -66,7 +67,7 @@ export function NyKanal() {
     setVantar(true);
     setFel(null);
     try {
-      const r = await anrop<{ nyckel: string | null }>("", "POST", { typ, namn: String(f.get("namn") ?? ""), ...(typ === "newwave" ? { butikId: String(f.get("butik") ?? "") } : {}), alla: f.get("alla") === "on" });
+      const r = await anrop<{ nyckel: string | null }>("", "POST", { typ, namn: String(f.get("namn") ?? ""), ...(typ === "newwave" ? { butikId: String(f.get("butik") ?? ""), butikNamn: String(f.get("butiksnamn") ?? "") } : {}), alla: f.get("alla") === "on" });
       router.refresh();
       if (r.nyckel) setNyckel(r.nyckel);
       else stang();
@@ -103,9 +104,15 @@ export function NyKanal() {
               <input id="kanal-namn" name="namn" required maxLength={80} autoComplete="off" />
             </div>
             {typ === "newwave" ? (
-              <div className="m-falt">
-                <label htmlFor="kanal-butik">Butikens id hos New Wave</label>
-                <input id="kanal-butik" name="butik" required maxLength={60} autoComplete="off" spellCheck={false} />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="m-falt">
+                  <label htmlFor="kanal-butik">Butikens id</label>
+                  <input id="kanal-butik" name="butik" required maxLength={60} autoComplete="off" spellCheck={false} />
+                </div>
+                <div className="m-falt">
+                  <label htmlFor="kanal-butiksnamn">Butikens namn</label>
+                  <input id="kanal-butiksnamn" name="butiksnamn" maxLength={80} autoComplete="off" placeholder={NWG_BUTIKSNAMN} />
+                </div>
               </div>
             ) : null}
             <label className="flex items-center gap-3 text-[14.5px]">
@@ -190,6 +197,7 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
   const router = useRouter();
   const [namn, setNamn] = useState(kanal.namn);
   const [butik, setButik] = useState(kanal.butikId ?? "");
+  const [butiksnamn, setButiksnamn] = useState(kanal.butikNamn ?? "");
   const [aktiv, setAktiv] = useState(kanal.aktiv);
   const [alla, setAlla] = useState(kanal.alla);
   const [valda, setValda] = useState(() => new Set(kanal.designer));
@@ -224,7 +232,7 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
     gor(async () => {
       // En adress som står kvar i fälten utan att ha lagts till följer med.
       const alla_lankar = traff && egen.trim() ? { ...lankar, [traff.id]: egen.trim() } : lankar;
-      const a: Andring = { namn, aktiv, alla, lank: lank.trim() || null, designer: [...valda], lankar: alla_lankar, ...(kanal.typ === "newwave" ? { butikId: butik } : {}) };
+      const a: Andring = { namn, aktiv, alla, lank: lank.trim() || null, designer: [...valda], lankar: alla_lankar, ...(kanal.typ === "newwave" ? { butikId: butik, butikNamn: butiksnamn } : {}) };
       const r = await anrop<{ kanal: Kanal; lankar: number }>(`/${kanal.id}`, "PATCH", a);
       setLankar(r.kanal.lankar);
       setKlubb("");
@@ -244,16 +252,22 @@ function Installningar({ kanal, designer, klubbar }: { kanal: Kanal; designer: V
         Påslagen
         <button type="button" role="switch" aria-checked={aktiv} aria-label="Påslagen" className="m-brytare" onClick={() => setAktiv(!aktiv)} />
       </label>
-      <div className={`grid gap-5 ${kanal.typ === "newwave" ? "sm:grid-cols-2" : ""}`}>
+      <div className={`grid gap-5 ${kanal.typ === "newwave" ? "sm:grid-cols-3" : ""}`}>
         <div className="m-falt">
           <label htmlFor={`namn-${kanal.id}`}>Namn</label>
           <input id={`namn-${kanal.id}`} value={namn} maxLength={80} required onChange={(e) => setNamn(e.target.value)} />
         </div>
         {kanal.typ === "newwave" ? (
-          <div className="m-falt">
-            <label htmlFor={`butik-${kanal.id}`}>Butikens id hos New Wave</label>
-            <input id={`butik-${kanal.id}`} value={butik} maxLength={60} required spellCheck={false} onChange={(e) => setButik(e.target.value)} />
-          </div>
+          <>
+            <div className="m-falt">
+              <label htmlFor={`butik-${kanal.id}`}>Butikens id</label>
+              <input id={`butik-${kanal.id}`} value={butik} maxLength={60} required spellCheck={false} onChange={(e) => setButik(e.target.value)} />
+            </div>
+            <div className="m-falt">
+              <label htmlFor={`butiksnamn-${kanal.id}`}>Butikens namn</label>
+              <input id={`butiksnamn-${kanal.id}`} value={butiksnamn} maxLength={80} placeholder={NWG_BUTIKSNAMN} onChange={(e) => setButiksnamn(e.target.value)} />
+            </div>
+          </>
         ) : null}
       </div>
 

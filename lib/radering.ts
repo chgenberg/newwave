@@ -5,6 +5,7 @@ import { logga, type Vem } from "@/lib/handelser/logg";
 import { taBortExport } from "@/lib/koppling/export";
 import { bolagetsWordmarks, raderaWordmarks } from "@/lib/newwave/wordmark/store";
 import { glomDesigner } from "@/lib/poc/build";
+import { type ContentDraft, listDrafts, mediafiler } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
 import { deleteFile } from "@/lib/store";
 
@@ -18,6 +19,9 @@ import { deleteFile } from "@/lib/store";
  * - **Material:** bolagets material och AI-bilder. Designerna och produkterna står kvar.
  * - **Allt:** materialet, AI-bilderna, produkterna, designerna med sina uppladdade filer, bolagets egna wordmarks,
  *   bildmallarna med sina bilder, förslagen, planerna och exporterna, och bilderna som ritats och sparats på disk.
+ *
+ * Med materialet går alltid bilderna och filmen som är gjorda av det. Ett annat bolags filer rörs aldrig, utom ritade
+ * bilder i den gemensamma cachen, som görs om när de behövs.
  *
  * Det som inte raderas: produkter i en order (ordern och bokföringen behöver dem), produkter som ligger hos New Wave
  * (de stängs av där först), designerna och wordmarken som de produkterna är gjorda med, händelseloggen (den säger att
@@ -117,6 +121,13 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
   return { ...plan, allt: { designer: r.designer.length, wordmarks: r.wordmarks.length, bildmallar: r.mallar.length, forslag: r.forslag.length, planer: r.planer.length, exporter: r.exporter.length, filer, kvar: r.kvar } };
 }
 
+/** Filerna på disk som `filer` ger för utkasten, några utkast åt gången. */
+async function utkastensFiler(ids: string[], filer: (d: ContentDraft) => Promise<string[]>): Promise<string[]> {
+  const ut: string[] = [];
+  for (let i = 0; i < ids.length; i += 50) ut.push(...(await Promise.all((await listDrafts({ bolag: null, ids: ids.slice(i, i + 50) })).map(filer))).flat());
+  return ut;
+}
+
 /** Raderar det som planen säger, och skriver raderingen i händelseloggen. */
 export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> {
   const plan = await raderingsplan(bolag, o);
@@ -133,6 +144,9 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
           fria,
         )
       : null;
+  // Materialets bilder och film innehåller AI-bilderna. Adresserna räknas ut medan raderna finns kvar.
+  const { filmfiler } = await import("@/lib/poc/film");
+  const ritat = allt ? [] : await utkastensFiler(u.map((x) => x.id), async (d) => [...(await mediafiler(d)), ...(await filmfiler(d))]);
   await tx(async (db) => {
     for (const r of b) {
       await query(`DELETE FROM ${r.tabell} WHERE club_product_id = $1`, [r.club_product_id], db);
@@ -168,13 +182,17 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     const fil = FIL.exec(url);
     if (!anvands.length && fil) await deleteFile(fil[1]).catch(() => false);
   }
+  for (const f of ritat) await rm(f, { force: true });
   glomDesigner();
   if (allt) {
     await raderaWordmarks(bolag, allt.wordmarks);
     for (const k of allt.korningar) await rm(korningensMapp(k.id), { recursive: true, force: true });
     for (const e of allt.exporter) await taBortExport(e.id, bolag);
-    // De ritade bilderna på disk är namngivna efter sitt innehåll och ritas om när de behövs: hela cachen töms.
-    for (const mapp of ["previews", "innehall"]) await rm(path.join(process.cwd(), ".data", "poc", mapp), { recursive: true, force: true });
+    // De ritade bilderna på disk är namngivna efter sitt innehåll och ritas om när de behövs: hela cachen töms. De
+    // andra bolagens filmer står kvar, för de klipps inte om av sig själva.
+    await rm(path.join(process.cwd(), ".data", "poc", "previews"), { recursive: true, force: true });
+    const { tomMaterial } = await import("@/lib/poc/film");
+    await tomMaterial(await utkastensFiler((await query<{ id: string }>("SELECT id FROM poc_content_drafts")).map((r) => r.id), filmfiler));
   }
   await logga({ handelse: "raderad", vem, companyId: bolag, ...(o.typ === "design" ? { designId: o.designId } : o.typ === "klubb" ? { clubId: o.clubId } : {}), detalj: { omfang: o.typ, ...plan } });
   return plan;
