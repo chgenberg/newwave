@@ -872,6 +872,25 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
   return { drafts: rows.length, clubIds: [...done], skipped: ids.filter((id) => !done.has(id)), missingEmail: rows.filter((r) => !r.mail.to.length).length };
 }
 
+/**
+ * Materialet följer med när en klubbs produkter görs om med nya uppgifter (./gorOm.ts): fotografierna av de förra
+ * plaggen tas bort, så att de görs på nytt, och utkastet får de nya produkterna, namnet och mejlet. Material som redan
+ * är skickat till klubben rörs inte.
+ */
+export async function foljMedMaterialet(clubId: string, produkter: { id: string; designId: string }[]): Promise<void> {
+  const designer = [...new Set(produkter.map((p) => p.designId))];
+  const utkast = await q("SELECT design_id, club_name, season, shop_url, ai, status FROM poc_content_drafts WHERE club_id = $1 AND design_id = ANY($2)", [clubId, designer]);
+  const skickade = new Set(utkast.filter((u) => u.status === "skickat").map((u) => u.design_id));
+  const gamla = produkter.filter((p) => !skickade.has(p.designId)).map((p) => p.id);
+  for (const tabell of Object.values(PHOTO_TABLE)) await q(`DELETE FROM ${tabell} WHERE club_product_id = ANY($1)`, [gamla]);
+  const namn = (await pocClub(clubId))?.name;
+  for (const u of utkast.filter((x) => x.status === "utkast")) {
+    // Texter som AI har skrivit om bär klubbens förra namn: har det ändrats skrivs de från början.
+    if (u.ai && u.club_name !== namn) await q("UPDATE poc_content_drafts SET ai = NULL WHERE club_id = $1 AND design_id = $2", [clubId, u.design_id]);
+    await createDrafts(u.design_id as string, [clubId], { origin: new URL(u.shop_url as string).origin, season: u.season as ContentSeason | null });
+  }
+}
+
 /** Utkastet hör till bolaget i parametern med numret `n`, via sin design. */
 const utkastIBolag = (n: number) => `($${n}::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $${n}))`;
 

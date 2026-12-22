@@ -8,9 +8,13 @@ import { andradeProdukter, faltText, gorOm } from "@/lib/poc/gorOm";
 
 export const maxDuration = 300;
 
-const Body = z.object({ clubId: z.string().regex(/^[a-z0-9-]{1,80}$/) });
-/** Så många produkter i ett anrop; resten görs när den som arbetar trycker igen. */
-const MAX = 60;
+const Body = z.object({
+  clubId: z.string().regex(/^[a-z0-9-]{1,80}$/),
+  /** Bara de här produkterna: `kvar` ur det förra svaret. Utan dem alla som ändrats. */
+  ids: z.array(z.string().min(1).max(40)).max(10_000).optional(),
+});
+/** Så många produkter i ett anrop. Resten kommer tillbaka som `kvar`, och webbläsaren frågar igen (gorOmKlubben). */
+const MAX = 40;
 
 /**
  * Gör om klubbens publicerade produkter som skapades med äldre uppgifter än de som nu är godkända i klubbregistret
@@ -23,16 +27,19 @@ export async function POST(req: Request) {
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange klubben." }, { status: 400 });
-  const { clubId } = parsed.data;
+  const { clubId, ids } = parsed.data;
   if (!(await tillatnaKlubbar(bolag, [clubId])).length) return Response.json({ error: "Klubben hör inte till bolaget." }, { status: 403 });
   try {
-    const andrade = await andradeProdukter({ bolag, clubId });
-    const r = await gorOm(andrade.slice(0, MAX).map((a) => a.id), bolag);
-    if (r.gjorda) {
-      const vem = await vemFran(req);
-      for (const designId of new Set(andrade.map((a) => a.designId))) await logga({ handelse: "publicerad", vem, companyId: bolag, designId, clubId, detalj: { gjordOm: true, andrat: faltText([...new Set(andrade.filter((a) => a.designId === designId).flatMap((a) => a.falt))]) } });
+    const andrade = await andradeProdukter({ bolag, clubId, ids });
+    const nu = andrade.slice(0, MAX);
+    const { designer, stoppade, ...r } = await gorOm(nu.map((a) => a.id), bolag);
+    const vem = await vemFran(req);
+    for (const designId of designer) await logga({ handelse: "publicerad", vem, companyId: bolag, designId, clubId, detalj: { gjordOm: true, andrat: faltText([...new Set(nu.filter((a) => a.designId === designId).flatMap((a) => a.falt))]) } });
+    for (const designId of new Set(stoppade.map((s) => s.designId))) {
+      const har = stoppade.filter((s) => s.designId === designId);
+      await logga({ handelse: "stoppad", vem, companyId: bolag, designId, clubId, detalj: { antal: har.length, gjordOm: true, exempel: har } });
     }
-    return Response.json({ ...r, kvar: Math.max(0, andrade.length - MAX) });
+    return Response.json({ ...r, stoppade, kvar: andrade.slice(MAX).map((a) => a.id) });
   } catch (e) {
     console.error("craft/products/gor-om", clubId, e instanceof Error ? e.message : e);
     return Response.json({ error: "Produkterna gick inte att göra om. Försök igen." }, { status: 500 });

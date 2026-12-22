@@ -37,6 +37,8 @@ export type Undantag = {
   flode?: string;
   /** Avvisad i klubbregistret. */
   avvisad?: boolean;
+  /** Produkter som ligger kvar i den avvisade klubbens shop. */
+  iShoppen?: number;
 };
 export type Undantagslista = { rader: Undantag[]; totalt: number; antal: Record<Slag, number> };
 
@@ -58,7 +60,7 @@ async function stoppade(bolag: string): Promise<Stopp[]> {
 
 /** Listan för ett slag, och hur många varje slag har. `alla`: också klubbar som bolaget inte arbetar med (för smeknamnen). */
 export async function undantag(f: { bolag: string; slag: Slag; q?: string; alla?: boolean; limit?: number }): Promise<Undantagslista> {
-  const klubbar = await registryClubs();
+  const klubbar = await registryClubs(f.bolag);
   const [{ rader: vantar, lage }, index, rader, produkter, andrade, stopp] = await Promise.all([
     ogranskadeKlubbar(new Set(klubbar.map((k) => k[0]))),
     registerIndex(),
@@ -68,12 +70,12 @@ export async function undantag(f: { bolag: string; slag: Slag; q?: string; alla?
          m.problem, (m.svg IS NOT NULL) AS vektor
        FROM club_registry r LEFT JOIN club_marks m ON m.club_id = r.club_id AND m.hash = r.mark_hash`,
     ),
-    query<{ club_id: string }>("SELECT DISTINCT club_id FROM club_products WHERE status IN ('publicerad', 'utkast', 'godkand') AND design_id IN (SELECT id FROM designs WHERE company_id = $1)", [f.bolag]),
+    query<{ club_id: string; live: number }>("SELECT club_id, count(*) FILTER (WHERE status = 'publicerad')::int AS live FROM club_products WHERE status IN ('publicerad', 'utkast', 'godkand') AND design_id IN (SELECT id FROM designs WHERE company_id = $1) GROUP BY club_id", [f.bolag]),
     andradeProdukter({ bolag: f.bolag }),
     stoppade(f.bolag),
   ]);
   const vektor = new Map(index?.items.map((c) => [c.id, c.vector?.k]) ?? []);
-  const arbetar = new Set(produkter.map((p) => p.club_id));
+  const arbetar = new Map(produkter.map((p) => [p.club_id, p.live]));
   const reg = new Map(rader.map((r) => [r.club_id, r]));
   // Avvisade klubbar finns inte i klubbvalet: deras rad kommer ur databasen.
   const avvisade = await query<{ club_id: string; namn: string; kind: Typ; country: Land; ort: string | null; logga: boolean; source: string }>(
@@ -98,9 +100,9 @@ export async function undantag(f: { bolag: string; slag: Slag; q?: string; alla?
     if (d && (d.status === "andrad" || (d.status === "ny" && (egen || d.mark_hash)))) lagg("granska", id, d.status === "andrad" ? "Ändrad sedan den godkändes" : egen ? "Ny i registret" : "Nytt märke");
     if (!smeknamn && (f.alla || egen || arbetar.has(id))) lagg("smeknamn", id, "Inget smeknamn");
     if (d ? d.utan_farger : false) lagg("farger", id, "Inga färger");
-    for (const saknas of d?.fonts ? (await klubbensTypsnitt(d.fonts)).saknas : []) lagg("typsnitt", id, saknas, { typsnitt: saknas, nyckel: `typsnitt ${id} ${saknas}` });
+    for (const saknas of d?.fonts ? (await klubbensTypsnitt(d.fonts, f.bolag)).saknas : []) lagg("typsnitt", id, saknas, { typsnitt: saknas, nyckel: `typsnitt ${id} ${saknas}` });
   }
-  for (const a of avvisade) lagg("stoppad", a.club_id, reg.get(a.club_id)?.note ? `Avvisad: ${reg.get(a.club_id)!.note}` : "Avvisad i registret", { avvisad: true });
+  for (const a of avvisade) lagg("stoppad", a.club_id, reg.get(a.club_id)?.note ? `Avvisad: ${reg.get(a.club_id)!.note}` : "Avvisad i registret", { avvisad: true, ...(arbetar.get(a.club_id) ? { iShoppen: arbetar.get(a.club_id) } : {}) });
   for (const s of stopp)
     lagg("stoppad", s.clubId, [s.title, s.farg, s.yta, s.skal].filter(Boolean).join(" · "), {
       nyckel: `stoppad ${s.design_id} ${s.clubId} ${s.sku}`,

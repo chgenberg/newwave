@@ -5,6 +5,7 @@ import { type Aktuell, aktuellKlubb, type Falt, FALTEN, frystKlubb, type RitKlub
 import { klubbensTypsnitt } from "@/lib/register/typsnitt";
 import { clubColors, clubProductDrafts, type GarmentSpec, godkandaUtkast, type ProductSpec, readSpec, type StoppatUtkast } from "./build";
 import { sellable } from "./catalog";
+import { foljMedMaterialet } from "./content";
 import { query } from "./db";
 import { medSparadeJusteringar } from "./justering";
 import { type Bolag, type ClubProductDraft, getDesign, setClubProducts, upsertClubProducts } from "./store";
@@ -14,7 +15,8 @@ import type { ClubProduct } from "./types";
  * "Klubbens uppgifter har ändrats" (New Waves krav U2 2.2 och 4.2): en publicerad produkt ritas som klubben var när den
  * skapades. Rättas klubbens namn, färger, märke, smeknamn eller typsnitt i registret syns det här, och produkten görs om
  * när någon väljer det: samma design, plagg, färg, tryckyta, justering och pris, med klubbens nya uppgifter. Den går
- * samma väg som en publicering, så bildgranskaren ser den och underlaget till New Wave byggs om av kön.
+ * samma väg som en publicering, så bildgranskaren ser den och underlaget till New Wave byggs om av kön. Materialet till
+ * klubben som inte är skickat följer med (./content.ts foljMedMaterialet).
  */
 
 type Rad = ClubProduct & { spec: Record<string, unknown> };
@@ -31,7 +33,7 @@ async function daVar(p: Rad, s: ProductSpec, nu: Aktuell): Promise<Pick<RitKlubb
   return ritad ? { name: ritad.name, names: ritad.names, colors: ritad.colors } : { name: s.club.name, names: nu.klubb.names, colors: s.club.colors };
 }
 
-async function andratSedan(p: Rad, s: ProductSpec, nu: Aktuell): Promise<Falt[]> {
+async function andratSedan(p: Rad, s: ProductSpec, nu: Aktuell, bolag: string): Promise<Falt[]> {
   const da = await daVar(p, s, nu);
   const jamfor = s.profil || (s.kind === "plagg" && s.design.type === "ordmall" && nu.forut) ? nu.klubb : { ...nu.klubb, colors: clubColors(nu.klubb.colors) };
   const falt = skillnad(da, jamfor);
@@ -40,7 +42,7 @@ async function andratSedan(p: Rad, s: ProductSpec, nu: Aktuell): Promise<Falt[]>
   if (anvands(da.smeknamn) && da.smeknamn !== nu.klubb.smeknamn) falt.push("smeknamn");
   if (anvands(da.kortnamn) && da.kortnamn !== nu.klubb.kortnamn) falt.push("kortnamn");
   const typ = s.kind === "plagg" && s.design.type === "ordmall" ? s.design.typsnitt : undefined;
-  if (typ && JSON.stringify(typ) !== JSON.stringify((await klubbensTypsnitt(nu.klubb.typsnitt)).val)) falt.push("typsnitt");
+  if (typ && JSON.stringify(typ) !== JSON.stringify((await klubbensTypsnitt(nu.klubb.typsnitt, bolag)).val)) falt.push("typsnitt");
   return falt;
 }
 
@@ -52,10 +54,10 @@ export async function andradeProdukter(f: { bolag: Bolag; clubId?: string; clubI
   const profiler = await godkandaProfiler();
   // Bara klubbar med en godkänd profil, och produkter som sparats med en, kan ha ändrats.
   const rader = await query(
-    `SELECT id, design_id, club_id, sku, title, variant, spec FROM club_products
-     WHERE status = 'publicerad' AND (club_id = ANY($1) OR spec ? 'profil') AND ($2::text IS NULL OR club_id = $2) AND ($3::text[] IS NULL OR id = ANY($3))
-       AND ($4::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $4)) AND ($5::text[] IS NULL OR club_id = ANY($5))
-     ORDER BY club_id, created_at`,
+    `SELECT p.id, p.design_id, p.club_id, p.sku, p.title, p.variant, p.spec, d.company_id FROM club_products p JOIN designs d ON d.id = p.design_id
+     WHERE p.status = 'publicerad' AND (p.club_id = ANY($1) OR p.spec ? 'profil') AND ($2::text IS NULL OR p.club_id = $2) AND ($3::text[] IS NULL OR p.id = ANY($3))
+       AND ($4::text IS NULL OR d.company_id = $4) AND ($5::text[] IS NULL OR p.club_id = ANY($5))
+     ORDER BY p.club_id, p.created_at, p.id`,
     [[...profiler.keys()], f.clubId ?? null, f.ids ?? null, f.bolag, f.clubIds ?? null],
   );
   const klubbar = new Map<string, Promise<Aktuell | null>>();
@@ -66,7 +68,7 @@ export async function andradeProdukter(f: { bolag: Bolag; clubId?: string; clubI
     if (!klubbar.has(clubId)) klubbar.set(clubId, aktuellKlubb(clubId));
     const nu = await klubbar.get(clubId)!;
     if (!s || !nu) continue;
-    const falt = await andratSedan({ clubId, spec: r.spec } as Rad, s, nu);
+    const falt = await andratSedan({ clubId, spec: r.spec } as Rad, s, nu, String(r.company_id));
     if (falt.length) ut.push({ id: String(r.id), clubId, designId: String(r.design_id), title: String(r.title), falt });
   }
   return ut;
@@ -83,7 +85,16 @@ function valet(text: string | undefined, da: Awaited<ReturnType<typeof daVar>>, 
   return { from: "egen", text };
 }
 
-export type GjordOm = { gjorda: number; klubbar: number; stoppade: StoppatUtkast[]; /** Produkter som inte gick att göra om, t.ex. för att plagget inte säljs längre. */ hoppade: number };
+export type GjordOm = {
+  gjorda: number;
+  klubbar: number;
+  /** Designerna som fick minst en produkt omgjord. */
+  designer: string[];
+  /** Stoppade av bildgranskaren, med designen: de ligger kvar i shoppen som de var. */
+  stoppade: (StoppatUtkast & { designId: string })[];
+  /** Produkter som inte gick att göra om, t.ex. för att plagget inte säljs längre. */
+  hoppade: number;
+};
 
 /**
  * Gör om produkterna med klubbens nuvarande uppgifter och publicerar dem. Får produkten andra texter (ett nytt smeknamn)
@@ -94,8 +105,8 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
     `SELECT * FROM club_products WHERE id = ANY($1) AND status = 'publicerad' AND ($2::text IS NULL OR design_id IN (SELECT id FROM designs WHERE company_id = $2)) ORDER BY club_id, created_at`,
     [ids, bolag],
   );
-  const ut: GjordOm = { gjorda: 0, klubbar: 0, stoppade: [], hoppade: 0 };
-  const klubbar = new Set<string>();
+  const ut: GjordOm = { gjorda: 0, klubbar: 0, designer: [], stoppade: [], hoppade: 0 };
+  const omgjorda = new Map<string, { id: string; designId: string }[]>();
   for (const r of rader) {
     const p = { id: String(r.id), clubId: String(r.club_id), sku: String(r.sku), designId: String(r.design_id), variant: String(r.variant ?? ""), spec: r.spec } as Rad;
     const [s, design, nu] = [readSpec(p.spec), await getDesign(p.designId, bolag), await aktuellKlubb(p.clubId)];
@@ -118,7 +129,7 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
       continue;
     }
     const { ok, stoppade } = godkandaUtkast([medHavning(nytt, plagg)]);
-    ut.stoppade.push(...stoppade);
+    ut.stoppade.push(...stoppade.map((x) => ({ ...x, designId: p.designId })));
     if (!ok.length) continue;
     // Det justerade trycket hör till den förra raden: slås upp på dess variant och flyttas till den nya.
     const [med] = (await medSparadeJusteringar([{ ...ok[0], variant: p.variant }])).utkast;
@@ -129,9 +140,12 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
       await setClubProducts({ ids: [p.id], bolag }, { status: "borttagen" });
     }
     ut.gjorda++;
-    klubbar.add(p.clubId);
+    omgjorda.set(p.clubId, [...(omgjorda.get(p.clubId) ?? []), { id: p.id, designId: p.designId }]);
   }
-  ut.klubbar = klubbar.size;
+  for (const [clubId, produkter] of omgjorda)
+    await foljMedMaterialet(clubId, produkter).catch((e) => console.error("poc/gorOm material", clubId, e instanceof Error ? e.message : e));
+  ut.klubbar = omgjorda.size;
+  ut.designer = [...new Set([...omgjorda.values()].flat().map((p) => p.designId))];
   return ut;
 }
 

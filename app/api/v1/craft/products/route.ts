@@ -6,6 +6,8 @@ import { roleFromRequest } from "@/lib/poc/auth";
 import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, harKlubbensTypsnitt, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
 import { andradeProdukter, faltText } from "@/lib/poc/gorOm";
+import { regKlubb } from "@/lib/register/klubbar";
+import { avvisade } from "@/lib/register/profil";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, listClubProducts, listDesigns, orderCounts, upsertClubProducts } from "@/lib/poc/store";
 import { shopProductView } from "./view";
@@ -30,7 +32,9 @@ export async function GET(req: Request) {
     const orders = await orderCounts(products.map((p) => p.id));
     // Produkter som skapades med äldre uppgifter än de som nu är godkända i klubbregistret (lib/poc/gorOm.ts).
     const andrade = await andradeProdukter({ bolag, clubId: clubId.data });
-    return Response.json({ products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)), andrade: { ids: andrade.map((a) => a.id), vad: faltText([...new Set(andrade.flatMap((a) => a.falt))]) } });
+    // En avvisad klubb finns inte i klubbvalet, men det som ligger i dess shop ska gå att ta bort.
+    const avvisad = products.length && (await avvisade()).has(clubId.data) ? ((await regKlubb(clubId.data))?.namn ?? clubId.data) : undefined;
+    return Response.json({ ...(avvisad ? { avvisad } : {}), products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)), andrade: { ids: andrade.map((a) => a.id), vad: faltText([...new Set(andrade.flatMap((a) => a.falt))]) } });
   } catch (e) {
     console.error("craft/products", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte läsa klubbens produkter." }, { status: 500 });

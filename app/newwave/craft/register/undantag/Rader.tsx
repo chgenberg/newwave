@@ -6,7 +6,8 @@ import { useState } from "react";
 import { INTE_PUBLICERA, useFar } from "@/components/newwave/Behorighet";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import { FargRuta, SmeknamnFalt, TypsnittRuta } from "@/components/newwave/register/Atgard";
-import { KlubbMarke, skicka } from "@/components/newwave/register/KlubbMarke";
+import { gorOmKlubben } from "@/components/newwave/register/gorOm";
+import { KlubbMarke } from "@/components/newwave/register/KlubbMarke";
 import { LAND_NAMN, TYP_NAMN } from "@/lib/register/typer";
 import type { Slag, Undantag } from "@/lib/register/undantag";
 
@@ -49,9 +50,16 @@ function Atgarden({ slag, u }: { slag: Slag; u: Undantag }) {
     );
   if (slag === "marke" && !far.register) return null;
   return (
-    <Ruta knapp={{ label: slag === "marke" ? "Lägg till märke" : u.avvisad ? "Öppna" : "Granska", className: "m-knapp-tyst m-liten" }} titel={u.namn} bred>
-      <KlubbMarke id={u.id} onAndrad={uppdatera} />
-    </Ruta>
+    <span className="flex flex-wrap items-center gap-2">
+      {u.iShoppen ? (
+        <Link href={`/newwave/craft/shoppar?klubb=${encodeURIComponent(u.id)}`} className="m-knapp-tyst m-liten">
+          {u.iShoppen.toLocaleString("sv-SE")} i shoppen
+        </Link>
+      ) : null}
+      <Ruta knapp={{ label: slag === "marke" ? "Lägg till märke" : u.avvisad ? "Öppna" : "Granska", className: "m-knapp-tyst m-liten" }} titel={u.namn} bred>
+        <KlubbMarke id={u.id} onAndrad={uppdatera} />
+      </Ruta>
+    </span>
   );
 }
 
@@ -59,13 +67,16 @@ function GorOm({ u, onKlar }: { u: Undantag; onKlar: (text: string) => void }) {
   const far = useFar();
   const [busy, setBusy] = useState(false);
   const [fel, setFel] = useState("");
+  const [lage, setLage] = useState("");
   const kor = async () => {
     setBusy(true);
     setFel("");
+    setLage("");
     try {
-      const r = (await skicka("/api/v1/craft/products/gor-om", { clubId: u.id })) as { gjorda: number; stoppade: { skal?: string }[]; kvar: number };
-      if (r.stoppade.length) setFel(`${r.gjorda} klara, ${r.stoppade.length} stoppade i bildgranskningen`);
-      else if (!r.kvar) onKlar(`${r.gjorda} klara`);
+      const r = await gorOmKlubben(u.id, (klara, av) => setLage(`${klara} av ${av}`));
+      const kvar = [r.stoppade.length ? `${r.stoppade.length} stoppade i bildgranskningen` : "", r.hoppade ? `${r.hoppade} säljs inte längre` : ""].filter(Boolean);
+      if (kvar.length) setFel([`${r.gjorda} klara`, ...kvar].join(", "));
+      else onKlar(`${r.gjorda} klara`);
     } catch (e) {
       setFel(e instanceof Error ? e.message : "Det gick inte.");
     } finally {
@@ -76,7 +87,7 @@ function GorOm({ u, onKlar }: { u: Undantag; onKlar: (text: string) => void }) {
     <span className="flex flex-wrap items-center gap-2 sm:justify-end">
       {fel ? <span className="m-fel">{fel}</span> : null}
       <button type="button" disabled={busy || !far.publicera} title={far.publicera ? undefined : INTE_PUBLICERA} onClick={kor} className="m-knapp-tyst m-liten">
-        {busy ? "Gör om…" : `Gör om ${u.antal} ${u.antal === 1 ? "produkt" : "produkter"}`}
+        {busy ? lage || "Gör om…" : `Gör om ${u.antal} ${u.antal === 1 ? "produkt" : "produkter"}`}
       </button>
     </span>
   );
