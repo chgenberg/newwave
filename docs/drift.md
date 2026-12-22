@@ -490,6 +490,10 @@ Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att l
 
 **Nya routes**: `tests/routekontroll.test.ts` fäller en route eller serveråtgärd som ändrar något utan att kontrollera rättigheten. Behövs ingen kontroll skrivs den in bland undantagen med skälet.
 
+**Adresser för andra system** (egen nyckel i stället för inloggning) står på två ställen: `lib/access.ts`, som släpper dem förbi lösenordet, och `lib/bots.ts`, som i produktionen annars stoppar curl, Python, Java och andra vanliga HTTP-klienter innan nyckeln prövas.
+
+**Ett bolags egna klubbar** (`club_registry.company_id`) syns bara för bolaget, klubben och, när något är publicerat, i shoppen. Bilderna prövas i varje route och klubbens sidor (`/newwave/klubbar/<klubb>`, `/intersport/<klubb>`) i `proxy.ts`, båda med `farSeKlubb` i `lib/koppling/bildatkomst.ts`. Wordmarks som ett bolag sparat går bara att läsa, tilldela och göra designer av i det bolaget (`bolagetsMall`).
+
 ### Kanaler, anropslogg, larm och export (22 december 2026)
 
 Alla variablerna är valfria; utan dem gäller standardvärdet.
