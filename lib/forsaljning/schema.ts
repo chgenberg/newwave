@@ -73,7 +73,7 @@ CREATE TABLE IF NOT EXISTS salj_rader (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS salj_rader_en_gang ON salj_rader (company_id, nyckel) WHERE aktiv;
-CREATE INDEX IF NOT EXISTS salj_rader_nyckel ON salj_rader (company_id, nyckel);
+CREATE INDEX IF NOT EXISTS salj_rader_senaste ON salj_rader (company_id, nyckel, id);
 CREATE INDEX IF NOT EXISTS salj_rader_dag ON salj_rader (company_id, dag) WHERE aktiv AND club_id IS NOT NULL AND NOT avbruten AND NOT hoppad;
 CREATE INDEX IF NOT EXISTS salj_rader_inlasning ON salj_rader (inlasning_id);
 CREATE INDEX IF NOT EXISTS salj_rader_klubb ON salj_rader (company_id, klubb_nyckel);
@@ -95,5 +95,7 @@ CREATE TABLE IF NOT EXISTS salj_par (
 -- Dagen en beställning räknas till: när den bekräftades. Samma uttryck som i lib/forsaljning/rader.ts.
 CREATE INDEX IF NOT EXISTS b2b_orders_forsaljning ON b2b_orders (company_id, coalesce(bekraftad_at, created_at));
 CREATE INDEX IF NOT EXISTS b2b_orders_extern ON b2b_orders (extern_ref) WHERE extern_ref IS NOT NULL;
+-- Ordernumret i en annan webbshop, oavsett vilken: för att inte räkna en inläst order som redan finns.
+CREATE INDEX IF NOT EXISTS orders_extern ON orders (external_ref) WHERE external_ref IS NOT NULL;
 CREATE INDEX IF NOT EXISTS b2b_orders_klubb ON b2b_orders (club_id, created_at DESC);
 `;

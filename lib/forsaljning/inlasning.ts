@@ -36,56 +36,59 @@ const DEL = 5000;
 /** Så många rader med fel sparas och visas. Antalet är alltid hela. */
 export const MAX_FEL = 500;
 
-async function laggIn(db: Db, bolag: string, inlasning: string, omgang: string, rader: Saljrad[]) {
-  for (let i = 0; i < rader.length; i += DEL) {
-    const del = rader.slice(i, i + DEL);
-    const k = <T>(v: (r: Saljrad) => T) => del.map(v);
-    await query(
-      `INSERT INTO salj_rader (company_id, inlasning_id, omgang, radnr, dag, ordernr, klubb_text, klubb_nyckel, artikel_text, artikel_nyckel, titel, storlek, farg, antal, belopp, avbruten)
-       SELECT $1, $2, $3, * FROM unnest($4::int[], $5::date[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::text[], $14::int[], $15::numeric[], $16::boolean[])`,
-      [bolag, inlasning, omgang, k((r) => r.radnr), k((r) => r.dag), k((r) => r.ordernr), k((r) => r.klubb), k((r) => klubbNyckel(r.klubb)), k((r) => r.artikel), k((r) => artikelNyckel(r.artikel)), k((r) => r.titel), k((r) => r.storlek), k((r) => r.farg), k((r) => r.antal), k((r) => r.belopp), k((r) => r.avbruten)],
-      db,
-    );
-  }
+type Val = { typ: "klubb" | "artikel"; nyckel: string; val: "par" | "egen" | "hoppa"; mal: string | null };
+type Text = { nyckel: string; text: string; titel: string };
+/** Vad klubbnamnen och artiklarna i raderna betyder. */
+type Tolkning = { klubb: Map<string, { id: string | null; hoppa: boolean }>; artikel: Map<string, { sku: string | null; namn: string | null; hoppa: boolean }> };
+
+async function tolkning(db: Db, bolag: string, klubbar: Text[], artiklar: Text[]): Promise<Tolkning> {
+  const val = await query<Val>("SELECT typ, nyckel, val, mal FROM salj_par WHERE company_id = $1", [bolag], db);
+  const rattat = new Map(val.map((v) => [`${v.typ}|${v.nyckel}`, v]));
+  const kandidater = perNyckel(await klubbkandidater(bolag, db));
+  const register = await artikelregister(bolag, db);
+  return {
+    klubb: new Map(
+      klubbar.map((r) => {
+        const v = rattat.get(`klubb|${r.nyckel}`);
+        return [r.nyckel, { id: v ? (v.val === "par" ? v.mal : null) : (hittaKlubb(kandidater, r.text)?.id ?? null), hoppa: v?.val === "hoppa" }];
+      }),
+    ),
+    artikel: new Map(
+      artiklar.map((r) => {
+        const v = rattat.get(`artikel|${r.nyckel}`);
+        const mal = v ? (v.val === "par" ? (register.perSku.get(artikelNyckel(v.mal ?? "")) ?? null) : null) : hittaArtikel(register, r.text, r.titel);
+        return [r.nyckel, { sku: mal?.sku ?? null, namn: mal?.namn ?? null, hoppa: v?.val === "hoppa" }];
+      }),
+    ),
+  };
 }
 
-type Val = { typ: "klubb" | "artikel"; nyckel: string; val: "par" | "egen" | "hoppa"; mal: string | null };
-
 /**
- * Klubben och artikeln för texterna i raderna som `villkor` väljer (SQL om `s`, med parametrarna från $2). Alla
- * bolagets rader med samma text får samma svar, också äldre: annars skulle en klubb eller artikel som lagts till
- * efteråt ge samma rad två nycklar. Svarar med omgångarna där något ändrades, vars nycklar ska räknas om.
+ * Ger bolagets redan inlästa rader samma klubb och artikel som tolkningen säger. Alla rader med samma text får samma
+ * svar, också äldre: annars skulle en klubb eller artikel som lagts till efteråt ge samma rad två nycklar. Svarar med
+ * omgångarna där något ändrades, vars nycklar ska räknas om. Utan `artikel` ändras bara klubben, och tvärtom.
  */
-async function paraRader(db: Db, bolag: string, villkor: string, param: unknown[]): Promise<string[]> {
-  const [klubbar, artiklar, val] = await Promise.all([
-    query<{ nyckel: string; text: string }>(`SELECT klubb_nyckel AS nyckel, min(klubb_text) AS text FROM salj_rader s WHERE company_id = $1 AND ${villkor} GROUP BY 1`, [bolag, ...param], db),
-    query<{ nyckel: string; text: string; titel: string }>(`SELECT artikel_nyckel AS nyckel, min(artikel_text) AS text, min(titel) AS titel FROM salj_rader s WHERE company_id = $1 AND ${villkor} GROUP BY 1`, [bolag, ...param], db),
-    query<Val>("SELECT typ, nyckel, val, mal FROM salj_par WHERE company_id = $1", [bolag], db),
-  ]);
-  const rattat = new Map(val.map((v) => [`${v.typ}|${v.nyckel}`, v]));
-  const [kandidater, register] = [perNyckel(await klubbkandidater(bolag, db)), await artikelregister(bolag, db)];
-  const k = klubbar.map((r) => {
-    const v = rattat.get(`klubb|${r.nyckel}`);
-    return { nyckel: r.nyckel, id: v ? (v.val === "par" ? v.mal : null) : (hittaKlubb(kandidater, r.text)?.id ?? null), hoppa: v?.val === "hoppa" };
-  });
-  const a = artiklar.map((r) => {
-    const v = rattat.get(`artikel|${r.nyckel}`);
-    const mal = v ? (v.val === "par" ? (register.perSku.get(artikelNyckel(v.mal ?? "")) ?? null) : null) : hittaArtikel(register, r.text, r.titel);
-    return { nyckel: r.nyckel, sku: mal?.sku ?? null, namn: mal?.namn ?? null, hoppa: v?.val === "hoppa" };
-  });
+async function paraRader(db: Db, bolag: string, t: Tolkning): Promise<string[]> {
+  const [k, a] = [[...t.klubb], [...t.artikel]];
   const andrade = await query<{ omgang: string }>(
-    `WITH u AS (UPDATE salj_rader s SET club_id = k.id, sku = a.sku, artikel_namn = a.namn, hoppad = k.hoppa OR a.hoppa
-     FROM unnest($2::text[], $3::text[], $4::boolean[]) AS k(nyckel, id, hoppa), unnest($5::text[], $6::text[], $7::text[], $8::boolean[]) AS a(nyckel, sku, namn, hoppa)
-     WHERE s.company_id = $1 AND k.nyckel = s.klubb_nyckel AND a.nyckel = s.artikel_nyckel
-       AND (s.club_id IS DISTINCT FROM k.id OR s.sku IS DISTINCT FROM a.sku OR s.artikel_namn IS DISTINCT FROM a.namn OR s.hoppad <> (k.hoppa OR a.hoppa))
-       RETURNING s.omgang) SELECT DISTINCT omgang FROM u`,
-    [bolag, k.map((x) => x.nyckel), k.map((x) => x.id), k.map((x) => x.hoppa), a.map((x) => x.nyckel), a.map((x) => x.sku), a.map((x) => x.namn), a.map((x) => x.hoppa)],
+    `WITH u AS (UPDATE salj_rader s SET club_id = x.club_id, sku = x.sku, artikel_namn = x.namn, hoppad = x.hoppad FROM (
+       SELECT r.id, CASE WHEN k.nyckel IS NULL THEN r.club_id ELSE k.id END AS club_id, CASE WHEN a.nyckel IS NULL THEN r.sku ELSE a.sku END AS sku, CASE WHEN a.nyckel IS NULL THEN r.artikel_namn ELSE a.namn END AS namn,
+         coalesce(k.hoppa, EXISTS (SELECT 1 FROM salj_par p WHERE p.company_id = $1 AND p.typ = 'klubb' AND p.nyckel = r.klubb_nyckel AND p.val = 'hoppa'))
+           OR coalesce(a.hoppa, EXISTS (SELECT 1 FROM salj_par p WHERE p.company_id = $1 AND p.typ = 'artikel' AND p.nyckel = r.artikel_nyckel AND p.val = 'hoppa')) AS hoppad
+       FROM salj_rader r LEFT JOIN unnest($2::text[], $3::text[], $4::boolean[]) AS k(nyckel, id, hoppa) ON k.nyckel = r.klubb_nyckel
+         LEFT JOIN unnest($5::text[], $6::text[], $7::text[], $8::boolean[]) AS a(nyckel, sku, namn, hoppa) ON a.nyckel = r.artikel_nyckel
+       WHERE r.company_id = $1 AND (k.nyckel IS NOT NULL OR a.nyckel IS NOT NULL)) x
+     WHERE s.id = x.id AND (s.club_id IS DISTINCT FROM x.club_id OR s.sku IS DISTINCT FROM x.sku OR s.artikel_namn IS DISTINCT FROM x.namn OR s.hoppad <> x.hoppad)
+     RETURNING s.omgang) SELECT DISTINCT omgang FROM u`,
+    [bolag, k.map(([n]) => n), k.map(([, x]) => x.id), k.map(([, x]) => x.hoppa), a.map(([n]) => n), a.map(([, x]) => x.sku), a.map(([, x]) => x.namn), a.map(([, x]) => x.hoppa)],
     db,
   );
   return andrade.map((r) => r.omgang);
 }
 
-const unika = (...l: string[][]) => [...new Set(l.flat())];
+/** Texterna i de inlästa raderna som `villkor` väljer (SQL om `s`, med parametrarna från $2). */
+const texterna = (db: Db, bolag: string, vad: "klubb" | "artikel", villkor: string, param: unknown[] = []) =>
+  query<Text>(`SELECT ${vad}_nyckel AS nyckel, min(${vad}_text) AS text, min(titel) AS titel FROM salj_rader s WHERE company_id = $1 AND ${villkor} GROUP BY 1`, [bolag, ...param], db);
 
 /** Det som säger vilken rad det är. `chr(31)` skiljer delarna åt, så att "1" + "23" aldrig blir "12" + "3". */
 const BAS = `md5(concat_ws(chr(31),
@@ -117,18 +120,77 @@ async function raknaNycklar(db: Db, bolag: string, omgangar: string[]): Promise<
 }
 
 const SAMMA = "f.antal = s.antal AND f.belopp IS NOT DISTINCT FROM s.belopp AND f.avbruten = s.avbruten AND f.farg IS NOT DISTINCT FROM s.farg";
-/** Den senaste raden före den här med samma nyckel. */
-const FORE = "LEFT JOIN LATERAL (SELECT f.*, i.kalla_id FROM salj_rader f JOIN salj_inlasningar i ON i.id = f.inlasning_id WHERE f.company_id = s.company_id AND f.nyckel = s.nyckel AND f.id < s.id ORDER BY f.id DESC LIMIT 1) f ON true";
+/** Raden som gäller nu för samma nyckel. Indexet ger högst en. */
+const FORE = "LEFT JOIN salj_rader f ON f.company_id = s.company_id AND f.nyckel = s.nyckel AND f.aktiv";
+const KOLUMNER = "company_id, radnr, dag, ordernr, klubb_text, klubb_nyckel, artikel_text, artikel_nyckel, titel, storlek, farg, antal, belopp, avbruten, club_id, sku, artikel_namn, hoppad, nyckel";
 
-async function resultatet(db: Db, bolag: string, omgang: string, avvisade: number): Promise<Resultat> {
+/**
+ * Raderna i en egen tabell som bara finns i den här transaktionen, tolkade och med sina nycklar. Allt som går att räkna
+ * görs där, och de skrivs sedan en gång bland de andra: en fil med hundratusen rader ska ta sekunder.
+ */
+async function forbered(db: Db, bolag: string, rader: Saljrad[]): Promise<void> {
+  const texter = { klubb: new Map<string, Text>(), artikel: new Map<string, Text>() };
+  const lagg = (m: Map<string, Text>, nyckel: string, text: string, titel: string) => {
+    const t = m.get(nyckel);
+    if (!t) m.set(nyckel, { nyckel, text, titel });
+    else if (titel < t.titel) t.titel = titel;
+  };
+  const med = rader.map((r) => ({ ...r, k: klubbNyckel(r.klubb), a: artikelNyckel(r.artikel) }));
+  for (const r of med) lagg(texter.klubb, r.k, r.klubb, ""), lagg(texter.artikel, r.a, r.artikel, r.titel);
+  const t = await tolkning(db, bolag, [...texter.klubb.values()], [...texter.artikel.values()]);
+  await raknaNycklar(db, bolag, await paraRader(db, bolag, t));
+
+  await query(`CREATE TEMP TABLE salj_ny ON COMMIT DROP AS SELECT id, ${KOLUMNER} FROM salj_rader WITH NO DATA`, [], db);
+  for (let i = 0; i < med.length; i += DEL) {
+    const del = med.slice(i, i + DEL);
+    const v = <T>(f: (r: (typeof med)[number]) => T) => del.map(f);
+    await query(
+      `INSERT INTO salj_ny (company_id, id, radnr, dag, ordernr, klubb_text, klubb_nyckel, artikel_text, artikel_nyckel, titel, storlek, farg, antal, belopp, avbruten, club_id, sku, artikel_namn, hoppad)
+       SELECT $1, * FROM unnest($2::bigint[], $3::int[], $4::date[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::int[], $14::numeric[], $15::boolean[], $16::text[], $17::text[], $18::text[], $19::boolean[])`,
+      [
+        bolag,
+        del.map((_, j) => i + j),
+        v((r) => r.radnr),
+        v((r) => r.dag),
+        v((r) => r.ordernr),
+        v((r) => r.klubb),
+        v((r) => r.k),
+        v((r) => r.artikel),
+        v((r) => r.a),
+        v((r) => r.titel),
+        v((r) => r.storlek),
+        v((r) => r.farg),
+        v((r) => r.antal),
+        v((r) => r.belopp),
+        v((r) => r.avbruten),
+        v((r) => t.klubb.get(r.k)!.id),
+        v((r) => t.artikel.get(r.a)!.sku),
+        v((r) => t.artikel.get(r.a)!.namn),
+        v((r) => t.klubb.get(r.k)!.hoppa || t.artikel.get(r.a)!.hoppa),
+      ],
+      db,
+    );
+  }
+  await query(`UPDATE salj_ny n SET nyckel = x.ny FROM (SELECT id, bas || ':' || row_number() OVER (PARTITION BY bas ORDER BY radnr, id) AS ny FROM (SELECT s.id, s.radnr, ${BAS} AS bas FROM salj_ny s) b) x WHERE n.id = x.id`, [], db);
+  await query("ANALYZE salj_ny", [], db);
+}
+
+/** Skriver de förberedda raderna. De är senast inlästa, så de gäller i stället för de äldre med samma nyckel. */
+async function skriv(db: Db, inlasning: string, omgang: string) {
+  await query("UPDATE salj_rader r SET aktiv = false FROM salj_ny s WHERE r.company_id = s.company_id AND r.nyckel = s.nyckel AND r.aktiv", [], db);
+  await query(`INSERT INTO salj_rader (inlasning_id, omgang, aktiv, ${KOLUMNER}) SELECT $1, $2, true, ${KOLUMNER} FROM salj_ny ORDER BY id`, [inlasning, omgang], db);
+}
+
+/** Vad de förberedda raderna ger, mot det som redan gäller. */
+async function resultatet(db: Db, avvisade: number): Promise<Resultat> {
   const [r] = await query<Omit<Resultat, "avvisade" | "utanKlubb" | "utanArtikel" | "belopp"> & { utan_klubb: number; utan_artikel: number; belopp: number | null }>(
     `SELECT count(*)::int AS rader, (count(*) FILTER (WHERE f.id IS NULL))::int AS nya, (count(*) FILTER (WHERE f.id IS NOT NULL AND NOT (${SAMMA})))::int AS uppdaterade, (count(*) FILTER (WHERE f.id IS NOT NULL AND ${SAMMA}))::int AS oforandrade,
        (count(*) FILTER (WHERE s.club_id IS NOT NULL AND ${REDAN_I_NEXT_WAVE}))::int AS redan,
        (count(*) FILTER (WHERE s.club_id IS NULL AND NOT s.hoppad))::int AS utan_klubb,
        (count(*) FILTER (WHERE s.sku IS NULL AND NOT s.hoppad AND NOT EXISTS (SELECT 1 FROM salj_par p WHERE p.company_id = s.company_id AND p.typ = 'artikel' AND p.nyckel = s.artikel_nyckel)))::int AS utan_artikel,
        min(s.dag)::text AS fran, max(s.dag)::text AS till, (sum(s.belopp) FILTER (WHERE NOT s.avbruten))::float8 AS belopp
-     FROM salj_rader s ${FORE} WHERE s.company_id = $1 AND s.omgang = $2`,
-    [bolag, omgang],
+     FROM salj_ny s ${FORE}`,
+    [],
     db,
   );
   return { rader: r.rader, nya: r.nya, uppdaterade: r.uppdaterade, oforandrade: r.oforandrade, redan: r.redan, avvisade, utanKlubb: r.utan_klubb, utanArtikel: r.utan_artikel, fran: r.fran, till: r.till, belopp: Math.round((r.belopp ?? 0) * 100) / 100 };
@@ -149,11 +211,10 @@ export async function lasInFil(bolag: string, fil: Fil, rader: Saljrad[], fel: R
       await las(db, bolag);
       const id = newId("inl");
       await query("INSERT INTO salj_inlasningar (id, company_id, namn, rubriker, kolumner, fel, skapad_av) VALUES ($1, $2, $3, $4, $5, $6, $7)", [id, bolag, fil.namn.slice(0, 200), fil.rubriker ? rubriknyckel(fil.rubriker) : null, JSON.stringify({ kolumner: fil.kolumner ?? {}, belopp: fil.belopp ?? null }), JSON.stringify(fel.slice(0, MAX_FEL)), fil.av], db);
-      await laggIn(db, bolag, id, id, rader);
-      await query("ANALYZE salj_rader", [], db);
-      await raknaNycklar(db, bolag, unika([id], await paraRader(db, bolag, "s.omgang = $2", [id])));
-      const resultat = await resultatet(db, bolag, id, fel.length);
+      await forbered(db, bolag, rader);
+      const resultat = await resultatet(db, fel.length);
       if (prov) throw new Prov(resultat);
+      await skriv(db, id, id);
       await query("UPDATE salj_inlasningar SET resultat = $2 WHERE id = $1", [id, JSON.stringify(resultat)], db);
       return { id, resultat };
     });
@@ -178,12 +239,11 @@ export async function lasInAnrop(kalla: { id: string; companyId: string; namn: s
       db,
     );
     const omgang = newId("omg");
-    await laggIn(db, bolag, i.id, omgang, rader);
-    await raknaNycklar(db, bolag, unika([omgang], await paraRader(db, bolag, "s.omgang = $2", [omgang])));
-    const r = await resultatet(db, bolag, omgang, avvisade);
-    // Samma system har skickat samma rad igen: den gamla räcker.
-    const bort = await query<{ nyckel: string }>(`DELETE FROM salj_rader WHERE id IN (SELECT s.id FROM salj_rader s ${FORE} WHERE s.company_id = $1 AND s.omgang = $2 AND f.kalla_id = $3 AND ${SAMMA}) RETURNING nyckel`, [bolag, omgang, kalla.id], db);
-    await valjGallande(db, bolag, bort.map((b) => b.nyckel));
+    await forbered(db, bolag, rader);
+    const r = await resultatet(db, avvisade);
+    // Har samma system redan skickat raden, likadan, räcker den som finns.
+    await query(`DELETE FROM salj_ny s USING salj_rader f, salj_inlasningar i WHERE f.company_id = s.company_id AND f.nyckel = s.nyckel AND f.aktiv AND i.id = f.inlasning_id AND i.kalla_id = $1 AND ${SAMMA}`, [kalla.id], db);
+    await skriv(db, i.id, omgang);
     // Dygnets summa: det som lagts till av varje anrop, och perioden för allt.
     await query(
       `UPDATE salj_inlasningar SET updated_at = now(), resultat = jsonb_build_object(
@@ -235,7 +295,8 @@ export async function ratta(bolag: string, typ: "klubb" | "artikel", nyckel: str
       );
     }
     if (!r?.n) return 0;
-    await raknaNycklar(db, bolag, await paraRader(db, bolag, `s.${kol} = $2`, [nyckel]));
+    const rader = await texterna(db, bolag, typ, `s.${kol} = $2`, [nyckel]);
+    await raknaNycklar(db, bolag, await paraRader(db, bolag, await tolkning(db, bolag, typ === "klubb" ? rader : [], typ === "artikel" ? rader : [])));
     return r.n;
   });
 }
@@ -248,7 +309,8 @@ export async function paraOm(bolag: string): Promise<number> {
     const antal = async () => (await query<{ n: number }>(`SELECT count(*)::int AS n FROM salj_rader s WHERE company_id = $1 AND ${VILLKOR}`, [bolag], db))[0].n;
     const fore = await antal();
     if (!fore) return 0;
-    await raknaNycklar(db, bolag, await paraRader(db, bolag, VILLKOR, []));
+    const [klubbar, artiklar] = [await texterna(db, bolag, "klubb", "s.club_id IS NULL AND NOT s.hoppad"), await texterna(db, bolag, "artikel", "s.sku IS NULL AND NOT s.hoppad")];
+    await raknaNycklar(db, bolag, await paraRader(db, bolag, await tolkning(db, bolag, klubbar, artiklar)));
     return fore - (await antal());
   });
 }

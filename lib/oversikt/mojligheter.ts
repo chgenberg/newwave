@@ -107,7 +107,7 @@ export async function mojligheter(f: MojlighetFilter): Promise<Mojlighet[]> {
 async function senasteOrder(bolag: string): Promise<Map<string, string>> {
   const P = new Parametrar();
   const cte = raderSql({ bolag }, { fran: new Date("2000-01-01T00:00:00Z"), till: new Date(Date.now() + 86_400_000) }, P);
-  return new Map((await query<{ club_id: string; senast: Date }>(`WITH ${cte} SELECT club_id, max(datum) AS senast FROM rad GROUP BY club_id`, P.varden)).map((r) => [r.club_id, new Date(r.senast).toISOString()]));
+  return new Map((await query<{ club_id: string; senast: Date }>(`WITH ${cte} SELECT club_id, max(datum) AS senast FROM ra GROUP BY club_id`, P.varden)).map((r) => [r.club_id, new Date(r.senast).toISOString()]));
 }
 
 /** Klubbarnas sport ur registret: den granskade, annars registrets egen. */
