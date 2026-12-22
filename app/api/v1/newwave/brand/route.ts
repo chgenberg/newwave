@@ -106,10 +106,11 @@ export async function POST(req: Request) {
 
   if (parsed.data.action === "interpret") {
     const { text } = parsed.data;
-    if (!hasOpenAIKey()) return Response.json({ mode: "demo", rules: [{ text, scope: "allt" }], conflict: "" });
+    if (!hasOpenAIKey("varumarke")) return Response.json({ mode: "demo", rules: [{ text, scope: "allt" }], conflict: "" });
     try {
       const current = await withBrand(club);
       const out = await generateJson<Interpreted>({
+        ai: "varumarke",
         system: `Du är regelagenten i Next Wave-hubben. Kansliet i ${club.name} skriver en regel med egna ord. Gör om den till 1–3 korta, tydliga regler som design-, text- och bildagenterna och granskaren kan följa och kontrollera.
 - Skriv på svenska, i imperativ eller som ett förbud ("Skriv alltid …", "Använd aldrig …"). Max 25 ord per regel.
 - Behåll kansliets mening exakt – lägg inte till krav de inte bett om. Dela bara upp om texten innehåller flera olika saker.
@@ -134,11 +135,12 @@ ${current.rules.map((r) => `- ${r}`).join("\n")}`,
     return Response.json(brand);
   }
 
-  if (!hasOpenAIKey()) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
+  if (!hasOpenAIKey("varumarke")) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
   try {
     const site = new URL(club.sources.website).host;
     const page = await scrapeSite(site, { deadlineMs: 40_000 });
     const scan = await generateJson<Scan>({
+      ai: "varumarke",
       system: `Du är varumärkesagenten i Next Wave-hubben. Du läser av en idrottsförenings webbplats och beskriver hur föreningen låter, så att alla andra agenter (innehåll, design, nyhetsbrev, butik) kan skriva och formge i föreningens anda.
 Skriv på svenska. Hitta inte på fakta som inte står på sidan.
 - tone: 2–3 meningar om tonalitet och vem föreningen pratar med.

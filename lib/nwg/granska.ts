@@ -1,3 +1,4 @@
+import { aiSparat } from "@/lib/ai/sammanhang";
 import sharp from "sharp";
 import { generateJson, hasOpenAIKey, TEXT_MODEL } from "@/lib/openai";
 import { query, tx } from "@/lib/poc/db";
@@ -30,9 +31,12 @@ CREATE TABLE IF NOT EXISTS nwg_granskningar (
   modell text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Anropet står också i AI-loggen (lib/ai/loggSchema.ts). Äldre rader gör det inte, och visas där som härledda.
+ALTER TABLE nwg_granskningar ADD COLUMN IF NOT EXISTS i_ai_loggen boolean NOT NULL DEFAULT false;
 `;
 const g = globalThis as unknown as { nwgGranskaSchema?: { sql: string; ready: Promise<void> } };
-function ready(): Promise<void> {
+/** Tabellen finns och har sina kolumner. */
+export function granskningarFinns(): Promise<void> {
   if (g.nwgGranskaSchema?.sql !== SCHEMA) {
     const run = tx(async (db) => {
       await query("SELECT pg_advisory_xact_lock(4711021)", [], db);
@@ -124,7 +128,7 @@ const morkHex = (hex: string) => {
 };
 
 /** Går granskaren att köra här? Den behöver modellnyckeln och är avstängd med NWG_GRANSKA=0. */
-export const granskarenPa = () => hasOpenAIKey("granskning") && process.env.NWG_GRANSKA !== "0";
+export const granskarenPa = (bolag?: string | null) => hasOpenAIKey("granskning", bolag) && process.env.NWG_GRANSKA !== "0";
 
 /** Beskedets nyckel: plagget, färgen, ytan och modellen. */
 export function granskningsnyckel(nr: string, fargkod: string, zon: NwgZon): string {
@@ -144,8 +148,10 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   const snorenOver = Boolean(zon.snorenOvanpa && nwgSnoren(nr, fargkod));
   const arm = zon.id.startsWith("arm");
   const nyckel = granskningsnyckel(nr, fargkod, zon);
-  await ready();
+  await granskningarFinns();
   const [hit] = await query("SELECT * FROM nwg_granskningar WHERE nyckel = $1", [nyckel]);
+  // Beskedet som AI redan gett räknas som använt igen, i sammanhang där det avgör något (lib/ai/sammanhang.ts).
+  if (hit) aiSparat("granskning", String(hit.modell));
   if (hit) return { godkand: Boolean(hit.godkand), hinder: (hit.hinder as string[]) ?? [], utanfor: Boolean(hit.utanfor), motivering: String(hit.motivering), sparad: true };
   if (!granskarenPa()) return null;
   const plagg = nwgPlagg(nr);
@@ -156,6 +162,7 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
   if (!foto) return null;
   try {
     const svar = await generateJson<{ hinder: string[]; utanforKroppen: boolean; godkand: boolean; motivering: string }>({
+      ai: "granskning",
       system: arm ? SYSTEM_ARM : snorenOver ? SYSTEM_SNOREN : SYSTEM,
       user: `Plagg: ${plagg.namn}, ${vald.namn}, sett ${zon.vy === "fram" ? "framifrån" : zon.vy === "bak" ? "bakifrån" : "från sidan"}. Ytan: ${zon.yta.toLowerCase()}${zon.breddCm ? `, ${zon.breddCm} × ${zon.hojdCm} cm` : ""}. Är placeringen godkänd?`,
       schemaName: "placering",
@@ -164,7 +171,7 @@ export async function granskaZon(nr: string, fargkod: string, zon: NwgZon): Prom
     });
     const res: Granskning = { godkand: svar.godkand, hinder: svar.hinder ?? [], utanfor: Boolean(svar.utanforKroppen), motivering: svar.motivering ?? "" };
     await query(
-      `INSERT INTO nwg_granskningar (nyckel, nr, fargkod, zon, godkand, hinder, utanfor, motivering, modell) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) ON CONFLICT (nyckel) DO NOTHING`,
+      `INSERT INTO nwg_granskningar (nyckel, nr, fargkod, zon, godkand, hinder, utanfor, motivering, modell, i_ai_loggen) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, true) ON CONFLICT (nyckel) DO NOTHING`,
       [nyckel, nr, fargkod, zon.id, res.godkand, JSON.stringify(res.hinder), res.utanfor, res.motivering, TEXT_MODEL],
     );
     console.info(`nwg/granska ${nr} ${fargkod} ${zon.id}: ${res.godkand ? "godkänd" : `stoppad (${[...res.hinder, ...(res.utanfor ? ["utanför kroppen"] : [])].join(", ") || "utan angivet hinder"})`}`);

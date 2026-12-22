@@ -1,4 +1,4 @@
-import { logga, type Vem } from "@/lib/handelser/logg";
+import { logga, SYSTEMET, type Vem } from "@/lib/handelser/logg";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +20,7 @@ import { paSpraket } from "@/lib/ai/lage";
 import { etikett, marktBild, pa } from "@/lib/ai/etikettBild";
 import type { Markning } from "@/lib/ai/lage";
 import { aiXmp, markeraAi } from "@/lib/ai/markning";
+import { loggaAi, medAi } from "@/lib/ai/logg";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
@@ -133,6 +134,8 @@ CREATE TABLE IF NOT EXISTS poc_model_calls (
   at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS poc_model_calls_what ON poc_model_calls (what, at DESC);
+-- Anropet står också i AI-loggen (lib/ai/loggSchema.ts). Äldre rader gör det inte, och visas där som härledda.
+ALTER TABLE poc_model_calls ADD COLUMN IF NOT EXISTS i_ai_loggen boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS poc_club_emails (
   club_id text PRIMARY KEY,
@@ -230,7 +233,7 @@ type CallKind = "miljobild" | "text";
 
 async function logCall(c: { what: CallKind; model: string; ref: string; ok: boolean; costSek: number; usage?: unknown; error?: string }) {
   console.info(`poc/content ${c.what} ${c.model} ${c.ref}: ${c.ok ? `${c.costSek.toFixed(2)} kr` : `misslyckades (${c.error})`}`);
-  await q("INSERT INTO poc_model_calls (what, model, ref, ok, cost_sek, usage, error) VALUES ($1, $2, $3, $4, $5, $6, $7)", [
+  await q("INSERT INTO poc_model_calls (what, model, ref, ok, cost_sek, usage, error, i_ai_loggen) VALUES ($1, $2, $3, $4, $5, $6, $7, true)", [
     c.what,
     c.model,
     c.ref,
@@ -478,7 +481,7 @@ export const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku
  * fotografiet för den nya produkten, utan anrop till bildmodellen och utan att räknas mot timmens gräns. Ger
  * fotografiets adress, eller null när produkten inte hör till en demokollektion eller inget sådant fotografi finns.
  */
-export async function ateranvandFoto(kind: PhotoKind, clubProductId: string): Promise<string | null> {
+export async function ateranvandFoto(kind: PhotoKind, clubProductId: string, vem: Vem = SYSTEMET): Promise<string | null> {
   const product = await getClubProduct(clubProductId, null);
   if (!product?.mockupUrl) return null;
   const design = await getDesign(product.designId, null);
@@ -492,6 +495,7 @@ export async function ateranvandFoto(kind: PhotoKind, clubProductId: string): Pr
        ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = 0, nyckel = EXCLUDED.nyckel, created_at = now()`,
       [product.id, product.clubId, product.designId, r.url, r.season, r.place, r.model, fotoNyckel(kind, product)],
     );
+    await medAi({ companyId: await designensBolag(product.designId), vem, clubProductId, detalj: { slag: kind === "miljo" ? "bild i miljö" : "bild av plagget" } }, () => loggaAi({ funktion: "bilder", modell: String(r.model), utfall: "sparat" }));
     return r.url as string;
   }
   return null;
@@ -508,17 +512,20 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   if (!opts.nytt) {
     const [hit] = await q(`SELECT url FROM ${table} WHERE club_product_id = $1`, [clubProductId]);
     if (hit && (await fileExists(hit.url as string))) return { url: hit.url as string, cached: true, costSek: 0 };
-    const igen = await ateranvandFoto(kind, clubProductId);
+    const igen = await ateranvandFoto(kind, clubProductId, opts.vem);
     if (igen) return { url: igen, cached: true, costSek: 0 };
   }
   const busy = making.get(key);
   if (busy) return busy;
-  if (!hasOpenAIKey("bilder")) throw new ContentError("AI-bilderna är inte påslagna.", 503);
   const product = await getClubProduct(clubProductId, null);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
+  // Omkopplaren gäller bolaget som har designen, också när serverns kö gör bilden.
+  const companyId = await designensBolag(product.designId);
+  if (!hasOpenAIKey("bilder", companyId)) throw new ContentError("AI-bilderna är inte påslagna.", 503);
   if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} AI-bilder i timmen är nådd. Försök igen om en stund.`, 429);
 
-  const job = (async () => {
+  const sammanhang = { companyId, vem: opts.vem ?? SYSTEMET, designId: product.designId, clubId: product.clubId, clubProductId, detalj: { slag: kind === "miljo" ? "bild i miljö" : "bild av plagget", ...(opts.nytt ? { gjordOm: true } : {}) } };
+  const job = medAi(sammanhang, async () => {
     const club = await pocClub(product.clubId);
     if (!club) throw new ContentError("Klubben finns inte i registret.", 404);
     const mockup = opts.mockup ?? (opts.ctx ? await fetchImage(product.mockupUrl, opts.ctx) : null);
@@ -527,7 +534,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     let b64: string | undefined;
     let usage: unknown;
     try {
-      const res = await openai().images.edit({
+      const res = await openai("bilder").images.edit({
         model: IMAGE_MODEL,
         image: await Promise.all(shot.files.map((f) => toFile(f.buf, f.name, { type: f.type }))),
         prompt: shot.prompt,
@@ -555,7 +562,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
     await logga({ handelse: "ai_bild", vem: opts.vem, clubProductId, ai: { funktion: kind === "miljo" ? "AI-bild i miljö" : "AI-bild av plagget", modell: `${IMAGE_MODEL}/${IMAGE_QUALITY}` }, detalj: { url, ...(opts.nytt ? { gjordOm: true } : {}) } });
     return { url, cached: false, costSek: cost };
-  })();
+  });
   making.set(key, job);
   try {
     return await job;
@@ -946,7 +953,7 @@ export async function listDrafts(f: { bolag: Bolag; designId?: string; status?: 
 }
 
 /** Ett utkast som köerna ser det: bara det som behövs för att hitta arbete. */
-export type KoUtkast = { id: string; designId: string; clubId: string; updatedAt: string; products: Pick<DraftProduct, "id" | "sku">[] };
+export type KoUtkast = { id: string; designId: string; clubId: string; /** Bolaget som har designen: AI-bilderna kan vara avstängda hos ett bolag och på hos ett annat. */ companyId: string | null; updatedAt: string; products: Pick<DraftProduct, "id" | "sku">[] };
 
 /** Så många utkast köerna går igenom. Fler än så har ingen kollektion: registret har knappt fem tusen klubbar. */
 const KO_MAX = 20_000;
@@ -960,7 +967,7 @@ const KO_MAX = 20_000;
  */
 export async function koUtkast(fran: number, opts: { medDeladFilm?: boolean } = {}): Promise<KoUtkast[]> {
   const rows = await q(
-    `SELECT d.id, d.design_id, d.club_id, d.updated_at,
+    `SELECT d.id, d.design_id, d.club_id, d.updated_at, (SELECT company_id FROM designs WHERE id = d.design_id) AS company_id,
        (SELECT coalesce(jsonb_agg(jsonb_build_array(e->>'id', e->>'sku') ORDER BY n), '[]'::jsonb)
           FROM jsonb_array_elements(d.products) WITH ORDINALITY AS t(e, n)) AS p
      FROM poc_content_drafts d
@@ -972,6 +979,7 @@ export async function koUtkast(fran: number, opts: { medDeladFilm?: boolean } = 
     id: r.id as string,
     designId: r.design_id as string,
     clubId: r.club_id as string,
+    companyId: (r.company_id as string) ?? null,
     updatedAt: iso(r.updated_at as Date)!,
     products: ((r.p as [string, string][]) ?? []).map(([id, sku]) => ({ id, sku })),
   }));
@@ -992,6 +1000,9 @@ export async function getDraft(id: string, bolag: Bolag): Promise<ContentDraft |
   const [r] = await q(`SELECT * FROM poc_content_drafts WHERE id = $1 AND ${utkastIBolag(2)}`, [id, bolag]);
   return r ? toDraft(r) : null;
 }
+
+/** Utkastet som det lämnar servern: modellen och tiden för AI-omskrivningen, aldrig vad anropet kostade. */
+export const utanKostnad = (d: ContentDraft): ContentDraft => (d.ai ? { ...d, ai: { ...d.ai, costSek: 0 } } : d);
 
 /** Markerar utkastet som skickat (Craft har skickat mejlet själv), eller som utkast igen. */
 export async function setDraftStatus(id: string, status: DraftStatus, bolag: Bolag): Promise<ContentDraft | null> {
@@ -1026,8 +1037,8 @@ export const omskrivning = (sprak: Sprak) => (sprak === "de" ? { uppdrag: REWRIT
 const rewriteLimit = new Map<string, number[]>();
 
 /** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
-export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: ContentDraft; costSek: number }> {
-  if (!hasOpenAIKey("texter")) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
+export async function rewriteDraft(id: string, bolag: Bolag, vem?: Vem): Promise<{ draft: ContentDraft; costSek: number }> {
+  if (!hasOpenAIKey("texter", bolag)) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
   const draft = await getDraft(id, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   const now = Date.now();
@@ -1050,7 +1061,7 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
   let out: { instagram: string; facebook: string; newsletterSubject: string; newsletterBody: string };
   let cost = 0;
   try {
-    const res = await openai().responses.create({
+    const res = await medAi({ companyId: bolag ?? (await designensBolag(draft.designId)), vem, designId: draft.designId, clubId: draft.clubId, ref: id }, () => openai("texter").responses.create({
       model: REWRITE_MODEL,
       reasoning: { effort: "low" },
       input: [
@@ -1058,7 +1069,7 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
         { role: "user", content: facts },
       ],
       text: { format: { type: "json_schema", name: "klubbtexter", schema: REWRITE_SCHEMA, strict: true } },
-    });
+    }));
     const usage = usageOf(res.usage);
     cost = costSek(REWRITE_MODEL, usage);
     out = JSON.parse(res.output_text);
@@ -1077,6 +1088,7 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
   const ai = { model: REWRITE_MODEL, costSek: Math.round(cost * 10000) / 10000, at: new Date().toISOString(), varor: varorAvtryck(draft) };
   await (await import("./material")).stamplaAldre(id).catch(() => {});
   const [r] = await q("UPDATE poc_content_drafts SET texts = $2, ai = $3, for_hand = for_hand - 'texter' - 'varor', updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(texts), JSON.stringify(ai)]);
+  await logga({ handelse: "ai_text", vem, companyId: bolag, designId: draft.designId, clubId: draft.clubId, ai: { funktion: "Texterna omskrivna", modell: REWRITE_MODEL }, detalj: { utkast: id } });
   return { draft: toDraft(r), costSek: cost };
 }
 

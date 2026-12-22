@@ -57,7 +57,7 @@ export async function POST(req: Request) {
   };
 
   try {
-    const concepts = (hasOpenAIKey() ? await createConcepts(club, [signal]) : demoConcepts(club, [signal])).slice(0, 3);
+    const concepts = (hasOpenAIKey("koncept") ? await createConcepts(club, [signal]) : demoConcepts(club, [signal])).slice(0, 3);
     const suggestions = await Promise.all(
       concepts.map(async (c) => {
         const checks = checkConcept(club, c);

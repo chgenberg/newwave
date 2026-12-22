@@ -45,7 +45,7 @@ export async function POST(req: Request) {
 
   const origin = publicOrigin(req);
   const today = new Date().toISOString().slice(0, 10);
-  const mode = hasOpenAIKey() ? "ai" : "demo";
+  const mode = hasOpenAIKey("koncept") ? "ai" : "demo";
 
   try {
     const results = await Promise.all(

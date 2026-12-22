@@ -71,7 +71,7 @@ const MODERATION_MIN = 0.5;
 
 /** OpenAI:s moderering kostar ingenting; den tar hat, hot, trakasserier och sexuellt innehåll. */
 export async function moderate(texts: string[]): Promise<boolean[]> {
-  const res = await openai().moderations.create({ model: MODELS.moderation, input: texts });
+  const res = await openai("derby").moderations.create({ model: MODELS.moderation, input: texts });
   return res.results.map((r) => Object.values(r.category_scores as unknown as Record<string, number>).some((v) => v >= MODERATION_MIN));
 }
 
@@ -133,7 +133,7 @@ const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1
 
 /** Betyg på en omgång idéer i ett anrop; en idé som modellen hoppar över blir null. Den bättre modellen ger andra åsikten om det den billiga stoppar. */
 export async function scoreIdeas(texts: string[], model: string = MODELS.screen): Promise<{ verdicts: (Verdict | null)[]; usage: Usage }> {
-  const res = await openai().responses.create({
+  const res = await openai("derby").responses.create({
     model,
     reasoning: { effort: "low" },
     input: [

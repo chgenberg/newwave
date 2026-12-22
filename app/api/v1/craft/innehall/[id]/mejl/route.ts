@@ -1,4 +1,5 @@
 import { publiceringsSparr } from "@/lib/konto/atkomst";
+import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, fetchCtx, getDraft } from "@/lib/poc/content";
@@ -52,7 +53,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   try {
-    const svar = await skickaKlubbmejl(id, fetchCtx(req), bolag);
+    const svar = await skickaKlubbmejl(id, fetchCtx(req), bolag, await vemFran(req));
     if (svar.skickat) return Response.json({ skickat: true, prov: svar.prov, antal: svar.till.length });
     const skal = svar.skal ?? "misslyckades";
     return Response.json({ skickat: false, prov: svar.prov, skal, error: NEJ[skal] }, { status: skal === "misslyckades" ? 502 : 409 });

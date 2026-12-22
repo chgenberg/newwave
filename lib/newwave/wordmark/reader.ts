@@ -85,7 +85,7 @@ export async function readDesign(input: { name: string; candidates: Candidate[];
     { type: "input_image", image_url: input.image, detail: "low" },
     { type: "input_image", image_url: input.annotated, detail: "high" },
   ];
-  const raw = await visionJson<Raw>(SYSTEM, content, { name: "design_reading", schema: SCHEMA }, 90_000);
+  const raw = await visionJson<Raw>("lasning", SYSTEM, content, { name: "design_reading", schema: SCHEMA }, 90_000);
   const byIndex = new Map(input.candidates.map((c) => [c.i, c]));
   const used = new Set(input.candidates.flatMap((c) => c.colors));
   const roles: Record<number, ReadRole> = {};

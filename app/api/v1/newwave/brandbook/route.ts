@@ -48,11 +48,11 @@ export async function POST(req: Request) {
   if (body === undefined) return Response.json({ error: "PDF:en är större än 20 MB." }, { status: 413 });
   const parsed = Body.safeParse(body);
   if (!parsed.success) return Response.json({ error: "Ladda upp profilen som PDF (högst 20 MB)." }, { status: 400 });
-  if (!hasOpenAIKey()) return Response.json({ error: "AI-läsning är inte aktiverad i den här miljön." }, { status: 503 });
+  if (!hasOpenAIKey("varumarke")) return Response.json({ error: "AI-läsning är inte aktiverad i den här miljön." }, { status: 503 });
   const verdict = limiter.take(clientIp(req));
   if (!verdict.ok) return Response.json({ error: "Många profiler på kort tid. Försök igen om en stund." }, { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } });
   try {
-    const res = await openai().responses.create({
+    const res = await openai("varumarke").responses.create({
       model: TEXT_MODEL,
       input: [
         { role: "system", content: SYSTEM },

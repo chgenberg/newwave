@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { KONTO_SCHEMA } from "@/lib/konto/schema";
 import { RATT_SCHEMA } from "@/lib/konto/rattSchema";
+import { AVSTANGD_SCHEMA } from "@/lib/konto/avstangdSchema";
 import { REGISTER_SCHEMA } from "@/lib/register/schema";
 import { KLUBBPROFIL_SCHEMA } from "@/lib/register/profilSchema";
 import { MATERIAL_SCHEMA } from "./materialSchema";
@@ -12,7 +13,9 @@ import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
 import { BILDMALL_SCHEMA } from "@/lib/bildmallar/schema";
 import { AI_SCHEMA } from "@/lib/ai/schema";
 import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
+import { AI_LOGG_SCHEMA } from "@/lib/ai/loggSchema";
 import { HANDELSE_SCHEMA } from "@/lib/handelser/schema";
+import { HISTORIK_SCHEMA } from "@/lib/historik/schema";
 import { PLAGG_SCHEMA } from "@/lib/nwg/plaggSchema";
 import { KOPPLING_SCHEMA } from "@/lib/koppling/schema";
 
@@ -155,6 +158,7 @@ CREATE TABLE IF NOT EXISTS hub_state (
 );
 ${KONTO_SCHEMA}
 ${RATT_SCHEMA}
+${AVSTANGD_SCHEMA}
 ${REGISTER_SCHEMA}
 ${KLUBBPROFIL_SCHEMA}
 ${MATERIAL_SCHEMA}
@@ -165,6 +169,8 @@ ${FORSLAG_SCHEMA}
 ${BILDMALL_SCHEMA}
 ${AI_SCHEMA}
 ${AI_MARKNING_SCHEMA}
+${AI_LOGG_SCHEMA}
+${HISTORIK_SCHEMA}
 ${HANDELSE_SCHEMA}
 ${PLAGG_SCHEMA}
 ${KOPPLING_SCHEMA}

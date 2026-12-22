@@ -146,7 +146,7 @@ async function analyse(host: string, current: Buffer, id: string): Promise<SiteA
 
   let raw: Raw | null = null;
   try {
-    raw = await visionJson<Raw>(SYSTEM, content, { name: "booth_analysis", schema });
+    raw = await visionJson<Raw>("monter", SYSTEM, content, { name: "booth_analysis", schema });
   } catch (e) {
     console.error("demo/analyze model", errorMessage(e));
   }
@@ -214,7 +214,7 @@ async function addDirections(a: SiteAnalysis): Promise<SiteAnalysis> {
   };
   let raw: Record<SceneEvent, RawDirection> | null = null;
   try {
-    raw = await visionJson(EVENTS_SYSTEM, [{ type: "input_text", text: `<company>\n${JSON.stringify(summary, null, 1)}\n</company>` }], { name: "event_directions", schema: eventsSchema }, 90_000);
+    raw = await visionJson("monter", EVENTS_SYSTEM, [{ type: "input_text", text: `<company>\n${JSON.stringify(summary, null, 1)}\n</company>` }], { name: "event_directions", schema: eventsSchema }, 90_000);
   } catch (e) {
     console.error("demo/analyze directions", errorMessage(e));
     return a;
@@ -261,7 +261,7 @@ export async function analyzeSite(site: string, light: string, ip: string, event
   const id = hash([VERSION, site, print]);
   const hit = await readAnalysis(id);
   const valid = hit && (await filesExist(hit)) ? hit : null;
-  const needsDirections = (a: SiteAnalysis) => event !== "massa" && !a.events?.[event] && hasOpenAIKey();
+  const needsDirections = (a: SiteAnalysis) => event !== "massa" && !a.events?.[event] && hasOpenAIKey("monter");
   /** Conference, kick-off and event direction is added once per site, on the first request for one of them. */
   const withDirections = (a: SiteAnalysis) => {
     if (!needsDirections(a)) return a;
@@ -277,7 +277,7 @@ export async function analyzeSite(site: string, light: string, ip: string, event
 
   let job = inFlight.get(id);
   if (!job) {
-    if (!hasOpenAIKey()) throw new BoothError("Analysen är inte aktiverad här.", 503);
+    if (!hasOpenAIKey("monter")) throw new BoothError("Analysen är inte aktiverad här.", 503);
     if (inFlight.size >= MAX_CONCURRENT()) throw new BoothError("Många analyserar webbplatser just nu. Försök igen om en minut.", 429, 60);
     const verdict = limiter.take(ip);
     if (!verdict.ok) throw new BoothError("Du har analyserat många webbplatser på kort tid. Försök igen om en stund.", 429, verdict.retryAfterSec);

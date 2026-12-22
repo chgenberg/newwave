@@ -124,6 +124,7 @@ Produkter som finns:
 ${catalog.map((p) => `- ${p.id}: ${p.name} (${p.garmentColor})${p.seasons ? ` · ${p.seasons.length === 4 ? "året runt" : p.seasons.join(", ")} · ${p.use}` : ""}`).join("\n")}`;
 
   const out = await generateJson<{ concepts: Omit<Concept, "id">[] }>({
+    ai: "koncept",
     system,
     user,
     schemaName: "concepts",
@@ -220,7 +221,7 @@ Motiv: ${concept.title}. Slogan: "${concept.slogan}". ${concept.story}
 Produkter: ${products.map((p) => `${p.name} ${p.garmentColor} ${p.priceSek} kr`).join("; ")}
 Länk: ${shopUrl}`;
 
-  return generateJson<ContentPack>({ system, user, schemaName: "content_pack", schema: contentSchema });
+  return generateJson<ContentPack>({ ai: "koncept", system, user, schemaName: "content_pack", schema: contentSchema });
 }
 
 export function demoConcepts(club: Club, signals: Signal[], count = SUGGESTIONS): Concept[] {

@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   if (sparrad) return sparrad;
   const club = CLUBS[parsed.data.clubId];
   if (!club) return Response.json({ error: "Okänd klubb" }, { status: 404 });
-  if (!hasOpenAIKey()) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
+  if (!hasOpenAIKey("support")) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
 
   const now = new Date();
   const [approvals, products, brand] = await Promise.all([listApprovals(club.id), listProducts(club.id), readBrand(club.id)]);
@@ -53,7 +53,7 @@ Klubben:
 Hitta inte på priser, leveranstider, avtal eller personer. Vet du inte, säg det och föreslå att kansliet kontaktar Next Wave Production. Om frågan gäller en beställning eller leverans: förklara att orderflödet sköts av New Wave och att du kan hjälpa till med material och butik.`;
 
   try {
-    const res = await openai().responses.create({
+    const res = await openai("support").responses.create({
       model: TEXT_MODEL,
       input: [{ role: "system", content: system }, ...parsed.data.messages],
     });

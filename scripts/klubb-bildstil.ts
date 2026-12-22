@@ -174,7 +174,7 @@ async function analysera(c: ClubItem): Promise<Bildstil | null> {
   const content = [{ type: "input_text" as const, text }, ...bilder.map((b) => ({ type: "input_image" as const, detail: "low" as const, image_url: `data:image/jpeg;base64,${b.toString("base64")}` }))];
   for (let forsok = 0; forsok < 2; forsok++) {
     try {
-      const res = await openai().responses.create(
+      const res = await openai("varumarke").responses.create(
         { model: TEXT_MODEL, input: [{ role: "system", content: SYSTEM }, { role: "user", content }], text: { format: { type: "json_schema", name: "bildstil", schema: SCHEMA, strict: true } } },
         { timeout: 90_000, maxRetries: 1 },
       );

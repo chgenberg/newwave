@@ -13,7 +13,7 @@ export default function SupportPage() {
   return (
     <div className="m-sida">
       <Sidhuvud oga="Hjälp" titel="Support" />
-      {hasOpenAIKey() ? <SupportChat clubId={ASA_IF.id} /> : <p className="m-kort m-dam px-6 py-6">Chatten är avstängd.</p>}
+      {hasOpenAIKey("support") ? <SupportChat clubId={ASA_IF.id} /> : <p className="m-kort m-dam px-6 py-6">Chatten är avstängd.</p>}
     </div>
   );
 }

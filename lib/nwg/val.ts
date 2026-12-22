@@ -1,3 +1,5 @@
+import { aiSparat } from "@/lib/ai/sammanhang";
+import { TEXT_MODEL } from "@/lib/openai";
 import { iBild, nwgFarg, nwgMotorId, nwgZoner } from "./bas";
 import { granskarenPa, granskaZon } from "./granska";
 import { sortimentStamp } from "./sortiment";
@@ -52,6 +54,8 @@ export type ZonBesked = "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "måt
 export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonBesked; skal?: string; /** Stoppad av New Waves egna regler (ytan går inte att trycka på, eller fotot saknas), inte av bildgranskaren: går inte att häva. */ regel?: boolean };
 
 const val = new Map<string, Promise<ZonVal | null>>();
+/** Valen ovan som bildgranskaren har gett besked om: de räknas som använda igen när de gäller en ny produkt (lib/ai/sammanhang.ts). */
+const granskade = new Set<string>();
 
 /** `bara`: ytan (motorns namn) som trycket redan ligger i, när en produkt görs om. Bara den provas, så att trycket inte flyttas. */
 export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt", bara?: string): Promise<ZonVal | null> {
@@ -66,6 +70,7 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt", 
   if (!farg || !kandidater.length) return Promise.resolve(null);
   const key = `${sortimentStamp()}|${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
   let hit = val.get(key);
+  hit?.then(() => granskade.has(key) && aiSparat("granskning", TEXT_MODEL)).catch(() => {});
   if (!hit) {
     hit = (async (): Promise<ZonVal> => {
       const av = (zon: NwgZon, besked: ZonBesked, skal?: string): ZonVal => ({ zon, motorId: nwgMotorId(zon), bytt: zon !== kandidater[0], besked, ...(skal ? { skal } : {}) });
@@ -88,6 +93,7 @@ export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt", 
           continue;
         }
         const g = await granskaZon(nr, farg.kod, zon).catch(() => null);
+        if (g) granskade.add(key);
         // New Waves egen yta på den önskade sidan är fortfarande den önskade platsen: godkänd, med skälet till att
         // den högre ytan inte gick.
         if (g?.godkand) return av(zon, zon === kandidater[0] || zon.id === `${kandidater[0].id}-rek` ? "godkänd" : "flyttad", stopp || undefined);

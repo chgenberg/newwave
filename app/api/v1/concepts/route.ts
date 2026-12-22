@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });
   const club = await withBrand(listed);
 
-  const mode = hasOpenAIKey() ? "ai" : "demo";
+  const mode = hasOpenAIKey("koncept") ? "ai" : "demo";
   try {
     const { signals, count, hub } = parsed.data;
     const allowed = hub ? new Set((await readCraftRules()).products) : null;

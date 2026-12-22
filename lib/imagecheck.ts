@@ -129,7 +129,7 @@ const visionSchema = {
 
 export async function visionReview(png: Buffer, club: Club): Promise<RuleCheck[]> {
   const small = await sharp(png).resize(512, 512, { fit: "inside" }).png().toBuffer();
-  const res = await openai().responses.create({
+  const res = await openai("koncept").responses.create({
     model: TEXT_MODEL,
     input: [
       {

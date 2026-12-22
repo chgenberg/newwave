@@ -1,3 +1,7 @@
+import { godkannAiLogg } from "@/lib/ai/logg";
+import { logga } from "@/lib/handelser/logg";
+import { vemFran } from "@/lib/handelser/vem";
+import { bolagFran } from "@/lib/konto/bolag";
 import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { lacksText, textsFor } from "@/lib/newwave/wordmark/render";
@@ -59,7 +63,13 @@ export async function POST(req: Request) {
   // En uppladdad design sparas bara när rätten att använda den är bekräftad (leverantörssvaret 5.4.3).
   if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(await arKopia(parsed.data.template, parsed.data.kopia))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   try {
-    return Response.json({ template: await saveTemplate(parsed.data.template, parsed.data.source) });
+    const template = await saveTemplate(parsed.data.template, parsed.data.source);
+    const [vem, bolag] = [await vemFran(req), (await bolagFran(req)) ?? "craft"];
+    const { ai } = template.made ?? {};
+    // Personen har sett och sparat det AI läst eller föreslagit.
+    if (ai) await godkannAiLogg({ bolag, vem, funktioner: ["lasning", "wordmark"], ref: ai.at });
+    await logga({ handelse: "wordmark_sparat", vem, companyId: bolag, ai: ai ? { funktion: ai.task === "read" ? "Designläsning" : "Wordmark", modell: ai.model } : null, detalj: { wordmark: template.id, namn: template.name } });
+    return Response.json({ template });
   } catch (e) {
     return Response.json({ error: e instanceof z.ZodError ? "Mallen följer inte formatet." : e instanceof Error ? e.message : "Kunde inte spara mallen." }, { status: 400 });
   }

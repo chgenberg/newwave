@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });
   const club = await withBrand(listed);
 
-  if (!hasOpenAIKey()) {
+  if (!hasOpenAIKey("koncept")) {
     const demo = { realism: 8, relevance: 8, brandFit: 9, sales: 8 };
     return Response.json({ ...demo, verdict: verdictFor(club, demo), strengths: ["Demoläge"], issues: [], summary: "Demobetyg utan AI." });
   }

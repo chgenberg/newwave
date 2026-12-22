@@ -98,13 +98,14 @@ export const SCENE_IDS = ["livsstil", "produkt", "filt"] as const;
 
 export async function shootBlank(scene: Scene, feedback?: string) {
   const prompt = feedback ? `${scene.prompt}\nAvoid these issues from a previous attempt: ${feedback}` : scene.prompt;
-  const raw = await generatePhoto(prompt);
+  const raw = await generatePhoto(prompt, "koncept");
   const marker = await detectMarker(raw);
   if (!marker) return null;
   const blank = await editWithMask(
     await sharp(raw).png().toBuffer(),
     marker.maskPng,
     `Replace the masked green rectangle with ${scene.fabric}, continuing the natural folds, shading and texture of the garment seamlessly. Keep everything else identical. No print, no graphics, no text.`,
+    "koncept",
   );
   return { raw, blank, marker };
 }
@@ -121,7 +122,7 @@ export async function productPhotos(
   sceneIds: readonly string[] = ["livsstil", "produkt"],
   garment: Garment = "light",
 ): Promise<ReviewedPhoto[]> {
-  if (!hasOpenAIKey()) return [];
+  if (!hasOpenAIKey("koncept")) return [];
   const id = (url: string) => url.split("/").pop()!;
   const [light, dark] = await Promise.all([loadFile(id(prints.light)), loadFile(id(prints.dark))]);
   if (!light || !dark) throw new Error("Tryckfilerna hittades inte");
@@ -137,7 +138,7 @@ export async function productPhotos(
       while (attempts <= club.agent.review.maxRetries) {
         attempts++;
         const exact = await shootWithExactPrint(s, print, feedback).catch(() => null);
-        const jpg = exact ?? (await editWithReference(feedback ? `${s.prompt}\nFix: ${feedback}` : s.prompt, ref));
+        const jpg = exact ?? (await editWithReference(feedback ? `${s.prompt}\nFix: ${feedback}` : s.prompt, ref, "koncept"));
         const review = await reviewAsset(club, concept, [jpg], "produktfoto").catch(() => null);
         if (!best || (review && (!best.review || review.sales + review.realism + review.brandFit > best.review.sales + best.review.realism + best.review.brandFit))) {
           best = { jpg, review, method: exact ? "exakt tryck" : "referens" };

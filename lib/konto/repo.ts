@@ -1,5 +1,6 @@
 import { type Db, newId, query, tx } from "@/lib/poc/db";
 import { arKlubbsparr, type Behorighet, behorigheterMed, isRatt, isRoll, justerbara, type Ratt, type RattVal, type Roll, rollensRatt } from "./roller";
+import { glomKontolagen } from "./kontoMinne";
 import { hash, slump } from "./token";
 
 /**
@@ -90,10 +91,14 @@ const toMember = (r: MemberRow): Medlemskap | null =>
 /** Administratörens val för användaren i bolaget. Bara de som gjordes för rollen användaren har nu. */
 const RATT_VAL = "(SELECT jsonb_object_agg(r.ratt, r.pa) FROM member_rights r WHERE r.user_id = m.user_id AND r.company_id = m.company_id AND r.for_roll = m.role) AS ratt";
 
-export async function medlemskap(userId: string, db?: Db): Promise<Medlemskap[]> {
+/** Kontot är inte avstängt i bolaget (lib/konto/avstangdSchema.ts). */
+const INTE_AVSTANGD = "NOT EXISTS (SELECT 1 FROM medlem_avstangd x WHERE x.user_id = m.user_id AND x.company_id = m.company_id)";
+
+/** Bolagen användaren arbetar i. Ett bolag där kontot är stängt av räknas inte, utom med `avstangda`. */
+export async function medlemskap(userId: string, db?: Db, { avstangda = false }: { avstangda?: boolean } = {}): Promise<Medlemskap[]> {
   const rows = await query<MemberRow>(
-    `SELECT m.company_id, c.name AS company_name, m.role, m.source, ${RATT_VAL} FROM memberships m JOIN companies c ON c.id = m.company_id WHERE m.user_id = $1 ORDER BY c.name`,
-    [userId],
+    `SELECT m.company_id, c.name AS company_name, m.role, m.source, ${RATT_VAL} FROM memberships m JOIN companies c ON c.id = m.company_id WHERE m.user_id = $1 AND ($2 OR ${INTE_AVSTANGD}) ORDER BY c.name`,
+    [userId, avstangda],
     db,
   );
   return rows.map(toMember).filter((m): m is Medlemskap => m !== null);
@@ -111,8 +116,21 @@ export async function sattRoll(userId: string, companyId: string, role: Roll, so
 
 /** Tar bort användaren ur bolaget med sina klubbar, rättigheter och sitt företag, och loggar ut sessionerna som arbetar i det. */
 export async function taBortUrBolag(userId: string, companyId: string, db?: Db) {
-  for (const t of ["memberships", "member_rights", "user_clubs", "kund_anvandare"]) await query(`DELETE FROM ${t} WHERE user_id = $1 AND company_id = $2`, [userId, companyId], db);
+  for (const t of ["memberships", "member_rights", "user_clubs", "kund_anvandare", "medlem_avstangd"]) await query(`DELETE FROM ${t} WHERE user_id = $1 AND company_id = $2`, [userId, companyId], db);
   await query("DELETE FROM sessions WHERE user_id = $1 AND company_id = $2", [userId, companyId], db);
+}
+
+/**
+ * Stänger av kontot i bolaget, eller slår på det igen. Rollen, rättigheterna och klubbarna finns kvar. Sessionerna som
+ * arbetar i bolaget slutar gälla direkt; andra bolag påverkas inte. Ger false när inget ändrades.
+ */
+export async function stangAvKonto(userId: string, companyId: string, av: boolean, vem: string | null, db?: Db): Promise<boolean> {
+  const rader = av
+    ? await query("INSERT INTO medlem_avstangd (user_id, company_id, avstangd_av) SELECT user_id, company_id, $3 FROM memberships WHERE user_id = $1 AND company_id = $2 ON CONFLICT DO NOTHING RETURNING user_id", [userId, companyId, vem], db)
+    : await query("DELETE FROM medlem_avstangd WHERE user_id = $1 AND company_id = $2 RETURNING user_id", [userId, companyId], db);
+  if (av) await query("DELETE FROM sessions WHERE user_id = $1 AND company_id = $2", [userId, companyId], db);
+  glomKontolagen();
+  return rader.length > 0;
 }
 
 /**
@@ -120,7 +138,7 @@ export async function taBortUrBolag(userId: string, companyId: string, db?: Db) 
  * false när rättigheten inte går att ändra för rollen (administratören, eller redigering för en roll med klubbspärr).
  */
 export async function sattRatt(userId: string, companyId: string, ratt: Ratt, pa: boolean, av: string | null, db?: Db): Promise<boolean> {
-  const m = (await medlemskap(userId, db)).find((x) => x.companyId === companyId);
+  const m = (await medlemskap(userId, db, { avstangda: true })).find((x) => x.companyId === companyId);
   if (!m || !isRatt(ratt) || !justerbara(m.role).includes(ratt)) return false;
   if (rollensRatt(m.role, ratt) === pa) await query("DELETE FROM member_rights WHERE user_id = $1 AND company_id = $2 AND ratt = $3", [userId, companyId, ratt], db);
   else
@@ -133,15 +151,16 @@ export async function sattRatt(userId: string, companyId: string, ratt: Ratt, pa
   return true;
 }
 
-export type BolagetsAnvandare = Anvandare & { role: Roll; source: "manuell" | "entra"; behorigheter: readonly Behorighet[] };
+/** `avstangd`: kontot är stängt av i det här bolaget (`status` gäller hela kontot). */
+export type BolagetsAnvandare = Anvandare & { avstangd: boolean; role: Roll; source: "manuell" | "entra"; behorigheter: readonly Behorighet[] };
 
 export async function bolagetsAnvandare(companyId: string, db?: Db): Promise<BolagetsAnvandare[]> {
-  const rows = await query<UserRow & { role: string; source: string; ratt: RattVal | null }>(
-    `SELECT u.*, m.role, m.source, ${RATT_VAL} FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.company_id = $1 ORDER BY lower(u.name), lower(u.email)`,
+  const rows = await query<UserRow & { role: string; source: string; ratt: RattVal | null; avstangd: boolean }>(
+    `SELECT u.*, m.role, m.source, NOT ${INTE_AVSTANGD} AS avstangd, ${RATT_VAL} FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.company_id = $1 ORDER BY lower(u.name), lower(u.email)`,
     [companyId],
     db,
   );
-  return rows.filter((r) => isRoll(r.role)).map((r) => ({ ...toUser(r), role: r.role as Roll, source: r.source === "entra" ? "entra" : "manuell", behorigheter: behorigheterMed(r.role as Roll, r.ratt ?? {}) }));
+  return rows.filter((r) => isRoll(r.role)).map((r) => ({ ...toUser(r), avstangd: r.avstangd, role: r.role as Roll, source: r.source === "entra" ? "entra" : "manuell", behorigheter: behorigheterMed(r.role as Roll, r.ratt ?? {}) }));
 }
 
 // ── Sessioner ────────────────────────────────────────────────────────────────
@@ -187,7 +206,7 @@ export async function inloggning(sessionId: string, db?: Db): Promise<Inloggning
 export async function bytBolag(sessionId: string, companyId: string, db?: Db): Promise<boolean> {
   const rows = await query(
     `UPDATE sessions s SET company_id = $2 FROM memberships m
-     WHERE s.id_hash = $1 AND s.expires_at > now() AND m.user_id = s.user_id AND m.company_id = $2
+     WHERE s.id_hash = $1 AND s.expires_at > now() AND m.user_id = s.user_id AND m.company_id = $2 AND ${INTE_AVSTANGD}
      RETURNING s.id_hash`,
     [hash(sessionId), companyId],
     db,
@@ -301,7 +320,8 @@ export async function synkaEntra(userId: string, values: string[], db?: Db): Pro
   const run = async (d: Db) => {
     const [tabell, alla] = await Promise.all([entraRoller(d), bolagen(d)]);
     const roller = rollerUrEntra(values, tabell, alla.map((b) => b.id));
-    const manuella = new Set((await medlemskap(userId, d)).filter((m) => m.source === "manuell").map((m) => m.companyId));
+    // Också där kontot är stängt av: annars skulle en roll som administratören gett skrivas över med Entras.
+    const manuella = new Set((await medlemskap(userId, d, { avstangda: true })).filter((m) => m.source === "manuell").map((m) => m.companyId));
     await query("DELETE FROM memberships WHERE user_id = $1 AND source = 'entra'", [userId], d);
     for (const [companyId, role] of roller) if (!manuella.has(companyId)) await sattRoll(userId, companyId, role, "entra", d);
     return medlemskap(userId, d);

@@ -87,7 +87,7 @@ export async function generateHero(id: string): Promise<Buffer | null> {
     refs.push(jpg);
     parts.push(`The ${product.short.toLowerCase()} (reference image ${refs.length}) ${WHERE[pid]}.`);
   }
-  const res = await openai().images.edit({
+  const res = await openai("kampanj").images.edit({
     model: IMAGE_MODEL,
     image: await Promise.all(refs.map((b, i) => toFile(b, `produkt-${i + 1}.jpg`, { type: "image/jpeg" }))),
     prompt: prompt(club.name, club.sport, parts),

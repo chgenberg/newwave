@@ -39,6 +39,7 @@ export async function eventIdeas(req: IdeasRequest, candidates: string[], opts: 
   });
   const job = (async () => {
     const out = await generateJson<{ ideas: Idea[] }>({
+      ai: "kampanj",
       system: `Du är produktagenten i en webbshop för profilprodukter. Ett företag planerar ${o.name.toLowerCase()} (${o.hint.toLowerCase()}). Välj exakt fyra produkter ur listan som passar just det här företaget och tillfället bäst.
 - Utgå från vad företaget gör och vilka de möter. Välj olika sorters produkter, inte fyra kläder.
 - reason: en mening på svenska, högst 16 ord, som nämner företagets verksamhet eller kunder och varför produkten passar. Hitta inte på fakta.`,

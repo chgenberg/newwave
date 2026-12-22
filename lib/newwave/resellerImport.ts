@@ -136,7 +136,7 @@ export async function importSite(host: string): Promise<SiteImport> {
     note,
   };
   // Bara en färdig läsning sparas, så att ett misslyckat modellanrop görs om nästa gång.
-  if (read || !hasOpenAIKey()) {
+  if (read || !hasOpenAIKey("varumarke")) {
     await mkdir(CACHE, { recursive: true });
     await writeFile(cacheFile(host), JSON.stringify(result));
   }
@@ -250,8 +250,8 @@ ${SHOP_CATALOG.map((p) => `${p.id} ${p.name} (${p.category})`).join("\n")}`;
 
 /** Ett anrop till visionmodellen med hela sidan, loggan, kandidaterna i sidhuvudet och sidans foton. */
 async function readBrand(page: SiteScrape, current: Buffer | null): Promise<BrandRead | null> {
-  if (!hasOpenAIKey()) return null;
-  return visionJson<BrandRead>(BRAND_SYSTEM, await siteContent(page, current), { name: "reseller_brand", schema: brandSchema }, 90_000);
+  if (!hasOpenAIKey("varumarke")) return null;
+  return visionJson<BrandRead>("varumarke", BRAND_SYSTEM, await siteContent(page, current), { name: "reseller_brand", schema: brandSchema }, 90_000);
 }
 
 function shopTexts(read: BrandRead, page: SiteScrape): Partial<ShopTexts> {

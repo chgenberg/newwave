@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { egenAiKontakt, klarAnmalan, markningFor, sattAiKontakt, sattBolagsMarkning } from "@/lib/ai/bolag";
 import { isAiFunktion, rensaMarkning, sattAiFunktion, sattAiLage } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
-import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
+import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, stangAvKonto, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isKundTyp, kund, sattKund, sparaKund, taBortKund } from "@/lib/konto/kund";
 import { isRatt, isRoll, type Roll } from "@/lib/konto/roller";
 import { hemFor, kravBehorighet } from "@/lib/konto/session";
@@ -19,7 +19,7 @@ export type Svar = { ok: string; utveckling?: string } | { fel: string } | null;
 /** Får rollen ändras eller användaren tas bort utan att bolaget blir utan administratör? */
 async function sistaAdmin(companyId: string, userId: string, nyRoll: Roll | null) {
   const alla = await bolagetsAnvandare(companyId);
-  const admins = alla.filter((u) => u.role === "admin" && u.status === "aktiv");
+  const admins = alla.filter((u) => u.role === "admin" && u.status === "aktiv" && !u.avstangd);
   return nyRoll !== "admin" && admins.length === 1 && admins[0].id === userId;
 }
 
@@ -32,6 +32,7 @@ export async function bjudIn(_prev: Svar, form: FormData): Promise<Svar> {
   if (!isRoll(roll)) return { fel: "Välj en roll." };
   const user = await skapaAnvandare({ email: epost, name: namn });
   const fore = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === user.id);
+  if (fore?.avstangd) return { fel: `${user.email} är avstängd. Slå på kontot i listan.` };
   if (await sistaAdmin(inne.company.id, user.id, roll)) return { fel: "Bolaget måste ha minst en administratör." };
   await sattRoll(user.id, inne.company.id, roll, "manuell");
   // Företaget för en partner eller klubb: bara en kund av samma slag i bolaget.
@@ -74,6 +75,18 @@ export async function taBort(_prev: Svar, form: FormData): Promise<Svar> {
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "borttagen", target: userId, detail: { email: (await anvandare(userId))?.email ?? null } });
   revalidatePath(SIDA);
   return { ok: `${ar.email} är borttagen ur ${inne.company.name}.` };
+}
+
+/** Stänger av kontot i bolaget, eller slår på det igen. Rollen och rättigheterna finns kvar. */
+export async function sattAvstangd(userId: string, av: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const ar = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === String(userId));
+  if (!ar) return { fel: "Användaren finns inte i bolaget." };
+  if (av && ar.id === inne.user.id) return { fel: "Du kan inte stänga av dig själv." };
+  if (av && (await sistaAdmin(inne.company.id, ar.id, null))) return { fel: "Bolaget måste ha minst en administratör." };
+  if (await stangAvKonto(ar.id, inne.company.id, av === true, inne.user.id)) await logga({ userId: inne.user.id, companyId: inne.company.id, action: av ? "avstangd" : "avstangd_slut", target: ar.id });
+  revalidatePath(SIDA);
+  return { ok: av ? "Kontot är avstängt." : "Kontot är på igen." };
 }
 
 export async function sparaEntra(_prev: Svar, form: FormData): Promise<Svar> {

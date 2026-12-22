@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await readJson(req, 4_000));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const { cachedOnly, ...scene } = parsed.data;
-  if (!cachedOnly && !hasOpenAIKey()) return Response.json({ error: "Scenerna går inte att skapa just nu." }, { status: 503 });
+  if (!cachedOnly && !hasOpenAIKey("kampanj")) return Response.json({ error: "Scenerna går inte att skapa just nu." }, { status: 503 });
   const ip = clientIp(req);
   try {
     const image = await brandedScene(scene, { cachedOnly, allow: () => limiter.take(ip).ok });

@@ -1,5 +1,6 @@
 import { klubbensBilder } from "@/lib/newwave/clubLink";
 import { kontoNyckel } from "./kaka";
+import { type KontoLage, kontoMinne } from "./kontoMinne";
 import { anvandarensKlubbar, inloggning } from "./repo";
 import { arKlubbsparr } from "./roller";
 import { lasSessionskaka } from "./token";
@@ -23,11 +24,11 @@ export function iPortalen(p: string, q: URLSearchParams, klubbar: string[]) {
 }
 
 /** `sparr`: klubbarna ett konto med klubbspärr når, null för personalen. `null` när sessionen inte gäller. */
-export type KontoLage = { sparr: string[] | null } | null;
+export type { KontoLage } from "./kontoMinne";
 
 const TTL_MS = 30_000;
 const MAX = 1000;
-const minne = new Map<string, { till: number; lage: KontoLage }>();
+const minne = kontoMinne;
 
 /**
  * Läget för kontot bakom kakan. En sida (`farsk`) frågar alltid databasen, så att ett byte av bolag eller en ändrad

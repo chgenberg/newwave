@@ -37,7 +37,7 @@ const SCHEMA = {
 
 export async function sokMarknad(s: Sokord, m: Marknad, fran: string, idag: string): Promise<Sokresultat> {
   const egna = s.utesluts.length ? s.utesluts.join(", ") : "sökordets egna webbplatser";
-  const res = await openai().responses.create({
+  const res = await openai("omvarld").responses.create({
     model: TEXT_MODEL,
     include: ["web_search_call.action.sources"],
     tools: [{ type: "web_search", search_context_size: "medium", ...(m.land ? { user_location: { type: "approximate" as const, country: m.land } } : {}) }],

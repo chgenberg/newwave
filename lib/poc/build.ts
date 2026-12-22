@@ -9,6 +9,7 @@ import { readAsset } from "@/lib/newwave/asset";
 import { isSoft, type NwProduct, printOf } from "@/lib/newwave/catalog";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import { type ClubItem, CLUBS_DIR, queryClubs } from "@/lib/newwave/clubRegistry";
+import { medAi } from "@/lib/ai/logg";
 import { avvisade, godkandaProfiler, loggaAdress, profilensLogga, vantande } from "@/lib/register/profil";
 import { aktuellKlubb, fryst, frystKlubb, type RitKlubb, ritklubb } from "@/lib/register/ritklubb";
 import { klubbensTypsnitt, medTypsnitt, typsnittParam, type TypsnittVal } from "@/lib/register/typsnitt";
@@ -714,7 +715,7 @@ export type Behall = { garment: string; zone: string; klubbfarger: readonly stri
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
+export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string; /** Inget sparas: bildgranskarens sparade besked räknas inte som använda (lib/ai/logg.ts). */ forhandsvisning?: boolean };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. */
 export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
@@ -803,6 +804,12 @@ export function clubVariants(design: Design, club: PocClub, choices: VariantChoi
  * mot maskorna, några hundradels sekunder per klubb och variant.
  */
 export async function clubProductDrafts(design: Design, clubIds: string[], skus: string[], opts: DraftOptions = {}): Promise<ClubProductDraft[]> {
+  // Bildgranskarens besked i AI-loggen: på designen när produkterna görs, inte när de bara förhandsvisas.
+  const companyId = opts.bolag ?? (await designensBolag(design.id).catch(() => null));
+  return medAi({ companyId, ...(opts.forhandsvisning ? {} : { designId: design.id }), clubId: clubIds.length === 1 ? clubIds[0] : null }, () => gorUtkasten(design, clubIds, skus, opts), { sparat: !opts.forhandsvisning });
+}
+
+async function gorUtkasten(design: Design, clubIds: string[], skus: string[], opts: DraftOptions): Promise<ClubProductDraft[]> {
   const articles: Article[] = [...new Set(skus)].flatMap((sku) => {
     const p = catalogProduct(sku);
     // En produkt som inte säljs längre publiceras inte igen.

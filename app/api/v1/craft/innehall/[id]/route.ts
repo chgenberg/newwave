@@ -2,7 +2,7 @@ import { behorigFran, redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { ContentError, draftUrls, getDraft, setDraftStatus } from "@/lib/poc/content";
+import { ContentError, draftUrls, getDraft, setDraftStatus, utanKostnad } from "@/lib/poc/content";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { aterstallTexter, sparaTexter } from "@/lib/poc/texter";
@@ -15,7 +15,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const { id } = await ctx.params;
   const draft = await getDraft(id, bolag).catch(() => null);
   if (!draft) return Response.json({ error: "Utkastet finns inte." }, { status: 404 });
-  return Response.json({ draft, files: draftUrls(id) });
+  return Response.json({ draft: utanKostnad(draft), files: draftUrls(id) });
 }
 
 const Txt = z.string().max(20_000);
@@ -44,8 +44,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const vem = await vemFran(req);
     const draft = "status" in b ? await setDraftStatus(id, b.status, bolag) : "aterstall" in b ? await aterstallTexter(id, bolag, b.aterstall) : await sparaTexter(id, bolag, b, vem.namn);
     if (!draft) return Response.json({ error: "Utkastet finns inte." }, { status: 404 });
-    if (!("status" in b)) await logga({ handelse: "texter_andrade", vem, companyId: bolag, designId: draft.designId, clubId: draft.clubId, detalj: { utkast: id, ...("aterstall" in b ? { aterstallt: b.aterstall } : { texter: Boolean(b.texts), mejl: Boolean(b.mail) }) } });
-    return Response.json({ draft });
+    if ("status" in b) await logga({ handelse: b.status === "skickat" ? "markt_skickat" : "markt_utkast", vem, companyId: bolag, designId: draft.designId, clubId: draft.clubId, detalj: { utkast: id } });
+    else await logga({ handelse: "texter_andrade", vem, companyId: bolag, designId: draft.designId, clubId: draft.clubId, detalj: { utkast: id, ...("aterstall" in b ? { aterstallt: b.aterstall } : { texter: Boolean(b.texts), mejl: Boolean(b.mail) }) } });
+    return Response.json({ draft: utanKostnad(draft) });
   } catch (e) {
     if (e instanceof ContentError) return Response.json({ error: e.message }, { status: e.status });
     console.error("craft/innehall/status", id, e instanceof Error ? e.message : e);

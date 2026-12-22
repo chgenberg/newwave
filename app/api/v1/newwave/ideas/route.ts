@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const { slug, ...ask } = parsed.data;
   const r = await getResellerBySlug(slug);
   if (!r || r.status !== "publicerad") return Response.json({ error: "Okänd butik" }, { status: 404 });
-  if (!hasOpenAIKey()) return Response.json({ ideas: [] });
+  if (!hasOpenAIKey("kampanj")) return Response.json({ ideas: [] });
   const candidates = [...sellableProducts(r)].filter((id) => {
     const p = nwProduct(id);
     return p && p.kind !== "booth";

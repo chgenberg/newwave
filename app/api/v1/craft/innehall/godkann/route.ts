@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { logga } from "@/lib/handelser/logg";
+import { godkannAiMaterial } from "@/lib/ai/godkann";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { listDrafts } from "@/lib/poc/content";
 import { filmLage } from "@/lib/poc/film";
-import { aiVantar, godkannFlera, utanAttVisas } from "@/lib/poc/material";
+import { aiVantar, godkannFlera, godkantMaterial, utanAttVisas } from "@/lib/poc/material";
 import { type BasFormat, GODKANN_FORMAT, type GodkannFormat, isGodkannFormat } from "@/lib/poc/materialFormat";
 
 export const maxDuration = 120;
@@ -53,6 +54,12 @@ export async function POST(req: Request) {
       valda.map((draft) => ({ draft, format: [alla] })),
       vem.userId,
     );
+  }
+  // AI-loggen: bara det som faktiskt blev godkänt (innehåll som ändrats sedan det visades hoppas över).
+  const nu = godkanda && val?.length ? await godkantMaterial([...new Set(val.map((v) => v.id))]) : new Map();
+  for (const v of val ?? []) {
+    const draft = per.get(v.id);
+    if (draft && nu.get(v.id)?.has(v.format)) await godkannAiMaterial(draft, [v.format], vem);
   }
   if (godkanda) await logga({ handelse: "material_godkant", vem: { id: vem.userId, namn: vem.namn }, companyId: vem.companyId, designId, detalj: { godkand: true, antal: godkanda, ...(alla ? { format: alla } : {}), utkast: val ? [...new Set(val.map((v) => v.id))].slice(0, 100) : [] } });
   return Response.json({ godkanda, hoppade: bett - godkanda });

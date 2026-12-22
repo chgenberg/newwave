@@ -4,7 +4,7 @@ import { designById, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
 import { ateranvandFoto, type ContentDraft, ContentError, type DraftProduct, garmentPhoto, garmentPhotos, getDraft, internCtx, type KoUtkast, koUtkast, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft, scenesPerHour } from "./content";
 import { filmLage, hasFfmpeg, klubbFilm } from "./film";
-import { getClubProduct } from "./store";
+import { type Bolag, getClubProduct } from "./store";
 import type { ClubProduct } from "./types";
 
 /**
@@ -16,8 +16,8 @@ import type { ClubProduct } from "./types";
  * Fotona är bara till för klubben och för Craft. De skickas aldrig till New Wave eller Intersport (lib/nwg/filer.ts).
  */
 
-/** Fotona krävs för klubbens mejl när bildmodellen går att nå; `KLUBBFOTON=0` stänger av dem. */
-export const fotonKravs = () => hasOpenAIKey("bilder") && process.env.KLUBBFOTON !== "0";
+/** Fotona krävs för klubbens mejl när AI-bilderna är på hos bolaget och går att göra; `KLUBBFOTON=0` stänger av dem. */
+export const fotonKravs = (bolag?: Bolag) => hasOpenAIKey("bilder", bolag) && process.env.KLUBBFOTON !== "0";
 
 /** Det köerna behöver veta om ett utkast: id och produkternas id och artikelnummer (hela utkastet eller köns lätta rad). */
 type Latt = { id: string; products: Pick<DraftProduct, "id" | "sku">[] };
@@ -83,8 +83,9 @@ export type FotoKoRad = { id: string; designId: string; clubId: string; produktI
  * kön gör.
  */
 export async function fotoKo(): Promise<FotoKoRad[]> {
-  if (!fotonKravs()) return [];
-  const utkast = await koUtkast(FOTON_FRAN);
+  if (process.env.KLUBBFOTON === "0") return [];
+  const utkast = (await koUtkast(FOTON_FRAN)).filter((d) => fotonKravs(d.companyId));
+  if (!utkast.length) return [];
   const lage = await fotonFor(utkast);
   const fel = g.pocFotoFel;
   const nu = Date.now();
@@ -141,7 +142,7 @@ export type FotoResultat = { gjorda: number; fel: number; vantar: number };
  * timmens gräns för foton räcker (`POC_MILJOBILD_PER_HOUR`). Null när kön redan går eller bildmodellen inte går att nå.
  */
 export async function korFotoKo(opts: { maxMs?: number; max?: number } = {}): Promise<FotoResultat | null> {
-  if (g.pocFotoKo || !fotonKravs()) return null;
+  if (g.pocFotoKo || !process.env.OPENAI_API_KEY || process.env.KLUBBFOTON === "0") return null;
   g.pocFotoKo = true;
   const fel = (g.pocFotoFel ??= new Map());
   const slut = Date.now() + (opts.maxMs ?? 45_000);
@@ -232,15 +233,14 @@ export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Pr
     const utkast = await koUtkast(FOTON_FRAN, { medDeladFilm: true });
     // AI-bilderna är med i filmen också när inga nya görs här: tas en bort ska filmen klippas om.
     const foton = await fotonFor(utkast);
-    const kravs = fotonKravs();
-    if (kravs && utkast.some((d) => fotonPaVag(foton.get(d.id), nu)) && (await scenesLeft()) > 0) {
+    if (utkast.some((d) => fotonKravs(d.companyId) && fotonPaVag(foton.get(d.id), nu)) && (await scenesLeft()) > 0) {
       g.pocFilmVantat ??= nu;
       if (nu - g.pocFilmVantat < FILM_VANTAR_MS) return 0;
     } else g.pocFilmVantat = undefined;
     const stampel = (d: KoUtkast) => filmStampel(d.updatedAt, foton.get(d.id));
     const kvar = utkast.filter((d) => {
       const l = foton.get(d.id);
-      return !(kravs && l?.produktId && !l.klara) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
+      return !(l?.produktId && !l.klara && fotonKravs(d.companyId)) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
     });
     // Minnet ska inte växa med utkast som inte längre finns i kön.
     if (klar.size > utkast.length + 500) {

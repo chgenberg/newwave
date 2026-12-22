@@ -4,11 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
 import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
+import { logga } from "@/lib/handelser/logg";
 import { behorig } from "@/lib/konto/atkomst";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { registryClubs } from "@/lib/poc/build";
 import { avvisade } from "@/lib/register/profil";
 
+const av = (vem: { userId: string; namn: string }) => ({ id: vem.userId, namn: vem.namn });
 const SIDA = "/newwave/craft/bildmallar";
 
 export type Svar = { ok: string } | { fel: string } | null;
@@ -26,7 +28,9 @@ export async function sparaYtor(id: string, a: { namn: string; typ: string; ytor
 
 export async function godkannMall(id: string): Promise<Svar> {
   const vem = await behorig("godkanna", `${SIDA}/${id}`);
-  if (!(await sparaMall(id, vem.companyId, { status: "godkand" }))) return { fel: "Mallen finns inte." };
+  const m = await sparaMall(id, vem.companyId, { status: "godkand" });
+  if (!m) return { fel: "Mallen finns inte." };
+  await logga({ handelse: "bildmall_godkand", vem: av(vem), companyId: vem.companyId, detalj: { mall: id, namn: m.namn } });
   revalidatePath(SIDA);
   return { ok: "Godkänd." };
 }
@@ -63,6 +67,7 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
   } catch (e) {
     return { fel: e instanceof Error ? e.message : "Körningen gick inte att starta." };
   }
+  await logga({ handelse: "bilder_begarda", vem: av(vem), companyId: vem.companyId, detalj: { mall, korning: id, klubbar: klubbar.length } });
   redirect(`${SIDA}/korning/${id}`);
 }
 
@@ -70,6 +75,7 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
 export async function godkannBilder(runId: string, f: { clubIds?: string[]; alla?: boolean }): Promise<Svar> {
   const vem = await behorig("godkanna", `${SIDA}/korning/${runId}`);
   const n = await godkann(runId, vem.companyId, vem.userId, f);
+  if (n) await logga({ handelse: "bilder_godkanda", vem: av(vem), companyId: vem.companyId, detalj: { korning: runId, antal: n } });
   revalidatePath(`${SIDA}/korning/${runId}`);
   return { ok: n === 1 ? "1 bild godkänd." : `${n} bilder godkända.` };
 }

@@ -21,6 +21,7 @@ type Score = { brand: number; sales: number; note: string };
 
 async function review(club: Club, concepts: Concept[], signals: string): Promise<Score[]> {
   const out = await generateJson<{ reviews: (Score & { index: number })[] }>({
+    ai: "koncept",
     system: `Du är två granskare för ${club.name}s veckomaterial.
 Varumärkesgranskaren kan klubbens grafiska profil och regelbok, Crafts riktlinjer och Intersports regler:
 ${club.rules.map((r) => `- ${r}`).join("\n")}
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
   const club = await withBrand(listed);
   const now = new Date();
   const signals = weeklySignals(now);
-  const mode = hasOpenAIKey() ? "ai" : "demo";
+  const mode = hasOpenAIKey("koncept") ? "ai" : "demo";
 
   try {
     const allowed = new Set((await readCraftRules()).products);

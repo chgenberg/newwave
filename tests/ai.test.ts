@@ -2,6 +2,7 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
+import { AI_FUNKTIONSLISTA } from "@/lib/ai/funktioner";
 import { aiLage, aiPa, laddaAiLage, sattAiLage } from "@/lib/ai/lage";
 import { arAiMarkt, markeraAi } from "@/lib/ai/markning";
 import { hasOpenAIKey, openai } from "@/lib/openai";
@@ -12,11 +13,11 @@ import { stang, testdatabas } from "./hjalp";
 
 before(testdatabas);
 beforeEach(async () => {
-  await query("DELETE FROM ai_lage");
+  await query("TRUNCATE ai_lage, ai_bolag");
   await laddaAiLage();
 });
 after(async () => {
-  await query("DELETE FROM ai_lage");
+  await query("TRUNCATE ai_lage, ai_bolag");
   await stang();
 });
 
@@ -79,7 +80,7 @@ test("omkopplare per funktion: standard på, AI_STANDARD=av stänger alla som in
     assert.equal(aiPa("texter"), false);
     await sattAiFunktion("texter", true, vem);
     assert.equal(aiPa("texter"), true);
-    assert.deepEqual((await lage()).funktioner, { bilder: false, granskning: false, lasning: false, texter: true, wordmark: false });
+    assert.deepEqual((await lage()).funktioner, { ...Object.fromEntries(AI_FUNKTIONSLISTA.map((f) => [f, false])), texter: true });
   } finally {
     delete process.env.AI_STANDARD;
   }

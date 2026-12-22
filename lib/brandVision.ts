@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { cleanText } from "./demoLimit";
 import { flatness, type SiteScrape } from "./demoSite";
 import { logoFromFile, type LogoResult } from "./logo";
+import type { AiFunktion } from "./ai/funktioner";
 import { TEXT_MODEL, openai } from "./openai";
 
 /**
@@ -18,8 +19,9 @@ export const asImage = async (buf: Buffer, background = "#FFFFFF", size = 512): 
   return { type: "input_image", image_url: `data:image/jpeg;base64,${jpg.toString("base64")}`, detail: "low" };
 };
 
-export async function visionJson<T>(system: string, content: Content[], format: { name: string; schema: object }, timeout = 60_000): Promise<T> {
-  const res = await openai().responses.create(
+/** `ai`: funktionen anropet hör till (lib/ai/funktioner.ts). */
+export async function visionJson<T>(ai: AiFunktion, system: string, content: Content[], format: { name: string; schema: object }, timeout = 60_000): Promise<T> {
+  const res = await openai(ai).responses.create(
     {
       model: TEXT_MODEL,
       input: [
