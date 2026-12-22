@@ -7,14 +7,17 @@ import type { Converted } from "@/lib/newwave/wordmark/convert";
 import { FONT_ROLE_LABEL, FONT_ROLES, type FontRole, FONTS } from "@/lib/newwave/wordmark/fonts";
 import { type Candidate, type Described, defaultStyle, describeSvg, type Imported, importSvg, isTextRole, NoLayerNames, PART_HUES, READ_ROLE_LABEL, READ_ROLES, type Reading, type ReadRole, type TextRole } from "@/lib/newwave/wordmark/importSvg";
 import { likeness } from "@/lib/newwave/wordmark/likeness";
+import { arUtpekad, tomTolkning } from "@/lib/newwave/wordmark/pekaUt";
 import type { MatchOption } from "@/lib/newwave/wordmark/match";
 import type { ReadResult } from "@/lib/newwave/wordmark/memory";
 import type { ClubCheck, Note } from "@/lib/newwave/wordmark/render";
-import type { ColorSlot, Made, TemplateInput, TextSlot } from "@/lib/newwave/wordmark/schema";
+import type { Made, TemplateInput, TextSlot } from "@/lib/newwave/wordmark/schema";
 import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
 import { AgentLoader } from "../shop/AgentLoader";
 import { ClubPicker } from "./ClubPicker";
+import { Farger, panelHead, partBox, select } from "./ImportDelar";
 import { kontrollDelar, summera, worthSeeing } from "./kontroll";
+import { PekaUt } from "./PekaUt";
 import { Provenance } from "./Provenance";
 import { WordmarkClubs } from "./WordmarkClubs";
 import { WordmarkDetail } from "./WordmarkDetail";
@@ -90,7 +93,7 @@ export function Draft({ template, club, variant, original, against, onLikeness }
 const GUIDE = [
   "SVG ger bäst resultat: Arkiv → Exportera → Exportera som → SVG, med Teckensnitt: SVG och Objekt-ID: Lagernamn. Skriv texten med levande text, så blir typsnittets stil rätt för varje klubbnamn.",
   "Lägg Namn 1 (t.ex. IFK) i ett lager som heter name1 och Namn 2 (Göteborg) i name2, eller hela namnet i name. Raden \"Sedan 1904\" kan heta tagline, sporten sport och grundandeåret year. Dekor i ett lager som heter ornament och klubbmärket i icon.",
-  "AI och PDF går också: spara AI-filen med ”Skapa PDF-kompatibel fil” ikryssat. Texten blir då former, och agenten väljer ett typsnitt i samma stil.",
+  "AI och PDF går också: spara AI-filen med ”Skapa PDF-kompatibel fil” ikryssat. Texten blir då former, och ett typsnitt i samma stil väljs.",
   "PNG och JPG görs om till vektorer: välj en bild med rena färger, helst med genomskinlig bakgrund och minst 1500 pixlar bred. Foton och övertoningar går inte, och på vit botten blir vita detaljer genomskinliga.",
 ];
 /** Råden om filen, bakom en knapp vid uppladdningen: det behövs sällan, och då står det i rutan från höger. */
@@ -104,7 +107,7 @@ const GUIDE_INFO = (
         </li>
       ))}
     </ol>
-    <p className="m-dam mt-6 border-t border-[var(--m-line)] pt-4">Har lagren i en SVG de här namnen läses filen direkt, utan agenten.</p>
+    <p className="m-dam mt-6 border-t border-[var(--m-line)] pt-4">Har lagren i en SVG de här namnen läses filen direkt.</p>
   </Ruta>
 );
 const MAX_UPLOAD = 10_000_000;
@@ -120,20 +123,22 @@ async function convertFile(file: File): Promise<Converted> {
   return json;
 }
 
-const COLOR_CHOICES: { value: ColorSlot | "auto"; label: string }[] = [
-  { value: "auto", label: "Automatiskt" },
-  { value: "primary", label: "Klubbens huvudfärg" },
-  { value: "secondary", label: "Klubbens andrafärg" },
-  { value: "on", label: "På huvudfärgen" },
-  { value: "ink", label: "Svart" },
-  { value: "paper", label: "Plaggets färg" },
-];
-
-/** `loaded` är tolkningen som den kom från agenten eller minnet – det Craft ändrar därefter sparas som rättelse. */
-type AgentRead = { described: Described; reading: Reading; loaded: Reading; club: string; notes: string[]; mark?: string; meta: Pick<ReadResult, "key" | "memory" | "at" | "model" | "lessons"> };
+/**
+ * `loaded` är tolkningen som den kom från agenten eller minnet – det Craft ändrar därefter sparas som rättelse.
+ * Utan `meta` är delarna utpekade för hand: läsagenten är avstängd, och ingen AI har sett filen.
+ */
+type AgentRead = { described: Described; reading: Reading; loaded: Reading; club: string; notes: string[]; mark?: string; meta?: Pick<ReadResult, "key" | "memory" | "at" | "model" | "lessons"> };
+/** Läsagentens tolkning, eller null när läsagenten är avstängd (503). Andra fel visas som de är. */
+async function tolkningAv(body: unknown): Promise<ReadResult | null> {
+  const res = await fetch("/api/v1/newwave/wordmark/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.status === 503) return null;
+  const json = (await res.json().catch(() => ({}))) as ReadResult & { error?: string };
+  if (!res.ok) throw new Error(json.error ?? "Något gick fel.");
+  return json;
+}
 const plain = (r: Reading) => JSON.stringify([r.roles, r.colors, Object.entries(r.styles ?? {}).map(([i, s]) => [i, s.font, s.upper]), r.texts]);
 const changed = (r: AgentRead) => plain(r.reading) !== plain(r.loaded);
-type Step = { kind: "idle" } | { kind: "reading" } | { kind: "draft"; file: string; draft: Imported; read?: AgentRead; matches: Matches } | { kind: "saved"; template: SavedTemplate; clubs: LabClub[] };
+type Step = { kind: "idle" } | { kind: "reading" } | { kind: "peka"; file: string; read: AgentRead } | { kind: "draft"; file: string; draft: Imported; read?: AgentRead; matches: Matches } | { kind: "saved"; template: SavedTemplate; clubs: LabClub[] };
 /** Laddningskortet medan filen läses: steget som pågår, och en stund efteråt att den är klar. */
 type Run = { id: number; status: string; done: number; total: number; complete: boolean; title: string; doneText: string };
 const READ_RUN = { title: "Designen är läst", doneText: "Rätta tolkningen och välj klubbarna nedanför." };
@@ -147,8 +152,8 @@ function madeOf(step: DraftStep, like: number | null, rightsAt: string): Made {
   const fonts = fontRows(step.draft, step.matches).flatMap(({ text, used }) => (used ? [{ text: text.slice(0, 60), font: used.font, score: used.score }] : [])).slice(0, 8);
   return {
     file: step.file.slice(0, 80),
-    ...(r ? { ai: { task: "read" as const, model: r.meta.model, at: r.meta.at, ...(r.meta.memory !== "new" ? { memory: true } : {}), ...(r.meta.lessons ? { lessons: r.meta.lessons } : {}) } } : {}),
-    ...(r && (r.meta.memory === "corrected" || changed(r)) ? { corrected: true } : {}),
+    ...(r?.meta ? { ai: { task: "read" as const, model: r.meta.model, at: r.meta.at, ...(r.meta.memory !== "new" ? { memory: true } : {}), ...(r.meta.lessons ? { lessons: r.meta.lessons } : {}) } } : {}),
+    ...(r?.meta && (r.meta.memory === "corrected" || changed(r)) ? { corrected: true } : {}),
     ...(fonts.length ? { fonts } : {}),
     ...(like !== null ? { likeness: like } : {}),
     rights: { at: rightsAt, ...(r?.mark ? { mark: r.mark } : {}) },
@@ -276,7 +281,7 @@ async function readSvgText(file: File) {
 const when = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Var tolkningen kom ifrån: AI-modellen nu, eller minnet utan nytt AI-anrop. Ett märke vid tolkningen. */
-function ReadSource({ meta }: { meta: AgentRead["meta"] }) {
+function ReadSource({ meta }: { meta: NonNullable<AgentRead["meta"]> }) {
   const title =
     meta.memory === "new"
       ? `Läst nu av ${meta.model}${meta.lessons ? `, med ${meta.lessons} tidigare rättelser som exempel` : ""}. Sparas – samma fil öppnas nästa gång utan nytt AI-anrop.`
@@ -293,26 +298,12 @@ function ReadSource({ meta }: { meta: AgentRead["meta"] }) {
 const KIND_LABEL: Record<Candidate["kind"], string> = { group: "Grupp", shape: "Form", image: "Inbäddad bild", text: "Text" };
 const partTitle = (c: Candidate) => (c.text ? `”${c.text}”` : KIND_LABEL[c.kind]);
 const partDetail = (c: Candidate) => [c.text ? KIND_LABEL[c.kind] : "", c.kind === "group" ? `${c.shapes} former` : ""].filter(Boolean).join(" · ");
-/** Agentens bild har 4 % luft runt designen; delarnas rutor är i enheter där designens längsta sida är 1000. */
-const PAD = 40;
-
-/** Var en del sitter i agentens bild, i procent av bilden. */
-function partBox(c: Candidate, aspect: number) {
-  const [w, h] = aspect >= 1 ? [1000 + 2 * PAD, (1000 + 2 * PAD) / aspect] : [(1000 + 2 * PAD) * aspect, 1000 + 2 * PAD];
-  const [x, y, bw, bh] = c.box;
-  return { left: `${((x + PAD) / w) * 100}%`, top: `${((y + PAD) / h) * 100}%`, width: `${(bw / w) * 100}%`, height: `${(bh / h) * 100}%` };
-}
-
-const select = "h-8 min-w-0 rounded-[8px] border-0 bg-[var(--m-falt)] px-2 text-[12.5px] text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]";
-const panelHead = "m-oga-utan flex h-10 shrink-0 items-center border-b border-[var(--m-line)] px-4";
-
 /**
  * Delarna som agenten såg dem, med numren från bilden, och rollen var och en fick – som Craft kan ändra. Samma
  * uppställning som i designstudion: bilden till vänster, delarna och färgerna som paneler till höger, en rad per del.
  */
 function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => void }) {
   const { described, reading } = read;
-  const hexes = [...new Set(described.candidates.flatMap((c) => c.colors))];
   const [aspect, setAspect] = useState<number | null>(null);
   const [hot, setHot] = useState<number | null>(null);
   const shown = hot === null ? undefined : described.candidates.find((c) => c.i === hot);
@@ -385,32 +376,7 @@ function Parts({ read, onChange }: { read: AgentRead; onChange: (r: Reading) => 
               );
             })}
           </ol>
-          <h4 className={`${panelHead} border-t`}>Färger</h4>
-          <ul className="grid gap-x-3 gap-y-1 p-2 sm:grid-cols-2">
-            {hexes.map((h) => (
-              <li key={h} className="flex h-10 items-center gap-2 px-2">
-                <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-black/10" style={{ background: h }} />
-                <span className="w-[62px] shrink-0 font-[family-name:var(--m-mono)] text-[11px] uppercase text-[var(--m-muted)]">{h}</span>
-                <select
-                  value={reading.colors[h] ?? "auto"}
-                  onChange={(e) => {
-                    const colors = { ...reading.colors };
-                    if (e.target.value === "auto") delete colors[h];
-                    else colors[h] = e.target.value as ColorSlot;
-                    onChange({ ...reading, colors });
-                  }}
-                  aria-label={`Färgen ${h}`}
-                  className={`${select} flex-1`}
-                >
-                  {COLOR_CHOICES.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </li>
-            ))}
-          </ul>
+          <Farger candidates={described.candidates} reading={reading} onChange={onChange} />
         </div>
       </div>
     </section>
@@ -428,6 +394,7 @@ export function ImportPanel({
   onSave,
   onEdit,
   enkel = false,
+  lasagent = true,
   onKlar,
 }: {
   clubs: LabClub[];
@@ -436,6 +403,8 @@ export function ImportPanel({
   onEdit: (t: TemplateInput, from?: FromImport) => void;
   /** Klubbflödet: inga klubbar tilldelas här. Designen sparas, och `onKlar` tar vid (klubbkollektionen öppnas). */
   enkel?: boolean;
+  /** Är läsagenten på? Annars pekar användaren själv ut var klubbnamnet och märket står. */
+  lasagent?: boolean;
   onKlar?: (t: SavedTemplate) => void;
 }) {
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -489,15 +458,18 @@ export function ImportPanel({
         phase(kind === "image" ? "Bilden görs om till vektorer…" : "Filen öppnas…", 0);
         source = await convertFile(file);
       }
-      phase("Läsagenten tittar på designen…", 1);
+      phase(lasagent ? "Läsagenten tittar på designen…" : "Delarna tas fram…", 1);
       const described = await describeSvg(source.svg, source.words);
-      const { roles, colors, styles, texts, club, notes, mark, key, memory, at, model, lessons } = await post<ReadResult>("/api/v1/newwave/wordmark/read", {
-        name: file.name.slice(0, 80),
-        candidates: described.candidates,
-        image: described.image,
-        annotated: described.annotated,
-        fonts: source.fonts,
-      });
+      // Minnet svarar även med AI avstängd: en fil som redan lästs öppnas som förut.
+      const svar = await tolkningAv({ name: file.name.slice(0, 80), candidates: described.candidates, image: described.image, annotated: described.annotated, fonts: source.fonts });
+      if (!svar) {
+        const reading = tomTolkning(described.candidates);
+        setName("");
+        setStep({ kind: "peka", file: file.name, read: { described, reading, loaded: reading, club: "", notes: [] } });
+        setRun(null);
+        return;
+      }
+      const { roles, colors, styles, texts, club, notes, mark, key, memory, at, model, lessons } = svar;
       const reading = { roles, colors, styles, texts, club };
       const draft = await importSvg(described.svg, file.name, reading);
       phase("Typsnitten mäts mot originalet…", 2);
@@ -512,21 +484,27 @@ export function ImportPanel({
     }
   };
   const reinterpret = async (reading: Reading) => {
-    if (step.kind !== "draft" || !step.read) return;
+    if ((step.kind !== "draft" && step.kind !== "peka") || !step.read) return;
     const read = { ...step.read, reading };
+    // För hand: först när namnet eller märket är utpekat finns en mall att visa.
+    if (!read.meta && !arUtpekad(reading)) {
+      setError("");
+      return setStep({ kind: "peka", file: step.file, read });
+    }
     setStep({ ...step, read });
     setError("");
     try {
       const draft = await importSvg(read.described.svg, step.file, reading);
       const matches = await matchFonts(draft.original.glyphs).catch(() => ({}));
-      setStep((s) => (s.kind === "draft" && s.read?.reading === reading ? { ...s, draft: withMatches(draft, matches), matches } : s));
+      setStep((s) => ((s.kind === "draft" || s.kind === "peka") && s.read?.reading === reading ? { kind: "draft", file: s.file, read: s.read, draft: withMatches(draft, matches), matches } : s));
+      setName((n) => n || draft.template.name);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kunde inte läsa om designen.");
     }
   };
   /** Det Craft ändrat i tolkningen sparas med filen och blir exempel för agenten; misslyckas det stoppar det inget. */
   const learn = () => {
-    if (step.kind !== "draft" || !step.read || !changed(step.read)) return;
+    if (step.kind !== "draft" || !step.read?.meta || !changed(step.read)) return;
     const { reading, club, notes, meta } = step.read;
     void fetch("/api/v1/newwave/wordmark/read/correct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: meta.key, reading: { ...reading, club, notes } }) }).catch(() => undefined);
   };
@@ -638,6 +616,14 @@ export function ImportPanel({
     );
 
   const files = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+  const forHand = (step.kind === "peka" || step.kind === "draft") && step.read && !step.read.meta ? step.read : null;
+  const oppen = step.kind === "draft" || step.kind === "peka";
+  const bytFil = (
+    <label className="m-knapp-tyst m-liten cursor-pointer">
+      <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
+      Välj en annan fil
+    </label>
+  );
   const sample = [step.kind === "draft" ? step.draft.sample.name : "", step.kind === "draft" ? step.draft.sample.name1 : "", step.kind === "draft" ? step.draft.sample.name2 : ""].filter(Boolean);
   return (
     <div
@@ -658,10 +644,10 @@ export function ImportPanel({
     >
       {drag ? (
         <div aria-hidden className="pointer-events-none absolute -inset-2 z-20 grid place-items-center rounded-[var(--m-r-xl)] border-2 border-dashed border-[var(--m-ink)] bg-[var(--m-surface)]/85 backdrop-blur-[2px]">
-          <span className="text-[16px] font-bold">{step.kind === "draft" ? "Släpp filen för att läsa en ny design" : "Släpp filen så analyseras den"}</span>
+          <span className="text-[16px] font-bold">{oppen ? "Släpp filen för att läsa en ny design" : "Släpp filen så analyseras den"}</span>
         </div>
       ) : null}
-      {step.kind === "draft" ? null : (
+      {oppen ? null : (
         <div className="relative">
           <label className={`${enkel ? "m-kort" : "rounded-[var(--m-r)] bg-[var(--m-surface)]"} flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2 px-6 py-10 text-center outline-2 -outline-offset-[10px] outline-dashed outline-[var(--m-line-2)] transition-[outline-color,background-color] hover:outline-[var(--m-ink)] ${step.kind === "reading" ? "m-vanta pointer-events-none" : ""}`}>
             <input type="file" accept={ACCEPT} className="sr-only" disabled={step.kind === "reading"} onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
@@ -683,24 +669,22 @@ export function ImportPanel({
       )}
       {/* Klasserna text-[13.5px] text-[#B42318] står kvar: scripts/wordmark-bench.mjs känner igen felet på dem. */}
       {error && step.kind !== "draft" ? <p className="m-fel text-[13.5px] text-[#B42318]">{error}</p> : null}
+      {forHand && (step.kind === "peka" || step.kind === "draft") ? <PekaUt file={step.file} described={forHand.described} reading={forHand.reading} onChange={(r) => void reinterpret(r)} knappar={step.kind === "peka" ? bytFil : null} /> : null}
       {step.kind === "draft" ? (
         <>
           <section className="m-kort m-lista m-upp">
             <div className="m-list-huvud flex-wrap">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
                 <h3 className="m-rubrik2 min-w-0 truncate">{step.file}</h3>
-                {step.read ? <ReadSource meta={step.read.meta} /> : <span className="m-marke">Namngivna lager</span>}
+                {step.read?.meta ? <ReadSource meta={step.read.meta} /> : <span className="m-marke">{step.read ? "Utpekad för hand" : "Namngivna lager"}</span>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {GUIDE_INFO}
-                <label className="m-knapp-tyst m-liten cursor-pointer">
-                  <input type="file" accept={ACCEPT} className="sr-only" onChange={(e) => pick(e.target.files?.[0])} onClick={(e) => (e.currentTarget.value = "")} />
-                  Välj en annan fil
-                </label>
+                {bytFil}
               </div>
             </div>
             <div className="flex flex-col gap-4 px-6 pb-6">
-              {step.read ? (
+              {step.read?.meta ? (
                 <>
                   <p className="m-dam">
                     {step.read.meta.memory === "corrected" ? "Er rättade tolkning" : "Agentens tolkning"}
@@ -729,7 +713,7 @@ export function ImportPanel({
                   {step.draft.notes.map((n) => (
                     <li key={n}>{n}</li>
                   ))}
-                  {dubbelRad(step.draft.template) ? <li data-dubbel-rad>Designen har både sporten och en rad för grundandeåret. Klubbar utan grundandeår får sporten på båda raderna – ta bort den ena delen under Justera tolkningen.</li> : null}
+                  {dubbelRad(step.draft.template) ? <li data-dubbel-rad>Designen har både sporten och en rad för grundandeåret. Klubbar utan grundandeår får sporten på båda raderna – ta bort den ena delen under {forHand ? "Peka ut namnet" : "Justera tolkningen"}.</li> : null}
                 </ul>
               ) : null}
               <div className="grid grid-cols-2 gap-2.5 min-[700px]:grid-cols-5">
@@ -752,7 +736,7 @@ export function ImportPanel({
               </div>
             </div>
           </section>
-          {step.read ? <Parts read={step.read} onChange={(r) => void reinterpret(r)} /> : null}
+          {step.read?.meta ? <Parts read={step.read} onChange={(r) => void reinterpret(r)} /> : null}
           <section className="m-kort m-lista" aria-labelledby={enkel ? undefined : "nw-import-assign"} aria-label={enkel ? "Rätten att använda designen" : undefined}>
             {enkel ? null : (
               <>

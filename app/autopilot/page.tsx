@@ -224,7 +224,7 @@ export default function Autopilot() {
         for (const ph of photoRes.photos) {
           add({
             kind: "photo",
-            title: `Foto på modell: ${ph.label.toLowerCase()}${ph.attempts > 1 ? ` (försök ${ph.attempts})` : ""}`,
+            title: `AI-bild på modell: ${ph.label.toLowerCase()}${ph.attempts > 1 ? ` (försök ${ph.attempts})` : ""}`,
             detail: ph.method === "exakt tryck" ? "Exakt tryckfil med officiell sköld lagd på fotot" : undefined,
             images: [ph.url],
             review: ph.review ?? undefined,

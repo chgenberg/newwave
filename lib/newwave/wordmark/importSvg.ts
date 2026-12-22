@@ -45,7 +45,7 @@ export const READ_ROLE_LABEL: Record<ReadRole, string> = {
 export type Candidate = { i: number; kind: "text" | "group" | "shape" | "image"; text: string; box: [number, number, number, number]; colors: string[]; shapes: number };
 /** Typsnittets stil för text som är ritad som former – den går inte att läsa ur filen, så agenten eller Craft anger den. */
 export type TextStyle = { font: FontRole; upper: boolean; picked?: boolean };
-export type Reading = { roles: Record<number, ReadRole>; colors: Record<string, ColorSlot>; styles?: Record<number, TextStyle>; texts?: Record<number, string>; club?: string };
+export type Reading = { roles: Record<number, ReadRole>; colors: Record<string, ColorSlot>; styles?: Record<number, TextStyle>; texts?: Record<number, string>; club?: string; /** Utpekad för hand (pekaUt.ts): det skrivna gäller före filens egna ord, och stilen styr typsnittet bara när den är vald. */ skrivna?: true };
 export type Described = { svg: string; candidates: Candidate[]; image: string; annotated: string };
 /** Ett ord i filen med rutorna för dess tecken i filens koordinater – från en AI- eller PDF-fil, där texten annars bara är former. */
 export type Word = { text: string; boxes: [number, number, number, number][] };
@@ -560,12 +560,12 @@ function measure(svg: SVGSVGElement, fileName: string, reading?: Reading): Omit<
     const style = els.map((el) => reading?.styles?.[Number(el.getAttribute(MARK))]).find(Boolean);
     const top = topCopies(els, boxOf, reading);
     // De översta kopiorna räcker: en text med en kontur- eller skuggkopia under sig ska inte läsas två gånger.
-    const said = saidText(top, boxOf) || saidText(els, boxOf) || readText(top, boxOf, reading);
+    const said = (reading?.skrivna && readText(top, boxOf, reading)) || saidText(top, boxOf) || saidText(els, boxOf) || readText(top, boxOf, reading);
     const tilt = Number(els.map((el) => el.getAttribute(TILT)).find(Boolean) ?? 0);
-    const layer = textLayer(role, lead(role)!, box, place(box), toRoot, slot, s, notes, sample, spacingOf, { style, said, tilt });
+    const layer = textLayer(role, lead(role)!, box, place(box), toRoot, slot, s, notes, sample, spacingOf, { style, said, tilt, skrivna: reading?.skrivna });
     if (layer.kind === "text" && !els.some((el) => textEl(el)) && said) {
       const svgText = top.map((el) => ornamentArt(el, toRoot, slot, [])).join("");
-      if (svgText && svgText.length <= MAX_ART) glyphs.push({ slot: role, text: said.slice(0, 60), svg: svgText, paint: layer.color, viewBox: [r1(box.x), r1(box.y), Math.max(0.01, r1(box.w)), Math.max(0.01, r1(box.h))], ...(tilt ? { rotate: tilt } : {}), ...(style ? { prefer: style.font, picked: style.picked } : {}) });
+      if (svgText && svgText.length <= MAX_ART) glyphs.push({ slot: role, text: said.slice(0, 60), svg: svgText, paint: layer.color, viewBox: [r1(box.x), r1(box.y), Math.max(0.01, r1(box.w)), Math.max(0.01, r1(box.h))], ...(tilt ? { rotate: tilt } : {}), ...(style && (style.picked || !reading?.skrivna) ? { prefer: style.font, picked: style.picked } : {}) });
     }
     layers.push(layer);
   }
@@ -668,13 +668,14 @@ function textLayer(
   notes: string[],
   sample: Imported["sample"],
   spacingOf: (el: Element) => number | null,
-  outlined: { style?: TextStyle; said: string; tilt: number },
+  outlined: { style?: TextStyle; said: string; tilt: number; skrivna?: boolean },
 ): Layer {
   const t = (el.tagName.toLowerCase() === "text" ? el : el.querySelector("text")) as SVGTextElement | null;
   if (!t) {
     const style = outlined.style ?? defaultStyle(role);
     if (outlined.said) sample[role] = outlined.said;
-    notes.push(
+    // Den som skrivit av texten vet redan att den är former.
+    if (!outlined.skrivna) notes.push(
       outlined.style
         ? "Texten i filen är former och inte levande text – typsnittet väljs i samma stil. Stämmer stilen inte, byt den vid delen."
         : "Texten i filen är former och inte levande text – mallen gissar typsnitt. Välj stil vid delen, eller exportera med levande text.",

@@ -147,10 +147,10 @@ function PhotoSlot({ photo, label }: { photo?: LogoPhoto; label: string }) {
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-8 text-center text-xs text-[#86868B]">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#86868B] border-t-transparent" />
           Fotograferar {label.toLowerCase()}…
-          <span className="text-[11px]">Granskaren betygsätter varje foto och tar om underkända.</span>
+          <span className="text-[11px]">Granskaren betygsätter varje AI-bild och gör om underkända.</span>
         </div>
       )}
-      <figcaption className="absolute left-4 top-4 rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium backdrop-blur">Foto · {label}</figcaption>
+      <figcaption className="absolute left-4 top-4 rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium backdrop-blur">AI-bild · {label}</figcaption>
       {photo && <ReviewBadge photo={photo} />}
     </figure>
   );
@@ -333,7 +333,7 @@ export function LogoMerchStudio() {
       const root = zip.folder(`${safe(logo.name)} – merch`)!;
       const mock = root.folder("Mockups")!;
       tiles.forEach((t, i) => mock.file(`${String(i + 1).padStart(2, "0")} ${t.name.toLowerCase()}.jpg`, dataUrlToBase64(t.url), { base64: true }));
-      const photoDir = root.folder("Foton")!;
+      const photoDir = root.folder("AI-bilder")!;
       for (const p of photos ?? []) photoDir.file(`${product?.name.toLowerCase()} – ${p.label.toLowerCase()}.jpg`, new Uint8Array(await (await fetch(p.url)).arrayBuffer()));
       const logoDir = root.folder("Logga")!;
       logoDir.file("logga-ljusa-produkter.png", new Uint8Array(await (await fetch(logo.light)).arrayBuffer()));
@@ -500,7 +500,7 @@ export function LogoMerchStudio() {
                     {logo.name} <span className="text-[#86868B]">×</span> {product.name.toLowerCase()}
                   </h1>
                   <p className="mt-1 text-[15px] text-[#86868B]">
-                    {tiles.length} produkter med exakt tryck · {photos === null ? "fotona tas just nu" : `${photos.length} foton`}
+                    {tiles.length} produkter med exakt tryck · {photos === null ? "AI-bilderna görs just nu" : `${photos.length} AI-bilder`}
                   </p>
                 </div>
               </div>

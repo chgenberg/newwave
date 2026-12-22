@@ -41,7 +41,7 @@ function PhotoBox({ photo, label, pending }: { photo?: CollagePhoto; label: stri
               Fotograferar {label.toLowerCase()}…
             </>
           ) : (
-            "Fotot blev inte godkänt"
+            "AI-bilden blev inte godkänd"
           )}
         </div>
       )}

@@ -100,8 +100,9 @@ export const kollektionMed = (id: string) => `/newwave/craft/klubbkollektion?mal
  * `open`: verktygen står utfällda från början, när någon kommer hit för att ladda upp ett eget märke.
  * `enkel`: klubbflödet (lib/poc/urval.ts). Sidan har då bara uppladdningen och de egna wordmarken, och ett sparat
  * wordmark leder rakt till klubbkollektionen – den enda vägen till klubbarna, genom plagg, granskning och godkännande.
+ * `ai`: vilka AI-funktioner som är på. Utan läsagenten pekas namnet ut för hand; utan mallagenten finns ingen inspirationsbank.
  */
-export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: LabClub[]; open?: boolean; enkel?: boolean }) {
+export function WordmarkLab({ clubs, open = false, enkel = false, ai = { lasning: true, wordmark: true } }: { clubs: LabClub[]; open?: boolean; enkel?: boolean; ai?: { lasning: boolean; wordmark: boolean } }) {
   const [list, setList] = useState<Listed[] | null>(null);
   const [variant, setVariant] = useState<WordmarkVariant>("light");
   const [worn, setWorn] = useState(false);
@@ -214,7 +215,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
   if (enkel)
     return (
       <>
-        <ImportPanel clubs={clubs} variant="light" enkel onKlar={vidare} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
+        <ImportPanel lasagent={ai.lasning} clubs={clubs} variant="light" enkel onKlar={vidare} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
         <section aria-labelledby="nw-wm-egna" className="mt-4 flex flex-col gap-[14px]">
           <div className="flex items-center gap-3 px-1">
             <h2 id="nw-wm-egna" className="m-rubrik2">
@@ -231,21 +232,23 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
     );
   return (
     <>
-      {/* Alla tre verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
+      {/* Verktygen ligger kvar monterade, så att uppladdningar och förslag finns kvar när man byter flik. */}
       <Fold title="Skapa och granska wordmarks" defaultOpen={open}>
         <div className="m-filter" role="group" aria-label="Verktyg">
-          {TOOLS.map((t) => (
+          {TOOLS.filter((t) => ai.wordmark || t.id !== "agent").map((t) => (
             <button key={t.id} type="button" aria-pressed={tool === t.id} onClick={() => setTool(t.id)}>
               {t.label}
             </button>
           ))}
         </div>
         <div className="mt-5" hidden={tool !== "import"}>
-          <ImportPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
+          <ImportPanel lasagent={ai.lasning} clubs={clubs} variant={variant} onSave={(t) => save(t, "import")} onEdit={(template, from) => setEditing({ template, source: "import", from })} />
         </div>
-        <div className="mt-5" hidden={tool !== "agent"}>
-          <AgentPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "agent")} onEdit={(template) => setEditing({ template, source: "agent" })} />
-        </div>
+        {ai.wordmark ? (
+          <div className="mt-5" hidden={tool !== "agent"}>
+            <AgentPanel clubs={clubs} variant={variant} onSave={(t) => save(t, "agent")} onEdit={(template) => setEditing({ template, source: "agent" })} />
+          </div>
+        ) : null}
         <div className="mt-5" hidden={tool !== "queue"}>
           <WordmarkQueue onFocus={pickFocus} />
         </div>

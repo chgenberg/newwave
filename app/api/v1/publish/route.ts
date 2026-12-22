@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
   const approved = photos.filter((p) => p.review?.verdict === "publicera");
   if (approved.length === 0) {
-    return Response.json({ published: 0, reason: "Inga foton nådde granskarens gräns – inget publicerades." });
+    return Response.json({ published: 0, reason: "Inga AI-bilder nådde granskarens gräns – inget publicerades." });
   }
 
   const origin = publicOrigin(req);

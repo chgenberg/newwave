@@ -64,7 +64,7 @@ export function SceneCard({ product, scene, garment, markning, ai, filer }: { pr
       setBusy(false);
     }
   };
-  // Produktbilden hel på vit botten (mallen); fotografierna fyller sin ruta.
+  // Produktbilden hel på vit botten (mallen); AI-bilderna fyller sin ruta.
   return (
     <li className="min-w-0">
       <div className={`grid gap-1.5 ${plagg && (url || ai) ? "grid-cols-3" : "grid-cols-2"}`}>
