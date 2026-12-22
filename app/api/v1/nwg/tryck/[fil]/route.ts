@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { cachedImage, garmentArt, type GarmentSpec, mockupKlubb, readSpec } from "@/lib/poc/build";
 import { getClubProduct } from "@/lib/poc/store";
-import { farSeKlubb, farSeProdukt } from "@/lib/koppling/bildatkomst";
+import { farSeDesign, farSeKlubb, farSeProdukt } from "@/lib/koppling/bildatkomst";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -37,6 +37,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ fil: string }> 
       const klubb = parsed?.kind === "plagg" && typeof parsed.club?.id === "string" ? await mockupKlubb(new URLSearchParams({ c: parsed.club.id, ...(typeof parsed.profil === "string" ? { pf: parsed.profil } : {}) })) : null;
       const club = klubb?.club;
       if (club && !(await farSeKlubb(req, club.id))) return new Response(null, { status: 404 });
+      if (club && parsed?.kind === "plagg" && parsed.design?.type === "fil" && !(await farSeDesign(req, String(parsed.design.id), club.id))) return new Response(null, { status: 404 });
       if (parsed?.kind === "plagg" && club && /^#[0-9A-Fa-f]{6}$/.test(parsed.product?.garment ?? "") && (parsed.design?.type === "fil" || /^[a-z0-9-]{2,40}$/.test(parsed.design?.wordmark?.template ?? "")))
         spec = { ...parsed, club: { id: club.id, name: club.name, colors: club.colors, logo: club.logo } };
     } else {

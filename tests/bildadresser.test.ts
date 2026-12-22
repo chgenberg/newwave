@@ -93,4 +93,12 @@ test("en administratör i ett annat bolag får ingen bild av klubben, men bolage
   for (const fil of Object.keys(ADRESSER)) assert.equal(await svar(fil, craft, deras), 404, fil);
   // Kontrollen är inte bara att allt nekas: bolaget får bilderna av sin egen klubb.
   for (const fil of ["art", "mockup"].map((x) => `app/api/v1/craft/designs/[id]/${x}/route.ts`).concat("app/api/v1/nwg/tryck/[fil]/route.ts")) assert.equal(await svar(fil, mm, vara), 200, fil);
+  // Förhandsvisningen av trycket bär designens id i adressen: ett annat bolags uppladdade design ritas inte på den egna klubben.
+  const tryck = async (id: string) => {
+    const spec = { v: 1, kind: "plagg", club: { id: egen }, product: { sku: plagg.sku, baseId: plagg.sku, garment: `#${garment}` }, print: { zone: "brost", sizeCm: 20 }, design: { type: "fil", id, name: "Prov" } };
+    const { GET } = await import("@/app/api/v1/nwg/tryck/[fil]/route");
+    return (await GET(new Request(`http://localhost/x?spec=${Buffer.from(JSON.stringify(spec)).toString("base64url")}`, { headers: { cookie: mm } }), { params: Promise.resolve({ fil: "forhandsvisning.png" }) })).status;
+  };
+  assert.equal(await tryck(deras.design), 404);
+  assert.equal(await tryck(vara.design), 200);
 });
