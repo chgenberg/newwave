@@ -332,3 +332,35 @@ test("klubbens typsnitt: ett saknat flaggas och ritar inget, ett uppladdat med b
   assert.notEqual(a.motiv, b.motiv, "tryckfilen är en annan");
   assert.deepEqual(a.kontroll.problem, []);
 });
+
+/** En PDF som ett ritprogram gör den: en vit platta över hela sidan, skölden i blått och bandet i gult. */
+function skoldPdf(): Buffer {
+  const innehall = "1 1 1 rg 0 0 300 300 re f\n0.106 0.310 0.612 rg 60 260 m 240 260 l 240 140 l 240 80 190 50 150 35 c 110 50 60 80 60 140 c h f\n0.949 0.761 0.188 rg 80 210 140 30 re f\n";
+  const objekt = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R/Resources<<>>>>", `<</Length ${innehall.length}>>stream\n${innehall}endstream`];
+  let ut = "%PDF-1.4\n";
+  const lagen = objekt.map((o, i) => {
+    const vid = ut.length;
+    ut += `${i + 1} 0 obj${o}endobj\n`;
+    return vid;
+  });
+  const xref = ut.length;
+  ut += `xref\n0 5\n0000000000 65535 f \n${lagen.map((l) => `${String(l).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size 5/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(ut, "latin1");
+}
+
+test("ett märke som PDF: vektorn läses direkt, sidans vita platta följer inte med, och klubben når tryckfilen", async (t) => {
+  const k = await laggTillKlubb({ namn: "PDF-klubben" }, "johan");
+  const m = await laggMarke(k.id, skoldPdf(), "application/pdf", JA);
+  assert.ok("marke" in m && m.marke.vektor && m.marke.metod === "vektor", JSON.stringify(m));
+  const f = (await markesFiler(k.id, m.marke.hash))!;
+  // Märket är beskuret till skölden (180 × 225), och hörnet är genomskinligt.
+  const { data, info } = await sharp(Buffer.from(f.svg!)).resize({ height: 450 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  assert.ok(Math.abs(info.width / info.height - 180 / 225) < 0.03, `${info.width} × ${info.height}`);
+  assert.equal(data[(info.height - 1) * info.width * 4 + 3], 0, "nedre vänstra hörnet är genomskinligt");
+  await godkannKlubb(k.id, "sara");
+  assert.equal((await registryClubs()).find((r) => r[0] === k.id)?.[8], "1");
+  const u = await utkast(await design(), k.id);
+  if (!u) return t.skip("New Waves sortiment finns inte här");
+  const fil = await tryckfil(plagg(u));
+  assert.deepEqual([fil.marke, fil.vektor, fil.kontroll.problem], [{ typ: "vektor" }, true, []]);
+});
