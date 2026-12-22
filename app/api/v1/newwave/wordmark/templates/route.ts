@@ -33,16 +33,30 @@ export async function GET(req: Request) {
   return Response.json({ templates, names });
 }
 
-/** `kopia`: det sparade wordmarket som ändrats i studion. Rätten till det bekräftades när det laddades upp. */
+/** `kopia`: det sparade wordmarket som ändrats i studion. Rätten till det bekräftades när det laddades upp, och gäller bara dess egen grafik. */
 const Body = z.object({ template: z.unknown(), source: z.enum(["import", "agent"]), kopia: z.string().regex(/^[a-z0-9-]{2,40}$/).optional() });
 const ur = (template: unknown) => (template as { made?: { rights?: { at?: unknown } } } | null)?.made?.rights?.at;
+
+/** Grafiken i ett wordmark, oavsett vilken av klubbens färger delarna har: det är det enda studion ändrar i den. */
+const grafik = (template: unknown): string[] => {
+  const lager = (template as { layers?: unknown } | null)?.layers;
+  return Array.isArray(lager) ? (lager as { kind?: unknown; svg?: unknown }[]).flatMap((l) => (l?.kind === "art" && typeof l.svg === "string" ? [l.svg.replace(/\{\w+\}/g, "{}")] : [])) : [];
+};
+
+/** Är allt i wordmarket hämtat ur det sparade som det sägs vara en kopia av? */
+async function arKopia(template: unknown, kopia: string | undefined): Promise<boolean> {
+  const original = kopia ? await findTemplate(kopia) : null;
+  if (!original) return false;
+  const finns = new Set(grafik(original));
+  return grafik(template).every((g) => finns.has(g));
+}
 
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Mallen saknas." }, { status: 400 });
   // En uppladdad design sparas bara när rätten att använda den är bekräftad (leverantörssvaret 5.4.3).
-  if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(parsed.data.kopia && (await findTemplate(parsed.data.kopia)))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
+  if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(await arKopia(parsed.data.template, parsed.data.kopia))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   try {
     return Response.json({ template: await saveTemplate(parsed.data.template, parsed.data.source) });
   } catch (e) {

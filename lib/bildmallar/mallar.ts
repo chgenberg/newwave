@@ -194,11 +194,11 @@ async function marke(clubId: string, logo: string): Promise<Buffer | null> {
   return logo ? readAsset(logo) : null;
 }
 
-/** Klubbens senast godkända eller publicerade halsduk, som den stickas (för en stickad yta). */
-async function halsduk(clubId: string): Promise<Buffer | null> {
+/** Klubbens senast godkända eller publicerade halsduk i bolaget, som den stickas (för en stickad yta). */
+async function halsduk(clubId: string, companyId: string): Promise<Buffer | null> {
   const [r] = await query<{ spec: Record<string, unknown> }>(
-    "SELECT spec FROM club_products WHERE club_id = $1 AND kind = 'halsduk' AND status IN ('godkand', 'publicerad') ORDER BY updated_at DESC LIMIT 1",
-    [clubId],
+    "SELECT spec FROM club_products WHERE club_id = $1 AND kind = 'halsduk' AND status IN ('godkand', 'publicerad') AND design_id IN (SELECT id FROM designs WHERE company_id = $2) ORDER BY updated_at DESC LIMIT 1",
+    [clubId, companyId],
   );
   const spec = r ? readSpec(r.spec) : null;
   return spec?.kind === "halsduk" ? scarfYta(spec, 2400).catch(() => null) : null;
@@ -213,7 +213,7 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
   const vektor = await clubVector(clubId).catch(() => undefined);
   for (const y of mall.ytor) {
     if (y.metod === "stick") {
-      motiv[y.id] = await halsduk(clubId);
+      motiv[y.id] = await halsduk(clubId, mall.companyId);
       if (!motiv[y.id]) undantag.push("Klubben har ingen godkänd halsduk.");
     } else if (y.motiv === "marke") {
       motiv[y.id] = await marke(clubId, club.logo);

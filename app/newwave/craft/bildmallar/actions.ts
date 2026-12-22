@@ -7,6 +7,7 @@ import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema }
 import { behorig } from "@/lib/konto/atkomst";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { registryClubs } from "@/lib/poc/build";
+import { avvisade } from "@/lib/register/profil";
 
 const SIDA = "/newwave/craft/bildmallar";
 
@@ -52,10 +53,10 @@ export async function starta(_prev: Svar, form: FormData): Promise<Svar> {
   const vem = await behorig("design", /^bm-[a-f0-9]{12}$/.test(mall) ? `${SIDA}/${mall}` : SIDA);
   const urval = String(form.get("urval") ?? "");
   const wordmark = String(form.get("wordmark") ?? "");
-  let klubbar: string[];
-  if (urval === "produkter") klubbar = await klubbarMedProdukter(vem.companyId);
-  else if (urval === "alla") klubbar = await tillatnaKlubbar(vem.companyId, (await registryClubs()).map((r) => r[0]));
-  else klubbar = form.getAll("klubb").map(String);
+  const valda = urval === "produkter" ? await klubbarMedProdukter(vem.companyId) : urval === "alla" ? (await registryClubs()).map((r) => r[0]) : form.getAll("klubb").map(String);
+  // Bara bolagets klubbar, och ingen som avvisats i registret.
+  const nej = await avvisade();
+  const klubbar = (await tillatnaKlubbar(vem.companyId, valda)).filter((id) => !nej.has(id));
   let id: string;
   try {
     id = await skapaKorning(vem.companyId, mall, /^[a-z0-9-]{1,60}$/.test(wordmark) ? { wordmark } : {}, klubbar, vem.userId);
