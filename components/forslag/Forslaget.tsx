@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { farForslag, forslagetsUnderlag, forslagslank, forslagsvisning, hamtaForslag } from "@/lib/forslag/forslag";
-import { hamtaNyKund } from "@/lib/forslag/nykund";
+import { hamtaNyKund, vantarPaRegistret } from "@/lib/forslag/nykund";
 import { svarPa } from "@/lib/forslag/svar";
 import { far } from "@/lib/konto/atkomst";
 import type { Saljare } from "@/lib/salj/atkomst";
@@ -23,7 +23,7 @@ export async function Forslaget({ s, id, bas }: { s: Saljare; id: string; bas: s
           Förslag
         </Link>
       }
-      f={{ id: f.id, rubrik: f.rubrik, meddelande: f.meddelande, visaPriser: f.visaPriser, lage: f.lage, aterkallad: f.aterkallad, klubb: f.clubName, visningar: f.visningar, kollektion: Boolean(f.kollektionAt), mockuper: Boolean(f.varor), url: forslagslank(f.id).url }}
+      f={{ id: f.id, rubrik: f.rubrik, meddelande: f.meddelande, visaPriser: f.visaPriser, lage: f.lage, aterkallad: f.aterkallad, klubb: f.clubName, visningar: f.visningar, kollektion: Boolean(f.kollektionAt), vantar: Boolean(kund?.klubbId) && (await vantarPaRegistret(kund!.klubbId!)), mockuper: Boolean(f.varor), url: forslagslank(f.id).url }}
       varor={(u.klubbar[0]?.varor ?? []).map((v) => ({ id: v.id, titel: v.titel, rad: [v.farg, v.design].filter(Boolean).join(" · "), pris: priser ? v.pris : null, bild: v.bild ? `/api/v1/forslag/${token}/bild/${v.id}?w=480` : "" }))}
       svar={svar.get(f.id) ?? []}
       priser={priser}

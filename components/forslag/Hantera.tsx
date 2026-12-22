@@ -8,7 +8,7 @@ import { skapaUrForslag } from "@/components/salj/actions";
 import { type Kundsvar, SVAR_NAMN } from "@/lib/forslag/typer";
 import { last, sparaForslag, stangAv, taBort, tillKollektion } from "./actions";
 
-type F = { id: string; rubrik: string; meddelande: string; visaPriser: boolean; lage: "utkast" | "skickat"; aterkallad: boolean; klubb: string; visningar: number; kollektion: boolean; /** Mockuper till någon utan produkter, inte klubbens publicerade produkter. */ mockuper: boolean; url: string };
+type F = { id: string; rubrik: string; meddelande: string; visaPriser: boolean; lage: "utkast" | "skickat"; aterkallad: boolean; klubb: string; visningar: number; kollektion: boolean; /** Kunden väntar på granskning i klubbregistret. */ vantar: boolean; /** Mockuper till någon utan produkter, inte klubbens publicerade produkter. */ mockuper: boolean; url: string };
 type V = { id: string; titel: string; rad: string; pris: string | null; bild: string };
 const tid = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
 
@@ -55,7 +55,7 @@ export function Hantera({ bas, oga, f, varor, svar, priser, kollektion, saljmate
         </Ruta>
         {kollektion && !utkast ? (
           <button type="button" className={svar[0]?.svar === "gillar" ? "m-knapp" : "m-knapp-tyst"} disabled={vantar} onClick={() => kor(() => tillKollektion(f.id), (r) => router.push(r.url))}>
-            {f.kollektion ? "Öppna klubbkollektionen" : "Gör till klubbkollektion"}
+            {f.vantar ? "Granska kunden" : f.kollektion ? "Öppna klubbkollektionen" : "Gör till klubbkollektion"}
           </button>
         ) : null}
         <Mer aterkallad={f.aterkallad} utkast={utkast} vantar={vantar} stang={() => kor(() => stangAv(f.id, !f.aterkallad))} bort={() => kor(() => taBort(f.id), () => router.push(bas))} />

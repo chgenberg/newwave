@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { andraForslag, aterkallaForslag, type Forslag, farForslag, forslagslank, hamtaForslag, skapaForslag, taBortForslag } from "@/lib/forslag/forslag";
 import { sokMottagare, type Mottagare } from "@/lib/forslag/mottagare";
-import { farNyKund, flodetsAdress, hamtaNyKund, klubbTillKollektion, markeraKollektion, skapaMockupforslag } from "@/lib/forslag/nykund";
+import { farNyKund, hamtaNyKund, klubbTillKollektion, markeraKollektion, nastaSteg, skapaMockupforslag } from "@/lib/forslag/nykund";
 import { markeraSedda } from "@/lib/forslag/svar";
 import { logga } from "@/lib/handelser/logg";
 import { behorigPersonal, far } from "@/lib/konto/atkomst";
@@ -120,7 +120,7 @@ export async function last(id: string): Promise<void> {
 
 /**
  * Kunden har sagt ja: förslaget öppnas i klubbflödet med samma designer, plagg och klubb. En ny kund läggs först i
- * klubbregistret, och då krävs också rätten att ändra det. Granskningen är den vanliga.
+ * klubbregistret, och då krävs också rätten att ändra det; när den är granskad där öppnas flödet. Granskningen är den vanliga.
  */
 export async function tillKollektion(id: string): Promise<Svar<{ url: string }>> {
   const v = await behorigPersonal("design", "/newwave/craft/forslag");
@@ -132,7 +132,7 @@ export async function tillKollektion(id: string): Promise<Svar<{ url: string }>>
     await markeraKollektion(f.id, v.userId);
     await handelse(s, f, "forslag_kollektion", { klubb, ...(ny ? { nyKlubb: true } : {}) });
     rita();
-    return { ok: true, url: flodetsAdress(f, klubb) };
+    return { ok: true, url: await nastaSteg(f, klubb) };
   } catch (e) {
     return fel(e);
   }

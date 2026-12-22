@@ -151,6 +151,12 @@ export async function markeraKollektion(id: string, userId: string): Promise<voi
   await query("UPDATE proposals SET kollektion_at = coalesce(kollektion_at, now()), kollektion_av = coalesce(kollektion_av, $2) WHERE id = $1", [id, userId]);
 }
 
+/** Väntar den nya kunden på granskning i klubbregistret? Då går den inte att välja i flödet än. */
+export const vantarPaRegistret = async (klubb: string) => !(await pocClub(klubb));
+
+/** Nästa steg när kunden sagt ja: klubbflödet, eller först granskningen i klubbregistret för en ny kund. */
+export const nastaSteg = async (f: Forslag, klubb: string) => ((await vantarPaRegistret(klubb)) ? `/newwave/craft/register?${new URLSearchParams({ q: f.clubName.slice(0, 80) })}` : flodetsAdress(f, klubb));
+
 /** Adressen till klubbflödet med förslagets designer, plagg och klubb valda. */
 export function flodetsAdress(f: Forslag, klubb: string): string {
   const q = new URLSearchParams();
