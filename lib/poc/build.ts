@@ -266,7 +266,7 @@ export type GarmentSpec = Sparad & {
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
   /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
-  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** Stoppad för att det ändrade trycket inte går att tillverka (lib/delar/stopp.ts). */ tryckdel?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant; /** Klubbens typsnitt i stället för mallens, när Craft valt det. */ typsnitt?: TypsnittVal; delar?: Delar }) | (SpecDesign & { type: "fil"; /** Delarna som Craft ändrat (lib/delar): storlek, plats, färg, text och dolda. Saknas = som i designen. */ delar?: Delar });
 };
 
@@ -850,7 +850,8 @@ export async function clubProductDrafts(design: Design, clubIds: string[], skus:
     );
     out.push(...part.flat());
   }
-  return out;
+  // Ett tryck som ändrats del för del prövas på varje klubbs plagg. Hämtas här: filen läser själv den här.
+  return andrade ? (await import("@/lib/delar/stopp")).medDelarnasStopp(out) : out;
 }
 
 /** Läser `spec` från databasen; ger null om den inte är en av våra. */
@@ -1175,7 +1176,8 @@ export async function garmentWordmark(template: string, clubId: string, garment:
   const grund = slotTexts(tpl, variant);
   const rita = (mall: Template, texts: typeof grund) => renderWordmark(mall, { ...wm, colors: look.colors }, { icon: true, ornament: true, variant: look.variant, ...(texts ? { texts } : {}) });
   const mall = medTypsnitt(tpl, typsnitt);
-  const nu = await rita(medDelar(mall, andrat), Object.keys(egna).length ? { ...grund, ...egna } : grund);
+  // Variantens texter går före radens egen: annars blev klubbens båda varianter samma tryck.
+  const nu = await rita(medDelar(mall, andrat), Object.keys(egna).length ? { ...egna, ...grund } : grund);
   const out = andrat && Object.keys(andrat).length ? iMallensRam(nu, await rita(mall, grund), andrat) : nu;
   return { svg: out.svg, png: size ? await wordmarkPng(out, size) : Buffer.alloc(0), look, club: wm, template: tpl.id, mall: tpl, ritad: out };
 }

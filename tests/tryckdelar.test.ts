@@ -12,9 +12,10 @@ import { renderWordmark } from "@/lib/newwave/wordmark/render";
 import { findTemplate, allTemplates } from "@/lib/newwave/wordmark/store";
 import { nwgBaser, nwgNr } from "@/lib/nwg/bas";
 import { nwgUnderlag } from "@/lib/nwg/filer";
-import { clubProductDrafts, type GarmentSpec, garmentArt, jobFiles, pocClub, readSpec } from "@/lib/poc/build";
+import { clubProductDrafts, type GarmentSpec, garmentArt, godkandaUtkast, jobFiles, pocClub, readSpec } from "@/lib/poc/build";
 import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { havStopp } from "@/lib/poc/havStopp";
 import { insertDesign, listClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import { nyVersion } from "@/lib/poc/versioner";
 import { inloggadSom as kaka } from "./konton";
@@ -93,7 +94,7 @@ test("förhandsvisningen: delarna med namn, färger och mått, och det som inte 
   const rad = minst(grund.delar);
   // På bröstmärket är raden en dryg centimeter hög: en tredjedel av den går inte att trycka.
   const liten = await lage({ stor: { [rad.nyckel]: { skala: 0.3 } } }, { [p.sku]: "vanster" });
-  assert.match(liten.problem[0]?.fel ?? "", /cm hög\. Texten ska vara minst/);
+  assert.match(liten.problem[0]?.fel ?? "", / mm hög\. Texten ska vara minst /);
   const dold = await lage({ stor: { [rad.nyckel]: { dold: true } } });
   // En del som krymper blir mindre på plagget, och de andra raderna står kvar i sin storlek – också när den är bredast.
   const hojd = (l: typeof grund, k: string) => l.delar.find((x) => x.nyckel === k)!.hojdCm!;
@@ -144,6 +145,52 @@ test("ändringen följer med i produkten: specifikationen, mockupens adress och 
   assert.equal((await gallande(ny.id)).length, 2);
   const annan = (await nyVersion(d.id, "craft", { source: { type: "ordmall", template: "retro" } }))!;
   assert.equal((await gallande(annan.id)).length, 0);
+});
+
+test("en ändring som inte går att trycka på en mindre yta stoppas där, och bara där, innan något skapas", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A)) || !(await pocClub(B))) return t.skip("New Waves sortiment eller klubbarna finns inte här");
+  const d = await design();
+  const pa = (yta: "rygg" | "vanster", opts: Parameters<typeof clubProductDrafts>[3] = {}) => clubProductDrafts(d, [A, B], [p.sku], { zones: { [p.sku]: yta }, ...opts });
+  const rader = (await delarnasLage(spec((await pa("vanster", { delar: null }))[0])))!.delar;
+  const rad = minst(rader);
+  // Så liten att raden går att trycka på ryggen men inte på bröstet.
+  const paRygg = minst((await delarnasLage(spec((await pa("rygg", { delar: null }))[0])))!.delar);
+  const skala = Math.ceil((0.85 / paRygg.hojdCm!) * 100) / 100;
+  assert.ok(rad.hojdCm! * skala < 0.78, `${rad.hojdCm} på bröstet, ${paRygg.hojdCm} på ryggen`);
+  const delar: Delar = { stor: { [rad.nyckel]: { skala } } };
+  await sparaDelar({ designId: d.id, delar, bolag: "craft", vem: "u-1" });
+  assert.equal(godkandaUtkast(await pa("rygg")).stoppade.length, 0);
+  const brost = await pa("vanster");
+  const { ok, stoppade } = godkandaUtkast(brost);
+  assert.deepEqual([ok.length, stoppade.length], [0, 2]);
+  assert.match(stoppade[0].skal ?? "", / mm hög\. Texten ska vara minst 8 mm\./);
+  assert.ok(brost.every((u) => spec(u).review?.regel && spec(u).review?.tryckdel));
+  // Stoppet är ingen bedömning av en bild: det går inte att häva, det rättas i trycket.
+  const hav = { motivering: "Det ser bra ut", stopp: brost.map((u) => ({ sku: u.sku, farg: spec(u).product.garment, yta: spec(u).review!.yta })) };
+  assert.equal(godkandaUtkast(havStopp(brost, hav, "Elin", new Date().toISOString()).utkast).stoppade.length, 2);
+  // Redigeringen visar trycket ändå, och när det är rättat för en klubb skapas den klubbens plagg.
+  assert.ok((await pa("vanster", { delar })).every((u) => !spec(u).review?.tryckdel));
+  await sparaDelar({ designId: d.id, clubId: B, delar: { stor: { marke: { skala: 0.9 } } }, bolag: "craft", vem: "u-1" });
+  assert.deepEqual(godkandaUtkast(await pa("vanster")).ok.map((u) => u.clubId), [B]);
+});
+
+test("klubbens varianter behåller sina texter när raden har en egen text", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A))) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const d = await design();
+  const variants = { [A]: [{ main: { from: "mall" as const }, sub: { from: "mall" as const } }, { main: { from: "egen" as const, text: "Gnaget" }, sub: { from: "mall" as const } }] };
+  const lagen = async () => Promise.all((await clubProductDrafts(d, [A], [p.sku], { variants })).map(async (u) => ({ variant: u.variant, l: (await delarnasLage(spec(u)))! })));
+  const [mall, gnaget] = await lagen();
+  assert.ok(!mall.variant && gnaget.variant);
+  const rad = gnaget.l.delar.find((x) => x.namn.toUpperCase() === "GNAGET")!;
+  // Raden som varianten har en text för skrivs inte om här, de andra gör det.
+  assert.equal(rad.text, undefined);
+  assert.equal(mall.l.delar.find((x) => x.nyckel === rad.nyckel)!.text, "");
+  await sparaDelar({ designId: d.id, clubId: A, delar: { stor: { [rad.nyckel]: { text: "Friidrott" } } }, bolag: "craft", vem: "u-1" });
+  const [mall2, gnaget2] = await lagen();
+  assert.equal(mall2.l.delar.find((x) => x.nyckel === rad.nyckel)!.namn.toUpperCase(), "FRIIDROTT");
+  assert.equal(gnaget2.l.delar.find((x) => x.nyckel === rad.nyckel)!.namn.toUpperCase(), "GNAGET");
 });
 
 test("New Waves underlag: måttet är det som syns, och ett krympt namn trycks krympt", async (t) => {

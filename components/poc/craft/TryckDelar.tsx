@@ -151,6 +151,8 @@ export function TryckDelar({ design, plagget, klubbar, onStang, onDesign, onSpar
             Bara {lage.klubbnamn}
           </button>
         </div>
+        {/* Ett wordmark har en egen, enklare version för små tryck, och de ändras var för sig. */}
+        {lage.delar.some((d) => d.slag === "motiv") ? null : <p className="m-dam -mt-2" data-del-version>{lage.liten ? "Gäller tryck upp till 10 cm breda. Större tryck ändras för sig." : "Gäller tryck över 10 cm breda. Mindre tryck ändras för sig."}</p>}
         <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_350px] md:gap-7">
           <div className="sticky -top-7 z-10 -mx-1 grid gap-3 bg-[var(--m-surface)] px-1 pb-2 md:top-0 md:pb-0">
             {/* Motivet på plaggets färg. Delarna går att klicka på direkt i bilden. */}
@@ -253,7 +255,7 @@ function Reglagen({ d, v, skriv, onVal }: { d: Delvy; v: Del; skriv: boolean; on
   const motiv = d.slag === "motiv";
   return (
     <div className="grid gap-3.5 px-4 pb-4">
-      {d.slag === "text" && skriv ? <input value={v.text ?? ""} onChange={(e) => onVal({ text: e.target.value })} maxLength={TEXT_MAX} placeholder={d.namn} aria-label="Text" className="m-in" data-del-text /> : null}
+      {d.text !== undefined && skriv ? <input value={v.text ?? ""} onChange={(e) => onVal({ text: e.target.value })} maxLength={TEXT_MAX} placeholder={d.namn} aria-label="Text" className="m-in" data-del-text /> : null}
       {motiv ? null : (
         <>
           <Reglage etikett="Storlek" min={SKALA.min} max={SKALA.max} steg={0.05} varde={v.skala ?? 1} visa={d.hojdCm ? `${tal(d.hojdCm)} cm` : `${Math.round((v.skala ?? 1) * 100)} %`} onVal={(skala) => onVal({ skala })} />

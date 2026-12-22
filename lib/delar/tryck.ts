@@ -3,7 +3,7 @@ import { zonesFor } from "@/lib/newwave/marking";
 import { type Lagerplats, paletteFor, saknadeTecken, textFill } from "@/lib/newwave/wordmark/render";
 import type { ColorSlot, Layer, ShapeKind } from "@/lib/newwave/wordmark/schema";
 import { SMALL_PRINT_CM } from "@/lib/newwave/wordmark/spec";
-import { designArt, designById, filensDelar, garmentWordmark, type GarmentSpec, tryckCm } from "@/lib/poc/build";
+import { designArt, designById, filensDelar, garmentWordmark, type GarmentSpec, slotTexts, tryckCm } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import { medTypsnitt } from "@/lib/register/typsnitt";
 import { type Del, type Delar, type Delfarg, DELFARGER, delnycklar, medDelar, type Uppsattning } from "./regler";
@@ -31,7 +31,7 @@ export type Delvy = {
   hex?: string;
   farger?: { id: Delfarg; hex: string }[];
   hojdCm?: number;
-  /** Raden går att skriva om. */
+  /** Radens egen text, tom när den är klubbens. Saknas när variantens text står på raden. */
   text?: string;
 };
 export type Delproblem = { nyckel: string; fel: string };
@@ -54,7 +54,8 @@ const FORMER: Record<ShapeKind, string> = { checker: "Rutorna", stripes: "Rände
 const YTOR = new Set<ShapeKind>(["banner", "disc", "shield", "plate", "diamond", "pennant"]);
 
 const ett = (n: number) => Math.round(n * 10) / 10;
-const cmText = (n: number) => ett(n).toLocaleString("sv-SE");
+/** I millimeter: "0,8 cm hög, ska vara minst 0,8 cm" säger inget. */
+const mmText = (cm: number) => ett(cm * 10).toLocaleString("sv-SE");
 
 /** Tryckets största mått på ytan, och bredden motivet får med sina proportioner. */
 function tryckmatt(spec: GarmentSpec, kvot: number) {
@@ -110,6 +111,8 @@ async function wordmarketsDelar(spec: GarmentSpec, design: Extract<GarmentSpec["
   const mall = medTypsnitt(nu.mall, design.typsnitt);
   const nycklar = delnycklar(mall.layers);
   const palett = paletteFor(nu.look.colors, nu.look.variant);
+  // Raden som klubbens variant har en text för (steget Texter) skrivs inte om här.
+  const variantens = slotTexts(mall, design.variant) ?? {};
   // Lagren i den ändrade ritningen saknar de dolda: numren räknas om till mallens.
   const synliga = nycklar.flatMap((k, i) => (u[k]?.dold ? [] : [i]));
   const andrad = medDelar(mall, u).layers;
@@ -160,16 +163,16 @@ async function wordmarketsDelar(spec: GarmentSpec, design: Extract<GarmentSpec["
       // Bara färger som syns går att välja. Konturen byter plats med färgen den får, så där går alla.
       ...(farg ? { hex: farg, farger: fargval(l)?.filter((f) => kontur || f.hex === farg || kontrast(f.hex, mot) >= grans) } : {}),
       ...(hojd ? { hojdCm: ett(hojd) } : {}),
-      ...(l.kind === "text" ? { text: d.text ?? "" } : {}),
+      ...(l.kind === "text" && !variantens[l.slot] ? { text: d.text ?? "" } : {}),
     });
-    if (d.text && !d.dold && l.kind === "text") {
+    if (d.text && !d.dold && l.kind === "text" && !variantens[l.slot]) {
       const saknas = await saknadeTecken(l.font, l.case === "upper" ? d.text.toLocaleUpperCase("sv-SE") : d.text);
       if (saknas.length) problem.push({ nyckel, fel: `Typsnittet saknar ${saknas.join(" ")}.` });
     }
     if (!p || !ny) continue;
     if (hojd && f.versal) {
       const innan = (f.versal / grund.ritad.width) * mattForut.bredd;
-      if (hojd < MINSTA_TEXT_CM - 0.005 && hojd < innan - 0.02) problem.push({ nyckel, fel: `”${namn}” blir ${cmText(hojd)} cm hög. Texten ska vara minst ${cmText(Math.min(MINSTA_TEXT_CM, innan))} cm.` });
+      if (hojd < MINSTA_TEXT_CM - 0.005 && hojd < innan - 0.02) problem.push({ nyckel, fel: `”${namn}” blir ${mmText(hojd)} mm hög. Texten ska vara minst ${mmText(Math.min(MINSTA_TEXT_CM, innan))} mm.` });
     }
     if ((d.farg || d.x || d.y) && farg && kontrast(farg, mot) < grans) problem.push({ nyckel, fel: `${l.kind === "text" ? `”${namn}”` : namn} syns för dåligt. Välj en annan färg.` });
   }

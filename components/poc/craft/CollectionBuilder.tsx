@@ -63,7 +63,7 @@ export type PrintZoneOption = {
   foto?: { url: string; vy: "fram" | "bak" | "vanster" | "hoger"; x: number; y: number; w: number; h: number };
 };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** Det ändrade trycket går inte att tillverka på plagget: det rättas i Ändra trycket. */ tryckdel?: boolean };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -211,6 +211,7 @@ function reviewText(r: Review, color?: string): string {
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
+  if (r.tryckdel) return `${r.skal ?? "Trycket går inte att tillverka."} Produkten skapas inte.`;
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
 }
 
@@ -805,7 +806,7 @@ export function CollectionBuilder({
         }
         job = { ...job, groups: job.groups.map((x, i) => (i === g ? group : x)) };
       }
-      if (!job.published) throw new Error(job.stopped ? "Inget skapades: bildgranskaren stoppade tryckets yta på alla produkter. Välj en annan färg eller yta i steg 2." : "Inget skapades.");
+      if (!job.published) throw new Error(job.stopped ? "Inget skapades: alla produkter stoppades. Se varför i förhandsvisningen." : "Inget skapades.");
       // Steg 6: det som skapats, klubb för klubb – fotografier, produkterna i 3D, story, affisch och texter.
       const ids = job.groups.flatMap((x) => (x.designId ? [x.designId] : []));
       setRun(null);
@@ -918,7 +919,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1796,7 +1797,7 @@ export function CollectionBuilder({
                 )}
                 {view.review ? (
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
-                    <span className="font-bold text-[var(--m-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
+                    <span className="font-bold text-[var(--m-ink)]">{view.review.tryckdel ? "Trycket:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
                 ) : null}
                 {view.kind === "plagg" && far.redigera && chosenBy.has(assigned[view.clubId]) ? (
