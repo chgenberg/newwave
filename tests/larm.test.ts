@@ -35,7 +35,9 @@ test("samma larm räknas upp, stängs när felet gått över och kvitteras bara 
   const { DELETE } = await import("@/app/api/v1/craft/larm/[id]/route");
   const kvittera = async (kaka: string) => (await DELETE(new Request(`http://localhost/api/v1/craft/larm/${larm[0].id}`, { method: "DELETE", headers: { cookie: kaka } }), { params: Promise.resolve({ id: larm[0].id }) })).status;
   assert.equal(await kvittera(""), 401);
-  assert.equal(await kvittera(await inloggadSom("klubb")), 401);
+  // Inloggad men utan rätten: 403, som i övriga API:er.
+  assert.equal(await kvittera(await inloggadSom("klubb")), 403);
+  assert.equal(await kvittera(await inloggadSom("lasare")), 403);
   assert.equal(await kvittera(await inloggadSom("admin", "merch-mechanics")), 404);
   assert.equal(await kvittera(await inloggadSom("designer")), 200);
   assert.equal((await oppnaLarm("craft")).antal, 0);
@@ -68,7 +70,7 @@ test("en produktionsfil som inte går att bygga ger ett larm, och filerna går a
   const { POST } = await import("@/app/api/v1/orders/[id]/filer/route");
   const igen = async (kaka: string) => POST(new Request(`http://localhost/api/v1/orders/${order.id}/filer`, { method: "POST", headers: { cookie: kaka } }), { params: Promise.resolve({ id: order.id }) });
   assert.equal((await igen("")).status, 401);
-  assert.equal((await igen(await inloggadSom("saljare"))).status, 401);
+  assert.equal((await igen(await inloggadSom("saljare"))).status, 403);
   assert.equal((await igen(await inloggadSom("admin", "merch-mechanics"))).status, 404);
   const kaka = await inloggadSom("admin");
   assert.equal(((await (await igen(kaka)).json()) as { trasiga: unknown[] }).trasiga.length, 1);

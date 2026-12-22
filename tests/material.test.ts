@@ -68,6 +68,7 @@ test("delningslänken: rätt utkast, gäller i 30 dagar, går inte att ändra", 
   const [kropp, sig] = token.split(".");
   const annan = Buffer.from(JSON.stringify({ d: { m: "cd-43" }, u: nu + 1e9 })).toString("base64url");
   assert.equal(lasDelning(`${annan}.${sig}`, nu), null);
-  assert.equal(lasDelning(`${kropp}.x${sig.slice(1)}`, nu), null);
+  // Ett annat första tecken än det som står där: signaturen börjar ibland på x.
+  assert.equal(lasDelning(`${kropp}.${sig[0] === "x" ? "y" : "x"}${sig.slice(1)}`, nu), null);
   assert.equal(lasDelning("skräp", nu), null);
 });
