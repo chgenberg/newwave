@@ -155,8 +155,10 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
               </select>
             </div>
           ) : (
-            <div className="m-falt min-w-0">
-              <span className="m-falt-namn">Fil</span>
+            <div className="grid min-w-0 content-start gap-1.5">
+              <div className="m-falt">
+                <span className="m-falt-namn">Fil</span>
+              </div>
               <label className="m-knapp-tyst min-w-0 cursor-pointer justify-self-start">
                 <span className="truncate">{fil ? fil.name : "Välj ny fil"}</span>
                 <input type="file" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => setFil(e.target.files?.[0] ?? null)} data-ver-fil />
@@ -175,7 +177,7 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
         <>
           {bytTill ? null : (
             <label className="flex items-center justify-between gap-3">
-              <span className="text-[14px] font-semibold">Ersätt i shopparna</span>
+              <span className="text-[14px] font-semibold">Lägg ut i shopparna</span>
               <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
             </label>
           )}

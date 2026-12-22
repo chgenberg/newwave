@@ -37,6 +37,18 @@ En kundprislista gäller ett företag eller en klubb. En klubbs lista används a
 per produkt över alla storlekar, och en order under det går inte att bekräfta. Priserna sparas i ordern när den
 bekräftas och ändras inte av att listan ändras. Moms och villkor visas i sammanställningen före bekräftelsen.
 
+## Namn och nummer
+
+- Tillvalet slås på under designens Fler val: per plagg, för alla klubbar eller en, med namn, nummer eller båda. Plats,
+  typsnitt, storlek och färg väljs där. Det är av tills någon slår på det.
+- I beställningen skrivs lagets lista in rad för rad, klistras in eller laddas upp som Excel eller CSV: storlek, namn,
+  nummer och antal. Kolumnerna får ligga i vilken ordning som helst.
+- Servern kontrollerar varje rad: längden, att typsnittet har tecknen, att storleken finns och att trycket ryms. Det
+  finns ingen kontroll av olämpliga ord.
+- Personalen hämtar tryckfilerna på orderns sida: en PDF per person och ett blad med vem som får vad
+  (`GET /api/v1/b2b/ordrar/{id}/tryckfiler`).
+- Trycket sparas med raden som det var när ordern lades. Ändras tillvalet senare ändras inte ordern.
+
 ## Lager
 
 - Saldot kommer från New Wave per artikel, färg och storlek (`POST /api/v1/hub/webhook`, eller hämtat av oss). En

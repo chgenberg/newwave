@@ -616,6 +616,12 @@ components:
             id: { type: string }
             name: { type: string }
             variant: { type: string, description: Variantens texter, t.ex. smeknamn eller ort. }
+        personalization:
+          type: object
+          description: Namnet och numret på raden, när kunden har angett det. Tryckfilen med dem finns i `files`.
+          properties:
+            name: { type: string }
+            number: { type: string }
         files:
           type: array
           description: Produktionsfilerna som tidsbegränsade länkar.
