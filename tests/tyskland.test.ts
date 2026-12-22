@@ -77,6 +77,11 @@ test("en tysk klubb får texter, nyhetsbrev och mejl på tyska, med pris i euro"
   assert.match(brev, /<html lang="de">/);
   assert.match(brev, /Vereinskollektion – neu im Vereinsshop/);
   assert.match(brev, />24,90 €</);
+  // Knappen har klubbens ljusa färg – men aldrig vitt på det vita brevet.
+  assert.match(brev, /background:#F2C230;color:#111111;[^"]*">Zum Vereinsshop</);
+  const vit = await laggTillKlubb({ namn: "Blau-Weiß Beispiel", land: "DE", farger: ["#1B4F9C", "#FFFFFF"] }, "elin");
+  await godkannKlubb(vit.id, "elin");
+  assert.match(await draftNewsletter({ ...d, clubId: vit.id }), /background:#1B4F9C;color:#FFFFFF;[^"]*">Zum Vereinsshop</);
   assert.match(brev, />SV Beispielstadt Strickschal</);
   assert.doesNotMatch(utanAdresser(brev), SVENSKA);
 
@@ -124,6 +129,10 @@ test("mejlets svenska ram är ordagrant som förut", () => {
   const t = MEJLTEXTER.sv;
   assert.equal(t.bilagorna({ ai: true, tre: true, film: true }), "De AI-genererade bilderna, filmen, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna – också i 3D. Filmen är stående och tio sekunder lång, gjord för Instagram Stories, Reels och TikTok.");
   assert.equal(t.bilagorna({ ai: true, tre: false, film: false }), "De AI-genererade bilderna, storyn (1080 × 1920) och affischen (A4, att skriva ut) ligger som bilagor, tillsammans med bilderna på produkterna.");
+  const de = MEJLTEXTER.de;
+  assert.match(de.bilagorna({ ai: false, tre: false, film: true }), /^Den Film, die Story \(1080 × 1920\) und das Plakat .* finden Sie im Anhang/);
+  assert.match(de.bilagorna({ ai: true, tre: false, film: true }), /^Die KI-generierten Bilder, den Film, die Story /);
+  assert.match(de.bilagorna({ ai: false, tre: false, film: false }), /^Die Story /);
   assert.equal(t.material({ ai: true, tre: false, film: false }, "jul"), "Vi har gjort färdigt material som ni gärna får använda nu inför jul: AI-genererade bilder (märkta som AI), bilder på produkterna, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.");
   assert.equal(MEJLTEXTER.de.aiMarkning("AI-genererad bild"), "KI-generiertes Bild");
 });

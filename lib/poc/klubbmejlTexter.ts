@@ -76,7 +76,7 @@ export const MEJLTEXTER: Record<Sprak, MejlTexter> = {
     erShop: "Ihr Vereinsshop:",
     flerIShoppen: (n) => (n === 1 ? "Und ein weiteres Produkt im Vereinsshop." : `Und ${n} weitere Produkte im Vereinsshop.`),
     bilagorna: (m) =>
-      `${uppraknat([...(m.ai ? ["Die KI-generierten Bilder"] : []), ...(m.film ? [m.ai ? "der Film" : "Der Film"] : []), `${m.ai || m.film ? "die" : "Die"} Story (1080 × 1920)`, "das Plakat (A4, zum Ausdrucken)"], "und")} finden Sie im Anhang, zusammen mit den Produktbildern${m.tre ? " – auch in 3D" : ""}.${m.film ? " Der Film ist im Hochformat und zehn Sekunden lang, gemacht für Instagram Stories, Reels und TikTok." : ""}`,
+      `${uppraknat([...(m.ai ? ["Die KI-generierten Bilder"] : []), ...(m.film ? [m.ai ? "den Film" : "Den Film"] : []), `${m.ai || m.film ? "die" : "Die"} Story (1080 × 1920)`, "das Plakat (A4, zum Ausdrucken)"], "und")} finden Sie im Anhang, zusammen mit den Produktbildern${m.tre ? " – auch in 3D" : ""}.${m.film ? " Der Film ist im Hochformat und zehn Sekunden lang, gemacht für Instagram Stories, Reels und TikTok." : ""}`,
     material: (m) =>
       `Wir haben fertiges Material vorbereitet, das Sie gerne nutzen können: ${m.ai ? "KI-generierte Bilder (als KI gekennzeichnet), " : ""}${m.film ? "einen Film für Stories und TikTok, " : ""}Produktbilder${m.tre ? " (auch in 3D)" : ""}, Texte für Instagram und Facebook, eine Story und ein Plakat mit QR-Code zum Vereinsshop.`,
     slut: /^(Melden Sie sich|Viele Grüße|Mit freundlichen|Freundliche Grüße)/i,

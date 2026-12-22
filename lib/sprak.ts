@@ -77,7 +77,7 @@ export const TEXTER: Record<Sprak, Texter> = {
     produkter: (n) => `${n} ${n === 1 ? "Produkt" : "Produkte"}`,
     kr: (pris) => `${new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(pris)} €`,
     nyhetsbrevKnapp: "Zum Vereinsshop",
-    nyhetsbrevFot: (lista) => `Sie erhalten diese E-Mail, weil Sie im Verteiler von ${lista} stehen.`,
+    nyhetsbrevFot: (lista) => `Du erhältst diese E-Mail, weil du im Verteiler von ${lista} stehst.`,
     avregistrera: "Abmelden",
     nyhetsbrevRad: (klubb) => `Auf Bestellung gedruckt – jeder Kauf unterstützt ${klubb}.`,
     nyhetsbrevNytt: () => "neu im Vereinsshop",

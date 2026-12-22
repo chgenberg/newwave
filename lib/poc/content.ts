@@ -1468,10 +1468,12 @@ export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: Fetc
 export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   const club = await pocClub(draft.clubId);
   const look = lookOf(club?.colors ?? ["#111111", "#FFFFFF"]);
+  // Brevet är vitt: en vit eller nästan vit klubbfärg syns inte i knappen, då tas den mörka.
+  const knapp = lum(look.accent) > 230 ? { accent: look.stage, onAccent: look.onStage } : { accent: look.accent, onAccent: look.onAccent };
   return newsletterHtml({
     origin: new URL(draft.shopUrl).origin,
     club: { name: draft.clubName, logo: club?.logo ?? "", website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
-    colors: { primary: look.stage, accent: look.accent, onAccent: look.onAccent },
+    colors: { primary: look.stage, ...knapp },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,
     // Säsongernas ord är svenska: på tyska bär kollektionens namn rubriken.

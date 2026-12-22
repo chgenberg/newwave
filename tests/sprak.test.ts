@@ -64,7 +64,7 @@ test("nyhetsbrevet: tyska knappen och foten, svenska oförändrad", () => {
   const de = newsletterHtml({ ...lankad, body: "Hallo https://x.se/shop", products: [{ ...bas.products[0], priceSek: 24.9 }, { name: "Hoodie", priceSek: 0, mockupUrl: "/b.png" }], sprak: "de" });
   assert.match(de, /<html lang="de">/);
   assert.match(de, />Zum Vereinsshop</);
-  assert.match(de, /im Verteiler von AIK stehen/);
+  assert.match(de, /weil du im Verteiler von AIK stehst/);
   assert.match(de, />Abmelden</);
   assert.match(de, />24,90 €</);
   assert.match(de, /S – neu im Vereinsshop</);
