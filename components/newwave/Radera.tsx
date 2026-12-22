@@ -5,6 +5,32 @@ import type { Omfang, Plan } from "@/lib/radering";
 
 const n = (v: number, en: string, flera: string) => `${v.toLocaleString("sv-SE")} ${v === 1 ? en : flera}`;
 
+/** Vad som tas bort och vad som står kvar, i ord. Samma text i torrkörningen och efteråt. */
+function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] } {
+  const a = plan.allt;
+  const tas = [
+    plan.design ? "designen" : null,
+    a?.designer ? n(a.designer, "design", "designer") : null,
+    // För en design och en klubb står produkterna, utkasten och bilderna alltid med, också när de är noll.
+    (!a && omfang.typ !== "material") || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
+    !a || plan.utkast ? n(plan.utkast, "materialutkast", "materialutkast") : null,
+    !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
+    a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
+    a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
+    a?.forslag ? n(a.forslag, "förslag", "förslag") : null,
+    a?.planer ? n(a.planer, "säsongsplan", "säsongsplaner") : null,
+    a?.exporter ? n(a.exporter, "export", "exporter") : null,
+    a?.filer ? n(a.filer, "fil", "filer") : null,
+  ];
+  const kvar = [
+    plan.kvar.iOrder ? n(plan.kvar.iOrder, "produkt i en order", "produkter i ordrar") : null,
+    plan.kvar.hosNewWave ? n(plan.kvar.hosNewWave, "produkt hos New Wave", "produkter hos New Wave") : null,
+    a?.kvar.designer ? n(a.kvar.designer, "design som de är gjorda med", "designer som de är gjorda med") : null,
+    a?.kvar.wordmarks ? n(a.kvar.wordmarks, "wordmark som används", "wordmarks som används") : null,
+  ];
+  return { tas: tas.filter((x) => x !== null), kvar: kvar.filter((x) => x !== null) };
+}
+
 /**
  * Radering med torrkörning (leverantörssvaret 5.3.8): knappen frågar först vad som skulle tas bort, visar det, och
  * raderar först på det andra klicket.
@@ -25,7 +51,8 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
       if (torr) setPlan(j.plan);
       else {
         setPlan(null);
-        setKlar("Raderat.");
+        const { tas, kvar } = redovisa(j.plan, omfang);
+        setKlar(`Raderat: ${tas.join(", ")}.${kvar.length ? ` Står kvar: ${kvar.join(", ")}.` : ""}`);
         onKlar?.(j.plan);
       }
     } catch (e) {
@@ -34,32 +61,8 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
       setBusy(false);
     }
   };
-  const a = plan?.allt;
-  const tas = plan
-    ? [
-        plan.design ? "designen" : null,
-        a?.designer ? n(a.designer, "design", "designer") : null,
-        // För en design och en klubb står produkterna, utkasten och bilderna alltid med, också när de är noll.
-        (!a && omfang.typ !== "material") || plan.produkter ? n(plan.produkter, "produkt", "produkter") : null,
-        !a || plan.utkast ? n(plan.utkast, "materialutkast", "materialutkast") : null,
-        !a || plan.bilder ? n(plan.bilder, "AI-bild", "AI-bilder") : null,
-        a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
-        a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
-        a?.forslag ? n(a.forslag, "förslag", "förslag") : null,
-        a?.planer ? n(a.planer, "säsongsplan", "säsongsplaner") : null,
-        a?.exporter ? n(a.exporter, "export", "exporter") : null,
-        a?.filer ? n(a.filer, "fil", "filer") : null,
-      ].filter(Boolean)
-    : [];
-  const kvar = plan
-    ? [
-        plan.kvar.iOrder ? n(plan.kvar.iOrder, "produkt i en order", "produkter i ordrar") : null,
-        plan.kvar.hosNewWave ? n(plan.kvar.hosNewWave, "produkt hos New Wave", "produkter hos New Wave") : null,
-        a?.kvar.designer ? n(a.kvar.designer, "design som de är gjorda med", "designer som de är gjorda med") : null,
-        a?.kvar.wordmarks ? n(a.kvar.wordmarks, "wordmark som används", "wordmarks som används") : null,
-      ].filter(Boolean)
-    : [];
-  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.design && !(a && tas.length);
+  const { tas, kvar } = plan ? redovisa(plan, omfang) : { tas: [], kvar: [] };
+  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.design && !(plan.allt && tas.length);
   return (
     <div className="grid gap-3" data-radera={omfang.typ}>
       {!plan ? (
