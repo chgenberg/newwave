@@ -41,7 +41,7 @@ const JA = { userId: "elin", ratt: true };
 const SVENSKA = /\b(och|eller|ligger|bilagor|bilderna|Färdigt|Kopiera|klubbkollektion(en)?|Klubbshoppen|klubbshop(pen)?|[Hh]alsduk|Till|Vill ni|Trycks|varje|köp|butik|kr|SEK|plagget|Hälsningar|Hej)\b/;
 const utanAdresser = (s: string) => s.replace(/https?:\/\/\S+|\/intersport\/\S+|src="[^"]*"|href="[^"]*"/g, "");
 
-async function klubbMedProdukter(land: string, namn: string) {
+async function klubbMedProdukter(land: "SE" | "DE", namn: string) {
   const k = await laggTillKlubb({ namn, land, farger: ["#1B4F9C", "#F2C230"], sport: land === "DE" ? "Fußball" : "Fotboll" }, "elin", "manuell", undefined, "craft");
   assert.equal("fel" in (await laggMarke(k.id, SKOLD, "image/svg+xml", JA)), false);
   assert.equal(await godkannKlubb(k.id, "elin"), true);

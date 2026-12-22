@@ -97,7 +97,7 @@ export function Uppgifter({ k }: { k?: RegKlubb }) {
       <Fargfalt varde={k?.farger} />
       <div className="grid grid-cols-2 gap-4">
         <Falt namn="typsnitt_rubrik" etikett="Typsnitt, namnet" varde={k?.typsnitt?.heading} />
-        <Falt namn="typsnitt_brod" etikett="Typsnitt, små rader" varde={k?.typsnitt?.body} />
+        <Falt namn="typsnitt_brod" etikett="Typsnitt, övrigt" varde={k?.typsnitt?.body} />
       </div>
       <Falt namn="webb" etikett="Webbplats" varde={k?.webb} typ="url" />
     </>

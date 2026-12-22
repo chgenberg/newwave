@@ -75,6 +75,7 @@ export async function granskning(id: string, far: Granskning["far"]): Promise<Gr
     klubb,
     marke: m ? { hash: m.hash, vektor: m.vektor, metod: m.metod, avvikelse: m.avvikelse, farger: m.farger, ...(m.problem ? { problem: m.problem } : {}), godkant: Boolean(m.godkantAt) && klubb.status === "godkand" } : null,
     registrets: klubb.source === "register" ? await registrets(id) : null,
+    vektor: !m && klubb.source === "register" && (await clubVector(id))?.k === "godkand" ? `/api/v1/newwave/registry/${id}/vektor.png` : null,
     andringar: await andringar(id),
     far,
   };

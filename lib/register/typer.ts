@@ -53,6 +53,8 @@ export type Granskning = {
   marke: GranskaMarke | null;
   /** Registrets eget märke går att rita om till vektor: adressen, och varför det inte är godkänt. */
   registrets: { bild: string; skal: string } | null;
+  /** Registrets godkända vektor, när klubben redan har ett märke som går att trycka och inget eget är uppladdat. */
+  vektor: string | null;
   andringar: Skillnad[];
   far: { andra: boolean; godkanna: boolean };
 };

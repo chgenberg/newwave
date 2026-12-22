@@ -109,18 +109,20 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
       }
       setAvvisa(false);
       onAndrad?.();
-      if (val === "godkann") onGodkand?.(Boolean(g?.marke?.vektor));
+      if (val === "godkann") onGodkand?.(Boolean(g?.marke?.vektor || g?.vektor));
     });
 
   if (!g) return fel ? <p className="m-fel" role="alert">{fel}</p> : <div className="m-vanta h-24 rounded-[var(--m-r-sm)] bg-[var(--m-falt)]" aria-label="Läser klubben" />;
-  const { klubb, marke, registrets, andringar, far } = g;
-  const laddar = far.andra && (byt || !marke?.vektor);
+  const { klubb, marke, registrets, vektor, andringar, far } = g;
+  // Ett märke som går att trycka: det uppladdade eller registrets godkända.
+  const klart = Boolean(marke?.vektor || vektor);
+  const laddar = far.andra && (byt || !klart);
   const granskas = klubb.status !== "godkand";
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        {/* Den som inte får godkänna ser att klubben väntar på någon annan. */}
-        {granskas && klubb.status !== "avvisad" && !far.godkanna ? <span className="m-marke m-gul">Väntar på granskning</span> : <Lage status={klubb.status} />}
+        {/* Den som inte får godkänna ser att klubben väntar på någon annan – och på märket, när det fattas. */}
+        {granskas && klubb.status !== "avvisad" && !far.godkanna ? <span className="m-marke m-gul">{klart ? "Väntar på granskning" : "Saknar märke"}</span> : <Lage status={klubb.status} />}
         {marke?.vektor && marke.metod === "omritad" && marke.avvikelse !== null ? (
           <span className={`m-marke ${marke.avvikelse > 0.06 ? "m-orange" : "m-gra"}`} data-avvikelse={marke.avvikelse}>
             Omritad · {Math.round(marke.avvikelse * 100)} % skiljer
@@ -142,6 +144,11 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
               <Bild src={market(id, marke.hash)} text="På mörkt" mork />
             </>
           ) : null}
+        </div>
+      ) : vektor ? (
+        <div className="grid grid-cols-3 gap-3">
+          <Bild src={vektor} text="I tryck" />
+          <Bild src={vektor} text="På mörkt" mork />
         </div>
       ) : null}
       {marke?.problem ? <p className="m-fel">{marke.problem}</p> : null}
@@ -197,7 +204,7 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
           </div>
         </div>
       ) : null}
-      {!far.andra && !marke ? <p className="m-dam">En designer eller administratör laddar upp märket.</p> : null}
+      {!far.andra && !marke && !vektor ? <p className="m-dam">En designer eller administratör laddar upp märket.</p> : null}
 
       {fel ? (
         <p className="m-fel" role="alert">
@@ -207,8 +214,8 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
 
       <div className="flex flex-wrap items-center gap-2">
         {granskas && far.godkanna ? (
-          <button type="button" disabled={Boolean(busy)} onClick={() => granska("godkann")} className={marke?.vektor ? "m-knapp" : "m-knapp-tyst"} data-godkann>
-            {busy === "godkann" ? "Godkänner…" : marke?.vektor ? "Godkänn" : "Godkänn uppgifterna"}
+          <button type="button" disabled={Boolean(busy)} onClick={() => granska("godkann")} className={klart ? "m-knapp" : "m-knapp-tyst"} data-godkann>
+            {busy === "godkann" ? "Godkänner…" : klart ? "Godkänn" : "Godkänn uppgifterna"}
           </button>
         ) : null}
         {klubb.status === "andrad" && far.godkanna ? (
@@ -216,7 +223,7 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
             Ångra ändringen
           </button>
         ) : null}
-        {marke?.vektor && far.andra && !byt ? (
+        {klart && far.andra && !byt ? (
           <button type="button" onClick={() => setByt(true)} className="m-knapp-tyst">
             Byt märke
           </button>
