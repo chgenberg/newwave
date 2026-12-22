@@ -60,7 +60,8 @@ bolaget den skapades i. Beskrivningen (OpenAPI) ligger öppet på `/api/v1/forsa
 ## Datakvaliteten
 
 Under Inläst data står när något senast lästes in, antalet rader och hur stor andel som är ihopparad med både klubb och
-artikel. Andelen och dagen står också vid källan på Översikt. Finns rader utan klubb står det under Väntar på er.
+artikel. Avbrutna och borttagna rader är inte med. Andelen och dagen står också vid källan på Översikt. Finns rader utan
+klubb står det under Väntar på er.
 
 ## Vem som ser vad
 
