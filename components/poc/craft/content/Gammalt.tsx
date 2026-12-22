@@ -28,7 +28,7 @@ export function Gammalt({ designId, ids, skal, antal, texter, aiBilder }: { desi
     }
   };
   return (
-    <div className="grid gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]" data-gammalt>
+    <div className={antal ? "m-kort grid gap-3 px-6 py-5" : "grid gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-falt)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]"} data-gammalt>
       <p className="flex flex-wrap items-center gap-2 text-[14px]">
         <span className="m-marke m-orange">{antal ? `${antal} gamla` : "Gammalt"}</span>
         {skal?.join(" · ")}
