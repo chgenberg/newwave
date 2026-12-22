@@ -47,4 +47,36 @@ CREATE TABLE IF NOT EXISTS image_results (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (run_id, club_id)
 );
+
+-- Rätten till fotot (krav 16.3): vem som tog det, varifrån det kommer och hur länge det får användas. Tomt för de
+-- mallar som redan finns och för New Waves egna foton: inget är okänt eller utgånget förrän någon skriver in det.
+ALTER TABLE image_templates ADD COLUMN IF NOT EXISTS fotograf text;
+ALTER TABLE image_templates ADD COLUMN IF NOT EXISTS ratt_kalla text;
+ALTER TABLE image_templates ADD COLUMN IF NOT EXISTS ratt_till date;
+ALTER TABLE image_templates ADD COLUMN IF NOT EXISTS ratt_at timestamptz;
+-- En gruppbild (krav 16.6) byggs av andra mallars frilagda produkter: uppställningen den gjordes med.
+ALTER TABLE image_templates ADD COLUMN IF NOT EXISTS grupp jsonb;
+
+-- Det som täcker varje produkt i en gruppbild: en gråskalebild i fotots format, vit där produkten inte syns.
+CREATE TABLE IF NOT EXISTS image_template_layers (
+  template_id text NOT NULL REFERENCES image_templates(id) ON DELETE CASCADE,
+  nr int NOT NULL,
+  tack bytea NOT NULL,
+  PRIMARY KEY (template_id, nr)
+);
+
+-- Uppladdad grafik till motiven, med när rätten att använda den bekräftades.
+CREATE TABLE IF NOT EXISTS image_graphics (
+  id text PRIMARY KEY,
+  company_id text NOT NULL REFERENCES companies(id),
+  namn text NOT NULL,
+  data bytea NOT NULL,
+  hash text NOT NULL,
+  bredd int NOT NULL DEFAULT 0,
+  hojd int NOT NULL DEFAULT 0,
+  ratt text NOT NULL,
+  skapad_av text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS image_graphics_hash ON image_graphics (company_id, hash);
 `;

@@ -120,6 +120,12 @@ export async function nwgFoto(nr: string, fargkod: string, vinkel: Vinkel): Prom
   return readFile(f.fil);
 }
 
+/** Produktfotot om det redan ligger på volymen. Hämtar aldrig något. */
+export const lokaltNwgFoto = async (nr: string, fargkod: string, vinkel: Vinkel): Promise<Buffer | null> => {
+  const f = fotoAv(nr, fargkod, vinkel);
+  return f ? readFile(f.fil).catch(() => null) : null;
+};
+
 const avrunda = (v: number) => Math.round(v * 100_000) / 100_000;
 
 /** En ruta i fotot (i andelar av fotot) uttryckt i andelar av den kvadratiska bilden, där fotot ligger mitt på vit botten. */

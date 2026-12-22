@@ -87,6 +87,7 @@ async function arbetet(bolag: string, designId: string | null): Promise<string[]
     ...(designId ? [] : ["register", "wordmarks", ...((await egnaFor(bolag)).length ? ["egna"] : [])]),
     ...(designId ? [] : (await halsdukar(bolag)).map((h) => `halsduk:${h.id}`)),
     ...designer.map((d) => `design:${d.id}`),
+    ...(!designId && (await query("SELECT 1 FROM image_graphics WHERE company_id = $1 LIMIT 1", [bolag])).length ? ["grafik"] : []),
     ...mallar.map((m) => `mall:${m.id}`),
     ...korningar.map((k) => `korning:${k.id}`),
     ...[...new Set(produkter.map((p) => p.club_id))].map((k) => `marke:${k}`),
@@ -317,6 +318,7 @@ async function enhetensFiler(enhet: string, bolag: string, designId: string | nu
   if (slag === "egna") return egnaExport(bolag);
   if (slag === "halsduk") return halsduksfiler(id, bolag, felet);
   if (slag === "design") return designfiler(id, bolag);
+  if (slag === "grafik") return mallarnasGrafik(bolag);
   if (slag === "mall") return mallfiler(id, bolag);
   if (slag === "korning") return korningsfiler(id, bolag);
   if (slag === "marke") return markesfiler(id);
@@ -448,11 +450,17 @@ async function designfiler(id: string, bolag: string): Promise<Fil[]> {
 
 const FOTO: Record<string, string> = { "image/png": "png", "image/webp": "webp" };
 
+/** Den uppladdade grafiken till motiven. */
+async function mallarnasGrafik(bolag: string): Promise<Fil[]> {
+  const grafik = await query<{ id: string; namn: string; data: Buffer }>("SELECT id, namn, data FROM image_graphics WHERE company_id = $1 ORDER BY created_at, id", [bolag]);
+  return grafik.map((g) => ({ namn: `bildmallar/grafik/${slug(g.namn)}-${g.id.slice(-6)}.png`, data: g.data }));
+}
+
 async function mallfiler(id: string, bolag: string): Promise<Fil[]> {
-  const [m] = await query<{ namn: string; typ: string; foto: Buffer; foto_typ: string; bredd: number; hojd: number; ytor: unknown; status: string }>("SELECT namn, typ, foto, foto_typ, bredd, hojd, ytor, status FROM image_templates WHERE id = $1 AND company_id = $2", [id, bolag]);
+  const [m] = await query<{ namn: string; typ: string; foto: Buffer; foto_typ: string; bredd: number; hojd: number; ytor: unknown; status: string; fotograf: string | null; kalla: string | null; till: string | null; grupp: unknown }>("SELECT namn, typ, foto, foto_typ, bredd, hojd, ytor, status, fotograf, ratt_kalla AS kalla, ratt_till::text AS till, grupp FROM image_templates WHERE id = $1 AND company_id = $2", [id, bolag]);
   if (!m) return [];
   const mapp = `bildmallar/${slug(m.namn)}-${id.slice(-6)}`;
-  return [json(`${mapp}/mall.json`, { namn: m.namn, typ: m.typ, bredd: m.bredd, hojd: m.hojd, ytor: m.ytor, status: m.status }), { namn: `${mapp}/foto.${FOTO[m.foto_typ] ?? "jpg"}`, data: m.foto }];
+  return [json(`${mapp}/mall.json`, { namn: m.namn, typ: m.typ, bredd: m.bredd, hojd: m.hojd, ytor: m.ytor, status: m.status, ...(m.fotograf || m.kalla || m.till ? { ratt: { fotograf: m.fotograf, kalla: m.kalla, till: m.till } } : {}), ...(m.grupp ? { grupp: m.grupp } : {}) }), { namn: `${mapp}/foto.${FOTO[m.foto_typ] ?? "jpg"}`, data: m.foto }];
 }
 
 async function korningsfiler(id: string, bolag: string): Promise<Fil[]> {

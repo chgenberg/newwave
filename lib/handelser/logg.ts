@@ -39,6 +39,7 @@ export const HANDELSER = {
   markt_skickat: "Markerat som skickat",
   markt_utkast: "Tillbaka till utkast",
   bildmall_godkand: "Bildmallen godkänd",
+  bildratt_andrad: "Rätten till fotot ändrad",
   bilder_begarda: "Bilder beställda",
   bilder_godkanda: "Bilderna godkända",
   mejl_skickat: "Mejlet till klubben skickat",

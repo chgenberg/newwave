@@ -29,11 +29,13 @@ export type Surface = {
   round?: { r: number; e: number };
   /** Täckande tryck som inte tar upp fotots mönster, som reflexens prismor. */
   solid?: boolean;
+  /** Kamerans avstånd i fotobredder när fotot är ett utsnitt; saknas = tre, som för ett helt foto. */
+  avstand?: number;
   fill: number;
 };
 
 export type SurfaceInput =
-  | (Pick<Surface, "cx" | "cy" | "w" | "h"> & Partial<Pick<Surface, "rx" | "ry" | "rz" | "bend" | "top" | "round" | "solid">>)
+  | (Pick<Surface, "cx" | "cy" | "w" | "h"> & Partial<Pick<Surface, "rx" | "ry" | "rz" | "bend" | "top" | "round" | "solid" | "avstand">>)
   /** `aspect` är ytans verkliga bredd genom höjd, när den syns förkortad på fotot. */
   | { quad: Quad; fill?: number; aspect?: number };
 
@@ -71,7 +73,7 @@ function homography([[x0, y0], [x1, y1], [x2, y2], [x3, y3]]: Quad) {
 }
 
 /** En punkt i tryckytan (u, v från 0 till 1) till fotot, i andelar av fotots bredd. */
-function projector(s: Surface) {
+export function projector(s: Surface) {
   if (s.quad) {
     const map = homography(s.quad);
     return (u: number, v: number) => map(0.5 + (u - 0.5) * s.fill, 0.5 + (v - 0.5) * s.fill);
@@ -101,7 +103,8 @@ function project(s: Surface, u: number, v: number) {
   [x, z] = [x * Math.cos(ry) + z * Math.sin(ry), -x * Math.sin(ry) + z * Math.cos(ry)];
   [y, z] = [y * Math.cos(rx) - z * Math.sin(rx), y * Math.sin(rx) + z * Math.cos(rx)];
   [x, y] = [x * Math.cos(rz) - y * Math.sin(rz), x * Math.sin(rz) + y * Math.cos(rz)];
-  const k = PERSPECTIVE / (PERSPECTIVE - z);
+  const langt = s.avstand ?? PERSPECTIVE;
+  const k = langt / (langt - z);
   return { x: s.cx + x * k, y: s.cy + y * k };
 }
 

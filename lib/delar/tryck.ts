@@ -82,6 +82,17 @@ export async function delarnasLage(spec: GarmentSpec): Promise<Dellage | null> {
   return spec.design.type === "ordmall" ? wordmarketsDelar(spec, spec.design, ram) : filensLage(spec, spec.design.id, spec.design.delar, ram);
 }
 
+/**
+ * Ett wordmarks delar för klubben på en färg, utan ett plagg: för bildmallarna, där motivet bara visas och inget mått
+ * ska gå att trycka. `cm` är wordmarkets bredd på bilden.
+ */
+export function wordmarketsDelarPa(w: { template: string; clubId: string; garment: string; cm: number; stor?: Uppsattning }): Promise<Dellage | null> {
+  const design = { id: "", name: "", type: "ordmall" as const, wordmark: { template: w.template, icon: true, ornament: true }, ...(w.stor ? { delar: { stor: w.stor } } : {}) };
+  // Med ramen given läses bara klubben ur specifikationen.
+  const spec = { club: { id: w.clubId }, product: { garment: w.garment }, profil: "nu" } as unknown as GarmentSpec;
+  return wordmarketsDelar(spec, design, { botten: w.garment, breddMm: w.cm * 10, minTextMm: 0, liten: false, enfargat: false } as Egenram);
+}
+
 async function filensLage(spec: GarmentSpec, designId: string, delar: Delar | undefined, ram?: Egenram): Promise<Dellage | null> {
   const design = await designById(designId);
   const art = design ? await designArt(design) : null;

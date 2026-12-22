@@ -1019,7 +1019,7 @@ export async function designArt(design: Design): Promise<Buffer | null> {
  * En ljus, jämn bakgrund (JPG, eller PNG utan genomskinlighet) blir genomskinlig – bara den som hänger ihop med
  * kanterna, så att vita fält inne i ett märke eller motiv blir kvar. Kantpixlarna tonas ut, så att kanten blir mjuk.
  */
-async function knockout(input: Buffer): Promise<Buffer> {
+export async function knockout(input: Buffer): Promise<Buffer> {
   const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
   const corners = [0, w - 1, (h - 1) * w, h * w - 1].map((p) => p * 4);
@@ -1078,7 +1078,7 @@ function toneCut(px: Buffer, lum: (i: number) => number): number | null {
   return hi - lo < 0.2 ? null : (lo + hi) / 2;
 }
 
-async function tintArt(art: Buffer, a: string, b: string | null, max = 1600) {
+export async function tintArt(art: Buffer, a: string, b: string | null, max = 1600) {
   const [ra, ga, ba] = hexToRgb(a);
   const [rb, gb, bb] = hexToRgb(b ?? a);
   const src = await sharp(art).resize(max, max, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
