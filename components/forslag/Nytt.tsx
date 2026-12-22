@@ -9,7 +9,7 @@ import { query } from "@/lib/poc/db";
 import { minaKlubbar, type Saljare } from "@/lib/salj/atkomst";
 import { klubbenFor } from "@/lib/salj/bild";
 import { saljTexter } from "@/lib/salj/texter";
-import { sprakFor } from "@/lib/sprak";
+import { sprakFor, valutaFor } from "@/lib/sprak";
 import { Mockuper } from "./Mockuper";
 import { Mottagare, NyKund } from "./Mottagare";
 import { NyttForslag } from "./NyttForslag";
@@ -20,7 +20,9 @@ import { forslagsvalen } from "./val";
  * andra klubbar och nya kunder får mockuper av valda designer och plagg.
  */
 export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas: string; klubb?: string; kund?: string; mockuper: boolean }) {
-  const priser = far(s.v, "priser");
+  const farSe = far(s.v, "priser");
+  // Prislistan är i kronor: till en tysk klubb visas inga priser ur den, och då finns inget att välja.
+  const priserFor = (land?: string | null) => farSe && valutaFor(land) === "SEK";
   const oga = (
     <Link href={klubb || kund ? `${bas}/ny` : bas} className="hover:text-[var(--m-ink)]">
       {klubb || kund ? "Nytt förslag" : "Förslag"}
@@ -32,7 +34,7 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
     return (
       <div className="m-sida">
         <Sidhuvud oga={oga} titel={k.namn} />
-        <Mockuper bas={bas} till={{ kund: k.id }} {...await forslagsvalen(s.v.companyId, { kund: k.id })} priser={priser} max={MAX_MOCKUPER} />
+        <Mockuper bas={bas} till={{ kund: k.id }} {...await forslagsvalen(s.v.companyId, { kund: k.id })} priser={priserFor(k.land)} max={MAX_MOCKUPER} />
       </div>
     );
   }
@@ -44,6 +46,8 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
       query<{ namn: string }>("SELECT coalesce((SELECT coalesce(name, reg_name) FROM club_registry WHERE club_id = $1), (SELECT spec->'club'->>'name' FROM club_products WHERE club_id = $1 LIMIT 1), $1) AS namn", [klubb]),
     ]);
     const egna = rader.length > 0 && !mockuper;
+    const land = (await klubbenFor(klubb))?.land;
+    const priser = priserFor(land);
     return (
       <div className="m-sida">
         <Sidhuvud oga={oga} titel={reg.namn}>
@@ -58,7 +62,7 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
             </nav>
           ) : null}
         </Sidhuvud>
-        {egna ? <NyttForslag bas={bas} klubb={{ id: klubb, rubrik: saljTexter(sprakFor((await klubbenFor(klubb))?.land)).kollektionTill(reg.namn) }} sortiment={priser ? rader : rader.map((r) => ({ ...r, pris: null }))} priser={priser} /> : <Mockuper bas={bas} till={{ klubb }} {...await forslagsvalen(s.v.companyId, { klubb })} priser={priser} max={MAX_MOCKUPER} />}
+        {egna ? <NyttForslag bas={bas} klubb={{ id: klubb, rubrik: saljTexter(sprakFor(land)).kollektionTill(reg.namn) }} sortiment={priser ? rader : rader.map((r) => ({ ...r, pris: null }))} priser={priser} /> : <Mockuper bas={bas} till={{ klubb }} {...await forslagsvalen(s.v.companyId, { klubb })} priser={priser} max={MAX_MOCKUPER} />}
       </div>
     );
   }

@@ -18,15 +18,14 @@ import { pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { purgeExpired } from "@/lib/poc/privacy";
 import { insertDesign } from "@/lib/poc/store";
-import { radera, raderingsplan } from "@/lib/radering";
 import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { glomProfiler } from "@/lib/register/profil";
-import { dokumentUrForslag, innehallet, listaDokument, skapaDokument } from "@/lib/salj/dokument";
+import { dokumentUrForslag, innehallet } from "@/lib/salj/dokument";
 import type { Yta } from "@/lib/salj/yta";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
-/** Förslag till klubbar utan produkter och nya kunder, kundens svar, gallringen och raderingen (New Waves krav 14.3). */
+/** Förslag till klubbar utan produkter och nya kunder, kundens svar och gallringen (New Waves krav 14.3). */
 
 process.env.NWG_GRANSKA = "0";
 process.env.KLUBBFOTON = "0";
@@ -248,27 +247,6 @@ test("gallringen: kundens ord och bortglömda kunder tas bort efter tiden, svare
   assert.deepEqual([await hamtaNyKund(gammal.id, "craft"), await antal("club_marks")], [null, 0]);
   assert.ok((await hamtaNyKund(ny.id, "craft")) && (await hamtaNyKund(medForslag.id, "craft")), "en ny kund och en med förslag står kvar");
   assert.equal((await purgeExpired({ months: 12 })).forslag, undefined);
-});
-
-test("raderingen: säljmaterialet går med klubben och bolaget, och förslagen, svaren och kunderna med allt", async () => {
-  const d = await insertDesign({ name: "Retro", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
-  for (const [id, klubb] of [["cp-r1", "aik"], ["cp-r2", "hammarby"]]) await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ($1, $2, $3, $1, 'plagg', 'T-shirt', 299, '{}', 'publicerad')", [id, d.id, klubb]);
-  const [aik, bada] = [[{ id: "aik", produkter: ["cp-r1"] }], [{ id: "aik", produkter: ["cp-r1"] }, { id: "hammarby", produkter: ["cp-r2"] }]];
-  await skapaDokument({ companyId: "craft", slag: "blad", klubbar: aik, pris: "butik", av: AV });
-  const katalog = await skapaDokument({ companyId: "craft", slag: "katalog", klubbar: bada, pris: "butik", av: AV });
-  const f = await andraForslag(await forslag(await kund({ marke: { bytes: SKOLD, typ: "image/svg+xml", ratt: true } })), { skicka: true });
-  await sparaSvar(f, lasNyttSvar({ svar: "gillar", kommentar: "Ja!" })!, []);
-  await skapaNyKund({ companyId: "merch-mechanics", typ: "klubb", namn: "Annat bolags kund", land: "SE", farger: [], skapadAv: "m1" });
-  const VEM = { id: null, namn: "Prov" };
-  assert.equal((await raderingsplan("craft", { typ: "klubb", clubId: "aik" })).saljmaterial, 1);
-  await radera("craft", { typ: "klubb", clubId: "aik" }, VEM);
-  assert.deepEqual((await listaDokument("craft", undefined)).map((x) => x.id), [katalog.id], "katalogen över flera klubbar står kvar");
-  assert.deepEqual((await innehallet(katalog)).underlag.klubbar.map((k) => k.id), ["hammarby"], "utan den raderade klubben");
-  const plan = await raderingsplan("craft", { typ: "allt" });
-  assert.deepEqual([plan.saljmaterial, plan.allt?.forslag, plan.allt?.nyaKunder], [1, 1, 1]);
-  await radera("craft", { typ: "allt" }, VEM);
-  for (const t of ["sales_docs", "proposals", "proposal_replies", "club_marks"]) assert.equal(await antal(t), 0, t);
-  assert.equal(await antal("proposal_customers"), 1, "ett annat bolags kund står kvar");
 });
 
 test("ett förslag ur klubbens sortiment fungerar som förut, och försvinner med sitt material", async () => {

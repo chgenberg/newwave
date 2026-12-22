@@ -11,6 +11,8 @@ import { getDraft, mediafiler } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { filmfiler } from "@/lib/poc/film";
 import { insertDesign } from "@/lib/poc/store";
+import { glomKorningar } from "@/lib/salj/underlag";
+import { innehallet, listaDokument, skapaDokument } from "@/lib/salj/dokument";
 import { saveFile } from "@/lib/store";
 import { radera, raderingsplan } from "@/lib/radering";
 import { mapp } from "./egendata";
@@ -33,7 +35,7 @@ before(async () => {
   await (await import("@/lib/poc/seasons")).listPlans(BOLAG).catch(() => []);
 });
 beforeEach(async () => {
-  await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, poc_scene_photos, nwg_styles, image_templates, image_runs, image_results, exporter, proposals CASCADE");
+  await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, poc_scene_photos, nwg_styles, image_templates, image_runs, image_results, exporter, proposals, proposal_customers, sales_docs, sales_arguments, club_marks CASCADE");
   await tomKonton();
 });
 after(stang);
@@ -146,4 +148,38 @@ test("bara materialet: designerna och produkterna står kvar, som förut", async
   assert.deepEqual([filer.filter((f) => existsSync(f)).length, existsSync(annan)], [0, true], "bara det egna materialets bilder och film");
   assert.deepEqual(plan, { produkter: 0, utkast: 1, bilder: 0, design: false, kvar: { iOrder: 0, hosNewWave: 0 } });
   assert.equal((await query("SELECT 1 FROM club_products")).length, 1);
+});
+
+test("säljmaterialet går med klubben och bolaget, och förslagen med svaren och de nya kunderna med allt", async () => {
+  glomKorningar();
+  const d = await insertDesign({ name: "Retro", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  await produkt("cp-r1", d.id);
+  await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ('cp-r2', $1, 'hammarby', 'cp-r2', 'plagg', 'T-shirt', 299, '{}', 'publicerad')", [d.id]);
+  const dok = (slag: "blad" | "katalog", klubbar: { id: string; produkter: string[] }[]) => skapaDokument({ companyId: "craft", slag, klubbar, pris: "butik", av: { userId: "s1", namn: "Sara", epost: "" } });
+  await dok("blad", [{ id: "aik", produkter: ["cp-r1"] }]);
+  const katalog = await dok("katalog", [{ id: "aik", produkter: ["cp-r1"] }, { id: "hammarby", produkter: ["cp-r2"] }]);
+  await query("INSERT INTO sales_links (id, company_id, doc_id, skapad_av, skapare, utgar) VALUES ('sl1', 'craft', $1, 's1', 'Sara', now() + interval '1 day')", [katalog.id]);
+  await query("INSERT INTO sales_arguments (company_id, slag, ref, sv) VALUES ('craft', 'produkt', 'cp-r1', '{Mjuk}'), ($1, 'produkt', 'cp-r1', '{Annans}')", [BOLAG]);
+  await query("INSERT INTO proposal_customers (id, company_id, typ, namn, skapad_av) VALUES ('nk-1', 'craft', 'klubb', 'Provkunden', 's1'), ('nk-2', $1, 'klubb', 'Annat bolags kund', 'm1')", [BOLAG]);
+  await query("INSERT INTO club_marks (hash, club_id, original, original_type, rights_by) VALUES ('h1', 'nk-1', 'x', 'image/png', 's1'), ('h2', 'nk-2', 'x', 'image/png', 'm1')");
+  await query("INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, rubrik, produkter, customer_id) VALUES ('fs-1', 'craft', 'nk-1', 'Provkunden', 's1', 'Sara', 'R', '{}', 'nk-1')");
+  await query("INSERT INTO proposal_replies (id, proposal_id, company_id, svar, kommentar) VALUES ('ks-1', 'fs-1', 'craft', 'gillar', 'Ja!')");
+  const antal = async (t: string) => (await query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`))[0].n;
+  const salj = path.join(DATA, "salj", "fil.pdf");
+  await mkdir(path.dirname(salj), { recursive: true });
+  await writeFile(salj, "pdf");
+
+  assert.equal((await raderingsplan("craft", { typ: "klubb", clubId: "aik" })).saljmaterial, 1);
+  await radera("craft", { typ: "klubb", clubId: "aik" }, VEM);
+  assert.ok(!existsSync(salj), "de sparade filerna görs om");
+  assert.deepEqual((await listaDokument("craft", undefined)).map((x) => x.id), [katalog.id], "katalogen över flera klubbar står kvar");
+  assert.deepEqual((await innehallet(katalog)).underlag.klubbar.map((k) => k.id), ["hammarby"], "utan den raderade klubben");
+  assert.equal(await antal("proposals"), 1);
+
+  const plan = await raderingsplan("craft", { typ: "allt" });
+  assert.deepEqual([plan.saljmaterial, plan.allt?.forslag, plan.allt?.nyaKunder], [1, 1, 1]);
+  await radera("craft", { typ: "allt" }, VEM);
+  for (const t of ["sales_docs", "sales_links", "proposals", "proposal_replies"]) assert.equal(await antal(t), 0, t);
+  // Ett annat bolags kund, märke och argument står kvar.
+  assert.deepEqual([await antal("proposal_customers"), await antal("club_marks"), await antal("sales_arguments")], [1, 1, 1]);
 });

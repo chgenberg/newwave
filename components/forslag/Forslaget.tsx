@@ -5,6 +5,7 @@ import { hamtaNyKund, vantarPaRegistret } from "@/lib/forslag/nykund";
 import { svarPa } from "@/lib/forslag/svar";
 import { far } from "@/lib/konto/atkomst";
 import type { Saljare } from "@/lib/salj/atkomst";
+import { valutaFor } from "@/lib/sprak";
 import { Hantera } from "./Hantera";
 
 /** Ett förslag för den som gjorde det: innehållet, länken till kunden, svaren och nästa steg. */
@@ -12,7 +13,7 @@ export async function Forslaget({ s, id, bas }: { s: Saljare; id: string; bas: s
   const f = await hamtaForslag(id);
   if (!f || f.companyId !== s.v.companyId || !farForslag(f, s.insyn)) notFound();
   const [u, svar, kund] = await Promise.all([forslagetsUnderlag({ ...f, visaPriser: true }, { namn: f.saljare, epost: f.epost }), svarPa([f.id]), f.nyKund ? hamtaNyKund(f.nyKund, f.companyId) : null]);
-  const priser = far(s.v, "priser");
+  const priser = far(s.v, "priser") && valutaFor(u.klubbar[0]?.land) === "SEK";
   const token = forslagsvisning(f.id);
   return (
     <Hantera
