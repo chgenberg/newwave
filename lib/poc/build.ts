@@ -45,6 +45,9 @@ import { cleanText, MAX_TEXT, MAX_VARIANTS, TEXT_SOURCES, usable, type VariantCh
 import { EDGE_MM, END_MM, type Fill, FONT_FILES, type FontKey, L_MM, mirrored, type ScarfDesign, type Section, type Stripe } from "@/lib/scarfDesign";
 import { facePreview, knitDesign } from "@/lib/scarfEngine";
 import { knitIdea, type KnitResult } from "@/lib/scarfFlow";
+import { type Avvikelse, avvikelser, garnlistan, garnParam, type GarnVal, type Granser, iPaketet, narmast, nivanHar, type Paket, somGarner, synligast } from "@/lib/halsduk/garn";
+import { garnvalet, paketversion } from "@/lib/halsduk/paket";
+import { type SparadHalsduk, stickaSparad, type StickasSom } from "@/lib/halsduk/sparad";
 import { buildPackage, FAST_COLORS, inspect } from "@/lib/scarfProduction";
 import type { ScarfIdea } from "@/lib/scarfRecipes";
 import type { Club } from "@/lib/types";
@@ -282,8 +285,8 @@ export type GarmentSpec = Sparad & {
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant; /** Klubbens typsnitt i stället för mallens, när Craft valt det. */ typsnitt?: TypsnittVal; delar?: Delar }) | (SpecDesign & { type: "fil"; /** Delarna som Craft ändrat (lib/delar): storlek, plats, färg, text och dolda. Saknas = som i designen. */ delar?: Delar });
 };
 
-/** Halsdukens mönster när det följer designen: wordmarket (utan texter som blir för små för maskorna), eller filen som motiv. */
-export type ScarfPattern = { type: "ordmall"; template: string; drop?: TextSlot[] } | { type: "fil" };
+/** Halsdukens mönster när det följer designen: wordmarket (utan texter som blir för små för maskorna), filen som motiv, eller en halsduk ur halsduksagenten eller generatorn (lib/halsduk/sparad.ts). */
+export type ScarfPattern = { type: "ordmall"; template: string; drop?: TextSlot[] } | { type: "fil" } | { type: "sparad"; halsduk: StickasSom };
 
 /** Det som behövs för att sticka halsduken: mönstret, texterna och klubbens garner. */
 export type ScarfSpec = Sparad & {
@@ -302,6 +305,10 @@ export type ScarfSpec = Sparad & {
   note?: string;
   /** Wordmarkets texter i varianten; saknas för mallens egna. */
   variant?: SpecVariant;
+  /** Färgpaketet och nivån som gällde när produkten skapades (lib/halsduk/garn.ts). Saknas: klubbens egna färger, som förut. */
+  garn?: GarnVal;
+  /** Varför stickeriets kontroll stoppar halsduken. Finns bara på ett utkast: en stoppad halsduk skapas inte. */
+  stopp?: string;
 };
 
 export type ProductSpec = GarmentSpec | ScarfSpec;
@@ -704,8 +711,8 @@ const PREVIEW_VERSION = 8;
 const profilParam = (profil?: string, typsnitt?: TypsnittVal, delar?: Delar) => `${profil ? `&pf=${profil}` : ""}${typsnitt ? `&tf=${encodeURIComponent(typsnittParam(typsnitt))}` : ""}${delar ? `&dl=${encodeURIComponent(delarParam(delar))}` : ""}`;
 
 /** Halsdukens förhandsbild: klassisk utan design, annars med wordmarket (i variantens texter) eller den uppladdade filen. */
-export const scarfPreviewUrl = (clubId: string, size: 480 | 800 = 800, source?: { template: string } | { designId: string }, variant?: VariantTexts, profil?: string) =>
-  `/api/v1/craft/halsduk?c=${encodeURIComponent(clubId)}${source ? ("template" in source ? `&t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `&d=${encodeURIComponent(source.designId)}`) : ""}&s=${size}&v=${PREVIEW_VERSION}${profilParam(profil)}`;
+export const scarfPreviewUrl = (clubId: string, size: 480 | 800 = 800, source?: { template: string } | { designId: string }, variant?: VariantTexts, profil?: string, garn?: GarnVal) =>
+  `/api/v1/craft/halsduk?c=${encodeURIComponent(clubId)}${source ? ("template" in source ? `&t=${encodeURIComponent(source.template)}${variantQuery(variant)}` : `&d=${encodeURIComponent(source.designId)}`) : ""}&s=${size}&v=${PREVIEW_VERSION}${profilParam(profil)}${garnParam(garn)}`;
 /** `zone`: ytan trycket ligger i, när den är vald för plaggets färg (New Waves blankplagg); annars plaggets standardyta. */
 export const fileMockupUrl = (designId: string, clubId: string, sku: string, size: 480 | 800 = 800, zone?: string, j?: Justering | null, profil?: string) =>
   `/api/v1/craft/designs/${encodeURIComponent(designId)}/mockup?c=${encodeURIComponent(clubId)}&p=${encodeURIComponent(sku)}&s=${size}&v=${PREVIEW_VERSION}${zone ? `&z=${zone}` : ""}${j ? `&j=${justeringParam(j)}` : ""}${profilParam(profil)}`;
@@ -731,7 +738,7 @@ export type Behall = { garment: string; zone: string; klubbfarger: readonly stri
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number] | Ytval>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string; /** Inget sparas: bildgranskarens sparade besked räknas inte som använda (lib/ai/logg.ts). */ forhandsvisning?: boolean; /** Tryckets delar som de ska vara; saknas = som de är sparade för designen (lib/delar/lagring.ts). */ delar?: Delar | null };
+export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number] | Ytval>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string; /** Inget sparas: bildgranskarens sparade besked räknas inte som använda (lib/ai/logg.ts). */ forhandsvisning?: boolean; /** Tryckets delar som de ska vara; saknas = som de är sparade för designen (lib/delar/lagring.ts). */ delar?: Delar | null; /** Halsdukens färgpaket och nivå: ett annat av bolagets än det valda, eller `garn` som de var när en produkt görs om (null = utan). */ halsduk?: { paket?: string | null; niva?: string | null } | { garn: GarnVal | null } };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. För en egen produkt en av dess egna ytor ("yta-a", "yta-a-m" med klubbmärket). */
 export const ZoneChoices = z.record(z.string().max(40), z.union([z.enum(VALBARA_YTOR), z.custom<Ytval>((v) => typeof v === "string" && YTVAL.test(v))]));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
@@ -741,9 +748,12 @@ export const ColorChoices = z.record(z.string().max(40), z.union([z.literal(AUTO
  * Halsdukens specifikation för designen och klubben: wordmarket om den går att sticka läsbart, filen som motiv, annars
  * klassisk. Med en variant stickas wordmarket med variantens texter, och den klassiska halsduken får dem på framsidan.
  */
-export async function scarfSpecFor(design: Design, club: PocClub, wm?: WordmarkClub, texts?: VariantTexts, profil?: string): Promise<ScarfSpec> {
+export async function scarfSpecFor(design: Design, club: PocClub, wm?: WordmarkClub, texts?: VariantTexts, profil?: string, garn?: GarnVal): Promise<ScarfSpec> {
   const specClub: SpecClub = { id: club.id, name: club.name, colors: club.colors, logo: club.logo };
   const common = { v: 1 as const, kind: "halsduk" as const, club: specClub, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, design: { id: design.id, name: design.name }, ...(profil ? { profil } : {}) };
+  // En halsduk ur halsduksagenten eller generatorn stickas som den är, i sina egna garner.
+  if (design.source.type === "fil" && design.source.halsduk) return { ...common, ...sparadSpec(design.source.halsduk, club) };
+  if (garn) return iGarnval(await scarfSpecFor(design, club, wm, texts, profil), garn, club);
   if (design.source.type === "fil") return { ...common, idea: motifIdea(club), pattern: { type: "fil" } };
   const variant = texts ? specVariant(texts) : undefined;
   const front = variant ? { main: variant.main, sub: variant.sub } : {};
@@ -752,18 +762,57 @@ export async function scarfSpecFor(design: Design, club: PocClub, wm?: WordmarkC
   return { ...common, idea: scarfIdea(club, plan.texts), note: plan.reason, ...(variant ? { variant } : {}) };
 }
 
+/** En sparad halsduk i produktens specifikation: agentens idé, eller generatorns maskor med dess texter. */
+function sparadSpec(h: SparadHalsduk, club: PocClub): Pick<ScarfSpec, "yarns" | "idea" | "pattern"> {
+  if (h.sort === "agent") {
+    const { idea, ...rest } = h;
+    return { yarns: [idea.colors.ground, idea.colors.ink, idea.colors.accent], idea, pattern: { type: "sparad", halsduk: rest } };
+  }
+  const { utkast: _utkast, ...rest } = h;
+  void _utkast;
+  const idea = scarfIdea(club);
+  return { yarns: h.palette, idea: { ...idea, title: "Halsduk", why: "Ritad i halsduksgeneratorn.", front: { main: h.framsida.slice(0, 24), sub: "" }, back: { main: h.baksida.slice(0, 24), sub: "" } }, pattern: { type: "sparad", halsduk: rest } };
+}
+
+/**
+ * Halsduken i bolagets färgpaket och nivå: klubbens färger blir paketets närmaste garner, och ett wordmark eller motiv
+ * som nivån inte har blir en klassisk klubbhalsduk med skälet i `note`.
+ */
+async function iGarnval(spec: ScarfSpec, garn: GarnVal, club: PocClub): Promise<ScarfSpec> {
+  let ut: ScarfSpec = { ...spec, garn };
+  const vad = spec.pattern?.type === "fil" ? ("motiv" as const) : spec.pattern?.type === "ordmall" ? ("wordmark" as const) : null;
+  if (vad && !nivanHar(garn, vad)) {
+    const { pattern: _pattern, ...utan } = ut;
+    void _pattern;
+    const idea = vad === "motiv" ? scarfIdea(club) : { ...spec.idea, why: "Klassisk klubbhalsduk i klubbens garner, med klubbens märke i båda ändar." };
+    ut = { ...utan, idea, note: `Nivån${garn.niva?.namn ? ` ${garn.niva.namn}` : ""} har inte ${vad === "motiv" ? "uppladdat motiv" : "wordmark"}. Halsduken stickas som klassisk klubbhalsduk.` };
+  }
+  const paket = garn.paket ? await paketversion(garn.paket.id, garn.paket.version) : null;
+  if (!paket) return ut;
+  // Bottnen är klubbens huvudfärg. Texten och detaljen ska synas mot den, också när två av klubbens färger får samma garn.
+  const yarns = somGarner(club.colors, paket.garner);
+  const { ground, ink, accent } = ut.idea.colors;
+  const g = narmast(ground, paket.garner).hex.toUpperCase();
+  const i = synligast(ink, g, paket.garner).hex.toUpperCase();
+  const a = narmast(accent, paket.garner).hex.toUpperCase();
+  return { ...ut, yarns, idea: { ...ut.idea, colors: { ground: g, ink: i, accent: a === g || paket.perHalsduk < 3 ? i : a } } };
+}
+
 const sourceOf = (design: Design) => (design.source.type === "ordmall" ? { template: design.source.template } : { designId: design.id });
 
-async function draft(design: Design, club: PocClub, { p, base, d }: Article, opts: DraftOptions, wm: WordmarkClub | null, variant?: SpecVariant, sparad: Sparad & Andrat = {}): Promise<ClubProductDraft | null> {
+async function draft(design: Design, club: PocClub, { p, base, d }: Article, opts: DraftOptions, wm: WordmarkClub | null, variant?: SpecVariant, sparad: Sparad & Andrat = {}, garn?: GarnVal): Promise<ClubProductDraft | null> {
   const { profil, typsnitt, delar } = sparad;
+  // En sparad halsduk är bara en halsduk: dess bild trycks aldrig på ett plagg.
+  const egenHalsduk = design.source.type === "fil" && design.source.halsduk;
+  if (egenHalsduk && p.kind !== "halsduk") return null;
   const specClub: SpecClub = { id: club.id, name: club.name, colors: club.colors, logo: club.logo };
   const label = variant ? variantLabel(variant) : "";
-  const title = `${club.name} ${shortName(p)}${label ? ` – ${label}` : ""}`;
+  const title = `${club.name} ${shortName(p)}${label ? ` – ${label}` : egenHalsduk ? ` – ${design.name}` : ""}`;
   const common = { designId: design.id, clubId: club.id, sku: p.sku, kind: p.kind, title, priceSek: p.priceSek, variant: variant?.key ?? "" };
   const specDesign: SpecDesign = { id: design.id, name: design.name };
   if (p.kind === "halsduk") {
-    const spec = await scarfSpecFor(design, club, wm ?? undefined, variant, profil);
-    return { ...common, mockupUrl: scarfPreviewUrl(club.id, 800, sourceOf(design), variant, profil), spec };
+    const spec = await scarfSpecFor(design, club, wm ?? undefined, variant, profil, garn);
+    return { ...common, mockupUrl: scarfPreviewUrl(club.id, 800, sourceOf(design), variant, profil, spec.garn), spec };
   }
   if (!base || !d) return null;
   // Färgen väljs mot wordmarkets färger (klubbens godkända), eller mot klubbens färger för en uppladdad fil.
@@ -843,6 +892,9 @@ async function gorUtkasten(design: Design, clubIds: string[], skus: string[], op
   const { klubbensTypsnitt: medKlubbens } = opts;
   const bolag = medKlubbens ? (opts.bolag ?? (await designensBolag(design.id))) : null;
   const andrade = opts.delar === undefined ? await designensDelar(design.id) : null;
+  // Halsdukens färgpaket och nivå: produktens egna när den görs om, annars bolagets val.
+  const val = opts.halsduk;
+  const garn = !articles.some((a) => a.p.kind === "halsduk") ? undefined : val && "garn" in val ? (val.garn ?? undefined) : await garnvalet(opts.bolag ?? (await designensBolag(design.id)), val);
   const out: ClubProductDraft[] = [];
   // Några klubbar åt gången: halsdukens wordmark ritas och provas för varje klubb.
   for (let i = 0; i < ids.length; i += 8) {
@@ -865,13 +917,34 @@ async function gorUtkasten(design: Design, clubIds: string[], skus: string[], op
         const nyckel = nu && (andrad || typsnitt || variants.some(urProfilen)) ? await fryst(nu.klubb) : undefined;
         const delar = (andrade ? andrade(id) : opts.delar) ?? undefined;
         const sparad = (v?: SpecVariant) => ({ ...(nyckel && (andrad || typsnitt || urProfilen(v)) ? { profil: nyckel } : {}), ...(typsnitt ? { typsnitt } : {}), ...(delar ? { delar } : {}) });
-        return (await Promise.all(variants.flatMap((v) => articles.map((a) => draft(design, club, a, opts, wm, v, sparad(v)))))).flatMap((d) => (d ? [d] : []));
+        return (await Promise.all(variants.flatMap((v) => articles.map((a) => draft(design, club, a, opts, wm, v, sparad(v), garn))))).flatMap((d) => (d ? [d] : []));
       }),
     );
     out.push(...part.flat());
   }
+  const provade = await medStickkontroll(out);
   // Ett tryck som ändrats del för del prövas på varje klubbs plagg. Hämtas här: filen läser själv den här.
-  return andrade ? (await import("@/lib/delar/stopp")).medDelarnasStopp(out) : out;
+  return andrade ? (await import("@/lib/delar/stopp")).medDelarnasStopp(provade) : provade;
+}
+
+/**
+ * Stickeriets kontroll av varje halsduk innan den skapas: går den inte att sticka står skälet i `stopp`, och den stoppas
+ * som ett tryck som bildgranskaren sagt nej till (`godkandaUtkast`). Stickades den klassisk för att wordmarket inte
+ * klarade kontrollen står det i `note`.
+ */
+async function medStickkontroll(utkast: ClubProductDraft[]): Promise<ClubProductDraft[]> {
+  return Promise.all(
+    utkast.map(async (d) => {
+      const spec = readSpec(d.spec);
+      if (spec?.kind !== "halsduk") return d;
+      const k = await stickkontroll(spec).catch((e) => {
+        console.error("poc/build stickkontroll", d.clubId, e instanceof Error ? e.message : e);
+        return null;
+      });
+      if (!k?.ok) return { ...d, spec: { ...spec, stopp: k ? (k.skal ?? "Halsduken klarar inte stickeriets kontroll.") : "Halsduken gick inte att sticka." } };
+      return k.note && k.note !== spec.note ? { ...d, spec: { ...spec, note: k.note } } : d;
+    }),
+  );
 }
 
 /** Läser `spec` från databasen; ger null om den inte är en av våra. */
@@ -880,14 +953,18 @@ export type StoppatUtkast = { clubId: string; sku: string; title: string; besked
 
 /**
  * Granskningen före skapandet: bara utkast vars tryckyta är godkänd av bildgranskaren går vidare. Resten kommer
- * tillbaka med skälet, så att Craft kan välja en annan färg eller yta. Plagg utan regler från New Wave (halsduken)
- * har ingen granskning och går vidare.
+ * tillbaka med skälet, så att Craft kan välja en annan färg eller yta. Halsduken har stickeriets kontroll i stället
+ * (`medStickkontroll`). Plagg utan regler från New Wave har ingen granskning och går vidare.
  */
 export function godkandaUtkast<T extends Pick<ClubProductDraft, "clubId" | "sku" | "title" | "spec">>(drafts: T[]): { ok: T[]; stoppade: StoppatUtkast[] } {
   const ok: T[] = [];
   const stoppade: StoppatUtkast[] = [];
   for (const d of drafts) {
     const spec = readSpec(d.spec);
+    if (spec?.kind === "halsduk" && spec.stopp) {
+      stoppade.push({ clubId: d.clubId, sku: d.sku, title: d.title, besked: "stoppad", yta: "Halsduken", farg: "", skal: spec.stopp });
+      continue;
+    }
     const r = spec?.kind === "plagg" ? spec.review : undefined;
     if (!r || beskedOk(r.besked) || r.havd) ok.push(d);
     else stoppade.push({ clubId: d.clubId, sku: d.sku, title: d.title, besked: r.besked, yta: r.yta, farg: (spec as GarmentSpec).color?.name ?? "", ...(r.skal ? { skal: r.skal } : {}) });
@@ -1401,10 +1478,16 @@ async function egnaProduktfiler(spec: GarmentSpec): Promise<Made> {
 
 // ── Halsduken ───────────────────────────────────────────────────────────────
 
-type Knit = KnitResult & { note?: string };
+type Stickad = Omit<KnitResult, "built"> & { built: { consent: string | null } };
+/** `reserv`: varför wordmarket eller motivet inte stickades. `langt`: färger som ligger långt från sitt garn i paketet. */
+type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]; farger?: string[] };
 
+/** Maskinens gränser: sju garner, och högst fyra per varv för full fart. Ett färgpaket kan ha egna (lib/halsduk/garn.ts). */
+const MASKINENS: Granser = { perHalsduk: SCARF.maxColors, perVarv: FAST_COLORS };
+/** Garnerna som faktiskt stickas. */
+const anvandaGarner = (r: Stickad) => r.report.yarns.filter((y) => y.stitches > 0).length;
 /** Halsduken klarar stickeriets regler: inga varningar i kontrollen och högst fyra garner per varv. */
-const fine = (r: KnitResult) => r.report.ok && r.report.maxColorsPerRow <= FAST_COLORS;
+const fine = (r: Stickad, g: Granser = MASKINENS) => r.report.ok && r.report.maxColorsPerRow <= g.perVarv && anvandaGarner(r) <= g.perHalsduk;
 
 const nearestOf = (hex: string, list: string[]) => list.reduce((best, h) => (deltaE(h, hex) < deltaE(best, hex) ? h : best), list[0]);
 
@@ -1413,16 +1496,17 @@ const nearestOf = (hex: string, list: string[]) => list.reduce((best, h) => (del
  * detalj) – så att inget varv behöver fler än fyra. Varnar kontrollen ändå provas halsdukens garner. `best` är null om
  * ingen variant klarar reglerna.
  */
-async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: Club) => Promise<KnitResult>): Promise<{ best: KnitResult | null; last: KnitResult }> {
+async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: Club) => Promise<KnitResult>, g: Granser = MASKINENS): Promise<{ best: KnitResult | null; last: KnitResult }> {
+  const ryms = Math.min(g.perVarv, g.perHalsduk);
   const own = [colors.ground, colors.ink, colors.accent].map((h) => h.toUpperCase());
   const yarns: string[] = [];
   for (const h of [...own, ...club.crestColors]) if (!yarns.some((y) => deltaE(y, h) < 12)) yarns.push(h);
   const shared = { ...club, crestColors: [...new Set(club.crestColors.map((h) => nearestOf(h, own)))] };
-  const first = await make(yarns.length <= FAST_COLORS ? club : shared);
-  if (fine(first)) return { best: first, last: first };
-  if (yarns.length > FAST_COLORS) return { best: null, last: first };
+  const first = await make(yarns.length <= ryms ? club : shared);
+  if (fine(first, g)) return { best: first, last: first };
+  if (yarns.length > ryms) return { best: null, last: first };
   const second = await make(shared);
-  return { best: fine(second) ? second : null, last: second };
+  return { best: fine(second, g) ? second : null, last: second };
 }
 
 /**
@@ -1482,13 +1566,22 @@ async function scarfWordmark(template: Template, wm: WordmarkClub, crest: Buffer
   return sharp(out).trim({ threshold: 1 }).png().toBuffer().catch(() => out);
 }
 
+const garnlook = (l: { paper: string; ink: string; secondary: string }, paket: Paket) => {
+  const paper = narmast(l.paper, paket.garner).hex;
+  const ink = synligast(l.ink, paper, paket.garner).hex;
+  const secondary = narmast(l.secondary, paket.garner).hex;
+  return { paper, ink, secondary: secondary === paper || paket.perHalsduk < 3 ? ink : secondary };
+};
+
 /** Wordmarket på halsduken: ändränder, wordmarket i mitten av framsidan och klubbens namn på baksidan. */
-async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { type: "ordmall" }>, club: Club, crest: Buffer | null | undefined): Promise<KnitResult> {
+async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { type: "ordmall" }>, club: Club, crest: Buffer | null | undefined, paket: Paket | null = null): Promise<KnitResult> {
   const [found, wm] = await Promise.all([findTemplate(pattern.template), spec.profil ? sparadKlubb(spec.club.id, spec.profil) : wordmarkClubOf(spec.club)]);
   if (!found) throw new Error(`Wordmarket ${pattern.template} finns inte`);
   const drop = new Set(pattern.drop ?? []);
   const template: Template = { ...found, layers: found.layers.filter((l) => l.kind !== "text" || !drop.has(l.slot)) };
-  const look = paletteFor(spec.yarns, "club");
+  const valda = paletteFor(spec.yarns, "club");
+  // I ett färgpaket: wordmarkets färger som paketets garner, med bokstäverna i ett garn som syns mot bottnen.
+  const look = paket ? garnlook(valda, paket) : valda;
   const palette: string[] = [];
   const add = (hex: string, min = 12) => {
     const h = hex.toUpperCase();
@@ -1570,28 +1663,59 @@ async function stickklubb(spec: ScarfSpec): Promise<Pick<ScarfClub, "club" | "cr
  * då står skälet i `note`.
  */
 async function knitScarf(spec: ScarfSpec): Promise<Knit> {
+  // En halsduk ur halsduksagenten eller generatorn stickas av deras egen väg, med sina egna garner.
+  if (spec.pattern?.type === "sparad") return stickaSparad(spec.pattern.halsduk, spec.idea);
+  const paket = spec.garn?.paket ? await paketversion(spec.garn.paket.id, spec.garn.paket.version) : null;
+  if (spec.garn?.paket && !paket) throw new Error(`Färgpaketet ${spec.garn.paket.namn} finns inte längre`);
+  if (!paket) return stickaMotivet(spec, null);
+  const r = await stickaMotivet(spec, paket);
+  // Bara paketets garner i stickfilen, och kontrollen på den som den blir.
+  const knit = iPaketet(r.knit, paket.garner);
+  return { ...r, knit, report: knit === r.knit ? r.report : inspect(knit), garner: garnlistan(knit.palette, paket.garner) };
+}
+
+const senasteStickade = new Map<string, Promise<Knit>>();
+/** Samma stickning till kontrollen och förhandsbilden, som begärs strax efter varandra. Stickfilen stickas alltid om. */
+function knitScarfDelad(spec: ScarfSpec): Promise<Knit> {
+  const { note, stopp: _stopp, ...utan } = spec;
+  void _stopp;
+  const nyckel = JSON.stringify(scarfKey(utan));
+  let r = senasteStickade.get(nyckel);
+  if (!r) {
+    r = knitScarf(utan);
+    senasteStickade.set(nyckel, r);
+    if (senasteStickade.size > 8) senasteStickade.delete(senasteStickade.keys().next().value!);
+    r.catch(() => senasteStickade.delete(nyckel));
+  }
+  return note ? r.then((k) => ({ ...k, note: k.reserv ?? note })) : r;
+}
+
+async function stickaMotivet(spec: ScarfSpec, paket: Paket | null): Promise<Knit> {
   const found = await stickklubb(spec);
   if (!found) throw new Error(`Hittar inte ${spec.club.name} för stickningen`);
-  const club = { ...found.club, palette: spec.yarns.map((hex) => ({ name: hex, hex })) };
+  const farger = [...new Set([...spec.club.colors, ...found.club.crestColors].map((h) => h.toUpperCase()))];
+  const club = { ...found.club, palette: spec.yarns.map((hex) => ({ name: hex, hex })), ...(paket ? { crestColors: somGarner(found.club.crestColors, paket.garner) } : {}) };
   const colors = spec.idea.colors;
+  const granser = paket ?? MASKINENS;
   let note = spec.note;
+  let reserv: string | undefined;
   const pattern = spec.pattern;
   if (pattern?.type === "ordmall") {
-    const r = await knitWithin(club, colors, (c) => knitWordmark(spec, pattern, c, found.crest)).catch((e) => {
+    const r = await knitWithin(club, colors, (c) => knitWordmark(spec, pattern, c, found.crest, paket), granser).catch((e) => {
       console.error("poc/build halsduk wordmark", spec.club.id, e instanceof Error ? e.message : e);
       return null;
     });
-    if (r?.best) return r.best;
-    note = "Wordmarket klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
+    if (r?.best) return { ...r.best, farger };
+    note = reserv = "Wordmarket klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
   } else if (pattern?.type === "fil") {
     const art = await scarfArt(spec);
-    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art })) : null;
-    if (r?.best) return r.best;
-    note = art ? "Motivet klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk." : "Designens fil saknas, så halsduken stickas som klassisk klubbhalsduk.";
+    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art }), granser) : null;
+    if (r?.best) return { ...r.best, farger };
+    note = reserv = art ? "Motivet klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk." : "Designens fil saknas, så halsduken stickas som klassisk klubbhalsduk.";
   }
   const idea: ScarfIdea = pattern?.type === "fil" ? { ...spec.idea, recipe: "klassisk", art: null, front: { main: spec.idea.front.main, sub: "" } } : spec.idea;
-  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }));
-  return { ...(r.best ?? r.last), ...(note ? { note } : {}) };
+  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }), granser);
+  return { ...(r.best ?? r.last), farger, ...(note ? { note } : {}), ...(reserv ? { reserv } : {}) };
 }
 
 /**
@@ -1599,13 +1723,13 @@ async function knitScarf(spec: ScarfSpec): Promise<Knit> {
  * en stickad yta i bildmallarna (lib/bildmallar). Samma stickning som förhandsbilden och stickfilen.
  */
 export async function scarfYta(spec: ScarfSpec, bredd: number, sida: 0 | 1 = 0): Promise<Buffer> {
-  const { knit } = await knitScarf(spec);
+  const { knit } = await knitScarfDelad(spec);
   return facePreview(knit.faces[sida] ?? knit.faces[0], knit.palette, bredd);
 }
 
 /** Förhandsbilden av klubbens halsduk: framsidan (eller med `sida` 1 baksidan) liggande, diagonalt i en kvadrat på ljus botten. */
 export async function scarfPreview(spec: ScarfSpec, size: number, sida: 0 | 1 = 0): Promise<Buffer | null> {
-  const { knit } = await knitScarf(spec);
+  const { knit } = await knitScarfDelad(spec);
   const face = await facePreview(knit.faces[sida] ?? knit.faces[0], knit.palette, Math.round(size * 1.25));
   const turned = await sharp(face).rotate(-32, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
   const fitted = await sharp(turned).resize(Math.round(size * 0.92), Math.round(size * 0.92), { fit: "inside" }).png().toBuffer({ resolveWithObject: true });
@@ -1628,13 +1752,76 @@ export function personligSpec(spec: ScarfSpec, p: { namn: string; nummer?: strin
  * garner per varv)? Samma stickning som stickfilen görs med (lib/poc/personlig.ts använder den för stick on demand).
  */
 export async function scarfKontroll(spec: ScarfSpec): Promise<{ ok: boolean; garnerPerVarv: number; varningar: string[]; note?: string }> {
-  const r = await knitScarf(spec);
+  const r = await knitScarfDelad(spec);
+  const paket = spec.garn?.paket ? await paketversion(spec.garn.paket.id, spec.garn.paket.version) : null;
   const varningar = r.report.checks.filter((c) => c.level === "varning").map((c) => `${c.title}: ${c.note}`);
-  return { ok: fine(r), garnerPerVarv: r.report.maxColorsPerRow, varningar, ...(r.note ? { note: r.note } : {}) };
+  return { ok: fine(r, paket ?? MASKINENS), garnerPerVarv: r.report.maxColorsPerRow, varningar, ...(r.note ? { note: r.note } : {}) };
+}
+
+export type Stickkontroll = {
+  ok: boolean;
+  /** Varför den stoppas, som en mening. */
+  skal?: string;
+  garnerPerVarv: number;
+  /** Garnerna som stickas: hex, och namn och kod ur färgpaketet. */
+  garner: { hex: string; namn?: string; kod?: string }[];
+  /** Klubbens och märkets färger som ligger långt från sitt garn i paketet. */
+  langt: Avvikelse[];
+  note?: string;
+};
+
+const kontroller = new Map<string, Promise<Omit<Stickkontroll, "note"> & { reserv?: string }>>();
+/**
+ * Stickeriets kontroll av en halsduk i flödet, med ett skäl som går att visa. Samma halsduk stickas bara en gång för
+ * kontrollen: beskedet sparas bredvid förhandsbilderna, och de räknas om när stickningen ändras (PREVIEW_VERSION).
+ */
+export async function stickkontroll(spec: ScarfSpec): Promise<Stickkontroll> {
+  // Skälet till en klassisk halsduk (`note`) ändrar inte stickningen.
+  const { note: _note, stopp: _stopp, ...utan } = spec;
+  void [_note, _stopp];
+  const nyckel = createHash("sha256").update(JSON.stringify([PREVIEW_VERSION, MOCKUP_VERSION, "stickkontroll", ...scarfKey(utan)])).digest("hex").slice(0, 40);
+  let hit = kontroller.get(nyckel);
+  if (!hit) {
+    const fil = path.join(CACHE_DIR, `${nyckel}.json`);
+    hit = (async () => {
+      const sparad = await readFile(fil, "utf8").then((t) => JSON.parse(t) as Awaited<NonNullable<typeof hit>>).catch(() => null);
+      if (sparad) return sparad;
+      const r = await limited(() => knitScarfDelad(utan));
+      const paket = spec.garn?.paket ? await paketversion(spec.garn.paket.id, spec.garn.paket.version) : null;
+      const g = paket ?? MASKINENS;
+      const varning = r.report.checks.find((c) => c.level === "varning");
+      const skal = varning
+        ? `${varning.title}. ${varning.note}`
+        : r.report.maxColorsPerRow > g.perVarv
+          ? `${r.report.maxColorsPerRow} garner på samma varv, och stickeriet tar högst ${g.perVarv}.`
+          : anvandaGarner(r) > g.perHalsduk
+            ? `${anvandaGarner(r)} garner, och färgpaketet tar högst ${g.perHalsduk}.`
+            : undefined;
+      const ut = {
+        ok: fine(r, g),
+        ...(skal ? { skal } : {}),
+        garnerPerVarv: r.report.maxColorsPerRow,
+        garner: r.report.yarns.flatMap((y, i) => (y.stitches > 0 ? [{ hex: y.hex, ...(r.garner?.[i] ? { namn: r.garner[i].namn, kod: r.garner[i].kod } : {}) }] : [])),
+        langt: paket ? avvikelser(r.farger ?? [], paket.garner) : [],
+        ...(r.reserv ? { reserv: r.reserv } : {}),
+      };
+      await mkdir(CACHE_DIR, { recursive: true });
+      const tmp = `${fil}.${process.pid}.${Date.now()}`;
+      await writeFile(tmp, JSON.stringify(ut));
+      await rename(tmp, fil);
+      return ut;
+    })();
+    kontroller.set(nyckel, hit);
+    if (kontroller.size > 5000) kontroller.delete(kontroller.keys().next().value!);
+    hit.catch(() => kontroller.delete(nyckel));
+  }
+  const { reserv, ...k } = await hit;
+  const note = reserv ?? spec.note;
+  return { ...k, ...(note ? { note } : {}) };
 }
 
 /** Det som avgör hur halsduken blir, för förhandsbildens cache: allt utom designens id och namn (utom för en fil). */
-export const scarfKey = (spec: ScarfSpec) => [spec.club, spec.yarns, spec.idea, spec.pattern ?? null, spec.note ?? null, spec.pattern?.type === "fil" ? spec.design.id : null, spec.variant ?? null, ...(spec.profil ? [spec.profil] : [])];
+export const scarfKey = (spec: ScarfSpec) => [spec.club, spec.yarns, spec.idea, spec.pattern ?? null, spec.note ?? null, spec.pattern?.type === "fil" ? spec.design.id : null, spec.variant ?? null, ...(spec.profil ? [spec.profil] : []), ...(spec.garn ? [[spec.garn.paket?.id, spec.garn.paket?.version, spec.garn.niva?.ingar]] : [])];
 
 // ── Förhandsbilder på disk ──────────────────────────────────────────────────
 
@@ -1701,7 +1888,7 @@ export async function designVersion(id: string): Promise<number> {
 export async function scarfPackage(spec: ScarfSpec, date: string) {
   const [r, version] = await Promise.all([knitScarf(spec), spec.design.id ? designVersion(spec.design.id) : null]);
   const why = r.note ? `${spec.idea.why} ${r.note}` : spec.pattern?.type === "ordmall" ? `Crafts design ”${spec.design.name}” med klubbens namn i wordmarkets typografi.` : spec.idea.why;
-  const pack = await buildPackage({ club: spec.club.name, title: spec.idea.title, why, front: r.front, back: r.back, consent: r.built.consent, knit: r.knit, report: r.report, date, pdf: htmlToPdf, ...(version && spec.design.name ? { version: `${spec.design.name}, version ${version}` } : {}) });
+  const pack = await buildPackage({ club: spec.club.name, title: spec.idea.title, why, front: r.front, back: r.back, consent: r.built.consent, knit: r.knit, report: r.report, date, pdf: htmlToPdf, ...(version && spec.design.name ? { version: `${spec.design.name}, version ${version}` } : {}), ...(r.garner && spec.garn?.paket ? { garner: { paket: spec.garn.paket.namn, lista: r.garner } } : {}) });
   return { r, pack };
 }
 
@@ -1710,7 +1897,8 @@ async function scarfFiles(spec: ScarfSpec, date: string): Promise<Made> {
   return {
     files: pack.files.map((f) => ({ name: f.name, label: SCARF_LABELS.find(([re]) => re.test(f.name))?.[1] ?? f.what, data: f.data })),
     about: [
-      `Jacquardstickad halsduk, ${r.knit.palette.length} garner: ${r.knit.palette.join(", ")}`,
+      `Jacquardstickad halsduk, ${r.knit.palette.length} garner: ${r.garner ? r.garner.map((g) => `${g.namn}${g.kod ? ` ${g.kod}` : ""} (${g.hex})`).join(", ") : r.knit.palette.join(", ")}`,
+      ...(r.garner && spec.garn?.paket ? [`Färgpaket: ${spec.garn.paket.namn}${spec.garn.niva?.namn ? `, nivå ${spec.garn.niva.namn}` : ""}`] : []),
       `Framsida: ${r.front}. Baksida: ${r.back}.`,
       ...(r.note ? [`Obs: ${r.note}`] : []),
       `Kontroll: ${r.report.ok ? "klar för stickning" : "se varningarna i LAS-MIG.txt"}, högst ${r.report.maxColorsPerRow} garner per varv`,

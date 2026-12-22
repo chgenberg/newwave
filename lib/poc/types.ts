@@ -4,6 +4,7 @@
  * här typerna. Se docs/poc-flode.md.
  */
 
+import type { SparadHalsduk } from "@/lib/halsduk/sparad";
 import type { Trycktext } from "@/lib/namn/regler";
 
 /** Vad som tillverkas: plagg trycks hos tryckeriet, halsdukar stickas hos stickeriet. */
@@ -33,7 +34,7 @@ export type Design = {
   name: string;
   /** Uppladdad fil, eller ett av wordmarken där klubbens namn sätts in. */
   /** `demo`: kollektionen är skapad i demoläget, där klubbarnas fotografier återanvänds (lib/poc/demolage.ts). */
-  source: { type: "fil"; artUrl: string; /** När rätten att använda filen bekräftades (leverantörssvaret 5.4). */ rights?: string } | { type: "ordmall"; template: string; demo?: boolean };
+  source: { type: "fil"; artUrl: string; /** När rätten att använda filen bekräftades (leverantörssvaret 5.4). */ rights?: string; /** En halsduk ur halsduksagenten eller generatorn (lib/halsduk/sparad.ts): `artUrl` är bilden av den, och designen blir bara en halsduk. */ halsduk?: SparadHalsduk } | { type: "ordmall"; template: string; demo?: boolean };
   createdAt: string;
 };
 

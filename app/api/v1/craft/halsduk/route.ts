@@ -1,5 +1,6 @@
 import { farSeDesign } from "@/lib/koppling/bildatkomst";
 import { cachedImage, designById, mockupKlubb, scarfIdea, scarfKey, scarfPreview, scarfSpecFor, type ScarfSpec, variantFromQuery } from "@/lib/poc/build";
+import { garnUrAdress } from "@/lib/halsduk/garn";
 import type { Design } from "@/lib/poc/types";
 import { ritklubb } from "@/lib/register/ritklubb";
 
@@ -11,7 +12,7 @@ const TEMPLATE = /^[a-z0-9-]{2,40}$/;
 /**
  * Förhandsbilden av klubbens stickade halsduk: samma mönster som stickfilen, ritad en gång och sparad. Med `t=` bär
  * halsduken wordmarket (med `m` och `u` i en variants texter), med `d=` den uppladdade designen som motiv; utan dem den
- * klassiska klubbhalsduken.
+ * klassiska klubbhalsduken. `g` och `n` är färgpaketet och nivån (lib/halsduk/garn.ts).
  */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
         : null;
     if (d && !t && (!design || !(await farSeDesign(req, design.id, club.id)))) return new Response("Hittades inte", { status: 404 });
     const spec: ScarfSpec = design
-      ? await scarfSpecFor(design, club, (klubb.profil && (await ritklubb(club.id, klubb.profil))) || undefined, t ? variantFromQuery(q) : undefined, klubb.profil)
+      ? await scarfSpecFor(design, club, (klubb.profil && (await ritklubb(club.id, klubb.profil))) || undefined, t ? variantFromQuery(q) : undefined, klubb.profil, garnUrAdress(q))
       : { v: 1, kind: "halsduk", club, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, idea: scarfIdea(club), design: { id: "", name: "" } };
     const jpg = await cachedImage(["halsduk", ...scarfKey(spec), club.logo, size], () => scarfPreview(spec, size));
     if (!jpg) return new Response("Hittades inte", { status: 404 });

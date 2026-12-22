@@ -11,7 +11,8 @@ import { ContentError, type ContentSeason, createDrafts } from "./content";
 import { iso, newId, query, tx } from "./db";
 import { type Bolag, designensBolag, getDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { Design } from "./types";
-import { doldIFlodet } from "./urval";
+import { flodeslage } from "@/lib/halsduk/lage";
+import { doldIFlodet, type Flodeslage } from "./urval";
 
 /**
  * Säsongerna kopplade till klubbkollektionen (del E i steg 3, se docs/poc-flode.md). Stefan i mötet: "nu är det höst…
@@ -171,22 +172,22 @@ const typesOf = (baseIds: string[] = []): GarmentType[] => baseIds.flatMap((id) 
 /**
  * Produkterna för säsongen: New Waves blankplagg, aldrig platshållarna. Först plaggtyperna som säsongen eller
  * kampanjmallen lyfter (`lift`), sedan årstidens – ett plagg per typ ur New Waves sortiment (`nwgOfType`). Halsduken
- * följer med på hösten och vintern när stickat är med i flödet (lib/poc/urval.ts). Högst fyra. Är sortimentet inte
+ * följer med på hösten och vintern när stickat är med i flödet (`lage`, lib/halsduk/lage.ts). Högst fyra. Är sortimentet inte
  * hämtat blir förslaget tomt (eller bara halsduken), och klubbkollektionen visar då sina egna förval.
  */
-export function suggestSkus(nature: Season, lift: GarmentType[] = []): string[] {
+export function suggestSkus(nature: Season, lift: GarmentType[] = [], lage?: Flodeslage): string[] {
   const garments = [...new Set([...lift, ...NATURE_TYPES[nature]])].flatMap((type) => nwgOfType(type)?.sku ?? []);
-  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk" && p.source !== "egen" && !doldIFlodet(p)).map((p) => p.sku) : [];
+  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk" && p.source !== "egen" && !doldIFlodet(p, lage)).map((p) => p.sku) : [];
   return [...garments.slice(0, scarf.length ? 3 : 4), ...scarf];
 }
 
 type Base = Omit<SeasonRow, "templateName" | "href" | "template"> & { wanted: string };
 
-function ownRow(o: Own, year: number): Base {
-  return { id: `${o.key}-${year}`, key: o.key, label: o.label, nature: o.nature, hook: o.hook, line: o.line, brief: o.brief, date: ymd(year, o.month, o.day), year, kind: "egen", skus: suggestSkus(o.nature, o.lift), name: `${o.label} ${year}`, wanted: o.template };
+function ownRow(o: Own, year: number, lage?: Flodeslage): Base {
+  return { id: `${o.key}-${year}`, key: o.key, label: o.label, nature: o.nature, hook: o.hook, line: o.line, brief: o.brief, date: ymd(year, o.month, o.day), year, kind: "egen", skus: suggestSkus(o.nature, o.lift, lage), name: `${o.label} ${year}`, wanted: o.template };
 }
 
-function calendarRow(occasion: string, date: string): Base {
+function calendarRow(occasion: string, date: string, lage?: Flodeslage): Base {
   const year = Number(date.slice(0, 4));
   const nature = SEASON_OF(Number(date.slice(5, 7)));
   const t = TEMPLATES.find((x) => x.occasion === occasion);
@@ -201,7 +202,7 @@ function calendarRow(occasion: string, date: string): Base {
     date,
     year,
     kind: "kalender",
-    skus: suggestSkus(nature, typesOf(t?.products)),
+    skus: suggestSkus(nature, typesOf(t?.products), lage),
     name: `${occasion} ${year}`,
     wanted: OCCASION_TEMPLATE[occasion] ?? NATURE_TEMPLATE[nature],
   };
@@ -220,28 +221,28 @@ async function withTemplates(rows: Base[]): Promise<SeasonRow[]> {
   });
 }
 
-/** Kommande säsonger och tillfällen, närmast först: Crafts egna och kampanjkalenderns, ett år framåt. */
-export async function seasonRows(now = new Date(), days = 365): Promise<SeasonRow[]> {
+/** Kommande säsonger och tillfällen, närmast först: Crafts egna och kampanjkalenderns, ett år framåt. `lage`: bolagets läge i flödet, för de föreslagna produkterna. */
+export async function seasonRows(now = new Date(), days = 365, lage?: Flodeslage): Promise<SeasonRow[]> {
   const today = now.toISOString().slice(0, 10);
   const until = new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
-  const own = OWN.flatMap((o) => [now.getUTCFullYear(), now.getUTCFullYear() + 1].map((y) => ownRow(o, y))).filter((r) => r.date >= today && r.date <= until);
+  const own = OWN.flatMap((o) => [now.getUTCFullYear(), now.getUTCFullYear() + 1].map((y) => ownRow(o, y, lage))).filter((r) => r.date >= today && r.date <= until);
   const calendar = craftCalendar(now, days)
     .filter((c) => !COVERED.has(c.occasion) && c.date >= today)
-    .map((c) => calendarRow(c.occasion, c.date));
+    .map((c) => calendarRow(c.occasion, c.date, lage));
   const rows = new Map<string, Base>();
   for (const r of [...own, ...calendar].sort((a, b) => a.date.localeCompare(b.date))) if (!rows.has(r.id)) rows.set(r.id, r);
   return withTemplates([...rows.values()]);
 }
 
 /** En säsong på sitt id, t.ex. "regnperiod-2027" eller "fars-dag-2026". */
-export async function seasonById(id: string): Promise<SeasonRow | null> {
+export async function seasonById(id: string, lage?: Flodeslage): Promise<SeasonRow | null> {
   const m = /^([a-z0-9-]+)-(\d{4})$/.exec(id ?? "");
   if (!m) return null;
   const [key, year] = [m[1], Number(m[2])];
   const own = OWN.find((o) => o.key === key);
-  if (own) return (await withTemplates([ownRow(own, year)]))[0];
+  if (own) return (await withTemplates([ownRow(own, year, lage)]))[0];
   const hit = craftCalendar(new Date(Date.UTC(year, 0, 1)), 366).find((c) => slug(c.occasion) === key && c.date.startsWith(`${year}-`));
-  return hit ? (await withTemplates([calendarRow(hit.occasion, hit.date)]))[0] : null;
+  return hit ? (await withTemplates([calendarRow(hit.occasion, hit.date, lage)]))[0] : null;
 }
 
 /** Det innehållet behöver av säsongen. */
@@ -419,8 +420,9 @@ export async function seasonOfDesign(design: Pick<Design, "id" | "name">): Promi
   return byName ? contentSeason(byName) : null;
 }
 
-/** Klubbar per omgång, som klubbkollektionen. */
+/** Klubbar per omgång, som klubbkollektionen. Med halsduken färre: varje klubbs halsduk stickas för stickeriets kontroll innan den skapas. */
 const BATCH = 250;
+const BATCH_HALSDUK = 40;
 
 /**
  * Publicerar planen: designen blir klubbarnas egen, i omgångar om 250, med samma steg som klubbkollektionens
@@ -452,13 +454,15 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
     if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
     // Det som är dolt i flödet just nu (stickat, lib/poc/urval.ts) skapas inte, också när en äldre plan ber om det –
     // som i klubbkollektionens publiceringsroute. Planen i databasen ändras inte.
-    const iFlodet = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }));
+    const lage = await flodeslage(agare);
+    const iFlodet = plan.skus.filter((s) => !doldIFlodet(catalogProduct(s) ?? { kind: "plagg" }, lage));
     if (!iFlodet.length) throw new Error("Planens produkter finns inte med i flödet just nu.");
     // Bolagets val kan ha ändrats sedan planen gjordes.
     const { klubbar, skus } = await bolagetsDel(design.id, plan.clubIds, iFlodet);
     const season = plan.season ? await seasonById(plan.season) : null;
-    for (let i = 0; i < klubbar.length; i += BATCH) {
-      const part = klubbar.slice(i, i + BATCH);
+    const omgang = skus.some((s) => catalogProduct(s)?.kind === "halsduk") ? BATCH_HALSDUK : BATCH;
+    for (let i = 0; i < klubbar.length; i += omgang) {
+      const part = klubbar.slice(i, i + omgang);
       // Bara det bildgranskaren godkänt skapas (tryckets yta i plaggets färg, på New Waves blankplagg).
       const { ok: drafts } = godkandaUtkast(await clubProductDrafts(design, part, skus));
       const rows = drafts.length ? await upsertClubProducts((await medSparadeJusteringar(drafts)).utkast.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
@@ -466,7 +470,7 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
       result.published += rows.length;
       result.clubs += clubs.length;
       if (plan.content && clubs.length) result.drafts += (await createDrafts(design.id, clubs, { origin, season: season ? contentSeason(season) : null })).drafts;
-      result.done = Math.min(klubbar.length, i + BATCH);
+      result.done = Math.min(klubbar.length, i + omgang);
       await q("UPDATE poc_season_plans SET result = $2, updated_at = now() WHERE id = $1", [id, JSON.stringify(result)]);
     }
     if (!result.published) throw new Error("Inga av klubbarna eller produkterna finns.");
@@ -497,7 +501,7 @@ export async function runDuePlans(origin: string, max = 20): Promise<SeasonPlan[
 
 // ── Tidigare designer, för "Replikera förra säsongen" ───────────────────────
 
-export type PastDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; clubIds: string[]; skus: string[]; published: number; createdAt: string; season?: string };
+export type PastDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; clubIds: string[]; skus: string[]; published: number; createdAt: string; season?: string; /** En sparad halsduk (lib/halsduk). */ halsduk?: boolean };
 
 /** Designerna som är publicerade i någon klubbshop, nyast först, med sina klubbar och produkter. */
 export async function pastDesigns(bolag: Bolag): Promise<PastDesign[]> {
@@ -520,6 +524,7 @@ export async function pastDesigns(bolag: Bolag): Promise<PastDesign[]> {
       name: d.name,
       type: d.source.type,
       template: d.source.type === "ordmall" ? d.source.template : undefined,
+      ...(d.source.type === "fil" && d.source.halsduk ? { halsduk: true } : {}),
       clubIds: [...e.clubs].slice(0, 6000),
       skus: pocCatalog().map((p) => p.sku).filter((s) => e.skus.has(s)),
       published: e.n,

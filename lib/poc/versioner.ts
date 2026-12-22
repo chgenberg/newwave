@@ -93,12 +93,15 @@ async function utkastFor(till: Design, gamla: Gammal[], bolag: Bolag): Promise<{
   const val = gamla.map((g) => ({ g, ...valen(g) }));
   const { variant } = val[0];
   const per = <T>(f: (v: (typeof val)[number]) => T | undefined) => Object.fromEntries(val.flatMap((v): [string, T][] => { const x = f(v); return x === undefined ? [] : [[v.g.sku, x]]; }));
+  // Halsduken behåller färgpaketet och nivån den skapades med.
+  const halsduk = gamla.map((g) => readSpec(g.spec)).find((s) => s?.kind === "halsduk");
   const nya = await clubProductDrafts(till, [gamla[0].clubId], gamla.map((g) => g.sku), {
     variants: { [gamla[0].clubId]: [variant] },
     colors: per((v) => v.farg),
     zones: per((v) => v.yta),
     behall: per((v) => (v.plagg ? { garment: v.plagg.product.garment, zone: v.plagg.print.zone, klubbfarger: v.plagg.club.colors } : undefined)),
     klubbensTypsnitt: harKlubbensTypsnitt(gamla[0].spec),
+    ...(halsduk?.kind === "halsduk" ? { halsduk: { garn: halsduk.garn ?? null } } : {}),
     ...(bolag ? { bolag } : {}),
   });
   return nya.flatMap((d) => {

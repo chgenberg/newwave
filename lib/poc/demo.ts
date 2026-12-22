@@ -11,7 +11,8 @@ import { runHub } from "./hub/outbox";
 import { createOrder, customerStatusPath, ensureJobFiles, setJobStatus } from "./orders";
 import { getDesign, getOrderView, insertDesign, listClubProducts, listDesigns, upsertClubProducts } from "./store";
 import type { JobStatus, Producer } from "./types";
-import { doldIFlodet } from "./urval";
+import { flodeslage } from "@/lib/halsduk/lage";
+import { doldIFlodet, type Flodeslage } from "./urval";
 
 /** Tre klubbar i samma kommun (Linköping, där Stefan nämnde Linghem). */
 export const DEMO_CLUB_IDS = ["linghems-sportklubb", "stangebro-united", "ik-ostria-lambohov"] as const;
@@ -31,15 +32,17 @@ export const DEMO_TEMPLATES = [
 export const DEMO_SKUS = ["3410010", "3440010", "3430010", SCARF_SKU];
 
 /**
- * Det av provordern som finns med just nu: produkterna som säljs och inte är dolda i flödet (lib/poc/urval.ts – så
- * länge bara New Waves plagg är med följer halsduken inte med, och då har demon inget stickeri). Är New Waves sortiment
+ * Det av provordern som finns med just nu: produkterna som säljs och inte är dolda i flödet (`demolage` – så
+ * länge Craft inte har slagit på halsduken följer den inte med, och då har demon inget stickeri). Är New Waves sortiment
  * inte hämtat finns plaggen inte i katalogen; listan kan då vara tom, och demon säger det i stället för att krascha.
  */
-export const demoSkus = () =>
+export const demoSkus = (lage?: Flodeslage) =>
   DEMO_SKUS.filter((s) => {
     const p = catalogProduct(s);
-    return Boolean(p) && sellable(s) && !doldIFlodet(p!);
+    return Boolean(p) && sellable(s) && !doldIFlodet(p!, lage);
   });
+/** Demons klubbar, designer och ordrar är Crafts, så Crafts läge gäller. */
+export const demolage = () => flodeslage(CRAFT);
 
 /** Produktens korta namn i demon: plaggets typ ("T-shirt", "Hoodie", "Crewneck") eller "Halsduk". */
 export function demoName(sku: string) {
@@ -86,7 +89,7 @@ async function designFor(choice: { template?: string; designId?: string }) {
 export async function publishDemo(choice: { template?: string; designId?: string }, clubIds: string[]) {
   const ids = clubIds.filter(isDemoClub);
   if (!ids.length) throw new DemoError("Välj minst en klubb.");
-  const skus = demoSkus();
+  const skus = demoSkus(await demolage());
   if (!skus.length) throw new DemoError("New Waves sortiment är inte hämtat – demon har inga plagg att publicera.");
   const design = await designFor(choice);
   const { ok: drafts, stoppade } = godkandaUtkast(await clubProductDrafts(design, ids, skus));
@@ -110,7 +113,7 @@ export async function publishDemo(choice: { template?: string; designId?: string
 export async function orderDemo(clubId: string, designId: string) {
   if (!isDemoClub(clubId)) throw new DemoError("Välj en av demons klubbar.");
   // Bara det som är med i demon just nu: en halsduk från en tidigare körning följer inte med när stickat är dolt.
-  const skus = demoSkus();
+  const skus = demoSkus(await demolage());
   const products = (await listClubProducts({ clubId, designId, status: "publicerad", bolag: CRAFT })).filter((p) => skus.includes(p.sku));
   const lines = skus.flatMap((sku) => {
     const p = products.find((x) => x.sku === sku);

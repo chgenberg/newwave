@@ -6,16 +6,16 @@ import { DemoFlow } from "@/components/poc/demo/DemoFlow";
 import { FLOW_VIDEO } from "@/lib/newwave/hub";
 import { hasRole } from "@/lib/poc/auth";
 import { catalogProduct } from "@/lib/poc/catalog";
-import { DEMO_TEMPLATES, demoClubs, demoName, demoSkus } from "@/lib/poc/demo";
+import { DEMO_TEMPLATES, demoClubs, demoName, demolage, demoSkus } from "@/lib/poc/demo";
 
 export const metadata: Metadata = { title: "Guidad demo · Next Wave" };
 export const dynamic = "force-dynamic";
 
 /** Den guidade demon: tre klubbar och tre designer, från Crafts design till kunden – på en sida. */
 export default async function DemoPage() {
-  const [loggedIn, clubs] = await Promise.all([hasRole("craft"), demoClubs()]);
-  // New Waves blankplagg, och halsduken när stickat är med i flödet (lib/poc/urval.ts).
-  const skus = demoSkus().map((sku) => ({ sku, name: demoName(sku), kind: catalogProduct(sku)?.kind ?? ("plagg" as const) }));
+  const [loggedIn, clubs, lage] = await Promise.all([hasRole("craft"), demoClubs(), demolage()]);
+  // New Waves blankplagg, och halsduken när stickat är med i flödet (lib/halsduk/lage.ts).
+  const skus = demoSkus(lage).map((sku) => ({ sku, name: demoName(sku), kind: catalogProduct(sku)?.kind ?? ("plagg" as const) }));
   const [scarf, garments] = [skus.some((s) => s.kind === "halsduk"), skus.some((s) => s.kind === "plagg")];
   const made = scarf && garments ? "Tryckt och stickad" : scarf ? "Stickad" : "Tryckt";
   return (

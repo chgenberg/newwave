@@ -4,10 +4,11 @@ import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { variantLabel } from "@/components/poc/craft/variants";
 import { nwgTreSpec, tryckUrlSpec } from "@/lib/nwg/tre";
-import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, VariantChoices, ZoneChoices } from "@/lib/poc/build";
+import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, type ScarfSpec, stickkontroll, VariantChoices, ZoneChoices } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { getDesign } from "@/lib/poc/store";
 import { andrasEgna } from "@/lib/egna/lager";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { doldIFlodet } from "@/lib/poc/urval";
 import type { Design } from "@/lib/poc/types";
 
@@ -31,7 +32,8 @@ const Body = z.object({
  * några av klubbarna. Inget sparas. `color` är plaggets färg och hur den valdes, `note` varför halsduken inte bär
  * designen, `variant` och `label` variantens nyckel och texter ("AIK · Solna"). För New Waves blankplagg följer också
  * `review` (ytan trycket ligger i och bildgranskarens besked om den i plaggets färg – en produkt med beskedet
- * "stoppad" eller "ogranskad" skapas inte) och `tre` (det 3D-vyn behöver).
+ * "stoppad" eller "ogranskad" skapas inte) och `tre` (det 3D-vyn behöver). För halsduken är `review` stickeriets
+ * kontroll, och `garn` garnerna ur bolagets färgpaket med klubbens färger som ligger långt från sitt garn.
  */
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
@@ -47,13 +49,14 @@ export async function POST(req: Request) {
     ? await getDesign(designId, bolag).catch(() => null)
     : { id: "forhandsvisning", name: "Förhandsvisning", source: { type: "ordmall", template: template! }, createdAt: new Date(0).toISOString() };
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-  // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts) och visas inte heller i förhandsvisningen.
+  // Stickat och broderat är dolt i flödet när bolaget inte slagit på det (lib/halsduk/lage.ts) och visas då inte heller här.
   // Ett annat bolags egna produkter (lib/egna) visas inte alls.
+  const lage = await flodeslage(bolag);
   const andras = new Set(andrasEgna(bolag));
-  const synliga = skus.filter((sku) => !andras.has(sku) && !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
+  const synliga = skus.filter((sku) => !andras.has(sku) && !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }, lage));
   const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt, bolag, forhandsvisning: true });
-  return Response.json({
-    items: drafts.map((d) => {
+  const items = await Promise.all(
+    drafts.map(async (d) => {
       const spec = readSpec(d.spec);
       const variant = spec?.kind === "halsduk" ? spec.variant : spec?.design.type === "ordmall" ? spec.design.variant : undefined;
       return {
@@ -67,8 +70,20 @@ export async function POST(req: Request) {
         label: variant ? variantLabel(variant) : "",
         ...(spec?.kind === "plagg" && (spec as GarmentSpec).color ? { color: (spec as GarmentSpec).color } : {}),
         ...(spec?.kind === "plagg" && spec.review ? { review: spec.review, tre: nwgTreSpec(d.spec, tryckUrlSpec(d.spec)) } : {}),
-        ...(spec?.kind === "halsduk" && spec.note ? { note: spec.note } : {}),
+        ...(spec?.kind === "halsduk" ? await halsdukensBesked(spec) : {}),
       };
     }),
-  });
+  );
+  return Response.json({ items });
+}
+
+/** Stickeriets kontroll (gjord när utkastet gjordes) och garnerna, så som förhandsvisningen visar dem. */
+async function halsdukensBesked(spec: ScarfSpec) {
+  const garn = spec.garn?.paket ? await stickkontroll(spec).catch(() => null) : null;
+  return {
+    ...(spec.note ? { note: spec.note } : {}),
+    // `regel`: stickeriets regler går inte att häva, det blir en oläslig halsduk.
+    review: { besked: spec.stopp ? ("stoppad" as const) : ("godkänd" as const), yta: "Halsduken", stickat: true, ...(spec.stopp ? { skal: spec.stopp, regel: true } : {}) },
+    ...(garn && spec.garn?.paket ? { garn: { paket: spec.garn.paket.namn, ...(spec.garn.niva?.namn ? { niva: spec.garn.niva.namn } : {}), garner: garn.garner, langt: garn.langt.map((l) => ({ farg: l.farg, garn: [l.garn.namn, l.garn.kod].filter(Boolean).join(" ") })) } } : {}),
+  };
 }

@@ -7,6 +7,7 @@ import { allTemplates } from "@/lib/newwave/wordmark/store";
 import { requireRole } from "@/lib/poc/auth";
 import { DEMOLAGE_PARAM } from "@/lib/poc/demolage";
 import { scarfPreviewUrl } from "@/lib/poc/build";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { seasonById } from "@/lib/poc/seasons";
 import { designUsage, listDesigns } from "@/lib/poc/store";
 
@@ -40,7 +41,8 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
   // New Waves blankplagg ur deras Merch API, och halsduken. Platshållarplaggen går inte att välja här: de har inga
   // tryckytor att följa och ingen bildgranskning.
   const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns(bolag).catch(() => []), designUsage(bolag).catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg", bolag })]);
-  const saved: SavedDesign[] = designs.map((d) => ({
+  // En sparad halsduk (lib/halsduk) är en färdig produkt, inte ett motiv att lägga på plagg.
+  const saved: SavedDesign[] = designs.filter((d) => !(d.source.type === "fil" && d.source.halsduk)).map((d) => ({
     id: d.id,
     name: d.name,
     type: d.source.type,
@@ -51,7 +53,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     clubs: usage[d.id]?.clubs ?? 0,
   }));
   const sasong = one(p.sasong);
-  const season = sasong ? await seasonById(sasong).catch(() => null) : null;
+  const season = sasong ? await seasonById(sasong, await flodeslage(bolag)).catch(() => null) : null;
   // De egna wordmarken först, det senast sparade överst: det man just laddat upp ska synas utan att leta.
   const alla = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name, style: t.style, own: t.source !== "inbyggd" }));
   const shown = [...alla.filter((t) => t.own).reverse(), ...alla.filter((t) => !t.own)];

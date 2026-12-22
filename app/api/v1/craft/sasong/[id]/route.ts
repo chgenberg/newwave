@@ -1,6 +1,7 @@
 import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { deletePlan, getPlan, seasonById } from "@/lib/poc/seasons";
 
 /**
@@ -13,7 +14,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   if (!id.startsWith("plan-")) {
-    const season = await seasonById(id).catch(() => null);
+    const season = await seasonById(id, await flodeslage(bolag)).catch(() => null);
     return season ? Response.json({ season }) : Response.json({ error: "Säsongen finns inte." }, { status: 404 });
   }
   const plan = await getPlan(id, bolag).catch(() => null);

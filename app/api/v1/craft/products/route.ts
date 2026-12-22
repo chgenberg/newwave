@@ -8,6 +8,8 @@ import { roleFromRequest } from "@/lib/poc/auth";
 import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, harKlubbensTypsnitt, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
 import { andradeProdukter, faltText } from "@/lib/poc/gorOm";
+import { flodeslage } from "@/lib/halsduk/lage";
+import { doldIFlodet } from "@/lib/poc/urval";
 import { regKlubb } from "@/lib/register/klubbar";
 import { avvisade } from "@/lib/register/profil";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
@@ -67,6 +69,8 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: "Välj design, artikel och färg." }, { status: 400 });
   const { clubId, designId, sku, variant, color } = parsed.data;
   if (!sellable(sku)) return Response.json({ error: catalogProduct(sku) ? `${sku} säljs inte längre.` : `Okänt artikelnummer: ${sku}.` }, { status: 400 });
+  // Som i publiceringen: det som är dolt i flödet för bolaget (halsduken, lib/halsduk/lage.ts) läggs inte i en shop.
+  if (doldIFlodet(catalogProduct(sku)!, await flodeslage(bolag))) return Response.json({ error: "Produkten finns inte med i flödet just nu." }, { status: 400 });
   const colors = color && color !== AUTO_COLOR ? ColorChoices.safeParse({ [sku]: color }) : null;
   if (colors && !colors.success) return Response.json({ error: "Okänd färg." }, { status: 400 });
   try {
@@ -82,7 +86,7 @@ export async function POST(req: Request) {
     const [stopp] = godkandaUtkast([draft]).stoppade;
     if (stopp)
       return Response.json(
-        { error: stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : egenMedSku(sku) ? `Produkten går inte att göra med designen. ${stopp.skal ?? ""}`.trim() : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
+        { error: stopp.yta === "Halsduken" ? `Halsduken går inte att sticka. ${stopp.skal ?? ""}`.trim() : stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : egenMedSku(sku) ? `Produkten går inte att göra med designen. ${stopp.skal ?? ""}`.trim() : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
         { status: 409 },
       );
     const before = syskon.find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
