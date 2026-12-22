@@ -75,7 +75,7 @@ const BAS = `
   SELECT cp.id, cp.club_id, cp.design_id, cp.sku, cp.title, cp.price_sek, cp.updated_at,
     coalesce(cp.spec->'club'->>'name', cp.club_id) AS club_name,
     d.name AS design_name,
-    ${kategoriSql("cp.kind", PRODUKTNAMN)} AS kategori,
+    ${kategoriSql("cp.kind", PRODUKTNAMN, "cp.sku")} AS kategori,
     s.lage AS nw_lage, s.problem, s.nw_fel, s.sent_at, s.kontroll_at, s.nw_aktiv, s.nw_last_at, s.skillnad,
     CASE
       WHEN s.skillnad THEN 'åtgärd'

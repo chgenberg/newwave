@@ -38,7 +38,7 @@ export function svenskMidnatt(dag: string): Date {
 /** Föregående period: lika lång, slutar där den här börjar. */
 export const forePeriod = (p: Period): Period => ({ fran: new Date(p.fran.getTime() - (p.till.getTime() - p.fran.getTime())), till: p.fran });
 
-const KATEGORI = kategoriSql("ol.kind", "coalesce(cp.spec->'product'->>'name', ol.title)");
+const KATEGORI = kategoriSql("ol.kind", "coalesce(cp.spec->'product'->>'name', ol.title)", "ol.sku");
 
 /** Orderraderna med filtren: $1 bolag, $2 från, $3 till, $4 klubb, $5 kategori, $6 artikel. */
 const RADER = `
@@ -65,7 +65,7 @@ async function nyckeltal(f: DashFilter, p: Period): Promise<Nyckeltal> {
     query<{ klubbar: string; artiklar: string }>(
       `SELECT count(DISTINCT cp.club_id) AS klubbar, count(*) AS artiklar FROM club_products cp JOIN designs d ON d.id = cp.design_id
        WHERE cp.status = 'publicerad' AND ($1::text IS NULL OR d.company_id = $1) AND ($2::text IS NULL OR cp.club_id = $2) AND ($3::text IS NULL OR cp.sku = $3)
-         AND ($4::text IS NULL OR ${kategoriSql("cp.kind", "coalesce(cp.spec->'product'->>'name', cp.title)")} = $4)`,
+         AND ($4::text IS NULL OR ${kategoriSql("cp.kind", "coalesce(cp.spec->'product'->>'name', cp.title)", "cp.sku")} = $4)`,
       [f.bolag, f.clubId ?? null, f.sku ?? null, f.kategori ?? null],
     ),
   ]);

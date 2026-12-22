@@ -1,3 +1,4 @@
+import { TEKNIK_NAMN } from "@/lib/egna/typer";
 import { METHOD_INFO, zoneLabel } from "@/lib/newwave/marking";
 import { isNwgBase, nwgFarg, nwgNr, nwgZon } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
@@ -16,6 +17,8 @@ export type RadPlagg = {
   farg?: { namn: string; hex?: string; kod?: string };
   /** `nr` är plaggets artikelnummer, `sku` med färg och storlek, `referens` vårt id för stilen och `stil` New Waves. */
   nw?: { nr: string; sku?: string; referens?: string; stil?: string };
+  /** Bolagets egen produkt (lib/egna): den finns inte hos New Wave. */
+  egen?: true;
   tryck?: { design: string; designId: string; version?: number; texter?: string; yta?: string; metod?: string; breddCm?: number; hojdCm?: number; /** Designens storlek i ytan, när underlaget med måtten inte är byggt. */ storlekCm?: number; fil?: string; sha256?: string };
 };
 
@@ -38,13 +41,14 @@ function grunden(r: Rad): RadPlagg {
   const texter = "variant" in s.design && s.design.variant ? [s.design.variant.main, s.design.variant.sub].filter((t): t is string => typeof t === "string" && Boolean(t.trim())).join(" · ") : "";
   return {
     ...(namn ? { farg: { namn, ...(hex ? { hex } : {}), ...(f?.kod ? { kod: f.kod } : {}) } } : {}),
+    ...(s.print.egen ? { egen: true as const } : {}),
     ...(nr ? { nw: { nr, ...(stil?.referens ? { referens: stil.referens } : {}), ...(stil?.style_id ? { stil: stil.style_id } : {}) } } : {}),
     tryck: {
       ...design,
       ...(texter ? { texter } : {}),
       yta: s.review?.yta ?? stil?.matt?.yta ?? (nr ? nwgZon(nr, s.print.zone)?.yta : undefined) ?? (bas ? zoneLabel(bas, s.print.zone) : s.print.zone),
-      metod: METHOD_INFO[s.print.method]?.label ?? s.print.method,
-      ...(stil?.matt?.breddCm ? { breddCm: stil.matt.breddCm, ...(stil.matt.hojdCm ? { hojdCm: stil.matt.hojdCm } : {}) } : { storlekCm: s.print.sizeCm }),
+      metod: s.print.egen ? TEKNIK_NAMN[s.print.egen.teknik] : (METHOD_INFO[s.print.method]?.label ?? s.print.method),
+      ...(s.print.egen ? { breddCm: s.print.egen.breddMm / 10, hojdCm: s.print.egen.hojdMm / 10 } : stil?.matt?.breddCm ? { breddCm: stil.matt.breddCm, ...(stil.matt.hojdCm ? { hojdCm: stil.matt.hojdCm } : {}) } : { storlekCm: s.print.sizeCm }),
       ...(fil ? { fil: fil.namn, ...(fil.sha256 ? { sha256: fil.sha256 } : {}) } : {}),
     },
   };
@@ -80,7 +84,7 @@ export async function plaggFor(clubProductIds: string[], db?: Db): Promise<Map<s
 
 const cm = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
 /** "Vit · 3410010-100-4" – det beställaren och New Wave känner igen plagget på. */
-export const plaggText = (p: RadPlagg, sku: string) => [p.farg?.namn, p.nw?.sku ?? p.nw?.nr ?? sku].filter(Boolean).join(" · ");
+export const plaggText = (p: RadPlagg, sku: string) => [p.farg?.namn, p.nw?.sku ?? p.nw?.nr ?? sku, p.egen && "Egen produkt"].filter(Boolean).join(" · ");
 /** "Retroskript · Mitt på bröstet · Transfer · 20,8 × 11,8 cm" */
 export function tryckText(p: RadPlagg): string {
   const t = p.tryck;

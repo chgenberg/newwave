@@ -30,6 +30,10 @@ export const REGELFORSLAG: Record<Teknik, Regel> = {
   stickat: { minLinjeMm: 4, minTextMm: 35, maxFarger: 4, enfargat: false, maxBreddMm: 240, maxHojdMm: 1500 },
 };
 
+const mmTal = (v: number) => v.toLocaleString("sv-SE", { maximumFractionDigits: 2 });
+/** Regeln på en rad, för sidan Produkter. */
+export const regelText = (r: Regel) => [`Linje minst ${mmTal(r.minLinjeMm)} mm`, `text minst ${mmTal(r.minTextMm)} mm`, r.enfargat ? "en färg" : r.maxFarger ? `högst ${r.maxFarger} färger` : "alla färger", `högst ${mmTal(r.maxBreddMm)} × ${mmTal(r.maxHojdMm)} mm`].join(" · ");
+
 /** Teknikerna vars regler går att ändra här. Stickat kontrolleras av stickmotorn, i maskor. */
 export const REGELTEKNIKER = TEKNIKER.filter((t) => t !== "stickat");
 

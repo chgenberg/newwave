@@ -1,3 +1,4 @@
+import { egenGrupp } from "@/lib/egna/lager";
 import { kategori, type Kategori } from "@/lib/oversikt/kategori";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
@@ -168,7 +169,7 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
       designId: p.design_id,
       designName: p.design_name,
       mockupUrl: p.mockup_url,
-      kategori: kategori(p.kind, namn),
+      kategori: egenGrupp(p.sku) ?? kategori(p.kind, namn),
       storlekar: storlekarFor(p.sku).map((s) => sizeStock(lager.get(p.sku), s, farg)),
       ...pr,
       ...(pl?.farg ? { farg: pl.farg } : {}),

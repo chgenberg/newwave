@@ -326,5 +326,11 @@ export const versionsdata = (id: string, version: number): EgenProduktData | und
 /** Artikelnumren som hör till andra bolag än `companyId`: de får varken väljas eller publiceras där. */
 export const andrasEgna = (companyId: string): string[] => egnaLage().produkter.filter((p) => p.companyId !== companyId).map((p) => p.sku);
 
+/** Var produkten ligger i översikten: gruppen som dess kategori hör till. Undefined för allt som inte är en egen produkt. */
+export function egenGrupp(sku: string): Produktkategori["grupp"] | undefined {
+  const p = egenMedSku(sku);
+  return p && kategoriAv(p.companyId, p.data.kategori)?.grupp;
+}
+
 /** Produkten med artikelnumret. */
 export const egenMedSku = (sku: string): EgenProdukt | undefined => egnaLage().produkter.find((p) => p.sku === sku);
