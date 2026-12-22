@@ -48,6 +48,18 @@ export const HANDELSER = {
   nwg_fel: "Fel hos New Wave",
   nwg_aktiv: "Aktiv hos New Wave",
   nwg_avstangd: "Avstängd hos New Wave",
+  saljmaterial_skapat: "Säljmaterial skapat",
+  saljmaterial_delat: "Säljmaterial delat med en länk",
+  saljmaterial_aterkallat: "Länken till säljmaterialet återkallad",
+  saljmaterial_borttaget: "Säljmaterial borttaget",
+  saljargument_andrat: "Säljargumenten ändrade",
+  forslag_skapat: "Förslag skapat",
+  forslag_skickat: "Förslaget klart att skicka",
+  forslag_aterkallat: "Förslagets länk återkallad",
+  forslag_borttaget: "Förslaget borttaget",
+  forslag_svar: "Kunden svarade på förslaget",
+  forslag_kollektion: "Förslaget gjort till klubbkollektion",
+  ai_bild_aterstalld: "AI-bildens beskärning ångrad",
   raderad: "Raderad",
 } as const;
 export type Handelse = keyof typeof HANDELSER;

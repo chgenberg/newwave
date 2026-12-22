@@ -172,6 +172,9 @@ export async function pocClub(id: string): Promise<PocClub | null> {
 /** Klubben som en produkt eller mockup ritas med: som den sparades (`profil`), annars som förut. */
 const somSparad = (club: PocClub, k: RitKlubb): PocClub => ({ ...club, name: k.name, colors: clubColors(k.colors), logo: k.logo ?? "", nickname: k.smeknamn, shortName: k.kortnamn });
 
+/** En kund som inte finns i registret, som klubb. */
+export const nyKlubb = (k: RitKlubb): PocClub => ({ id: k.id, name: k.name, colors: clubColors(k.colors), logo: k.logo ?? "", county: "", municipality: k.ort ?? "", sport: k.sports?.[0] ?? "", registry: false, ...(k.land ? { land: k.land } : {}) });
+
 /** Det i mockupens adress som inte säger vad som är tryckt: storleken, ritningens version och justeringen av trycket. */
 const utanVisning = (adress: string) => {
   const u = new URL(adress, "http://x");
@@ -731,7 +734,7 @@ export type Behall = { garment: string; zone: string; klubbfarger: readonly stri
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number] | Ytval>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string; /** Inget sparas: bildgranskarens sparade besked räknas inte som använda (lib/ai/logg.ts). */ forhandsvisning?: boolean; /** Tryckets delar som de ska vara; saknas = som de är sparade för designen (lib/delar/lagring.ts). */ delar?: Delar | null };
+export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number] | Ytval>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string; /** Inget sparas: bildgranskarens sparade besked räknas inte som använda (lib/ai/logg.ts). */ forhandsvisning?: boolean; /** Tryckets delar som de ska vara; saknas = som de är sparade för designen (lib/delar/lagring.ts). */ delar?: Delar | null; /** En ny kund i ett förslag (lib/forslag/nykund.ts): den finns inte i registret och ritas ur sina egna uppgifter, som sparas med utkastet. */ klubb?: RitKlubb };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. För en egen produkt en av dess egna ytor ("yta-a", "yta-a-m" med klubbmärket). */
 export const ZoneChoices = z.record(z.string().max(40), z.union([z.enum(VALBARA_YTOR), z.custom<Ytval>((v) => typeof v === "string" && YTVAL.test(v))]));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
@@ -848,8 +851,9 @@ async function gorUtkasten(design: Design, clubIds: string[], skus: string[], op
   for (let i = 0; i < ids.length; i += 8) {
     const part = await Promise.all(
       ids.slice(i, i + 8).map(async (id) => {
-        const funnen = await pocClub(id);
-        const nu = funnen && (await aktuellKlubb(id));
+        const ny = opts.klubb?.id === id ? opts.klubb : null;
+        const funnen = ny ? nyKlubb(ny) : await pocClub(id);
+        const nu = ny ? { klubb: ny, andrat: ["namn"] } : funnen && (await aktuellKlubb(id));
         // En klubb som avvisats i registret får inga nya produkter.
         if (!funnen || (await avvisade()).has(id)) return [];
         const ordmall = design.source.type === "ordmall";
