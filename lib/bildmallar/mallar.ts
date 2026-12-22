@@ -51,6 +51,7 @@ export const YtaSchema = z.object({
   mork: z.boolean(),
   mjuk: z.boolean(),
   motiv: z.enum(["wordmark", "marke"]),
+  egen: z.object({ bas: z.string().regex(/^egen-[a-z0-9]+\.\d+$/), yta: z.string().regex(/^yta-[a-j]$/), farg: z.string().regex(/^#[0-9A-F]{6}$/) }).optional(),
 });
 export const YtorSchema = z.array(YtaSchema).min(1).max(12);
 
@@ -212,7 +213,12 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
   const motiv: Record<string, Buffer | null> = {};
   const vektor = await clubVector(clubId).catch(() => undefined);
   for (const y of mall.ytor) {
-    if (y.metod === "stick") {
+    // En yta på bolagets egen produkt (lib/egna) får motivet som det tillverkas.
+    const eget = y.egen ? await (await import("@/lib/egna/bildmallar")).egetMotiv(mall, y, clubId, design.wordmark).catch(() => null) : null;
+    if (eget) {
+      motiv[y.id] = eget.png;
+      if (eget.stopp) undantag.push(eget.stopp);
+    } else if (y.metod === "stick") {
       motiv[y.id] = await halsduk(clubId, mall.companyId);
       if (!motiv[y.id]) undantag.push("Klubben har ingen godkänd halsduk.");
     } else if (y.motiv === "marke") {

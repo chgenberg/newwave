@@ -53,6 +53,13 @@ function tekstur(px: Buffer, w: number, h: number, teknik: Teknik, garment: stri
     }
 }
 
+/** Gravyren som bild: motivet i den ton som ytan får på en produkt i färgen. */
+export async function gravyrton(png: Buffer, garment: string): Promise<Buffer> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  tekstur(data, info.width, info.height, "gravyr", garment, 1);
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
+
 /** Skuggan som ett emblem eller broderi kastar: motivets form, svart och mjuk, en aning större och nedflyttad. */
 async function skugga(png: Buffer, w: number, h: number, mjuk: number): Promise<{ data: Buffer; w: number; h: number; pad: number }> {
   const pad = Math.ceil(mjuk * 3);

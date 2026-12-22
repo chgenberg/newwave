@@ -1,5 +1,7 @@
 import { bildSignatur } from "./bildatkomst";
 import { iKanal, type Kanal, lankUr } from "./kanaler";
+import { egenBeskrivning } from "@/lib/egna/ord";
+import { isTeknik } from "@/lib/egna/typer";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import { nwgLage } from "@/lib/nwg/config";
 import { LAGE_SQL, nwgSchemaKlar } from "@/lib/nwg/stil";
@@ -45,7 +47,7 @@ const drygtEttAr = (nu = new Date()) => new Date(Date.UTC(nu.getUTCFullYear() + 
 export const flodesBild = (origin: string, clubProductId: string) => `${origin}/api/v1/kanal/bild/${encodeURIComponent(clubProductId)}.jpg?n=${encodeURIComponent(bildSignatur(clubProductId, drygtEttAr()))}`;
 
 const RAD = `c.id, c.sku, c.kind, c.title, c.price_sek, c.mockup_url, c.club_id, c.status, c.updated_at, c.design_id, c.spec->'club'->>'name' AS klubb, c.spec->'color' AS farg,
-  c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, d.name AS design, d.version`;
+  c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, c.spec->'print'->'egen'->>'teknik' AS teknik, d.name AS design, d.version`;
 
 function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string): FlodesProdukt {
   const sku = String(r.sku);
@@ -71,7 +73,7 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string): Flod
     id: String(r.id),
     sku,
     title: String(r.title),
-    description: [r.kind === "halsduk" ? `Stickad halsduk för ${klubb}.` : `${typ} med tryck för ${klubb}.`, farg?.name ? `Färg: ${farg.name}.` : ""].filter(Boolean).join(" "),
+    description: [r.kind === "halsduk" ? `Stickad halsduk för ${klubb}.` : isTeknik(r.teknik) ? egenBeskrivning(typ, r.teknik, klubb) : `${typ} med tryck för ${klubb}.`, farg?.name ? `Färg: ${farg.name}.` : ""].filter(Boolean).join(" "),
     status: problems.length ? "draft" : "active",
     problems,
     type: typ,

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { listaKorningar } from "@/lib/bildmallar/korning";
 import { isMallTyp, listaMallar, TYP_NAMN, TYPER } from "@/lib/bildmallar/mallar";
+import { egnaLage } from "@/lib/egna/lager";
 import { behorig } from "@/lib/konto/atkomst";
 import { TEMPLATES } from "@/lib/newwave/wordmark/templates";
 import { ImporteraNwg, NyMall } from "./Delar";
@@ -26,7 +27,7 @@ export default async function Bildmallar({ searchParams }: { searchParams: Promi
   return (
     <div className="m-sida">
       <Sidhuvud oga="Skapa" titel="Bildmallar">
-        <ImporteraNwg />
+        <ImporteraNwg egna={egnaLage().produkter.some((e) => e.companyId === vem.companyId && !e.dold)} />
         <NyMall typer={TYPER.map((t) => ({ id: t, namn: TYP_NAMN[t] }))} />
       </Sidhuvud>
 

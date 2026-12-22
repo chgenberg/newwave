@@ -1,0 +1,81 @@
+import { type Mall, nyMall } from "@/lib/bildmallar/mallar";
+import type { Pt, Yta } from "@/lib/bildmallar/motor";
+import { ritklubb } from "@/lib/register/ritklubb";
+import { egetUnderlag, type EgenRitning } from "@/lib/poc/build";
+import { query } from "@/lib/poc/db";
+import { wordmarkSpec } from "@/lib/newwave/clubShop";
+import { egenAvBas, iFotot } from "./bas";
+import { lasFoto } from "./foto";
+import { egenBasId, egnaFor, egnaLage, kategoriAv, lasBasId } from "./lager";
+import { gravyrton } from "./mockup";
+import { stickas, VY_NAMN, VYER } from "./typer";
+
+/**
+ * Bolagets egna produkter som bildmallar (krav 16): fotot och ytan som administratören ritade blir en mall, och motivet
+ * är det som tillverkas – emblemet med sin botten och kant, broderiets färger eller gravyrens ton.
+ */
+
+const morkt = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255) < 110;
+};
+
+/** Mallar ur de egna produkternas foton, en per färg och yta. Det som redan är en mall hoppas över. */
+export async function importeraEgna(companyId: string, anvandare: string, max = 400): Promise<{ nya: number; hoppade: number }> {
+  const finns = new Set((await query<{ kalla: string }>("SELECT kalla FROM image_templates WHERE company_id = $1 AND kalla LIKE 'egen:%'", [companyId])).map((r) => r.kalla));
+  let [nya, hoppade] = [0, 0];
+  for (const p of await egnaFor(companyId)) {
+    if (p.dold || stickas(kategoriAv(companyId, p.data.kategori))) continue;
+    for (const farg of p.data.farger)
+      for (const y of p.data.ytor) {
+        const kalla = `egen:${p.id}:${farg.hex}:${y.id}`;
+        const foto = farg.foton[y.vy];
+        const fil = foto && !finns.has(kalla) && nya < max ? await lasFoto(foto.id) : null;
+        if (!foto || !fil) {
+          hoppade++;
+          continue;
+        }
+        const r = iFotot(y, foto.ruta);
+        const quad: [Pt, Pt, Pt, Pt] = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
+        const upphojd = y.teknik === "broderi" || y.teknik === "vavt";
+        const yta: Yta = {
+          id: y.id,
+          etikett: y.namn,
+          yta: y.rundad ? { cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h, bend: Math.round(Math.min(100, 25 + y.w * 75)) } : { quad },
+          metod: upphojd ? "brodyr" : "tryck",
+          mork: upphojd || y.teknik !== "dtf" || morkt(farg.hex),
+          mjuk: y.teknik === "dtf" && !y.rundad,
+          motiv: y.motiv === "marke" ? "marke" : "wordmark",
+          egen: { bas: egenBasId(p), yta: y.id, farg: farg.hex },
+        };
+        const delar = [p.data.namn, farg.namn, ...(p.data.ytor.length > 1 ? [y.namn] : y.vy === VYER[0] ? [] : [VY_NAMN[y.vy]])];
+        await nyMall({ companyId, namn: delar.join(" · "), typ: "studio", foto: fil.data, ytor: [yta], kalla }, anvandare);
+        nya++;
+      }
+  }
+  return { nya, hoppade };
+}
+
+/**
+ * Motivet till en mallyta som hör till en egen produkt: samma underlag som i produktionen, för klubben och wordmarket.
+ * Null när ytan inte gör det, eller produkten inte är bolagets eller inte finns kvar.
+ */
+export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: string, wordmark: string | undefined): Promise<{ png: Buffer; stopp?: string } | null> {
+  if (!y.egen || (y.motiv === "wordmark" && !wordmark)) return null;
+  // Versionen som mallen gjordes ur kan vara borttagen: då gäller produkten som den är nu.
+  const id = lasBasId(y.egen.bas)?.id;
+  const nu = egnaLage().produkter.find((p) => p.id === id && p.companyId === mall.companyId);
+  const klubb = nu && (await ritklubb(clubId));
+  if (!nu || !klubb) return null;
+  const e = egenAvBas(y.egen.bas) ?? egenAvBas(egenBasId(nu));
+  const yta = e?.data.ytor.find((x) => x.id === y.egen!.yta);
+  if (!e || !yta) return null;
+  const r: EgenRitning = {
+    club: { id: clubId, colors: [...klubb.colors], logo: klubb.logo ?? "" },
+    product: { baseId: `egen-${e.id}.${e.version}`, garment: y.egen.farg },
+    print: { zone: y.motiv === "marke" ? `${yta.id}-m` : yta.id },
+    design: { id: "", name: "", type: "ordmall", wordmark: wordmarkSpec(wordmark ?? "") },
+  };
+  const u = await egetUnderlag(r);
+  return { png: yta.teknik === "gravyr" ? await gravyrton(u.png, y.egen.farg) : u.png, ...(u.stopp ? { stopp: u.stopp } : {}) };
+}

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
+import { importeraEgna } from "@/lib/egna/bildmallar";
 import { importeraNwg, isMallTyp, type Mall, sparaMall, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
 import { behorig } from "@/lib/konto/atkomst";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
@@ -38,10 +39,12 @@ export async function taBort(id: string): Promise<void> {
   redirect(SIDA);
 }
 
-/** Mallar ur New Waves egna produktfoton, med deras inritade ytor. */
+/** Mallar ur New Waves egna produktfoton med deras inritade ytor, och ur bolagets egna produkter. */
 export async function importera(): Promise<Svar> {
   const vem = await behorig("design", SIDA);
-  const r = await importeraNwg(vem.companyId, vem.userId);
+  const egna = await importeraEgna(vem.companyId, vem.userId);
+  const nwg = await importeraNwg(vem.companyId, vem.userId);
+  const r = { nya: egna.nya + nwg.nya, hoppade: egna.hoppade + nwg.hoppade };
   revalidatePath(SIDA);
   if (!r.nya && !r.hoppade) return { fel: "New Waves sortiment finns inte här." };
   return { ok: r.nya ? `${r.nya} nya mallar.` : "Alla foton med en inritad yta är redan mallar." };

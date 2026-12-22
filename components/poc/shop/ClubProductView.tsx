@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- mockuperna ritas per klubb */
 import Link from "next/link";
 import { DELIVERY_DAYS } from "@/components/newwave/clubshop/pricing";
+import { arEgenSku } from "@/lib/egna/ord";
 import type { CatalogProduct } from "@/lib/poc/types";
 import { ClubProductTile } from "./ClubProducts";
 import { type ShopProdukt, shopStock } from "./data";
@@ -12,7 +13,7 @@ import { type ShopProdukt, shopStock } from "./data";
  */
 export async function ClubProductView({ product, base, more, clubName, home, children }: { product: ShopProdukt; base?: CatalogProduct; more: ShopProdukt[]; clubName: string; home: string; children: React.ReactNode }) {
   const stock = await shopStock(more);
-  const made = product.kind === "halsduk" ? "Stickas på beställning" : "Trycks på beställning";
+  const made = product.kind === "halsduk" ? "Stickas på beställning" : arEgenSku(product.sku) ? "Görs på beställning" : "Trycks på beställning";
   const sizes = base?.sizes ?? [];
   const details = [
     ["Produkt", base?.name ?? (product.kind === "halsduk" ? "Halsduk" : "Plagg")],

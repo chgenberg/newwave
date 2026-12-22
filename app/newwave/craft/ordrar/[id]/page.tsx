@@ -10,6 +10,7 @@ import { AutoRefresh } from "@/components/poc/craft/OrderControls";
 import { ACTOR_NAME, fmtWhen, HubPill, hubLine, JobPill, OrderPill, PRODUCER_NAME } from "@/components/poc/craft/orderParts";
 import { Shoplank } from "@/components/koppling/Shoplank";
 import { kanal } from "@/lib/koppling/kanaler";
+import { arEgenSku } from "@/lib/egna/ord";
 import { requireRole } from "@/lib/poc/auth";
 import { pocClub } from "@/lib/poc/build";
 import { hubConfig } from "@/lib/poc/hub/config";
@@ -139,7 +140,7 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">{l.title}</span>
                     <span className="m-dam block truncate">
-                      <span className="font-mono text-[12.5px]">{l.sku}</span> · {l.size ?? "One size"} · {l.kind === "halsduk" ? "stickas" : "trycks"}
+                      <span className="font-mono text-[12.5px]">{l.sku}</span> · {l.size ?? "One size"} · {l.kind === "halsduk" ? "stickas" : arEgenSku(l.sku) ? "egen produkt" : "trycks"}
                       {l.unitSek > 0 ? "" : " · pris sätts av New Wave"}
                     </span>
                   </span>

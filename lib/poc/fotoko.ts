@@ -1,3 +1,4 @@
+import { arEgenSku } from "@/lib/egna/ord";
 import { markningVersion } from "@/lib/ai/lage";
 import { hasOpenAIKey } from "@/lib/openai";
 import { designById, egenProduktbild, fileMockup, garmentMockup, readSpec } from "./build";
@@ -22,8 +23,8 @@ export const fotonKravs = () => hasOpenAIKey("bilder") && process.env.KLUBBFOTON
 /** Det köerna behöver veta om ett utkast: id och produkternas id och artikelnummer (hela utkastet eller köns lätta rad). */
 type Latt = { id: string; products: Pick<DraftProduct, "id" | "sku">[] };
 
-/** Produkten vars fotografier följer med klubbens material: utkastets första plagg. */
-export const fotoProdukt = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P | null => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
+/** Produkten vars fotografier följer med klubbens material: utkastets första plagg, helst ett av New Waves. */
+export const fotoProdukt = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P | null => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg" && !arEgenSku(p.sku)) ?? draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
 
 export type FotoLage = { produktId: string | null; miljo: string | null; plagg: string | null; klara: boolean };
 

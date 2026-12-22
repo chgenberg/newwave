@@ -34,7 +34,8 @@ export type FlodeOrder = {
     backorderQty: number;
     unitPriceSek: number | null;
     clubProductId: string;
-    product: { number: string | null; sku: string | null; styleReference: string | null; styleId: string | null };
+    /** `own`: bolagets egen produkt, som inte finns i New Waves sortiment. */
+    product: { number: string | null; sku: string | null; styleReference: string | null; styleId: string | null; own?: true };
     color: { code: string | null; name: string; hex: string | null } | null;
     print: { designId: string; design: string; version: number | null; texts: string | null; area: string | null; method: string | null; widthCm: number | null; heightCm: number | null; file: string | null; fileSha256: string | null } | null;
   }[];
@@ -63,7 +64,7 @@ export const tillFlodet = (o: B2bOrder): FlodeOrder => ({
       backorderQty: r.saknas,
       unitPriceSek: r.pris,
       clubProductId: r.clubProductId,
-      product: { number: nw?.nr ?? null, sku: nw?.sku ?? null, styleReference: nw?.referens ?? null, styleId: nw?.stil ?? null },
+      product: { number: nw?.nr ?? null, sku: nw?.sku ?? null, styleReference: nw?.referens ?? null, styleId: nw?.stil ?? null, ...(r.plagg.egen ? { own: true as const } : {}) },
       color: farg ? { code: farg.kod ?? null, name: farg.namn, hex: farg.hex ?? null } : null,
       print: tryck
         ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }

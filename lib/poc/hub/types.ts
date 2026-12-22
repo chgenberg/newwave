@@ -31,6 +31,8 @@ export type HubOrderLine = {
   /** Tryckmetoden, eller "stickning". */
   method: string;
   design: { id: string; name: string; variant?: string };
+  /** Bolagets egen produkt (lib/egna): artikelnumret finns inte i New Waves sortiment. */
+  ownProduct?: true;
   /** Stick on demand: namnet och numret som stickas (stickfilen i `files` har dem redan). */
   personalization?: { name: string; number?: string };
   /** Produktionsfilerna som tidsbegränsade länkar som hubben eller producenten kan hämta. Tom i det simulerade läget. */

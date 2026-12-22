@@ -1766,7 +1766,7 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       if (!spec) throw new Error("Produkten saknar produktionsunderlag");
       const made = spec.kind === "halsduk" ? await scarfFiles(spec, date) : await garmentFiles(spec);
       const base = spec.kind === "plagg" ? baseById(spec.product.baseId) : undefined;
-      if (base && spec.kind === "plagg") sheet.push(`    Plagg: ${base.name}, ${(spec.color?.name ?? colorName(spec.product.garment)).toLowerCase()} (${spec.product.garment}), ${zoneLabel(base, spec.print.zone).toLowerCase()}`);
+      if (base && spec.kind === "plagg") sheet.push(`    ${spec.print.egen ? "Egen produkt" : "Plagg"}: ${base.name}, ${(spec.color?.name ?? colorName(spec.product.garment)).toLowerCase()} (${spec.product.garment}), ${zoneLabel(base, spec.print.zone).toLowerCase()}`);
       if (spec.design.id && spec.design.name) sheet.push(`    Design: ${spec.design.name}, version ${await designVersion(spec.design.id)}`);
       sheet.push(...made.about.map((a) => `    ${a}`));
       sheet.push("    Filer:");
