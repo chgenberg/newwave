@@ -96,7 +96,7 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
   }
   const klubbar = [...new Set(gamla.map((g) => g.clubId))];
   const skus = [...new Set(gamla.map((g) => g.sku))];
-  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants, klubbensTypsnitt: gamla.some((g) => harKlubbensTypsnitt(g.spec)) });
+  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants, klubbensTypsnitt: new Set(gamla.filter((g) => harKlubbensTypsnitt(g.spec)).map((g) => g.clubId)) });
   const { ok: godkanda, stoppade } = godkandaUtkast(utkast);
   const { utkast: ok, tappade } = await medSparadeJusteringar(godkanda, franId);
   const nya = ok.length ? await upsertClubProducts(ok.map((d) => ({ ...d, status: "publicerad" as const }))) : [];

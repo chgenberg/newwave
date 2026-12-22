@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts) och visas inte heller i förhandsvisningen.
   const synliga = skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
-  const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt });
+  const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt, bolag });
   return Response.json({
     items: drafts.map((d) => {
       const spec = readSpec(d.spec);

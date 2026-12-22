@@ -315,12 +315,12 @@ test("klubbens typsnitt: ett saknat flaggas och ritar inget, ett uppladdat med b
   const sTypsnitt = (u: ClubProductDraft | null) => (plagg(u!).design as { typsnitt?: { rubrik?: string } }).typsnitt;
   assert.equal(sTypsnitt(utan), undefined, "utan valet ritas mallens eget");
 
-  assert.deepEqual(await klubbensTypsnitt({ heading: "Beispiel Grotesk" }), { val: null, saknas: ["Beispiel Grotesk"] });
+  assert.deepEqual(await klubbensTypsnitt({ heading: "Beispiel Grotesk" }, "craft"), { val: null, saknas: ["Beispiel Grotesk"] });
   assert.equal(sTypsnitt(await utkast(d, k.id, { klubbensTypsnitt: true })), undefined, "ett typsnitt som saknas ritar designen med sitt eget");
 
   const fil = readFileSync(path.join(process.cwd(), "assets/fonts/wordmark/kavoon.ttf"));
-  assert.ok("fel" in (await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", ratt: false })), "rätten krävs på servern");
-  assert.deepEqual(await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", ratt: true }), { ok: true });
+  assert.ok("fel" in (await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", bolag: "craft", ratt: false })), "rätten krävs på servern");
+  assert.deepEqual(await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", bolag: "craft", ratt: true }), { ok: true });
   const med = await utkast(d, k.id, { klubbensTypsnitt: true });
   const s = plagg(med!);
   assert.match(sTypsnitt(med)?.rubrik ?? "", /^fil:[0-9a-f]{16}$/);

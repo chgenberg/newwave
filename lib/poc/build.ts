@@ -9,7 +9,7 @@ import { readAsset } from "@/lib/newwave/asset";
 import { isSoft, type NwProduct, printOf } from "@/lib/newwave/catalog";
 import { registryAsset } from "@/lib/newwave/clubAssets";
 import { type ClubItem, CLUBS_DIR, queryClubs } from "@/lib/newwave/clubRegistry";
-import { avvisade, godkandaProfiler, vantande, loggaAdress } from "@/lib/register/profil";
+import { avvisade, godkandaProfiler, loggaAdress, profilensLogga, vantande } from "@/lib/register/profil";
 import { aktuellKlubb, fryst, frystKlubb, type RitKlubb, ritklubb } from "@/lib/register/ritklubb";
 import { klubbensTypsnitt, medTypsnitt, typsnittParam, type TypsnittVal } from "@/lib/register/typsnitt";
 import type { Typ } from "@/lib/register/typer";
@@ -30,7 +30,7 @@ import { findTemplate, wordmarkClub } from "@/lib/newwave/wordmark/store";
 import { smallFor } from "@/lib/newwave/wordmark/templates";
 import { deltaE, hexToRgb, rgbToHex, ROW_H_MM, SCARF, SCARF_TEXT, STITCH_W_MM } from "@/lib/scarf";
 import { clubOf, crestColors, forKnitting, paletteOf, type ScarfClub, scarfClub } from "@/lib/scarfClub";
-import { MAX_TEXT, MAX_VARIANTS, TEXT_SOURCES, usable, type VariantChoice, variantKey, variantLabel, type VariantTexts, variantTexts } from "@/components/poc/craft/variants";
+import { cleanText, MAX_TEXT, MAX_VARIANTS, TEXT_SOURCES, usable, type VariantChoice, variantKey, variantLabel, type VariantTexts, variantTexts } from "@/components/poc/craft/variants";
 import { EDGE_MM, END_MM, type Fill, FONT_FILES, type FontKey, L_MM, mirrored, type ScarfDesign, type Section, type Stripe } from "@/lib/scarfDesign";
 import { facePreview, knitDesign } from "@/lib/scarfEngine";
 import { knitIdea, type KnitResult } from "@/lib/scarfFlow";
@@ -38,7 +38,8 @@ import { buildPackage, FAST_COLORS, inspect } from "@/lib/scarfProduction";
 import type { ScarfIdea } from "@/lib/scarfRecipes";
 import type { Club } from "@/lib/types";
 import { baseById, baseProduct, catalogProduct, isPocBase, pocDesign, sellable } from "./catalog";
-import { type ClubProductDraft, getDesign } from "./store";
+import { query } from "./db";
+import { type ClubProductDraft, designensBolag, getDesign } from "./store";
 import type { CatalogProduct, ClubProduct, Design, OrderLine, ProductionJob } from "./types";
 
 /**
@@ -104,12 +105,13 @@ export type RegistryRow = [id: string, name: string, county: string, municipalit
 /**
  * Hela registret i kort form, för Crafts klubbval. Märket hämtas från `/api/v1/newwave/registry/<id>/logo.png?v=<v>`,
  * eller från `logo` när det är uppladdat i klubbregistret. Klubbregistrets godkända profiler (lib/register/profil.ts)
- * gäller: granskat namn, färger och smeknamn, och klubbar som lagts till för hand eller importerats.
+ * gäller: granskat namn, färger och smeknamn, och klubbar som lagts till för hand eller importerats. `bolag` avgör vilka
+ * uppladdade typsnitt som räknas; vilka klubbar bolaget ser filtreras av den som frågar (`tillatnaKlubbar`).
  */
-export async function registryClubs(): Promise<RegistryRow[]> {
+export async function registryClubs(bolag: string | null = null): Promise<RegistryRow[]> {
   const [profiler, nej] = await Promise.all([godkandaProfiler(), avvisade()]);
   const typsnitt = new Map<string, string>();
-  for (const p of profiler.values()) if (p.typsnitt) typsnitt.set(p.id, (await klubbensTypsnitt(p.typsnitt)).val ? "1" : "0");
+  for (const p of profiler.values()) if (p.typsnitt) typsnitt.set(p.id, (await klubbensTypsnitt(p.typsnitt, bolag)).val ? "1" : "0");
   const slut = (id: string): [Typ, string, string, string] => {
     const p = profiler.get(id);
     return [p?.typ ?? "klubb", p?.land ?? "SE", p?.kortnamn ?? "", typsnitt.get(id) ?? ""];
@@ -117,10 +119,10 @@ export async function registryClubs(): Promise<RegistryRow[]> {
   // En avvisad klubb går inte att välja någonstans. Ett eget godkänt vektormärke gäller före registrets.
   const fran = [...(await registry()).values()].filter((c) => !nej.has(c.id)).map((c): RegistryRow => {
     const p = profiler.get(c.id);
-    return [c.id, p?.namn ?? c.name, c.county, c.municipality, c.sport, clubColors(p?.farger.length ? p.farger : c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", p?.marke || c.vector?.k === "godkand" ? "1" : "", p?.smeknamn ?? "", p?.marke || p?.logga ? loggaAdress(c.id, p.marke) : "", ...slut(c.id)];
+    return [c.id, p?.namn ?? c.name, c.county, c.municipality, c.sport, clubColors(p?.farger.length ? p.farger : c.colors).join(","), (Date.parse(c.at ?? "") || 0).toString(36), Number(c.founded) ? String(Number(c.founded)) : "", p?.marke || c.vector?.k === "godkand" ? "1" : "", p?.smeknamn ?? "", p ? profilensLogga(p) : "", ...slut(c.id)];
   });
   const kanda = new Set(fran.map((r) => r[0]));
-  const egna = [...profiler.values()].filter((p) => !kanda.has(p.id) && p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", p.marke ? "1" : "", p.smeknamn ?? "", p.marke || p.logga ? loggaAdress(p.id, p.marke) : "", ...slut(p.id)]);
+  const egna = [...profiler.values()].filter((p) => !kanda.has(p.id) && p.source !== "register" && p.namn).map((p): RegistryRow => [p.id, p.namn!, "", p.ort ?? "", p.sport ?? "", clubColors(p.farger).join(","), "0", "", p.marke ? "1" : "", p.smeknamn ?? "", profilensLogga(p), ...slut(p.id)]);
   return [...fran, ...egna];
 }
 
@@ -143,7 +145,7 @@ export async function pocClub(id: string): Promise<PocClub | null> {
   const profil = (await godkandaProfiler()).get(id);
   const r = (await registry()).get(id);
   const mer = profil ? { land: profil.land, ...(profil.smeknamn ? { nickname: profil.smeknamn } : {}), ...(profil.kortnamn ? { shortName: profil.kortnamn } : {}) } : {};
-  const logga = profil?.marke || profil?.logga ? loggaAdress(id, profil.marke) : "";
+  const logga = profil ? profilensLogga(profil) : "";
   if (r) {
     const name = profil?.namn ?? r.name;
     const colors = clubColors(profil?.farger.length ? profil.farger : r.colors);
@@ -159,12 +161,53 @@ export async function pocClub(id: string): Promise<PocClub | null> {
 /** Klubben som en produkt eller mockup ritas med: som den sparades (`profil`), annars som förut. */
 const somSparad = (club: PocClub, k: RitKlubb): PocClub => ({ ...club, name: k.name, colors: clubColors(k.colors), logo: k.logo ?? "", nickname: k.smeknamn, shortName: k.kortnamn });
 
-/** Klubben i en mockups adress: med `pf` som den sparades med produkten, annars som registret säger nu. */
-export async function mockupKlubb(q: URLSearchParams): Promise<{ club: PocClub; profil?: string } | null> {
-  const [club, pf] = [await pocClub(q.get("c") ?? ""), q.get("pf")];
-  if (!club || !pf) return club ? { club } : null;
-  const k = await frystKlubb(club.id, pf);
-  return k ? { club: somSparad(club, k), profil: pf } : null;
+/** Det i mockupens adress som inte säger vad som är tryckt: storleken, ritningens version och justeringen av trycket. */
+const utanVisning = (adress: string) => {
+  const u = new URL(adress, "http://x");
+  for (const k of ["s", "v", "j"]) u.searchParams.delete(k);
+  u.searchParams.sort();
+  return `${u.pathname}?${u.searchParams}`;
+};
+
+/**
+ * Klubben som en äldre produkt (utan `pf` i adressen) skapades med, ur produktens specifikation. Bara för klubbar vars
+ * uppgifter har rättats eller avvisats i registret: en publicerad produkt ska se ut som tryckfilen, inte ändras av sig själv.
+ */
+async function klubbenIProdukten(id: string, adress: string): Promise<SpecClub | null> {
+  if (!(await godkandaProfiler()).has(id) && !(await avvisade()).has(id)) return null;
+  const vag = new URL(adress, "http://x").pathname;
+  const rader = await query<{ mockup_url: string; spec: Record<string, unknown> }>("SELECT mockup_url, spec FROM club_products WHERE club_id = $1 AND NOT spec ? 'profil' AND mockup_url LIKE $2 ORDER BY (status = 'publicerad') DESC, updated_at DESC", [id, `${vag}?%`]);
+  const sokt = utanVisning(adress);
+  const rad = rader.find((r) => utanVisning(r.mockup_url) === sokt);
+  return (rad && readSpec(rad.spec)?.club) ?? null;
+}
+
+/**
+ * Klubben i en mockups adress: med `pf` som den sparades med produkten, annars som produkten med adressen skapades med,
+ * och för en förhandsbild som registret säger nu. `adress` är mockupens hela adress.
+ */
+export async function mockupKlubb(q: URLSearchParams, adress?: string): Promise<{ club: PocClub; profil?: string } | null> {
+  const [id, pf] = [q.get("c") ?? "", q.get("pf")];
+  const nu = await pocClub(id);
+  // En klubb som avvisats finns inte att välja, men det som redan är publicerat för den ska synas.
+  const grund: PocClub = nu ?? { id, name: "", colors: [], logo: "", county: "", municipality: "", sport: "", registry: false };
+  if (pf) {
+    const k = await frystKlubb(id, pf);
+    return k ? { club: somSparad(grund, k), profil: pf } : null;
+  }
+  const da = adress ? await klubbenIProdukten(id, adress) : null;
+  if (da) return { club: { ...grund, name: da.name, colors: da.colors, logo: da.logo } };
+  return nu ? { club: nu } : null;
+}
+
+/**
+ * Klubben som en produkt sparades med. Saknas den avbryts ritningen: hellre ingen tryckfil än en med klubbens gamla
+ * namn eller färger.
+ */
+async function sparadKlubb(id: string, profil: string): Promise<RitKlubb> {
+  const k = await frystKlubb(id, profil);
+  if (!k) throw new Error(`Klubbens sparade uppgifter saknas för ${id}`);
+  return k;
 }
 
 /** Klubben som wordmarken ritas med: namndelningen och färgerna klubben själv godkänt, annars registrets. */
@@ -175,7 +218,11 @@ async function wordmarkClubOf(club: Pick<PocClub, "id" | "name" | "colors" | "lo
 /** Klubbmärket som bild: det högupplösta om det finns, annars registrets eller klubbens eget. */
 async function crestFile(club: Pick<PocClub, "id" | "logo">, profil?: RitKlubb | null) {
   // En produkt med sparad klubb trycks med märket den sparades med.
-  if (profil?.marke) return readAsset(loggaAdress(club.id, profil.marke));
+  if (profil?.marke) {
+    const eget = await readAsset(loggaAdress(club.id, profil.marke));
+    if (!eget) throw new Error(`Klubbens sparade märke saknas för ${club.id}`);
+    return eget;
+  }
   for (const dir of ["logos-hd", "logos"]) {
     const f = await readFile(path.join(CLUBS_DIR, dir, `${club.id}.png`)).catch(() => null);
     if (f) return f;
@@ -658,7 +705,7 @@ const wordmarkMockupUrl = (base: NwProduct, d: Article["d"] & {}, spec: Wordmark
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett. */ klubbensTypsnitt?: boolean };
+export type DraftOptions = { colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
 /** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. */
 export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
@@ -758,6 +805,8 @@ export async function clubProductDrafts(design: Design, clubIds: string[], skus:
   });
   if (!articles.length) return [];
   const ids = [...new Set(clubIds)];
+  const { klubbensTypsnitt: medKlubbens } = opts;
+  const bolag = medKlubbens ? (opts.bolag ?? (await designensBolag(design.id))) : null;
   const out: ClubProductDraft[] = [];
   // Några klubbar åt gången: halsdukens wordmark ritas och provas för varje klubb.
   for (let i = 0; i < ids.length; i += 8) {
@@ -772,10 +821,11 @@ export async function clubProductDrafts(design: Design, clubIds: string[], skus:
         const andrad = Boolean(nu?.andrat.length);
         const club = andrad ? somSparad(funnen, nu!.klubb) : funnen;
         const wm = ordmall ? (andrad ? nu!.klubb : await wordmarkClubOf(club)) : null;
-        const typsnitt = ordmall && opts.klubbensTypsnitt ? ((await klubbensTypsnitt(nu?.klubb.typsnitt)).val ?? undefined) : undefined;
+        const typsnitt = ordmall && (medKlubbens === true || (medKlubbens && medKlubbens.has(id))) ? ((await klubbensTypsnitt(nu?.klubb.typsnitt, bolag)).val ?? undefined) : undefined;
         const variants = clubVariants(design, club, opts.variants?.[id]);
         // Smeknamnet och förkortningen kommer ur profilen: då sparas den också, så att det syns när de ändrats.
-        const urProfilen = (v?: SpecVariant) => [v?.main, v?.sub].some((t) => t && (t === club.nickname || t === club.shortName));
+        const namnen = [club.nickname, club.shortName].flatMap((t) => (t ? [cleanText(t)] : []));
+        const urProfilen = (v?: SpecVariant) => [v?.main, v?.sub].some((t) => t && namnen.includes(t));
         const nyckel = nu && (andrad || typsnitt || variants.some(urProfilen)) ? await fryst(nu.klubb) : undefined;
         const sparad = (v?: SpecVariant) => ({ ...(nyckel && (andrad || typsnitt || urProfilen(v)) ? { profil: nyckel } : {}), ...(typsnitt ? { typsnitt } : {}) });
         return (await Promise.all(variants.flatMap((v) => articles.map((a) => draft(design, club, a, opts, wm, v, sparad(v)))))).flatMap((d) => (d ? [d] : []));
@@ -940,7 +990,7 @@ async function tintArt(art: Buffer, a: string, b: string | null, max = 1600) {
 export async function clubArtwork(art: Buffer, club: Pick<PocClub, "id" | "logo" | "colors">, garment: string, width = 2000, profil?: string): Promise<Buffer> {
   const [a, b] = inksFor(clubColors(club.colors), garment);
   const { png: tinted, w: aw, h: ah } = await tintArt(art, a, b);
-  const logo = await crestFile(club, profil ? await frystKlubb(club.id, profil) : null);
+  const logo = await crestFile(club, profil ? await sparadKlubb(club.id, profil) : null);
   // Märket utan vit ruta runt, lika högt som tre fjärdedelar av motivet och högst hälften så brett.
   const crest = logo
     ? await knockout(await sharp(logo).resize(1200, 1200, { fit: "inside", withoutEnlargement: true }).png().toBuffer())
@@ -1046,11 +1096,14 @@ export async function artMockup(p: NwProduct, art: Buffer, size: number, zone?: 
     .toBuffer();
 }
 
-/** Mockupen av ett uppladdat konstverk på plagget, för en klubb, i plaggets färg (`garment`) eller fotots. */
-export async function fileMockup(design: Design, clubId: string, sku: string, size: number, garment?: string, zon?: string, j?: Justering | null, profil?: string): Promise<Buffer | null> {
+/**
+ * Mockupen av ett uppladdat konstverk på plagget, för en klubb, i plaggets färg (`garment`) eller fotots. `klubb` är
+ * klubben som produkten skapades med, när anroparen har den (`mockupKlubb`).
+ */
+export async function fileMockup(design: Design, clubId: string, sku: string, size: number, garment?: string, zon?: string, j?: Justering | null, profil?: string, klubb?: Pick<PocClub, "id" | "logo" | "colors">): Promise<Buffer | null> {
   const p = catalogProduct(sku);
   const base = p ? baseProduct(p) : undefined;
-  const [club, art] = await Promise.all([mockupKlubb(new URLSearchParams({ c: clubId, ...(profil ? { pf: profil } : {}) })).then((k) => k?.club ?? null), designArt(design)]);
+  const [club, art] = await Promise.all([klubb ?? mockupKlubb(new URLSearchParams({ c: clubId, ...(profil ? { pf: profil } : {}) })).then((k) => k?.club ?? null), designArt(design)]);
   if (!base || !club || !art) return null;
   const color = garment ?? base.garmentHex;
   const zone = zon ?? pocDesign(base)?.zone;
@@ -1069,8 +1122,8 @@ async function garmentWordmark(template: string, clubId: string, garment: string
 }
 
 /** Mockupen av designen på plagget i valfri färg: wordmarket (`template`, i variantens texter) eller den uppladdade filen. */
-export async function garmentMockup(source: { template: string } | { design: Design }, clubId: string, sku: string, garment: string, size: number, variant?: VariantTexts, zon?: string, j?: Justering | null, sparad: Sparad & { typsnitt?: TypsnittVal } = {}): Promise<Buffer | null> {
-  if ("design" in source) return fileMockup(source.design, clubId, sku, size, garment, zon, j, sparad.profil);
+export async function garmentMockup(source: { template: string } | { design: Design }, clubId: string, sku: string, garment: string, size: number, variant?: VariantTexts, zon?: string, j?: Justering | null, sparad: Sparad & { typsnitt?: TypsnittVal; klubb?: Pick<PocClub, "id" | "logo" | "colors"> } = {}): Promise<Buffer | null> {
+  if ("design" in source) return fileMockup(source.design, clubId, sku, size, garment, zon, j, sparad.profil, sparad.klubb);
   const p = catalogProduct(sku);
   const base = p ? baseProduct(p) : undefined;
   if (!base) return null;
@@ -1168,7 +1221,7 @@ async function scarfWordmark(template: Template, wm: WordmarkClub, crest: Buffer
 
 /** Wordmarket på halsduken: ändränder, wordmarket i mitten av framsidan och klubbens namn på baksidan. */
 async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { type: "ordmall" }>, club: Club, crest: Buffer | null | undefined): Promise<KnitResult> {
-  const [found, wm] = await Promise.all([findTemplate(pattern.template), spec.profil ? ritklubb(spec.club.id, spec.profil).then((k) => k ?? wordmarkClubOf(spec.club)) : wordmarkClubOf(spec.club)]);
+  const [found, wm] = await Promise.all([findTemplate(pattern.template), spec.profil ? sparadKlubb(spec.club.id, spec.profil) : wordmarkClubOf(spec.club)]);
   if (!found) throw new Error(`Wordmarket ${pattern.template} finns inte`);
   const drop = new Set(pattern.drop ?? []);
   const template: Template = { ...found, layers: found.layers.filter((l) => l.kind !== "text" || !drop.has(l.slot)) };
@@ -1238,7 +1291,7 @@ async function scarfArt(spec: ScarfSpec) {
  * den bara där, stickas märket och namnet som sparades med produkten.
  */
 async function stickklubb(spec: ScarfSpec): Promise<Pick<ScarfClub, "club" | "crest"> | null> {
-  const k = spec.profil ? await frystKlubb(spec.club.id, spec.profil) : null;
+  const k = spec.profil ? await sparadKlubb(spec.club.id, spec.profil) : null;
   if (!k?.marke) return scarfClub(spec.knitRef);
   const png = await readAsset(loggaAdress(k.id, k.marke));
   if (!png) return null;
@@ -1418,8 +1471,10 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
     const variant = spec.design.variant;
     const compact = sizeCm <= SMALL_PRINT_CM;
     const sparad = { profil: spec.profil, typsnitt: spec.design.typsnitt };
-    const club = await ritklubb(spec.club.id, spec.profil).catch(() => null);
-    if (club && !wm.names?.[spec.club.id] && (spec.profil || spec.design.typsnitt || variant || !standardLook(garment, club.colors))) {
+    // En produkt som sparats med klubbens uppgifter eller typsnitt trycks alltid med dem, som i mockupen.
+    const club = spec.profil ? await sparadKlubb(spec.club.id, spec.profil) : await ritklubb(spec.club.id).catch(() => null);
+    const egen = Boolean(spec.profil || spec.design.typsnitt);
+    if (club && (egen || (!wm.names?.[spec.club.id] && (variant || !standardLook(garment, club.colors))))) {
       // Plagg i en färg som inte är vit eller svart, eller en variant: wordmarket ritas för färgen och med variantens
       // texter, som i mockupen.
       const art = await garmentWordmark(wm.template, spec.club.id, garment, compact, 3543, variant, sparad);

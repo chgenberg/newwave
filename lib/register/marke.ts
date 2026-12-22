@@ -82,10 +82,18 @@ export async function laggMarke(clubId: string, bytes: Buffer, uppgivenTyp: stri
   const svar = await tx(async (db) => {
     const [k] = await query<{ status: string; colors: unknown; reg_colors: unknown }>("SELECT status, colors, reg_colors FROM club_registry WHERE club_id = $1 FOR UPDATE", [clubId], db);
     if (!k) return null;
+    await sparaGamlaBilden(clubId, db);
     const [r] = await query(
       `INSERT INTO club_marks (hash, club_id, original, original_type, svg, png, method, mismatch, colors, problem, rights_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
-       ON CONFLICT (club_id, hash) DO UPDATE SET rights_by = EXCLUDED.rights_by, rights_at = now() RETURNING ${KOL}`,
+       ON CONFLICT (club_id, hash) DO UPDATE SET rights_by = EXCLUDED.rights_by, rights_at = now(),
+         -- Samma fil igen: gick den inte att göra till vektor då men nu, sparas vektorn. En vektor som finns ändras aldrig.
+         svg = coalesce(club_marks.svg, EXCLUDED.svg), png = CASE WHEN club_marks.svg IS NULL THEN EXCLUDED.png ELSE club_marks.png END,
+         method = CASE WHEN club_marks.svg IS NULL THEN EXCLUDED.method ELSE club_marks.method END,
+         mismatch = CASE WHEN club_marks.svg IS NULL THEN EXCLUDED.mismatch ELSE club_marks.mismatch END,
+         colors = CASE WHEN club_marks.svg IS NULL THEN EXCLUDED.colors ELSE club_marks.colors END,
+         problem = CASE WHEN club_marks.svg IS NULL THEN EXCLUDED.problem ELSE club_marks.problem END
+       RETURNING ${KOL}`,
       [hash, clubId, bytes, typ, v?.svg ?? null, v?.png ?? null, v?.metod ?? "", v?.avvikelse ?? null, JSON.stringify(v?.farger ?? []), problem, vem.userId],
       db,
     );
@@ -103,7 +111,29 @@ export async function laggMarke(clubId: string, bytes: Buffer, uppgivenTyp: stri
     return tillMarke(r);
   });
   glomProfiler();
+  minne.delete(`${clubId}/${hash}`);
   return svar ? { marke: svar } : { fel: "Klubben finns inte." };
+}
+
+/**
+ * Ett märke som laddades upp innan märkena sparades för sig (club_marks) finns bara på raden. Det sparas som bild innan
+ * det nya tar dess plats: är klubben godkänd med det fortsätter det att gälla tills det nya godkänns, och går att få tillbaka.
+ */
+async function sparaGamlaBilden(clubId: string, db: Parameters<typeof query>[2]) {
+  const [r] = await query<{ logo: Buffer; logo_type: string }>("SELECT logo, logo_type FROM club_registry WHERE club_id = $1 AND mark_hash IS NULL AND logo IS NOT NULL AND logo_type IS NOT NULL", [clubId], db);
+  if (!r) return;
+  const hash = createHash("sha256").update(r.logo).digest("hex").slice(0, 16);
+  await query(
+    `INSERT INTO club_marks (hash, club_id, original, original_type, problem, rights_by, approved_by, approved_at)
+     SELECT $2, club_id, logo, logo_type, 'Märket finns bara som bild.', coalesce(updated_by, ''), approved_by, approved_at FROM club_registry WHERE club_id = $1 ON CONFLICT (club_id, hash) DO NOTHING`,
+    [clubId, hash],
+    db,
+  );
+  await query(
+    `UPDATE club_registry SET mark_hash = $2, approved = CASE WHEN approved->>'logga' = 'true' AND approved->>'marke' IS NULL THEN approved || jsonb_build_object('marke', $2::text) ELSE approved END WHERE club_id = $1`,
+    [clubId, hash],
+    db,
+  );
 }
 
 /** Märkets färger som de står i vektorn, de största först, högst fyra – ett förslag när klubben saknar färger. */

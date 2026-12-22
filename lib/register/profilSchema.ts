@@ -10,7 +10,8 @@
  * - `club_registry.mark_url`: märkets adress ur en importerad fil. Den hämtas bara när någon klickar (./hamta.ts).
  * - `club_marks`: klubbmärkena som laddats upp, med originalet, vektorn som trycks och vem som bekräftade rätten.
  * - `club_profile_versions`: klubben som en produkt ritades med. Innehållet är sin egen nyckel, så en rad ändras aldrig.
- * - `club_fonts`: typsnittsfiler som klubbarna har rätt till, på namnet som står i klubbens profil.
+ * - `club_fonts`: typsnittsfiler som klubbarna har rätt till, på namnet som står i klubbens profil. Rätten är given till
+ *   bolaget som laddade upp filen (`company_id`), och bara det bolaget använder den.
  *
  * Bara tillägg: inga befintliga rader skrivs om.
  */
@@ -49,13 +50,14 @@ CREATE TABLE IF NOT EXISTS club_profile_versions (
 CREATE INDEX IF NOT EXISTS club_profile_versions_club ON club_profile_versions (club_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS club_fonts (
+  company_id text NOT NULL,
   key text NOT NULL,
   hash text NOT NULL,
   name text NOT NULL,
   data bytea NOT NULL,
   rights_by text NOT NULL,
   rights_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (key, hash)
+  PRIMARY KEY (company_id, key, hash)
 );
 CREATE INDEX IF NOT EXISTS club_fonts_hash ON club_fonts (hash);
 

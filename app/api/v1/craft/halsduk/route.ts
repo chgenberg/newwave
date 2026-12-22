@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const size = Number(q.get("s") ?? 800);
   const [t, d] = [q.get("t"), q.get("d")];
-  const klubb = await mockupKlubb(q);
+  const klubb = await mockupKlubb(q, req.url);
   const club = klubb?.club;
   if (!club || !SIZES.has(size) || (t && !TEMPLATE.test(t))) return new Response("Hittades inte", { status: 404 });
   try {

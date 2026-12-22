@@ -289,8 +289,15 @@ export async function laggTillKlubb(ny: Andring & { namn: string }, anvandare: s
   return db ? run(db) : tx(run);
 }
 
-/** Klubbens senast uppladdade märke som det laddades upp. */
+/**
+ * Klubbens märke utan nyckel: det godkända när ett nyare väntar på granskning, annars det senast uppladdade som det
+ * laddades upp. Produkter från innan märkena fick nycklar bär den här adressen och ska inte byta märke av sig själva.
+ */
 export async function logga(id: string): Promise<{ bytes: Buffer; typ: string } | null> {
-  const [r] = await query<{ logo: Buffer | null; logo_type: string | null }>("SELECT logo, logo_type FROM club_registry WHERE club_id = $1", [id]);
+  const [r] = await query<{ logo: Buffer | null; logo_type: string | null }>(
+    `SELECT coalesce(m.png, m.original, r.logo) AS logo, CASE WHEN m.png IS NOT NULL THEN 'image/png' ELSE coalesce(m.original_type, r.logo_type) END AS logo_type
+     FROM club_registry r LEFT JOIN club_marks m ON m.club_id = r.club_id AND m.hash = r.approved->>'marke' AND m.hash IS DISTINCT FROM r.mark_hash WHERE r.club_id = $1`,
+    [id],
+  );
   return r?.logo && r.logo_type ? { bytes: r.logo, typ: r.logo_type } : null;
 }

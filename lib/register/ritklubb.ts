@@ -3,7 +3,7 @@ import { type ClubPrefs, readPrefs } from "@/lib/newwave/wordmark/clubPrefs";
 import type { WordmarkClub } from "@/lib/newwave/wordmark/render";
 import { baseClub, wordmarkClub } from "@/lib/newwave/wordmark/store";
 import { query } from "@/lib/poc/db";
-import { avvisade, godkandaProfiler, loggaAdress, type Profil, type Typsnitt } from "./profil";
+import { avvisade, godkandaProfiler, loggaAdress, type Profil, profilensLogga, type Typsnitt } from "./profil";
 
 /**
  * Klubben som designflödet ritar (New Waves krav U2 4.2): namnet, färgerna, märket, typsnitten och smeknamnet som
@@ -45,7 +45,7 @@ function klubbensSenare(falt: "colors" | "names", egna: ClubPrefs, p: Profil): b
 /** Klubbens godkända profil ovanpå klubben som den var. Uppgifter som godkänts utan att ändras räknas inte som ändrade. */
 function medProfil(grund: WordmarkClub | null, forut: WordmarkClub | null, egna: ClubPrefs, p: Profil): RitKlubb | null {
   if (!grund && !p.namn) return null;
-  const klubb: RitKlubb = forut ? { ...forut } : { id: p.id, name: p.namn!, colors: [], sports: p.sport ? [p.sport] : [], ...(p.logga ? { logo: loggaAdress(p.id) } : {}) };
+  const klubb: RitKlubb = forut ? { ...forut } : { id: p.id, name: p.namn!, colors: [], sports: p.sport ? [p.sport] : [], ...(profilensLogga(p) ? { logo: profilensLogga(p) } : {}) };
   if (!forut) {
     klubb.colors = p.farger.length ? hex(p.farger) : ["#111111", "#FFFFFF"];
     if (egna.names) klubb.names = egna.names;

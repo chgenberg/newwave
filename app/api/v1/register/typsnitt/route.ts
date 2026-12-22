@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const fil = form?.get("fil");
   if (!(fil instanceof File) || !fil.size) return Response.json({ error: "Välj en TTF- eller OTF-fil." }, { status: 400 });
   try {
-    const svar = await sparaTypsnitt(String(form!.get("namn") ?? ""), Buffer.from(await fil.arrayBuffer()), { userId: vem.userId, ratt: form!.get("ratt") === "1" });
+    const svar = await sparaTypsnitt(String(form!.get("namn") ?? ""), Buffer.from(await fil.arrayBuffer()), { userId: vem.userId, bolag: vem.companyId, ratt: form!.get("ratt") === "1" });
     if ("fel" in svar) return Response.json({ error: svar.fel }, { status: 422 });
     glomProfiler();
     return Response.json({ ok: true });

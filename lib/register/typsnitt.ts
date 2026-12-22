@@ -39,27 +39,28 @@ for (const [id, f] of Object.entries(FONTS)) {
 
 /** Delas mellan modulens kopior, som profilerna (./profil.ts). */
 const delat = globalThis as { registerTypsnitt?: { at: number; map: Promise<Map<string, string>> } | null };
-/** De uppladdade filernas namn → fingeravtryck; det senast uppladdade gäller. */
+const filnyckel = (bolag: string, nyckel: string) => `${bolag}\n${nyckel}`;
+/** De uppladdade filerna, bolag och namn → fingeravtryck; det senast uppladdade gäller. */
 function uppladdade(): Promise<Map<string, string>> {
   if (!delat.registerTypsnitt || Date.now() - delat.registerTypsnitt.at > 30_000) {
-    const map = query<{ key: string; hash: string }>("SELECT key, hash FROM club_fonts ORDER BY rights_at").then((r) => new Map(r.map((x) => [x.key, x.hash])));
+    const map = query<{ company_id: string; key: string; hash: string }>("SELECT company_id, key, hash FROM club_fonts ORDER BY rights_at").then((r) => new Map(r.map((x) => [filnyckel(x.company_id, x.key), x.hash])));
     delat.registerTypsnitt = { at: Date.now(), map };
     map.catch(() => (delat.registerTypsnitt = null));
   }
   return delat.registerTypsnitt.map;
 }
 
-/** Typsnittet med namnet, eller null när vi varken har det själva eller har fått det. */
-export async function hittaTypsnitt(namn: string | undefined): Promise<string | null> {
+/** Typsnittet med namnet, eller null när vi varken har det själva eller bolaget har fått det. */
+export async function hittaTypsnitt(namn: string | undefined, bolag: string | null): Promise<string | null> {
   if (!namn?.trim()) return null;
   const nyckel = typsnittsNyckel(namn);
-  const fil = (await uppladdade().catch(() => new Map<string, string>())).get(nyckel);
+  const fil = bolag ? (await uppladdade().catch(() => new Map<string, string>())).get(filnyckel(bolag, nyckel)) : undefined;
   return fil ? `fil:${fil}` : (EGNA.get(nyckel) ?? null);
 }
 
-/** Klubbens typsnitt som går att rita med, och namnen på dem som saknas. */
-export async function klubbensTypsnitt(t: Typsnitt | undefined): Promise<{ val: TypsnittVal | null; saknas: string[] }> {
-  const [rubrik, text] = await Promise.all([hittaTypsnitt(t?.heading), hittaTypsnitt(t?.body)]);
+/** Klubbens typsnitt som går att rita med åt bolaget, och namnen på dem som saknas. */
+export async function klubbensTypsnitt(t: Typsnitt | undefined, bolag: string | null): Promise<{ val: TypsnittVal | null; saknas: string[] }> {
+  const [rubrik, text] = await Promise.all([hittaTypsnitt(t?.heading, bolag), hittaTypsnitt(t?.body, bolag)]);
   const saknas = [...new Set([t?.heading && !rubrik ? t.heading : "", t?.body && !text ? t.body : ""].filter(Boolean))];
   return { val: rubrik || text ? { ...(rubrik ? { rubrik } : {}), ...(text ? { text } : {}) } : null, saknas };
 }
@@ -106,10 +107,11 @@ export function typsnittsfil(ref: string): Promise<Font> | null {
   return hit;
 }
 
-const BEHOVS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖabcdefghijklmnopqrstuvwxyzåäö0123456789";
+/** Tecknen i svenska och tyska klubbnamn. Saknas ett av dem skulle det bli en tom ruta i trycket. */
+const BEHOVS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖÜabcdefghijklmnopqrstuvwxyzåäöüßé0123456789";
 
 /** Sparar en typsnittsfil på namnet som står i klubbarnas profiler. Rätten att använda den bekräftas här, på servern. */
-export async function sparaTypsnitt(namn: string, bytes: Buffer, vem: { userId: string; ratt: boolean }): Promise<{ ok: true } | { fel: string }> {
+export async function sparaTypsnitt(namn: string, bytes: Buffer, vem: { userId: string; bolag: string; ratt: boolean }): Promise<{ ok: true } | { fel: string }> {
   if (!vem.ratt) return { fel: "Bekräfta att klubben har rätt att använda typsnittet och har gett er det." };
   const nyckel = typsnittsNyckel(namn);
   if (!nyckel) return { fel: "Skriv typsnittets namn." };
@@ -124,9 +126,9 @@ export async function sparaTypsnitt(namn: string, bytes: Buffer, vem: { userId: 
   if (saknas.length) return { fel: `Typsnittet saknar ${saknas.length > 6 ? "många tecken" : saknas.join(" ")} och går inte att använda för klubbarnas namn.` };
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
   await query(
-    `INSERT INTO club_fonts (key, name, hash, data, rights_by) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (key, hash) DO UPDATE SET name = EXCLUDED.name, rights_by = EXCLUDED.rights_by, rights_at = now()`,
-    [nyckel, namn.trim().slice(0, 80), hash, bytes, vem.userId],
+    `INSERT INTO club_fonts (key, name, hash, data, rights_by, company_id) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (company_id, key, hash) DO UPDATE SET name = EXCLUDED.name, rights_by = EXCLUDED.rights_by, rights_at = now()`,
+    [nyckel, namn.trim().slice(0, 80), hash, bytes, vem.userId, vem.bolag],
   );
   delat.registerTypsnitt = null;
   return { ok: true };

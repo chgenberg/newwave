@@ -26,6 +26,8 @@ export type Profil = {
   typsnitt?: Typsnitt;
   /** Ett uppladdat märke finns (som bild). */
   logga: boolean;
+  /** Det godkända märkets nyckel i club_marks när det bara finns som bild. */
+  bild?: string;
   /** Det godkända vektormärkets nyckel i club_marks. */
   marke?: string;
   godkandAt?: string;
@@ -38,7 +40,7 @@ const TTL = 30_000;
 export type Vantande = Pick<Profil, "id" | "typ" | "land" | "sport" | "ort" | "smeknamn"> & { namn?: string; farger: string[]; egen: boolean; marke?: string; logga: boolean; vektor: boolean };
 type Laddat = { profiler: Map<string, Profil>; avvisade: Set<string> };
 /** Delas av sidorna, serveråtgärderna och routes (som kan ha var sin kopia av modulen), så att ett godkännande syns direkt överallt. */
-const delat = globalThis as { registerProfiler?: { at: number; allt: Promise<Laddat> } | null };
+const delat = globalThis as { registerProfiler?: { at: number; allt: Promise<Laddat> } | null; registerSenast?: Laddat };
 
 /** Uppgifterna som sparas i `approved` när en klubb godkänns: raden som den ser ut just då. */
 export const GODKANT_JSON = `jsonb_build_object('typ', kind, 'namn', name, 'smeknamn', nickname, 'kortnamn', short_name, 'land', country, 'sport', sport,
@@ -51,11 +53,15 @@ type Rad = {
   at: Date | null;
   data: { typ?: string; namn?: string | null; smeknamn?: string | null; kortnamn?: string | null; land?: string | null; sport?: string | null; ort?: string | null; farger?: unknown; typsnitt?: Typsnitt | null; logga?: boolean; marke?: string | null; vid?: Profil["vid"] | null };
   vektor: boolean;
+  /** Märket är uppladdat men inte godkänt, och ersatte ett godkänt som inte är sparat för sig. */
+  annat: boolean;
+  finns: boolean;
 };
 
 async function ladda(): Promise<Laddat> {
   const rader = await query<Rad>(
-    `SELECT r.club_id, r.source, r.status, r.approved_at AS at, d.data, (m.svg IS NOT NULL) AS vektor
+    `SELECT r.club_id, r.source, r.status, r.approved_at AS at, d.data, (m.svg IS NOT NULL) AS vektor, (m.hash IS NOT NULL) AS finns,
+       r.mark_hash IS DISTINCT FROM (d.data->>'marke') AS annat
      FROM club_registry r
      CROSS JOIN LATERAL (SELECT coalesce(r.approved, ${GODKANT_JSON}) AS data) d
      LEFT JOIN club_marks m ON m.club_id = r.club_id AND m.hash = d.data->>'marke' AND m.approved_at IS NOT NULL
@@ -84,8 +90,9 @@ async function ladda(): Promise<Laddat> {
       ...(d.ort ? { ort: d.ort } : {}),
       farger: Array.isArray(d.farger) ? (d.farger as string[]) : [],
       ...(t ? { typsnitt: t } : {}),
-      logga: Boolean(d.logga),
-      ...(d.marke && r.vektor ? { marke: d.marke } : {}),
+      // Bilden på raden är klubbens senaste: hör den till ett märke som väntar på granskning gäller den inte än.
+      logga: Boolean(d.logga) && (r.finns || !r.annat),
+      ...(d.marke && r.finns ? (r.vektor ? { marke: d.marke } : { bild: d.marke }) : {}),
       ...(r.at ? { godkandAt: new Date(r.at).toISOString() } : {}),
       ...(d.vid ? { vid: d.vid } : {}),
     });
@@ -95,17 +102,21 @@ async function ladda(): Promise<Laddat> {
 
 function allt(): Promise<Laddat> {
   if (!delat.registerProfiler || Date.now() - delat.registerProfiler.at > TTL) {
-    const p = ladda().catch((e) => {
-      console.error("register/profil", e instanceof Error ? e.message : e);
-      delat.registerProfiler = null;
-      return { profiler: new Map<string, Profil>(), avvisade: new Set<string>() };
-    });
+    const p = ladda().then(
+      (nya) => (delat.registerSenast = nya),
+      (e) => {
+        console.error("register/profil", e instanceof Error ? e.message : e);
+        delat.registerProfiler = null;
+        // Hellre de senast lästa uppgifterna än inga: annars trycks en rättad klubb med sitt gamla namn.
+        return delat.registerSenast ?? { profiler: new Map<string, Profil>(), avvisade: new Set<string>() };
+      },
+    );
     delat.registerProfiler = { at: Date.now(), allt: p };
   }
   return delat.registerProfiler.allt;
 }
 
-/** De godkända profilerna. Ett fel (t.ex. ingen databas) ger en tom karta: flödet fungerar då som innan registret fanns. */
+/** De godkända profilerna. Utan databas en tom karta: flödet fungerar då som innan registret fanns. */
 export const godkandaProfiler = async (): Promise<Map<string, Profil>> => (await allt()).profiler;
 
 /** Klubbarna som avvisats i registret: de går inte att välja, förhandsvisa eller publicera för. */
@@ -131,6 +142,9 @@ export const glomProfiler = () => {
 
 /** Är märket uppladdat och godkänt i klubbregistret? Då är det en vektor, och den går före registrets bild. */
 export const arEgetMarke = (logo: string) => /^\/api\/v1\/register\/[^?]+\/logga\?v=/.test(logo);
+
+/** Klubbens godkända märke ur registret, eller tomt: vektorn, bilden, eller en bild från tiden innan märkena sparades för sig. */
+export const profilensLogga = (p: Pick<Profil, "id" | "marke" | "bild" | "logga">) => (p.marke || p.bild || p.logga ? loggaAdress(p.id, p.marke ?? p.bild) : "");
 
 /** Märkets adress. Med `marke` är det just det märket (./marke.ts), och adressen kan sparas för alltid. */
 export const loggaAdress = (id: string, marke?: string) => `/api/v1/register/${id}/logga${marke ? `?v=${marke}` : ""}`;

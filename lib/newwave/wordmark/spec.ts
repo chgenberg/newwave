@@ -135,12 +135,13 @@ export type SocialKind = "profil" | "banner" | "story" | "anim";
 /** Wordmarket på klubbens huvudfärg i ett format för sociala medier; `anim` är en animerad SVG. */
 export const wordmarkSocialUrl = (spec: WordmarkSpec, club: string, kind: SocialKind) =>
   `${wordmarkUrl(spec, club, "club").replace(WORDMARK_PATH, `${WORDMARK_PATH}/social`)}&f=${kind}`;
+export const wordmarkSocialUrlNu = (...a: Parameters<typeof wordmarkSocialUrl>) => `${wordmarkSocialUrl(...a)}&pf=nu`;
 
 export type ExportOpts = { method: string; product: string; cm: number; garment: string; info?: boolean };
-/** Tryckfilerna (zip) eller, med `info`, färger, Pantone och pris som JSON. */
+/** Tryckfilerna (zip) eller, med `info`, färger, Pantone och pris som JSON – för klubben som den är godkänd nu, som bilderna. */
 export function wordmarkExportUrl(spec: WordmarkSpec, club: string, o: ExportOpts) {
   const q = new URLSearchParams({ m: o.method, p: o.product, cm: String(o.cm), g: o.garment, ...(o.info ? { info: "1" } : {}) });
-  return `${wordmarkUrl(spec, club, "light").replace(WORDMARK_PATH, `${WORDMARK_PATH}/export`)}&${q}`;
+  return `${wordmarkUrlNu(spec, club, "light").replace(WORDMARK_PATH, `${WORDMARK_PATH}/export`)}&${q}`;
 }
 
 /** Läser en wordmark-URL som sajten själv har byggt, t.ex. när mockupmotorn får den som logga. */

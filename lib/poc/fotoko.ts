@@ -40,14 +40,18 @@ export async function fotonFor(drafts: Latt[]): Promise<Map<string, FotoLage>> {
   );
 }
 
-/** Produktens bild med trycket, ritad direkt på servern: kön har ingen webbläsares kaka att hämta den över sajten med. */
+/**
+ * Produktens bild med trycket, ritad direkt på servern: kön har ingen webbläsares kaka att hämta den över sajten med.
+ * Samma klubb, typsnitt och justering som i mockupen och tryckfilen.
+ */
 export async function produktMockup(product: ClubProduct, size = 1200): Promise<Buffer | null> {
   const spec = product.kind === "plagg" ? readSpec(product.spec) : null;
   if (!spec || spec.kind !== "plagg") return null;
   const garment = spec.product.garment;
-  if (spec.design.type === "ordmall") return garmentMockup({ template: spec.design.wordmark.template }, product.clubId, product.sku, garment, size, spec.design.variant, spec.print.zone);
+  const { zone, justering } = spec.print;
+  if (spec.design.type === "ordmall") return garmentMockup({ template: spec.design.wordmark.template }, product.clubId, product.sku, garment, size, spec.design.variant, zone, justering, { profil: spec.profil, typsnitt: spec.design.typsnitt });
   const design = await designById(spec.design.id);
-  return design ? fileMockup(design, product.clubId, product.sku, size, garment, spec.print.zone) : null;
+  return design ? fileMockup(design, product.clubId, product.sku, size, garment, zone, justering, spec.profil, spec.club) : null;
 }
 
 /**

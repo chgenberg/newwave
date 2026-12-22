@@ -27,14 +27,14 @@ export async function GET(req: Request) {
   // Trycket mindre eller flyttat inom ytan (krav 3.3).
   const j = lasJusteringParam(q.get("j"));
   const typsnitt = t ? lasTypsnittParam(q.get("tf")) : undefined;
-  const [klubb, design] = await Promise.all([mockupKlubb(q), d ? designById(d).catch(() => null) : null]);
+  const [klubb, design] = await Promise.all([mockupKlubb(q, req.url), d ? designById(d).catch(() => null) : null]);
   const club = klubb?.club;
   if (!club || (d && design?.source.type !== "fil")) return new Response("Hittades inte", { status: 404 });
   try {
     const source = design ? { design } : { template: t! };
-    const sparad = { profil: klubb.profil, typsnitt };
+    const sparad = { profil: klubb.profil, typsnitt, klubb: club };
     const key = design ? ["fil", design.id, design.createdAt] : ["ordmall", t];
-    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : []), ...(sparad.profil || typsnitt ? [sparad] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon, j, sparad));
+    const jpg = await cachedImage(["plaggfarg", ...key, club.id, club.name, club.logo, club.colors, sku, garment, size, ...(variant ? [variant] : []), ...nwgStampel(sku), ...(zon ? [zon] : []), ...(j ? [j] : []), ...(klubb.profil || typsnitt ? [{ profil: klubb.profil, typsnitt }] : [])], () => garmentMockup(source, club.id, sku, garment, size, variant, zon, j, sparad));
     if (!jpg) return new Response("Hittades inte", { status: 404 });
     return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=604800" } });
   } catch (e) {
