@@ -39,6 +39,7 @@ import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { bildlank } from "./delning";
 import { type Identitet, identitetAv } from "./identitet";
+import { glomOriginal } from "./original";
 import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { prisIValutan, type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
@@ -562,6 +563,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
        ON CONFLICT (club_product_id) DO UPDATE SET url = EXCLUDED.url, season = EXCLUDED.season, place = EXCLUDED.place, model = EXCLUDED.model, cost_sek = EXCLUDED.cost_sek, nyckel = EXCLUDED.nyckel, created_at = now()`,
       [product.id, product.clubId, product.designId, url, opts.season?.id ?? "", shot.place, `${IMAGE_MODEL}/${IMAGE_QUALITY}`, cost, fotoNyckel(kind, product)],
     );
+    await glomOriginal(kind, product.id);
     await logCall({ what: "miljobild", model: `${IMAGE_MODEL}/${IMAGE_QUALITY}`, ref: clubProductId, ok: true, costSek: cost, usage });
     await logga({ handelse: "ai_bild", vem: opts.vem, clubProductId, ai: { funktion: kind === "miljo" ? "AI-bild i miljö" : "AI-bild av plagget", modell: `${IMAGE_MODEL}/${IMAGE_QUALITY}` }, detalj: { url, ...(opts.nytt ? { gjordOm: true } : {}) } });
     return { url, cached: false, costSek: cost };
@@ -584,6 +586,7 @@ export async function taBortFoto(kind: PhotoKind, clubProductId: string): Promis
   if (!r) return false;
   const [annan] = await q(`SELECT 1 FROM ${table} WHERE url = $1 LIMIT 1`, [r.url]);
   if (!annan) await taBortFil(r.url as string).catch(() => {});
+  await glomOriginal(kind, clubProductId);
   return true;
 }
 

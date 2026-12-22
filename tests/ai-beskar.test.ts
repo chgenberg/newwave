@@ -2,12 +2,15 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
-import { POST as beskar } from "@/app/api/v1/craft/innehall/beskar/route";
+import { DELETE as angra, POST as beskar } from "@/app/api/v1/craft/innehall/beskar/route";
 import { glomAiBolag, sattBolagsMarkning } from "@/lib/ai/bolag";
 import { arAiMarkt } from "@/lib/ai/markning";
 import { treBildMarkt } from "@/lib/nwg/trebild";
-import { beskarAiBild } from "@/lib/poc/beskar";
-import { aiBilderna, createDrafts, getDraft, setDraftStatus } from "@/lib/poc/content";
+import { angraBeskarning, beskarAiBild } from "@/lib/poc/beskar";
+import { aiBilderna, createDrafts, getDraft, setDraftStatus, taBortFoto } from "@/lib/poc/content";
+import { filensProdukter } from "@/lib/koppling/bildatkomst";
+import { beskurnaBilder } from "@/lib/poc/original";
+import { radera } from "@/lib/radering";
 import { query } from "@/lib/poc/db";
 import { gammalt, korGammaltKo } from "@/lib/poc/gammalt";
 import { aiBildFormat, aiVantar, godkannandenFor, godkannMaterial, utanAttVisas } from "@/lib/poc/material";
@@ -56,10 +59,45 @@ test("beskär: delen man valt blir hela bilden, i samma mått och med AI-uppgift
   const { channels } = await sharp(bild).stats();
   assert.deepEqual([width, height, await arAiMarkt(bild)], [1024, 1536, "ai"]);
   assert.ok(channels[0].mean > 200 && channels[2].mean < 60, "bara den röda delen");
-  assert.equal(await loadFile(URL_FIL(fore)), null, "den gamla filen ligger inte kvar");
+  assert.ok(await loadFile(URL_FIL(fore)), "originalet finns kvar");
   // Utsnittet hålls inom bilden, också när hörnet pekar utanför.
   const hornet = await beskarAiBild("miljo", id, efter, { x: 1, y: 1, del: 0.4 });
   assert.equal((await sharp((await loadFile(URL_FIL(hornet as string)))!.data).metadata()).width, 1024);
+  assert.equal(await loadFile(URL_FIL(efter)), null, "mellansteget ligger inte kvar");
+});
+
+test("ångra: originalet kommer tillbaka orört, också efter flera beskärningar, och de beskurna filerna tas bort", async () => {
+  const d = await utkast();
+  await aiBild(d);
+  const id = d.products[0].id;
+  const fore = await tvafargad(id);
+  const orord = (await loadFile(URL_FIL(fore)))!.data;
+  assert.equal(await angraBeskarning("miljo", id, fore), null, "inget att ångra");
+  await godkannMaterial(d.id, aiBildFormat("miljo", id), "u1");
+  const ett = (await beskarAiBild("miljo", id, fore, { x: 0, y: 0, del: 0.8 })) as string;
+  const tva = (await beskarAiBild("miljo", id, ett, { x: 0, y: 0, del: 0.8 })) as string;
+  assert.deepEqual([...(await beskurnaBilder([{ slag: "miljo", id, url: tva }]))], [`miljo:${id}`]);
+  assert.deepEqual((await filensProdukter(URL_FIL(fore))).map((p) => p.id), [id], "originalet visas bara för den som får se produkten");
+  assert.equal(await angraBeskarning("miljo", id, ett), "bytt");
+  assert.equal(await angraBeskarning("miljo", id, tva), fore);
+  assert.equal((await aiBilderna([d])).get(d.id)![0].url, fore);
+  assert.deepEqual((await loadFile(URL_FIL(fore)))!.data, orord);
+  assert.deepEqual([await loadFile(URL_FIL(ett)), await loadFile(URL_FIL(tva))], [null, null]);
+  assert.deepEqual((await aiVantar([d])).get(d.id), [], "samma bild som någon redan godkänt");
+  assert.equal((await query("SELECT 1 FROM poc_ai_original")).length, 0);
+});
+
+test("originalet följer med när bilden tas bort eller raderas", async () => {
+  const d = await utkast();
+  await aiBild(d);
+  const id = d.products[0].id;
+  for (const bort of [() => taBortFoto("miljo", id), () => radera("craft", { typ: "material" }, { id: null, namn: "Prov" })]) {
+    if (!(await query("SELECT 1 FROM poc_scene_photos")).length) await aiBild(d);
+    const fore = await tvafargad(id);
+    const efter = (await beskarAiBild("miljo", id, fore, { x: 0, y: 0, del: 0.6 })) as string;
+    await bort();
+    assert.deepEqual([await loadFile(URL_FIL(fore)), await loadFile(URL_FIL(efter)), (await query("SELECT 1 FROM poc_ai_original")).length], [null, null, 0]);
+  }
 });
 
 test("beskär: godkännandet faller, och en bild som bytts under tiden skrivs inte över", async () => {
@@ -92,6 +130,18 @@ test("beskär: fel roll, fel bolag, för liten del och en bytt bild nekas", asyn
   assert.equal(await anrop(designer), 200);
   const [h] = await query("SELECT company_id, vem FROM design_events WHERE handelse = 'ai_bild_beskuren'");
   assert.deepEqual([h.company_id, h.vem], ["craft", "Prov designer"]);
+  // Att ångra kräver samma rätt.
+  const nu = (await aiBilderna([d])).get(d.id)![0].url;
+  const tillbaka = async (cookie: string, bild = nu) => (await angra(new Request("http://prov/", { method: "DELETE", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify({ clubProductId: d.products[0].id, slag: "miljo", bild }) }))).status;
+  assert.equal(await tillbaka(""), 401);
+  assert.equal(await tillbaka(await kaka("klubb")), 401);
+  assert.equal(await tillbaka(await kaka("saljare")), 401);
+  assert.equal(await tillbaka(await kaka("designer", "merch-mechanics")), 404);
+  assert.equal(await tillbaka(designer, url), 409);
+  assert.equal(await tillbaka(designer), 200);
+  assert.equal(await tillbaka(designer, url), 404, "ingen beskärning kvar att ångra");
+  assert.equal((await aiBilderna([d])).get(d.id)![0].url, url);
+  assert.equal((await query("SELECT 1 FROM design_events WHERE handelse = 'ai_bild_aterstalld' AND company_id = 'craft'")).length, 1);
 });
 
 test("3D-bilden: märkt synligt med sin egen text när märkningen står i bilden, och alltid i filens uppgifter", async () => {

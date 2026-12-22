@@ -157,6 +157,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query(`DELETE FROM ${r.tabell} WHERE club_product_id = $1`, [r.club_product_id], db);
       filer.add(r.url);
     }
+    // Originalen till beskurna AI-bilder (lib/poc/original.ts).
+    for (const r of await query<{ url: string }>("DELETE FROM poc_ai_original WHERE club_product_id = ANY($1) RETURNING url", [[...b.map((x) => x.club_product_id), ...fria]], db)) filer.add(r.url);
     if (u.length) {
       await query("DELETE FROM poc_material_godkant WHERE draft_id = ANY($1)", [u.map((x) => x.id)], db);
       await query("DELETE FROM poc_content_drafts WHERE id = ANY($1)", [u.map((x) => x.id)], db);
@@ -187,7 +189,7 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
   });
   // Filerna tas bort efteråt, och bara de som ingen annan rad använder.
   for (const url of filer) {
-    const anvands = await query("SELECT 1 FROM poc_scene_photos WHERE url = $1 UNION ALL SELECT 1 FROM poc_garment_photos WHERE url = $1 LIMIT 1", [url]);
+    const anvands = await query("SELECT 1 FROM poc_scene_photos WHERE url = $1 UNION ALL SELECT 1 FROM poc_garment_photos WHERE url = $1 UNION ALL SELECT 1 FROM poc_ai_original WHERE url = $1 LIMIT 1", [url]);
     const fil = FIL.exec(url);
     if (!anvands.length && fil) await deleteFile(fil[1]).catch(() => false);
   }

@@ -31,6 +31,7 @@ import {
   scenesLeft,
 } from "@/lib/poc/content";
 import { mejlLage, mejlUtskick, PROV_MAX, utskickKo } from "@/lib/poc/klubbmejl";
+import { beskurnaBilder } from "@/lib/poc/original";
 import { pastDesigns } from "@/lib/poc/seasons";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +88,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
     scenePhotos(drafts.flatMap((d) => d.products.map((x) => x.id))).catch(() => new Map<string, string>()),
     garmentPhotos(drafts.flatMap((d) => d.products.map((x) => x.id))).catch(() => new Map<string, string>()),
   ]);
+  const beskurna = selected ? await beskurnaBilder(selected.products.flatMap((x) => ([["miljo", scenes], ["plagg", garments]] as const).flatMap(([slag, m]) => (m.get(x.id) ? [{ slag, id: x.id, url: m.get(x.id)! }] : [])))).catch(() => new Set<string>()) : new Set<string>();
   const missing = [...new Set(drafts.flatMap((d) => d.products.map((x) => x.id)))].filter((id) => !scenes.get(id));
   const club = selected ? (clubs.get(selected.clubId) ?? (await pocClub(selected.clubId).catch(() => null))) : null;
   const files = selected ? draftUrls(selected.id) : null;
@@ -321,7 +323,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
                   </div>
                   <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
                     {selected.products.map((x) => (
-                      <SceneCard key={`${x.id}|${scenes.get(x.id)}|${garments.get(x.id)}`} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} markning={markning} ai={ai.bilder} filer={`/api/v1/craft/innehall/${selected.id}/filer`} />
+                      <SceneCard key={`${x.id}|${scenes.get(x.id)}|${garments.get(x.id)}`} product={x} scene={scenes.get(x.id)} garment={garments.get(x.id)} beskurna={(["miljo", "plagg"] as const).filter((slag) => beskurna.has(`${slag}:${x.id}`))} markning={markning} ai={ai.bilder} filer={`/api/v1/craft/innehall/${selected.id}/filer`} />
                     ))}
                   </ul>
                   {ai.bilder ? <SceneBulk ids={selected.products.map((x) => x.id).filter((id) => !scenes.get(id))} left={left} label={selected.clubName} /> : null}

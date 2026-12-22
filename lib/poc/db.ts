@@ -6,6 +6,7 @@ import { AVSTANGD_SCHEMA } from "@/lib/konto/avstangdSchema";
 import { REGISTER_SCHEMA } from "@/lib/register/schema";
 import { KLUBBPROFIL_SCHEMA } from "@/lib/register/profilSchema";
 import { MATERIAL_SCHEMA } from "./materialSchema";
+import { ORIGINAL_SCHEMA } from "./originalSchema";
 import { B2B_SCHEMA } from "@/lib/b2b/schema";
 import { B2B_TILLAGG_SCHEMA } from "@/lib/b2b/tillaggSchema";
 import { BOLAG_SCHEMA } from "@/lib/bolag/schema";
@@ -168,6 +169,7 @@ ${AVSTANGD_SCHEMA}
 ${REGISTER_SCHEMA}
 ${KLUBBPROFIL_SCHEMA}
 ${MATERIAL_SCHEMA}
+${ORIGINAL_SCHEMA}
 ${B2B_SCHEMA}
 ${B2B_TILLAGG_SCHEMA}
 ${BOLAG_SCHEMA}

@@ -6,10 +6,10 @@ import { useRef, useState } from "react";
 import { Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import { MINSTA_DEL } from "@/lib/poc/materialFormat";
 
-type Bild = { clubProductId: string; slag: "miljo" | "plagg"; url: string; alt: string };
+type Bild = { clubProductId: string; slag: "miljo" | "plagg"; url: string; alt: string; /** Beskuren för hand, och originalet finns kvar. */ beskuren?: boolean };
 const inom = (v: number, max: number) => Math.min(max, Math.max(0, v));
 
-/** Beskär en AI-bild för hand (lib/poc/beskar.ts): zooma, dra bilden på plats och spara. */
+/** Beskär en AI-bild för hand (lib/poc/beskar.ts): zooma, dra bilden på plats och spara, eller ta tillbaka hela bilden. */
 export function Beskar({ bild, disabled }: { bild: Bild; disabled?: boolean }) {
   return (
     <Ruta knapp={{ label: "Beskär", className: "m-lank underline underline-offset-4", disabled, aria: `Beskär AI-bilden ${bild.slag === "miljo" ? "i miljö" : "av plagget"}` }} titel="Beskär">
@@ -33,11 +33,11 @@ function Formular({ bild }: { bild: Bild }) {
       const del = 1 / zoom;
       return { del, x: inom(v.x + (v.del - del) / 2, 1 - del), y: inom(v.y + (v.del - del) / 2, 1 - del) };
     });
-  const spara = async () => {
+  const spara = async (angra: boolean) => {
     setVantar(true);
     setFel("");
     try {
-      const res = await fetch("/api/v1/craft/innehall/beskar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clubProductId: bild.clubProductId, slag: bild.slag, bild: bild.url, utsnitt: u }) });
+      const res = await fetch("/api/v1/craft/innehall/beskar", { method: angra ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clubProductId: bild.clubProductId, slag: bild.slag, bild: bild.url, ...(angra ? {} : { utsnitt: u }) }) });
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "Bilden gick inte att beskära.");
       router.refresh();
       stang();
@@ -78,9 +78,14 @@ function Formular({ bild }: { bild: Bild }) {
         <label htmlFor="beskar-zoom">Zoom</label>
         <input id="beskar-zoom" type="range" min={1} max={1 / MINSTA_DEL} step={0.01} value={1 / u.del} onChange={(e) => zooma(Number(e.target.value))} className="w-full accent-[var(--m-ink)]" />
       </div>
-      <button type="button" className="m-knapp m-bred" disabled={vantar || u.del > 0.995} onClick={() => void spara()}>
+      <button type="button" className="m-knapp m-bred" disabled={vantar || u.del > 0.995} onClick={() => void spara(false)}>
         {vantar ? "Sparar…" : "Spara"}
       </button>
+      {bild.beskuren ? (
+        <button type="button" className="m-knapp-tyst m-bred" disabled={vantar} onClick={() => void spara(true)}>
+          Ångra beskärningen
+        </button>
+      ) : null}
       {fel ? (
         <p role="alert" className="m-fel">
           {fel}
