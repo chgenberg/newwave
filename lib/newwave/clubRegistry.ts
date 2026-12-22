@@ -32,6 +32,8 @@ export type ClubItem = {
   socials?: string[];
   founded?: string;
   at?: string;
+  /** Märkets adress, när det är uppladdat i klubbregistret (lib/register). */
+  logo?: string;
   /** Hur det gick när märket ritades om som vektor (vektor.json, scripts/club-logos-vector.ts status). */
   vector?: VectorStatus;
 };
@@ -120,10 +122,14 @@ function countVectors(items: ClubItem[]) {
   return VECTOR_KINDS.filter((k) => m.has(k)).map((k) => ({ name: k, n: m.get(k)! }));
 }
 
-/** Varje facett räknas med alla andra filter, så att siffrorna visar vad ett klick ger. */
-export async function queryClubs(q: ClubQuery) {
-  const index = (await loadIndex())?.index;
-  if (!index) return null;
+/**
+ * Varje facett räknas med alla andra filter, så att siffrorna visar vad ett klick ger. `andra` får byta ut klubbarna innan
+ * de söks igenom (lib/register/valbara.ts); utan den är det registrets index som det är.
+ */
+export async function queryClubs(q: ClubQuery, andra?: (items: ClubItem[]) => ClubItem[]) {
+  const laddat = (await loadIndex())?.index;
+  if (!laddat) return null;
+  const index = andra ? { ...laddat, items: andra(laddat.items) as IndexItem[] } : laddat;
   const words = fold(q.q).split(/\s+/).filter(Boolean);
   const text = (c: ClubItem) => words.every((w) => fold(`${c.name} ${c.municipality} ${c.county} ${c.sport} ${c.host}`).includes(w));
   const kind = (c: ClubItem) => c.vector?.k ?? "ovrigt";
@@ -135,7 +141,7 @@ export async function queryClubs(q: ClubQuery) {
   const byName = (a: ClubItem, b: ClubItem) => a.name.localeCompare(b.name, "sv");
   const order: Record<ClubQuery["sort"], (a: IndexItem, b: IndexItem) => number> = {
     vector: (a, b) => vectorRank(a.vector?.k) - vectorRank(b.vector?.k) || byName(a, b),
-    size: (a, b) => b.surplus - a.surplus,
+    size: (a, b) => (b.surplus ?? 0) - (a.surplus ?? 0),
     name: byName,
     recent: (a, b) => (b.at ?? "").localeCompare(a.at ?? ""),
     colors: (a, b) => hue(a.colors?.[0]) - hue(b.colors?.[0]),
