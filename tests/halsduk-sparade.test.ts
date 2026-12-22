@@ -1,0 +1,258 @@
+import "./hjalp";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, before, beforeEach, test } from "node:test";
+import JSZip from "jszip";
+import { PATCH as andra, DELETE as taBort, GET as oppna } from "@/app/api/v1/craft/halsdukar/[id]/route";
+import { GET as bild } from "@/app/api/v1/craft/halsdukar/[id]/bild/[sida]/route";
+import { POST as koppla } from "@/app/api/v1/craft/halsdukar/[id]/koppla/route";
+import { GET as stickfiler } from "@/app/api/v1/craft/halsdukar/[id]/stickfiler/route";
+import { GET as lista, POST as spara } from "@/app/api/v1/craft/halsdukar/route";
+import { POST as publicera } from "@/app/api/v1/craft/designs/[id]/publish/route";
+import { POST as nyVersion } from "@/app/api/v1/craft/designs/[id]/version/route";
+import { POST as forhandsvisa } from "@/app/api/v1/craft/preview/route";
+import { POST as agentensPaket } from "@/app/api/v1/scarf/agent/package/route";
+import { POST as generatornsPaket } from "@/app/api/v1/scarf/export/route";
+import { sattHalsduken } from "@/lib/halsduk/lage";
+import type { SparadRad } from "@/lib/halsduk/lager";
+import { pocClub, type ProductSpec, produktionsfiler, readSpec } from "@/lib/poc/build";
+import { SCARF_SKU } from "@/lib/poc/catalog";
+import { query } from "@/lib/poc/db";
+import { radera } from "@/lib/radering";
+import { CELLS, SCARF } from "@/lib/scarf";
+import { inloggadSom } from "./konton";
+import { stang, testdatabas, tomKonton } from "./hjalp";
+
+/**
+ * Halsdukarna ur halsduksagenten och generatorn, sparade på servern under bolaget (krav U1 2.4, U2 12): öppna, ändra,
+ * döpa om, kopiera och ta bort, och hela vägen till klubbens shop med samma stickfil som agentens och generatorns egna.
+ */
+
+createRequire(import.meta.url)("playwright-core");
+const KLUBB = "aik-friidrott";
+
+const IDE = {
+  id: "ide-1",
+  title: "Läktaren",
+  why: "Klubbens namn på ena sidan och Solna på den andra.",
+  signal: "",
+  recipe: "klassisk",
+  front: { main: "AIK FRIIDROTT", sub: "" },
+  back: { main: "SOLNA", sub: "SEDAN 1891" },
+  font: "block",
+  colors: { ground: "#0A0A0A", ink: "#FFFFFF", accent: "#F5C400" },
+  icon: null,
+  art: null,
+  number: "",
+  roster: [],
+};
+const agent = (idea: Record<string, unknown> = {}, mer: Record<string, unknown> = {}) => ({ sort: "agent", klubb: `reg:${KLUBB}`, idea: { ...IDE, ...idea }, ...mer });
+
+/** Generatorns maskor: ränder tvärs och ett fält, med lugna ändar som maskinen vill ha. */
+const PALETT = ["#0A0A0A", "#FFFFFF", "#F5C400"];
+const maskor = (bred = 40) => {
+  const m = new Uint8Array(CELLS);
+  for (let rad = 0; rad < SCARF.rows; rad++) for (let n = 0; n < SCARF.needles; n++) m[rad * SCARF.needles + n] = rad < 60 || rad >= SCARF.rows - 60 ? 0 : Math.floor(rad / bred) % 3;
+  return Buffer.from(m).toString("base64");
+};
+const SIDA = { template: "klassisk", bg: 0, ink: 1, accent: 2, line1: "AIK FRIIDROTT", line2: "SEDAN 1891", number: "", roster: "", strokes: [], crest: true };
+const studio = (rutor = maskor()) => ({ sort: "studio", klubb: `reg:${KLUBB}`, palette: PALETT, rutor, framsida: "AIK FRIIDROTT / SEDAN 1891", baksida: "AIK / SOLNA", utkast: { v: 1, font: "block", front: SIDA, back: SIDA, portraitColor: false, portraitUrl: "/demo/portrait.jpg" } });
+
+let admin = "";
+before(async () => {
+  await testdatabas();
+  await pocClub(KLUBB);
+});
+beforeEach(async () => {
+  await tomKonton();
+  await query("TRUNCATE designs, club_products, halsduk_val, halsdukar, bolag_produkter, bolag_publicering CASCADE");
+  admin = await inloggadSom("admin");
+  await sattHalsduken("craft", true, "u1");
+});
+after(stang);
+
+const req = (cookie: string, method: string, body?: unknown) => new Request("http://localhost/api", { method, headers: { "Content-Type": "application/json", cookie }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+const med = <T extends Record<string, string>>(p: T) => ({ params: Promise.resolve(p) });
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const bmp = async (zip: Response) => {
+  assert.equal(zip.status, 200);
+  const z = await JSZip.loadAsync(await zip.arrayBuffer());
+  const fil = Object.keys(z.files).find((n) => n.endsWith("-240x1210.bmp"));
+  assert.ok(fil, "stickfilen finns i paketet");
+  return sha(await z.files[fil].async("uint8array"));
+};
+const nyHalsduk = async (halsduk: unknown, namn = "Läktaren", cookie = admin) => {
+  const r = await spara(req(cookie, "POST", { namn, halsduk }));
+  const j = (await r.json()) as { halsduk: SparadRad; error?: string };
+  assert.equal(r.status, 201, j.error);
+  return j.halsduk;
+};
+const produkten = async () => (await query<{ id: string; design_id: string; title: string; status: string; spec: Record<string, unknown> }>("SELECT id, design_id, title, status, spec FROM club_products WHERE status = 'publicerad' ORDER BY created_at DESC"))[0];
+const produktensBmp = async () => sha((await produktionsfiler(readSpec((await produkten()).spec) as ProductSpec, "2026-12-22")).find((f) => f.name.endsWith(".bmp"))!.data);
+const publiceraDesign = async (designId: string) => {
+  const r = await publicera(req(admin, "POST", { clubIds: [KLUBB], skus: [SCARF_SKU] }), med({ id: designId }));
+  assert.equal(r.status, 200, await r.clone().text());
+};
+const finns = async () => Boolean(await pocClub(KLUBB));
+
+test("agentens halsduk: sparad, kopplad till klubben och publicerad ger samma BMP som agentens eget paket", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk({ ...agent(), kalla: "korning-1" });
+  assert.equal(h.rapport?.ok, true, h.rapport?.skal);
+  assert.equal(h.kalla, "korning-1");
+  // Agentens regler gäller: fler än fyra garner på ett varv går att sticka, i maskinens långsammare läge.
+  assert.equal(h.rapport?.garnerPerVarv, 6);
+  const facit = await bmp(await agentensPaket(new Request("http://localhost/api", { method: "POST", body: JSON.stringify({ clubId: `reg:${KLUBB}`, idea: IDE }) })));
+  assert.equal(await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id }))), facit, "den sparade halsdukens stickfiler");
+
+  const { designId } = (await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string };
+  const { items } = (await (await forhandsvisa(req(admin, "POST", { designId, clubIds: [KLUBB], skus: [SCARF_SKU] }))).json()) as { items: { kind: string; review: { besked: string; stickat?: boolean }; gjordFor?: string }[] };
+  assert.deepEqual(items.map((i) => [i.kind, i.review.besked, i.review.stickat, i.gjordFor]), [["halsduk", "godkänd", true, undefined]]);
+  await publiceraDesign(designId);
+  assert.equal((await produkten()).title, "AIK Friidrott Halsduk – Läktaren");
+  assert.equal(await produktensBmp(), facit, "klubbens produkt i shoppen");
+  assert.ok(!JSON.stringify((await produkten()).spec).includes("korning-1"), "webbläsarens nyckel följer inte med till produkten");
+
+  // En andra koppling utan ändring ger samma design.
+  assert.equal(((await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string }).designId, designId);
+});
+
+test("generatorns halsduk: samma BMP som generatorns egen fil, och utkastet går att öppna igen", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk(studio(), "Ränderna");
+  assert.equal(h.rapport?.ok, true, h.rapport?.skal);
+  const facit = await bmp(await generatornsPaket(new Request("http://localhost/api", { method: "POST", body: JSON.stringify({ club: "AIK Friidrott", palette: PALETT, cells: maskor() }) })));
+  assert.equal(await bmp(await stickfiler(req(admin, "GET"), med({ id: h.id }))), facit);
+  const { halsduk } = (await (await oppna(req(admin, "GET"), med({ id: h.id }))).json()) as { halsduk: { data: { utkast: unknown; rutor: string } } };
+  assert.deepEqual(halsduk.data.utkast, studio().utkast);
+  const { designId } = (await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string };
+  await publiceraDesign(designId);
+  assert.equal(await produktensBmp(), facit);
+  // Utkastet (som kan ha ett foto) följer inte med i designen eller produkten.
+  const [d] = await query<{ source: unknown }>("SELECT source FROM designs");
+  assert.ok(!JSON.stringify(d.source).includes("portraitUrl") && !JSON.stringify((await produkten()).spec).includes("portraitUrl"));
+});
+
+test("döpa om, kopiera, ändra och ta bort, och en ändring på en gammal version nekas", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk(agent());
+  const p = med({ id: h.id });
+  assert.equal(((await (await andra(req(admin, "PATCH", { namn: "  Solna   city " }), p)).json()) as { halsduk: SparadRad }).halsduk.namn, "Solna city");
+  const kopia = ((await (await spara(req(admin, "POST", { kopiera: h.id }))).json()) as { halsduk: SparadRad }).halsduk;
+  assert.equal(kopia.namn, "Solna city (kopia)");
+  const r = await andra(req(admin, "PATCH", { version: 1, halsduk: agent({ back: { main: "RÅSUNDA", sub: "" } }) }), p);
+  const ny = ((await r.json()) as { halsduk: SparadRad }).halsduk;
+  assert.deepEqual([r.status, ny.version, ny.namn], [200, 2, "Solna city"]);
+  assert.equal((await andra(req(admin, "PATCH", { version: 1, halsduk: agent() }), p)).status, 409, "någon annan hann före");
+  assert.notEqual(await bmp(await stickfiler(req(admin, "GET"), p)), await bmp(await stickfiler(req(admin, "GET"), med({ id: kopia.id }))), "kopian är orörd");
+  assert.equal((await andra(req(admin, "PATCH", { halsduk: studio() }), p)).status, 400, "en agentens halsduk byts inte mot en generatorns");
+  assert.equal((await bild(req(admin, "GET"), med({ id: h.id, sida: "bak" }))).headers.get("content-type"), "image/png");
+  assert.equal((await taBort(req(admin, "DELETE"), p)).status, 200);
+  const kvar = ((await (await lista(req(admin, "GET"))).json()) as { halsdukar: SparadRad[] }).halsdukar;
+  assert.deepEqual(kvar.map((x) => x.id), [kopia.id]);
+  assert.equal((await oppna(req(admin, "GET"), p)).status, 404);
+});
+
+test("en ändrad halsduk ligger kvar i shopparna tills den byts, och bytet ger den nya stickfilen", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk(agent());
+  const p = med({ id: h.id });
+  const { designId } = (await (await koppla(req(admin, "POST", {}), p)).json()) as { designId: string };
+  await publiceraDesign(designId);
+  const fore = await produktensBmp();
+  await andra(req(admin, "PATCH", { halsduk: agent({ back: { main: "RÅSUNDA", sub: "" } }) }), p);
+  assert.equal(await produktensBmp(), fore, "det publicerade är orört");
+  const [rad] = ((await (await lista(req(admin, "GET"))).json()) as { halsdukar: SparadRad[] }).halsdukar;
+  assert.deepEqual([rad.koppling?.aktuell, rad.koppling?.klubbar, rad.koppling?.gamla], [false, 1, 1]);
+
+  // Den som designar får inte ändra shopparna.
+  assert.equal((await koppla(req(await inloggadSom("designer"), "POST", { ersatt: true }), p)).status, 403);
+  const r = (await (await koppla(req(admin, "POST", { ersatt: true }), p)).json()) as { designId: string; klubbar: number };
+  assert.equal(r.klubbar, 1);
+  assert.notEqual(r.designId, designId);
+  const nya = await query<{ status: string; design_id: string }>("SELECT status, design_id FROM club_products ORDER BY created_at");
+  assert.deepEqual(nya.map((x) => [x.design_id === r.designId, x.status]), [[false, "borttagen"], [true, "publicerad"]]);
+  assert.equal(await produktensBmp(), await bmp(await stickfiler(req(admin, "GET"), p)));
+  assert.notEqual(await produktensBmp(), fore);
+  const [efter] = ((await (await lista(req(admin, "GET"))).json()) as { halsdukar: SparadRad[] }).halsdukar;
+  assert.deepEqual([efter.koppling?.aktuell, efter.koppling?.klubbar, efter.koppling?.gamla], [true, 1, 0]);
+
+  // Designen är halsduken: en fil eller ett wordmark kan inte ta dess plats.
+  assert.equal((await nyVersion(req(admin, "POST", { template: "kapsel" }), med({ id: r.designId }))).status, 400);
+  // Tas halsduken bort ur listan ligger produkten kvar.
+  await taBort(req(admin, "DELETE"), p);
+  assert.equal((await produkten()).status, "publicerad");
+});
+
+test("en annan klubb än halsdukens syns i förhandsvisningen, och en halsduk trycks aldrig på ett plagg", async (t) => {
+  const annan = "storvreta-ibk";
+  if (!(await finns()) || !(await pocClub(annan))) return t.skip("klubbarna finns inte här");
+  const h = await nyHalsduk(agent());
+  const { designId } = (await (await koppla(req(admin, "POST", {}), med({ id: h.id }))).json()) as { designId: string };
+  const { items } = (await (await forhandsvisa(req(admin, "POST", { designId, clubIds: [annan], skus: [SCARF_SKU, "nwg-1905393"] }))).json()) as { items: { kind: string; gjordFor?: string }[] };
+  assert.deepEqual(items.map((i) => [i.kind, i.gjordFor]), [["halsduk", "AIK Friidrott"]]);
+});
+
+test("en halsduk som inte går att sticka sparas med skälet och går inte att lägga i flödet", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  // Två maskor breda rutor: fler lösa trådar och ensamma maskor än stickeriet godkänner.
+  const m = Buffer.from(maskor(), "base64");
+  for (let i = 0; i < m.length; i++) if (Math.floor(i / SCARF.needles) > 100 && Math.floor(i / SCARF.needles) < 1000) m[i] = ((i % SCARF.needles) + Math.floor(i / SCARF.needles)) % 3;
+  const h = await nyHalsduk(studio(m.toString("base64")), "Prickig");
+  assert.equal(h.rapport?.ok, false);
+  assert.ok(h.rapport?.skal);
+  const r = await koppla(req(admin, "POST", {}), med({ id: h.id }));
+  assert.equal(r.status, 409);
+  assert.match(((await r.json()) as { error: string }).error, /går inte att sticka/);
+  assert.equal((await query("SELECT 1 FROM designs")).length, 0);
+  // Generatorn mäter sina texter: för små bokstäver stoppas av stickeriets kontroll, som i agenten.
+  const liten = await nyHalsduk({ ...studio(), minTextMm: 9 }, "Små bokstäver");
+  assert.equal(liten.rapport?.ok, false);
+  assert.match(liten.rapport?.skal ?? "", /15 mm/);
+});
+
+test("saknas halsdukens foto stickas inget annat ansikte: den sparas inte", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const r = await spara(req(admin, "POST", { namn: "Porträttet", halsduk: agent({ recipe: "portratt" }, { photoFile: "00000000-0000-4000-8000-000000000000.jpg" }) }));
+  assert.equal(r.status, 409);
+  assert.match(((await r.json()) as { error: string }).error, /fotot/);
+});
+
+test("fel bolag, fel roll och avslagen halsduk nekas, och en trasig halsduk sparas inte", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  const h = await nyHalsduk(agent());
+  const p = med({ id: h.id });
+  await sattHalsduken("merch-mechanics", true, "u1");
+  const andras = await inloggadSom("admin", "merch-mechanics");
+  assert.deepEqual(((await (await lista(req(andras, "GET"))).json()) as { halsdukar: unknown[] }).halsdukar, []);
+  assert.deepEqual(
+    [
+      (await oppna(req(andras, "GET"), p)).status,
+      (await andra(req(andras, "PATCH", { namn: "Min" }), p)).status,
+      (await taBort(req(andras, "DELETE"), p)).status,
+      (await stickfiler(req(andras, "GET"), p)).status,
+      (await bild(req(andras, "GET"), med({ id: h.id, sida: "fram" }))).status,
+      (await koppla(req(andras, "POST", {}), p)).status,
+      (await spara(req(andras, "POST", { kopiera: h.id }))).status,
+    ],
+    Array(7).fill(404),
+  );
+  for (const roll of ["lasare", "saljare", "klubb"] as const) assert.equal((await lista(req(await inloggadSom(roll), "GET"))).status, 401, roll);
+  assert.equal((await lista(req("", "GET"))).status, 401);
+  assert.equal((await spara(req(admin, "POST", { namn: "X", halsduk: { ...studio(), rutor: "AAAA" } }))).status, 400);
+  assert.equal((await spara(req(admin, "POST", { namn: "X", halsduk: agent({ recipe: "hitte-på" }) }))).status, 400);
+  assert.equal((await spara(req(admin, "POST", { namn: "X", halsduk: { ...agent(), klubb: "reg:finns-inte-alls" } }))).status, 404);
+  await sattHalsduken("craft", false, "u1");
+  assert.deepEqual([(await lista(req(admin, "GET"))).status, (await spara(req(admin, "POST", { namn: "X", halsduk: agent() }))).status], [404, 404]);
+});
+
+test("raderas klubbens uppgifter försvinner dess sparade halsdukar, men inte de andra klubbarnas", async (t) => {
+  if (!(await finns())) return t.skip("klubben finns inte här");
+  await nyHalsduk(agent());
+  await nyHalsduk({ ...studio(), klubb: "asa-if" }, "Åsa");
+  await radera("craft", { typ: "klubb", clubId: KLUBB }, { id: "u1", namn: "Anna" });
+  assert.deepEqual((await query<{ namn: string }>("SELECT namn FROM halsdukar")).map((r) => r.namn), ["Åsa"]);
+  await radera("craft", { typ: "allt" }, { id: "u1", namn: "Anna" });
+  assert.equal((await query("SELECT 1 FROM halsdukar")).length, 0);
+});

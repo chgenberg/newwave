@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { korningensMapp } from "@/lib/bildmallar/korning";
 import { oanvandaEgna, raderaEgna } from "@/lib/egna/lager";
+import { raderaHalsdukar } from "@/lib/halsduk/lager";
 import { logga, type Vem } from "@/lib/handelser/logg";
 import { taBortExport } from "@/lib/koppling/export";
 import { bolagetsWordmarks, raderaWordmarks } from "@/lib/newwave/wordmark/store";
@@ -16,10 +17,10 @@ import { deleteFile } from "@/lib/store";
  *
  * - **Design:** designens klubbprodukter, materialet (utkast, texter, mejl) och AI-bilderna, och designen själv när
  *   inget står kvar.
- * - **Förening:** föreningens klubbprodukter, material och AI-bilder i bolaget.
+ * - **Förening:** föreningens klubbprodukter, material, AI-bilder och sparade halsdukar i bolaget.
  * - **Material:** bolagets material och AI-bilder. Designerna och produkterna står kvar.
  * - **Allt:** materialet, AI-bilderna, produkterna, designerna med sina uppladdade filer, bolagets egna wordmarks,
- *   bildmallarna med sina bilder, bolagets egna produkter, förslagen, planerna och exporterna, och bilderna som ritats
+ *   bildmallarna med sina bilder, bolagets egna produkter, de sparade halsdukarna, förslagen, planerna och exporterna, och bilderna som ritats
  *   och sparats på disk.
  *
  * Med materialet går alltid bilderna och filmen som är gjorda av det. Ett annat bolags filer rörs aldrig, utom ritade
@@ -170,6 +171,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query("DELETE FROM kanal_status WHERE club_product_id = ANY($1)", [fria], db);
       await query("DELETE FROM club_products WHERE id = ANY($1)", [fria], db);
     }
+    // De sparade halsdukarna: de kan bära namn, ett foto och namnteckningar.
+    if (o.typ === "klubb" || o.typ === "allt") await raderaHalsdukar(bolag, o.typ === "klubb" ? o.clubId : null, db);
     // Klubbens egna inställningar av designerna: namn och nummer, och tryckets delar.
     if (o.typ === "klubb") for (const t of ["namn_nummer_val", "tryckdelar"]) await query(`DELETE FROM ${t} WHERE company_id = $1 AND club_id = $2`, [bolag, o.clubId], db);
     if (o.typ === "design" && plan.design) {

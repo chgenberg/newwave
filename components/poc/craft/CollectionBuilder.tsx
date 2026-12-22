@@ -85,7 +85,7 @@ export function StockNote({ label, className = "" }: { label: StockLabel | null;
   return <span className={`${label.tone === "slut" ? "text-[var(--m-danger)]" : "text-[var(--m-orange)]"} ${className}`}>{label.text}</span>;
 }
 /** `published` och `clubs`: hur många produkter och klubbshoppar designen finns i nu. */
-export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; art?: string; createdAt: string; published?: number; clubs?: number };
+export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; art?: string; createdAt: string; published?: number; clubs?: number; /** En sparad halsduk (lib/halsduk/lager.ts): den ändras på sidan Halsdukar. */ halsduk?: boolean };
 /** Säsongen klubbkollektionen öppnades från (lib/poc/seasons.ts): id, namn, datum och budskap. */
 export type PresetSeason = { id: string; label?: string; date?: string; hook?: string };
 /** Förval ur adressen (se docs/poc-flode.md, kontraktet mellan D och E). */
@@ -99,7 +99,7 @@ type Lage = "vantar" | "bild";
 type Klubblista = { clubs: Row[]; vantar?: Row[]; lage?: Record<string, Lage> };
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string; typ: Typ; land: Land; shortName?: string; /** Klubbens typsnitt: finns, saknas hos oss, eller inget angivet. */ typsnitt: "finns" | "saknas" | ""; lage?: Lage };
-type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; tre?: Tre | null };
+type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
@@ -341,10 +341,14 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
   const far = useFar();
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
-      <Versioner design={design} templates={templates} onBytt={onBytt} />
-      <div className="mb-8">
-        <NamnNummer designId={design.id} />
-      </div>
+      {design.halsduk ? null : (
+        <>
+          <Versioner design={design} templates={templates} onBytt={onBytt} />
+          <div className="mb-8">
+            <NamnNummer designId={design.id} />
+          </div>
+        </>
+      )}
       <Handelser designId={design.id} />
       <dl className="m-uppgifter mb-6">
         <div>
@@ -549,7 +553,7 @@ export function CollectionBuilder({
   /** Kollektionen är godkänd och sidan Sociala medier öppnas. */
   const [leaving, setLeaving] = useState(false);
   /** Steget som visas. Med en förvald design börjar guiden på produkterna – utom i demoläget, där varje steg ska visas. */
-  const [steg, setSteg] = useState<StegId>(() => (chosen.length && !demo ? "produkter" : "design"));
+  const [steg, setSteg] = useState<StegId>(() => (!chosen.length || demo ? "design" : initialDesigns.some((d) => d.halsduk) ? "klubbar" : "produkter"));
   const [seen, setSeen] = useState<StegId[]>([]);
   /** Produkten som visas stor, med foto och 3D. */
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
@@ -869,6 +873,7 @@ export function CollectionBuilder({
   const previewItems = previewNow && previewDone ? previewClubs.flatMap((id) => previewNow.perKlubb[id] ?? []) : null;
   /** Klubbarna i förhandsvisningen vars halsduk inte kan bära wordmarket. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
+  const annanKlubb = [...new Map((previewItems ?? []).filter((i) => i.gjordFor).map((i) => [i.clubId, i])).values()];
   const langtIfran = [...new Map((previewItems ?? []).filter((i) => i.garn?.langt.length).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
   const at = ORDER.indexOf(steg);
@@ -948,7 +953,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.stickat ? "Välj ett annat wordmark i steg 1 eller andra texter i steg 4." : stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.stickat && designs.some((d) => d.halsduk) ? "Ändra den på sidan Halsdukar." : stopped[0].review?.stickat ? "Välj ett annat wordmark i steg 1 eller andra texter i steg 4." : stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1200,7 +1205,7 @@ export function CollectionBuilder({
                         <input value={c.name} onChange={(e) => setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} maxLength={60} placeholder="Designens namn" className="m-in h-9 min-h-9 px-3 font-semibold" />
                       </label>
                     )}
-                    <span className="m-dam hidden sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
+                    <span className="m-dam hidden sm:inline">{saved?.halsduk ? "Sparad halsduk" : c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
                     <span className="flex items-center gap-2">
                       {saved ? (
                         <FlerVal
@@ -1735,6 +1740,12 @@ export function CollectionBuilder({
           <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" title={classic[0].note} data-klassisk>
             Halsduken blir klassisk för {list(classic.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
             {classic.length > 4 ? ` och ${fmtN(classic.length - 4)} till` : ""}: {classic.length === 1 ? classic[0].note : "designen går inte att sticka läsbart där."}
+          </p>
+        ) : null}
+        {annanKlubb.length ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-annan-klubb>
+            Halsduken är gjord för {annanKlubb[0].gjordFor}, inte för {list(annanKlubb.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {annanKlubb.length > 4 ? ` och ${fmtN(annanKlubb.length - 4)} till` : ""}.
           </p>
         ) : null}
         {langtIfran.length ? (

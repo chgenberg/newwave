@@ -9,6 +9,7 @@ import { catalogProduct } from "@/lib/poc/catalog";
 import { getDesign } from "@/lib/poc/store";
 import { andrasEgna } from "@/lib/egna/lager";
 import { flodeslage } from "@/lib/halsduk/lage";
+import { klubbensNamn } from "@/lib/halsduk/sparad";
 import { doldIFlodet } from "@/lib/poc/urval";
 import type { Design } from "@/lib/poc/types";
 
@@ -71,10 +72,18 @@ export async function POST(req: Request) {
         ...(spec?.kind === "plagg" && (spec as GarmentSpec).color ? { color: (spec as GarmentSpec).color } : {}),
         ...(spec?.kind === "plagg" && spec.review ? { review: spec.review, tre: nwgTreSpec(d.spec, tryckUrlSpec(d.spec)) } : {}),
         ...(spec?.kind === "halsduk" ? await halsdukensBesked(spec) : {}),
+        ...(spec?.kind === "halsduk" && spec.pattern?.type === "sparad" ? await gjordFor(spec.pattern.halsduk.klubb, spec.club) : {}),
       };
     }),
   );
   return Response.json({ items });
+}
+
+/** En sparad halsduk bär sin egen klubbs märke och färger: är det en annan klubb än den som får den sägs det. */
+async function gjordFor(ref: string, klubb: { id: string; name: string }) {
+  if (ref.replace(/^reg:/, "") === klubb.id) return {};
+  const namn = await klubbensNamn(ref);
+  return namn && namn !== klubb.name ? { gjordFor: namn } : {};
 }
 
 /** Stickeriets kontroll (gjord när utkastet gjordes) och garnerna, så som förhandsvisningen visar dem. */

@@ -60,6 +60,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const fran = await getDesign(id, vem.companyId);
     if (!fran) return Response.json({ error: "Designen finns inte." }, { status: 404 });
+    // En sparad halsduk har sina egna maskor: en ny version av den görs på sidan Halsdukar (lib/halsduk/lager.ts).
+    if (fran.source.type === "fil" && fran.source.halsduk && (formular || template)) return Response.json({ error: "Designen är en sparad halsduk. Ändra den på sidan Halsdukar." }, { status: 400 });
     // En ny version har samma slags källa som den förra: klubbarnas texter hör till ett wordmark, inte till en fil.
     if (template && fran.source.type !== "ordmall") return Response.json({ error: "Designen är en egen fil. Ladda upp en ny fil." }, { status: 400 });
     const mall = template ? await bolagetsMall(template, vem.companyId) : null;

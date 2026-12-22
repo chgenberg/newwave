@@ -41,25 +41,31 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
   // New Waves blankplagg ur deras Merch API, och halsduken. Platshållarplaggen går inte att välja här: de har inga
   // tryckytor att följa och ingen bildgranskning.
   const [templates, designs, usage, products] = await Promise.all([allTemplates(), listDesigns(bolag).catch(() => []), designUsage(bolag).catch(() => ({}) as Awaited<ReturnType<typeof designUsage>>), productOptions({ scarfPhoto: scarfPreviewUrl(SAMPLE, 480), bara: "nwg", bolag })]);
-  // En sparad halsduk (lib/halsduk) är en färdig produkt, inte ett motiv att lägga på plagg.
-  const saved: SavedDesign[] = designs.filter((d) => !(d.source.type === "fil" && d.source.halsduk)).map((d) => ({
+  // En sparad halsduk (lib/halsduk/lager.ts) är en färdig produkt, inte ett motiv att lägga på plagg: den kommer hit
+  // från sidan Halsdukar, och då är halsduken den enda produkten att välja.
+  const lage = await flodeslage(bolag);
+  const arHalsduk = (d: (typeof designs)[number]) => d.source.type === "fil" && Boolean(d.source.halsduk);
+  const forvalda = many(p.design);
+  const halsduken = lage.halsduk ? designs.filter((d) => arHalsduk(d) && forvalda.includes(d.id)) : [];
+  const saved: SavedDesign[] = designs.filter((d) => !arHalsduk(d) || halsduken.includes(d)).map((d) => ({
     id: d.id,
     name: d.name,
     type: d.source.type,
     template: d.source.type === "ordmall" ? d.source.template : undefined,
     art: d.source.type === "fil" ? `/api/v1/craft/designs/${d.id}/art` : undefined,
+    ...(arHalsduk(d) ? { halsduk: true } : {}),
     createdAt: d.createdAt,
     published: usage[d.id]?.published ?? 0,
     clubs: usage[d.id]?.clubs ?? 0,
   }));
   const sasong = one(p.sasong);
-  const season = sasong ? await seasonById(sasong, await flodeslage(bolag)).catch(() => null) : null;
+  const season = sasong ? await seasonById(sasong, lage).catch(() => null) : null;
   // De egna wordmarken först, det senast sparade överst: det man just laddat upp ska synas utan att leta.
   const alla = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name, style: t.style, own: t.source !== "inbyggd" }));
   const shown = [...alla.filter((t) => t.own).reverse(), ...alla.filter((t) => !t.own)];
   const preset: Preset = {
     templates: many(p.mall).filter((id) => shown.some((t) => t.id === id)),
-    designIds: many(p.design).filter((id) => saved.some((d) => d.id === id)),
+    designIds: forvalda.filter((id) => saved.some((d) => d.id === id)),
     name: one(p.namn)?.slice(0, 60),
     skus: many(p.produkter),
     clubIds: clubIds(p.klubbar),
@@ -72,7 +78,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     <div className="m-sida">
       <Sidhuvud oga="Skapa" titel="Klubbkollektion" />
       {/* Nyckeln gör att nya förval i adressen – som demoknappens – börjar om flödet med dem. */}
-      <CollectionBuilder key={here.toString()} templates={shown} products={products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} demo={one(p[DEMOLAGE_PARAM]) === "1"} />
+      <CollectionBuilder key={here.toString()} templates={shown} products={halsduken.length ? products.filter((x) => x.kind === "halsduk") : products} designs={saved} preset={preset} catalogNote={catalogNote({ bara: "nwg" })} demo={one(p[DEMOLAGE_PARAM]) === "1"} />
     </div>
   );
 }

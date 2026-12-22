@@ -6,6 +6,7 @@ import JSZip from "jszip";
 import { lasFoto } from "@/lib/egna/foto";
 import { egnaFor, kategorierFor, reglerFor } from "@/lib/egna/lager";
 import { korningensBild } from "@/lib/bildmallar/korning";
+import { halsduken, halsdukar, halsduksbild, halsdukensStickfiler } from "@/lib/halsduk/lager";
 import { gallande } from "@/lib/delar/lagring";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
 import { aiSomCsv } from "@/lib/historik/csv";
@@ -82,6 +83,7 @@ async function arbetet(bolag: string, designId: string | null): Promise<string[]
   return [
     "oversikt",
     ...(designId ? [] : ["register", "wordmarks", ...((await egnaFor(bolag)).length ? ["egna"] : [])]),
+    ...(designId ? [] : (await halsdukar(bolag)).map((h) => `halsduk:${h.id}`)),
     ...designer.map((d) => `design:${d.id}`),
     ...mallar.map((m) => `mall:${m.id}`),
     ...korningar.map((k) => `korning:${k.id}`),
@@ -290,6 +292,7 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
           "- klubbregistret/ – hela klubbregistret (CSV och JSON) och märkena som laddats upp där.",
           "- wordmarks/ – bolagets egna wordmarks, med lagren som redigerbar vektor i JSON.",
           "- bildmallar/ – mallarnas foton och ytor, och de godkända bilderna.",
+          "- halsdukar/ – de sparade halsdukarna: valen (JSON), bilden och stickfilerna, när bolaget har några.",
           "- egna-produkter/ – bolagets egna produkter, kategorier och regler för teknikerna (JSON) med fotona, när bolaget har några.",
           "- handelser.csv, ordrar.csv, kanaler.json – händelseloggen, ordrarna (utan kundernas uppgifter) och försäljningskanalerna (utan nycklar).",
         ]
@@ -310,6 +313,7 @@ async function enhetensFiler(enhet: string, bolag: string, designId: string | nu
   if (slag === "register") return registret(bolag);
   if (slag === "wordmarks") return (await bolagetsWordmarks(bolag)).map((t) => json(`wordmarks/${slug(t.id)}.json`, t));
   if (slag === "egna") return egnaExport(bolag);
+  if (slag === "halsduk") return halsduksfiler(id, bolag, felet);
   if (slag === "design") return designfiler(id, bolag);
   if (slag === "mall") return mallfiler(id, bolag);
   if (slag === "korning") return korningsfiler(id, bolag);
@@ -392,6 +396,25 @@ async function registret(bolag: string): Promise<Fil[]> {
     if (l) filer.push({ namn: `klubbregistret/marken/${k.id}.${markestyp(l.typ)}`, data: l.bytes, klubb: k.id });
   }
   return filer;
+}
+
+/** En sparad halsduk (lib/halsduk/lager.ts): valen den är gjord med, bilden och stickfilerna. */
+async function halsduksfiler(id: string, bolag: string, felet: (f: ExportFel) => void): Promise<Fil[]> {
+  const h = await halsduken(id, bolag);
+  if (!h) return [];
+  const mapp = `halsdukar/${slug(h.namn)}-${h.id.slice(-6)}`;
+  const [bild, stick] = await Promise.all([
+    halsduksbild(id, bolag, 0),
+    halsdukensStickfiler(id, bolag).catch((e) => {
+      felet({ produkt: h.id, klubb: h.klubbNamn, text: e instanceof Error ? e.message : String(e) });
+      return null;
+    }),
+  ]);
+  return [
+    json(`${mapp}/halsduk.json`, { id: h.id, namn: h.namn, klubb: h.klubbNamn, version: h.version, kontroll: h.rapport, halsduk: h.data }),
+    ...(bild ? [{ namn: `${mapp}/framsida.png`, data: bild }] : []),
+    ...(stick?.filer ?? []).map((f) => ({ namn: `${mapp}/stickfiler/${f.name}`, data: f.data })),
+  ];
 }
 
 async function designfiler(id: string, bolag: string): Promise<Fil[]> {

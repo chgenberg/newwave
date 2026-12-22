@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS halsdukar (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- Designen som halsduken publiceras med i klubbflödet, och halsdukens version i den.
+ALTER TABLE halsdukar ADD COLUMN IF NOT EXISTS design_id text;
+ALTER TABLE halsdukar ADD COLUMN IF NOT EXISTS design_version integer;
 CREATE INDEX IF NOT EXISTS halsdukar_bolag ON halsdukar (company_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS sparrade_ord (

@@ -1485,6 +1485,12 @@ type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]
 
 /** Maskinens gränser: sju garner, och högst fyra per varv för full fart. Ett färgpaket kan ha egna (lib/halsduk/garn.ts). */
 const MASKINENS: Granser = { perHalsduk: SCARF.maxColors, perVarv: FAST_COLORS };
+/**
+ * En halsduk ur halsduksagenten eller generatorn har samma gränser som där: maskinen klarar sju garner per varv, och med
+ * fler än fyra går den långsammare (enkelsystem), vilket stickordern säger.
+ */
+const SPARADS: Granser = { perHalsduk: SCARF.maxColors, perVarv: SCARF.maxColors };
+const granserna = (spec: ScarfSpec, paket: Paket | null): Granser => paket ?? (spec.pattern?.type === "sparad" ? SPARADS : MASKINENS);
 /** Garnerna som faktiskt stickas. */
 const anvandaGarner = (r: Stickad) => r.report.yarns.filter((y) => y.stitches > 0).length;
 /** Halsduken klarar stickeriets regler: inga varningar i kontrollen och högst fyra garner per varv. */
@@ -1758,7 +1764,7 @@ export async function scarfKontroll(spec: ScarfSpec): Promise<{ ok: boolean; gar
   const r = await knitScarfDelad(spec);
   const paket = spec.garn?.paket ? await paketversion(spec.garn.paket.id, spec.garn.paket.version) : null;
   const varningar = r.report.checks.filter((c) => c.level === "varning").map((c) => `${c.title}: ${c.note}`);
-  return { ok: fine(r, paket ?? MASKINENS), garnerPerVarv: r.report.maxColorsPerRow, varningar, ...(r.note ? { note: r.note } : {}) };
+  return { ok: fine(r, granserna(spec, paket)), garnerPerVarv: r.report.maxColorsPerRow, varningar, ...(r.note ? { note: r.note } : {}) };
 }
 
 export type Stickkontroll = {
@@ -1782,7 +1788,7 @@ export async function stickkontroll(spec: ScarfSpec): Promise<Stickkontroll> {
   // Skälet till en klassisk halsduk (`note`) ändrar inte stickningen.
   const { note: _note, stopp: _stopp, ...utan } = spec;
   void [_note, _stopp];
-  const nyckel = createHash("sha256").update(JSON.stringify([PREVIEW_VERSION, MOCKUP_VERSION, "stickkontroll", ...scarfKey(utan)])).digest("hex").slice(0, 40);
+  const nyckel = createHash("sha256").update(JSON.stringify([PREVIEW_VERSION, MOCKUP_VERSION, "stickkontroll", ...(spec.pattern?.type === "sparad" ? [SPARADS] : []), ...scarfKey(utan)])).digest("hex").slice(0, 40);
   let hit = kontroller.get(nyckel);
   if (!hit) {
     const fil = path.join(CACHE_DIR, `${nyckel}.json`);
@@ -1791,7 +1797,7 @@ export async function stickkontroll(spec: ScarfSpec): Promise<Stickkontroll> {
       if (sparad) return sparad;
       const r = await limited(() => knitScarfDelad(utan));
       const paket = spec.garn?.paket ? await paketversion(spec.garn.paket.id, spec.garn.paket.version) : null;
-      const g = paket ?? MASKINENS;
+      const g = granserna(spec, paket);
       const varning = r.report.checks.find((c) => c.level === "varning");
       const skal = varning
         ? `${varning.title}. ${varning.note}`

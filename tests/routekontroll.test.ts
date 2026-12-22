@@ -16,7 +16,7 @@ import { inloggadSom } from "./konton";
 const METODER = ["POST", "PUT", "PATCH", "DELETE"] as const;
 
 /** Kontrollerna av personens egna rättigheter, klubbens länk, eller ett systems nyckel eller signatur. */
-const KONTROLL = /\b(?:kravFran|behorigFran|behorighetsSparr|redigeringsSparr|publiceringsSparr|demoSparr|klubbSparr|farAndra|farGodkanna|producerAccess|kanalFran|kallaFran|butikFran|verifySignature|keyOk)\(/;
+const KONTROLL = /\b(?:kravFran|behorigFran|behorighetsSparr|redigeringsSparr|publiceringsSparr|demoSparr|klubbSparr|farAndra|farGodkanna|producerAccess|kanalFran|kallaFran|butikFran|halsdukFran|verifySignature|keyOk)\(/;
 
 const INTE_RORT = "Halsduksagenten: ska fungera exakt som i dag, ligger bakom sajtens lösenord och är stängd i New Waves miljö.";
 const UNDANTAG: Record<string, string> = {

@@ -12,6 +12,7 @@ import { shopadresser } from "@/lib/koppling/shoplank";
 import { iNwgMiljo, nwgMiljo } from "@/lib/miljo";
 import { craftOverview } from "@/lib/newwave/craft";
 import { demoKollektionUrl } from "@/lib/poc/demolage";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 
 const BASE = "/newwave/craft";
@@ -48,6 +49,8 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const bestallningar: MenyVal[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [{ ...v("bestallningar", "Beställningar", "truck"), antal: attGodkanna }] : [];
   // Klubbregistret: för den som ändrar det (designern) och den som godkänner (granskaren), och för Crafts lösenord.
   const register: MenyDel[] = !inne || har(inne, ["register", "godkanna"]) ? [v("register", "Klubbregistret", "doc")] : [];
+  // De sparade halsdukarna, när en administratör slagit på halsduken för bolaget (lib/halsduk/lage.ts).
+  const halsdukar: MenyVal[] = flodet && (await flodeslage(inne?.company?.id ?? CRAFT)).halsduk ? [v("halsdukar", "Halsdukar", "scarf")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
   const bildmallar: MenyDel[] = !inne || har(inne, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
   // Produkterna (ytor och hinder per plagg): administratören, och Crafts gemensamma inloggning som når allt.
@@ -64,7 +67,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   // Bara klubbflödet (lib/poc/urval.ts): menyn visar flödet, Crafts egna verktyg och användarna. Sidorna som flödet
   // själv leder till (ordrarna, shopparna, utskicket) nås därifrån.
   if (BARA_KLUBBFLODET) {
-    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), ...(flodet ? [v("klubbkollektion", "Klubbkollektion", "layers")] : []), ...bildmallar, ...bestallningar, ...register, ...(flodet ? bevakning : []), ...produkter, ...bolaget, ...kontroll, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
+    const meny: MenyDel[] = [v("oversikt", "Översikt", "grid"), ...(flodet ? [v("klubbkollektion", "Klubbkollektion", "layers")] : []), ...halsdukar, ...bildmallar, ...bestallningar, ...register, ...(flodet ? bevakning : []), ...produkter, ...bolaget, ...kontroll, ...(admin ? [v("anvandare", "Användare", "users")] : [])];
     return (
       <div className="nw-club nw-club--plain" style={STIL}>
         <DashShell portal="craft" base={BASE} home={flodet ? FLODET : OVERSIKT} items={[]} meny={synlig(meny)} label={`${bolag}s dashboard`} title={bolag} overview={["klubbkollektion/"]} cta={cta} demo={craft && flodet && !nwgMiljo() ? { href: demoKollektionUrl(FLODET), label: "Demo" } : undefined} konto={konto} width={980} enkel>
@@ -78,7 +81,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
     v("oversikt", "Översikt", "grid"),
     v("", "Klubbar", "shield"),
     ...register,
-    { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...(!inne || har(inne, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
+    { label: "Skapa", icon: "spark", barn: [v("klubbkollektion", "Klubbkollektion"), ...halsdukar.map((h) => ({ ...h, icon: undefined })), ...(!inne || har(inne, "design") ? [v("bildmallar", "Bildmallar")] : []), v("grasrot", "Gräsrot 360"), v("designa", "Designa"), { ...v("material", "Material"), antal: queue || undefined }, v("skapa", "Kampanj")] },
     { label: "Försäljning", icon: "store", barn: [v("shoppar", "Shoppar"), v("kanaler", "Kanaler"), v("sasonger", "Säsonger"), v("utskick", "Utskick"), v("ordrar", "Ordrar"), ...bestallningar.map((b) => ({ ...b, icon: undefined }))] },
     { label: "Insikter", icon: "chart", barn: [v("insikter", "Insikter"), ...(craft ? [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] : [])] },
     { label: "Inställningar", icon: "rules", barn: [v("regler", "Regler"), v("integration", "Integration"), v("export", "Export"), ...(!inne || admin ? [v("produkter", "Produkter"), v("bolag", "Bolaget")] : []), ...kontroll.map((k) => ({ ...k, icon: undefined })), ...(admin ? [v("anvandare", "Användare")] : [])] },
