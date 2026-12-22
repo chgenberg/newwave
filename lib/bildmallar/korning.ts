@@ -158,8 +158,8 @@ export type GodkandBild = { runId: string; clubId: string; clubName: string; nam
  * senaste gäller när en mall körts om med samma design, och en bild vars rätt har gått ut är inte med.
  */
 export async function godkandaBilder(companyId: string, klubbar?: string[], begransa: { runId?: string } = {}): Promise<GodkandBild[]> {
-  const rader = await query<{ run_id: string; club_id: string; club_name: string; godkand_at: Date | null; updated_at: Date; namn: string; typ: Mall["typ"]; bredd: number; hojd: number }>(
-    `SELECT DISTINCT ON (x.club_id, r.template_id, r.design) x.run_id, x.club_id, x.club_name, x.godkand_at, x.updated_at, t.namn, t.typ, t.bredd, t.hojd
+  const rader = await query<{ run_id: string; club_id: string; club_name: string; godkand_at: Date | null; updated_at: Date; namn: string; typ: Mall["typ"]; kalla: string | null; bredd: number; hojd: number }>(
+    `SELECT DISTINCT ON (x.club_id, r.template_id, r.design) x.run_id, x.club_id, x.club_name, x.godkand_at, x.updated_at, t.namn, t.typ, t.kalla, t.bredd, t.hojd
      FROM image_results x JOIN image_runs r ON r.id = x.run_id JOIN image_templates t ON t.id = r.template_id
      WHERE r.company_id = $1 AND x.status = 'godkand' AND x.fil IS NOT NULL AND ($2::text[] IS NULL OR x.club_id = ANY($2)) AND ($3::text IS NULL OR x.run_id = $3)
        AND (t.ratt_till IS NULL OR t.ratt_till >= $4::date)
@@ -167,7 +167,7 @@ export async function godkandaBilder(companyId: string, klubbar?: string[], begr
     [companyId, klubbar ?? null, begransa.runId ?? null, idag()],
   );
   return rader
-    .map((r) => ({ runId: r.run_id, clubId: r.club_id, clubName: r.club_name, namn: r.namn, format: formatFor({ typ: r.typ, bredd: Number(r.bredd), hojd: Number(r.hojd) }, FORMATEN), godkandAt: new Date(r.godkand_at ?? r.updated_at).toISOString() }))
+    .map((r) => ({ runId: r.run_id, clubId: r.club_id, clubName: r.club_name, namn: r.namn, format: formatFor({ typ: r.typ, kalla: r.kalla ?? undefined, bredd: Number(r.bredd), hojd: Number(r.hojd) }, FORMATEN), godkandAt: new Date(r.godkand_at ?? r.updated_at).toISOString() }))
     .sort((a, b) => a.clubName.localeCompare(b.clubName, "sv") || (a.godkandAt < b.godkandAt ? 1 : -1));
 }
 
