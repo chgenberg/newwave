@@ -49,7 +49,8 @@ const drygtEttAr = (nu = new Date()) => new Date(Date.UTC(nu.getUTCFullYear() + 
 export const flodesBild = (origin: string, clubProductId: string) => `${origin}/api/v1/kanal/bild/${encodeURIComponent(clubProductId)}.jpg?n=${encodeURIComponent(bildSignatur(clubProductId, drygtEttAr()))}`;
 
 const RAD = `c.id, c.sku, c.kind, c.title, c.price_sek, c.mockup_url, c.club_id, c.status, c.updated_at, c.design_id, c.spec, c.spec->'club'->>'name' AS klubb, c.spec->'color' AS farg,
-  c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, d.name AS design, d.version`;
+  c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, d.name AS design, d.version,
+  greatest(c.updated_at, (SELECT max(e.at) FROM design_events e WHERE e.design_id = c.design_id AND e.handelse = 'namn_nummer' AND e.detalj->>'sku' = c.sku AND (e.club_id IS NULL OR e.club_id = c.club_id))) AS andrad_at`;
 
 function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?: Namnfalt): FlodesProdukt {
   const sku = String(r.sku);
@@ -87,9 +88,13 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?
     images: r.mockup_url ? [flodesBild(origin, String(r.id))] : [],
     personalizable: r.kind === "halsduk" || Boolean(namn),
     ...(r.kind === "halsduk" ? { personalization: { name: true, number: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
-    updatedAt: new Date(r.updated_at as Date).toISOString(),
+    // Tillvalet namn och nummer ligger utanför produkten: ändras det ska shoppen också hämta produkten igen.
+    updatedAt: new Date((r.andrad_at ?? r.updated_at) as Date).toISOString(),
   };
 }
+
+/** Flödet hämtas av en dator och ska vara helt: det väntar längre på tillvalen än en sida gör. */
+const FLODET_VANTAR_MS = 25_000;
 
 /** En sida av kanalens produkter, i fast ordning, och id:n på det som tagits bort sedan shoppen fick det. */
 export async function kanalensFlode(k: Kanal, origin: string, o: { sida?: number; antal?: number; klubb?: string } = {}): Promise<{ products: FlodesProdukt[]; total: number; removed: string[] }> {
@@ -110,7 +115,7 @@ export async function kanalensFlode(k: Kanal, origin: string, o: { sida?: number
       p,
     ),
   ]);
-  const namn = await namnfalten(rader.map((r) => ({ id: String(r.id), designId: String(r.design_id), clubId: String(r.club_id), sku: String(r.sku), kind: r.kind as ProductKind, spec: r.spec as Record<string, unknown> })), () => k.companyId);
+  const namn = await namnfalten(rader.map((r) => ({ id: String(r.id), designId: String(r.design_id), clubId: String(r.club_id), sku: String(r.sku), kind: r.kind as ProductKind, spec: r.spec as Record<string, unknown> })), () => k.companyId, FLODET_VANTAR_MS);
   return { products: rader.map((r) => tillProdukt(r, k, origin, namn.get(String(r.id)))), total: n, removed: borta.map((r) => r.id) };
 }
 
