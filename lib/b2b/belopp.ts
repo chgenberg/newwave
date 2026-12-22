@@ -5,10 +5,13 @@ export const kr = (n: number) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 export const krPris = (n: number) => `${n.toLocaleString("sv-SE", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} kr`;
 
 export const PRIS_SAKNAS = "Sätts av New Wave";
+/** New Wave sätter priset på sina plagg; en egen produkt (lib/egna) har det pris bolaget ger den. */
+export const prisSaknasText = (egen?: boolean) => (egen ? "pris saknas" : "pris sätts av New Wave");
 
-export function beloppen(netto: number, moms: number, prisSaknas: boolean): { netto: string; moms: string; totalt: string } {
+/** `egna`: det är bara egna produkter som saknar pris. */
+export function beloppen(netto: number, moms: number, prisSaknas: boolean, egna = false): { netto: string; moms: string; totalt: string } {
   if (!prisSaknas) return { netto: kr(netto), moms: kr(moms), totalt: kr(netto + moms) };
-  return { netto: netto > 0 ? `${kr(netto)} hittills` : "–", moms: "–", totalt: PRIS_SAKNAS };
+  return { netto: netto > 0 ? `${kr(netto)} hittills` : "–", moms: "–", totalt: egna ? "Pris saknas" : PRIS_SAKNAS };
 }
 
 /** I listan över beställningar. */

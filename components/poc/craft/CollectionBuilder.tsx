@@ -214,6 +214,8 @@ function reviewText(r: Review, color?: string): string {
   if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
+  // En egen produkt prövas mot teknikens regler, inte mot plaggets färg.
+  if (r.egen) return `Stoppad: ${r.skal ?? "motivet går inte att tillverka."} Produkten skapas inte – välj en annan yta eller design.`;
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
 }
 
@@ -984,6 +986,12 @@ export function CollectionBuilder({
   // Bildgranskarens besked om det som visas: allt som inte är godkänt stoppas innan något skapas.
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
   const reviewed = (previewItems ?? []).filter((i) => i.review);
+  // Bildgranskaren tittar på New Waves plagg. En egen produkt prövas mot teknikens mått och regler.
+  const godkandText = !reviewed.some((i) => i.review?.egen)
+    ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}`
+    : reviewed.length === 1
+      ? "Motivet går att tillverka"
+      : `Alla ${fmtN(reviewed.length)} motiv går att tillverka`;
   const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
   const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
   const havda = allaStopp.filter(arHavd);
@@ -1016,7 +1024,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1057,7 +1065,7 @@ export function CollectionBuilder({
     <p className="flex items-center gap-2.5 text-[14px] font-semibold" role="status">
       <Tick on />
       <span>
-        Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}
+        {godkandText}
         {moved.length ? ` · ${fmtN(moved.length)} i en annan yta` : ""}
       </span>
     </p>
@@ -1096,7 +1104,7 @@ export function CollectionBuilder({
           stopped.length || unreviewed.length
             ? "Alla tryck gick inte igenom – se överst i steget."
             : reviewed.length
-              ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}.`
+              ? `${godkandText}.`
               : ""
         }
         stages={["Gör designen till varje klubbs egen…", "Bildgranskaren tittar på plaggen…", "Lägger trycken på plaggen…"]}
@@ -1883,7 +1891,7 @@ export function CollectionBuilder({
                 )}
                 {view.review ? (
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
-                    <span className="font-bold text-[var(--m-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
+                    <span className="font-bold text-[var(--m-ink)]">{view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
                 ) : null}
               </div>

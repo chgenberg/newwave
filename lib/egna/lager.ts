@@ -50,7 +50,7 @@ export async function laddaEgna(): Promise<void> {
         produkter: produkter.map(tillProdukt),
         versioner: new Map(versioner.map((v) => [`${v.produkt_id}.${v.version}`, v.data])),
         kategorier: kategorier.map((k) => ({ id: k.id, companyId: k.company_id, namn: k.namn, grupp: k.grupp as Produktkategori["grupp"], tekniker: k.tekniker.filter(isTeknik), egen: true })),
-        regler: regler.flatMap((r) => (isTeknik(r.teknik) ? [{ companyId: r.company_id, kategori: r.kategori, teknik: r.teknik, data: { ...REGELFORSLAG[r.teknik], ...r.data }, ...(r.bekraftad_av ? { bekraftadAv: r.bekraftad_av } : {}), ...(r.bekraftad_at ? { bekraftadAt: new Date(r.bekraftad_at).toISOString() } : {}) }] : [])),
+        regler: regler.flatMap((r) => (isTeknik(r.teknik) ? [{ companyId: r.company_id, kategori: r.kategori, teknik: r.teknik, data: teknikensRegel(r.teknik, { ...REGELFORSLAG[r.teknik], ...r.data }), ...(r.bekraftad_av ? { bekraftadAv: r.bekraftad_av } : {}), ...(r.bekraftad_at ? { bekraftadAt: new Date(r.bekraftad_at).toISOString() } : {}) }] : [])),
       };
       const stamp = lage.produkter.length || lage.kategorier.length || lage.regler.length ? createHash("sha256").update(JSON.stringify([lage.produkter, [...lage.versioner.keys()].sort(), lage.kategorier, lage.regler])).digest("hex").slice(0, 16) : "";
       g.egnaProdukter = { ...lage, stamp, at: Date.now() };
@@ -105,6 +105,12 @@ export async function taBortKategori(companyId: string, id: string): Promise<{ o
 
 // ── Reglerna ────────────────────────────────────────────────────────────────
 
+/**
+ * Det tekniken själv kräver, vad som än står i fälten: en gravyr har ingen färg att välja, och en enda färg är samma sak
+ * som enfärgat.
+ */
+export const teknikensRegel = (teknik: Teknik, r: Regel): Regel => (teknik === "gravyr" || r.enfargat || r.maxFarger === 1 ? { ...r, enfargat: true, maxFarger: 1 } : r);
+
 /** Regeln som gäller: kategorins egen, annars teknikens för bolaget, annars vårt förslag. */
 export function regelFor(companyId: string, kategori: string, teknik: Teknik): Regel {
   const mina = egnaLage().regler.filter((r) => r.companyId === companyId && r.teknik === teknik);
@@ -128,7 +134,9 @@ export async function sparaRegel(companyId: string, kategori: string, teknik: st
   if (kategori && !kategoriAv(companyId, kategori)) return { fel: "Kategorin finns inte." };
   const d = RegelSchema.safeParse(indata);
   if (!d.success) return { fel: forsta(d.error) };
-  const data: Regel = d.data.enfargat ? { ...d.data, maxFarger: 1 } : d.data;
+  const data = teknikensRegel(teknik as Teknik, d.data);
+  // Ett vävt emblem är alltid en lapp (lib/egna/typer.ts, `formerFor`): bottnen och kanten är två färger.
+  if (teknik === "vavt" && data.enfargat) return { fel: "Ett vävt emblem behöver minst två färger: bottnen och kanten." };
   await query(
     `INSERT INTO teknikregler (company_id, kategori, teknik, data, bekraftad_av, bekraftad_at, andrad_av, andrad_at)
      VALUES ($1, $2, $3, $4::jsonb, CASE WHEN $5::boolean THEN $6 END, CASE WHEN $5::boolean THEN now() END, $6, now())
@@ -262,6 +270,8 @@ export async function andraEgen(companyId: string, id: string, indata: unknown, 
     const version = Number(nu.version) + 1;
     await query("UPDATE egna_produkter SET data = $2::jsonb, version = $3, andrad_av = $4, andrad_at = now() WHERE id = $1", [id, JSON.stringify(k.data), version, vem], db);
     await query("INSERT INTO egna_produkt_versioner (produkt_id, version, data) VALUES ($1, $2, $3::jsonb)", [id, version, JSON.stringify(k.data)], db);
+    // Klubbprodukter som skapades utan pris går inte att sälja: de får priset när det sätts. Priser som finns rörs inte.
+    if (k.data.prisKr && !nu.data.prisKr) await query("UPDATE club_products SET price_sek = $2, updated_at = now() WHERE sku = $1 AND price_sek = 0 AND NOT custom_price", [nu.sku, k.data.prisKr], db);
     await query(
       `DELETE FROM egna_produkt_versioner v WHERE v.produkt_id = $1 AND v.version < $2
          AND NOT EXISTS (SELECT 1 FROM club_products c WHERE c.sku = $3 AND c.spec #>> '{product,baseId}' = $4 || v.version::text)`,
@@ -274,7 +284,11 @@ export async function andraEgen(companyId: string, id: string, indata: unknown, 
   return svar;
 }
 
-/** Döljer produkten i klubbkollektionen och shopparna, eller visar den igen. Det som redan ligger hos klubbarna rörs inte. */
+/**
+ * Döljer produkten eller visar den igen. En dold produkt säljs ingenstans: den går varken att välja i klubbkollektionen
+ * eller att beställa i klubbarnas shoppar, i beställningarna eller i webbshopparna. Klubbprodukterna står kvar, så att
+ * det som är beställt går att tillverka och allt är tillbaka när produkten visas igen.
+ */
 export async function doljEgen(companyId: string, id: string, dold: boolean, vem: string): Promise<boolean> {
   const rad = await query("UPDATE egna_produkter SET dold = $3, andrad_av = $4, andrad_at = now() WHERE company_id = $1 AND id = $2 RETURNING id", [companyId, id, dold, vem]);
   await laddaOm();
@@ -343,6 +357,11 @@ const OANVANT = "NOT EXISTS (SELECT 1 FROM egna_produkt_versioner v WHERE positi
 
 /** Produktens data i en version, eller undefined om den inte finns i minnet. */
 export const versionsdata = (id: string, version: number): EgenProduktData | undefined => egnaLage().versioner.get(`${id}.${version}`);
+
+/** Produkten är en egen produkt som bolaget har dolt (`doljEgen`). */
+export const doldEgen = (sku: string): boolean => egenMedSku(sku)?.dold === true;
+/** Bolagets dolda produkter, för frågor i databasen. */
+export const doldaEgna = (companyId: string): string[] => egnaLage().produkter.filter((p) => p.companyId === companyId && p.dold).map((p) => p.sku);
 
 /** Artikelnumren som hör till andra bolag än `companyId`: de får varken väljas eller publiceras där. */
 export const andrasEgna = (companyId: string): string[] => egnaLage().produkter.filter((p) => p.companyId !== companyId).map((p) => p.sku);

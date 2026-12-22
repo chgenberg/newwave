@@ -127,7 +127,8 @@ async function anpassa(v: Tryckval, k: Kallor, fin: boolean): Promise<Anpassad |
   const langst = Math.max(m.breddMm, m.hojdMm);
   const px = teknik === "dtf" ? (fin ? 3543 : 900) : Math.min(3200, Math.round(langst * upplosning(langst, regel, fin) * 1.2));
   const namn = TEKNIK_NAMN[teknik];
-  const anpassat: string[] = [];
+  // Med en enda färg finns ingen botten eller kant att skilja från motivet.
+  const anpassat: string[] = teknik !== "dtf" && form !== yta.form ? ["Utan lapp, eftersom tekniken har en färg"] : [];
   let bild: Ritat | null = null;
   let stopp: string | undefined;
   for (const liten of m.breddMm <= LITEN_MM ? [true] : [false, true]) {

@@ -1,6 +1,7 @@
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { valbaraProdukter } from "@/lib/bolag/produkter";
+import { egenMedSku } from "@/lib/egna/lager";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
     const [stopp] = godkandaUtkast([draft]).stoppade;
     if (stopp)
       return Response.json(
-        { error: stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
+        { error: stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : egenMedSku(sku) ? `Produkten går inte att göra med designen. ${stopp.skal ?? ""}`.trim() : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
         { status: 409 },
       );
     const before = syskon.find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));

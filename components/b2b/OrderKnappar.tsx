@@ -20,8 +20,11 @@ const LAGEN: [B2bStatus, string][] = [
   ["avbruten", "Avbruten"],
 ];
 
-/** Orderns knappar: godkänn eller skicka tillbaka, skicka, sätt läget, ändra och avbryt. Läget och personen avgör vilka som visas. */
-export function OrderKnappar({ id, sida, status, far, andraVag, sparning, referens }: { id: string; sida: string; status: B2bStatus; far: OrderFar; andraVag: string; sparning: Sparning; referens?: string }) {
+/**
+ * Orderns knappar: godkänn eller skicka tillbaka, skicka, sätt läget, ändra och avbryt. Läget och personen avgör vilka som
+ * visas. `tillNw` är falskt när ordern bara har egna produkter: den går inte till New Wave, utan läget sätts för hand.
+ */
+export function OrderKnappar({ id, sida, status, far, andraVag, sparning, referens, tillNw = true }: { id: string; sida: string; status: B2bStatus; far: OrderFar; andraVag: string; sparning: Sparning; referens?: string; tillNw?: boolean }) {
   const router = useRouter();
   const [vantar, start] = useTransition();
   const [besked, setBesked] = useState<Resultat | null>(null);
@@ -64,13 +67,13 @@ export function OrderKnappar({ id, sida, status, far, andraVag, sparning, refere
           {rattning ? "Rätta ordern" : "Ändra"}
         </a>
       ) : null}
-      {vag && (status === "bekraftad" || status === "avvikelse") ? (
+      {vag && tillNw && (status === "bekraftad" || status === "avvikelse") ? (
         <button type="button" className={status === "bekraftad" ? "m-knapp m-bred" : "m-knapp-tyst"} disabled={vantar} onClick={() => kor(() => skickaBestallning(id, sida))}>
           {status === "avvikelse" ? "Skicka igen" : "Skicka till New Wave nu"}
         </button>
       ) : null}
       {lage ? (
-        <button type="button" className="m-knapp-tyst" disabled={vantar} onClick={() => setRutan("lage")}>
+        <button type="button" className={!tillNw && status === "bekraftad" ? "m-knapp m-bred" : "m-knapp-tyst"} disabled={vantar} onClick={() => setRutan("lage")}>
           Ändra läget
         </button>
       ) : null}
@@ -127,7 +130,7 @@ export function OrderKnappar({ id, sida, status, far, andraVag, sparning, refere
             </select>
           </div>
           <div className="m-falt">
-            <label htmlFor="lage-ref">New Waves ordernummer</label>
+            <label htmlFor="lage-ref">{tillNw ? "New Waves ordernummer" : "Producentens ordernummer"}</label>
             <input id="lage-ref" name="referens" defaultValue={referens} autoComplete="off" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

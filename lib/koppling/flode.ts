@@ -1,5 +1,6 @@
 import { bildSignatur } from "./bildatkomst";
 import { iKanal, type Kanal, lankUr } from "./kanaler";
+import { doldaEgna, doldEgen } from "@/lib/egna/lager";
 import { egenBeskrivning } from "@/lib/egna/ord";
 import { isTeknik } from "@/lib/egna/typer";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
@@ -13,7 +14,8 @@ import { query } from "@/lib/poc/db";
  * status – som JSON som shoppen hämtar med kanalens nyckel, eller som en CSV-fil i Shopifys importformat.
  *
  * Bara det som är godkänt och publicerat är med. En produkt utan pris går inte att sälja i en annan shop: den kommer
- * med som utkast och står som fel på kanalen tills priset är satt. Shoppen kan svara med vad som hände (POST
+ * med som utkast och står som fel på kanalen tills priset är satt. En egen produkt som bolaget har dolt (lib/egna) är
+ * också ett utkast, så att shoppen slutar sälja den; den räknas inte bland kanalens produkter. Shoppen kan svara med vad som hände (POST
  * /api/v1/kanal/status), och då syns publiceringen och felen per kanal.
  *
  * Bildernas adresser är signerade för en produkt var. Signaturen är densamma en hel månad i taget, så att shoppen inte
@@ -64,7 +66,7 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string): Flod
     plagg && nwFarg
       ? plagg.storlekar.filter((s) => plagg.skuer[`${nwFarg.kod}-${s.kod}`]).map((s) => ({ kod: `${nwFarg.kod}-${s.kod}`, namn: s.namn, gtin: plagg.skuer[`${nwFarg.kod}-${s.kod}`] }))
       : (kat?.sizes ?? []).map((s) => ({ kod: s.replace(/[^A-Za-z0-9]+/g, ""), namn: s, gtin: null }));
-  const problems = [...(pris > 0 ? [] : ["Pris saknas"]), ...(kat ? [] : ["Artikeln finns inte i katalogen"]), ...(r.mockup_url ? [] : ["Bild saknas"])];
+  const problems = [...(pris > 0 ? [] : ["Pris saknas"]), ...(kat ? [] : ["Artikeln finns inte i katalogen"]), ...(doldEgen(sku) ? ["Produkten säljs inte längre"] : []), ...(r.mockup_url ? [] : ["Bild saknas"])];
   const variants = storlekar.length
     ? storlekar.map((s) => ({ sku: `${String(r.id)}-${s.kod}`, size: s.namn, barcode: s.gtin && /^\d{8,14}$/.test(s.gtin) ? s.gtin : null }))
     : [{ sku: String(r.id), size: null, barcode: null }];
@@ -258,8 +260,8 @@ export async function kanalLagen(bolag: string, lista: Kanal[]): Promise<Record<
     const rader = await query<{ id: string; title: string; klubb: string; pris: string; status: string | null; text: string | null; bild: string }>(
       `SELECT c.id, c.title, coalesce(c.spec->'club'->>'name', c.club_id) AS klubb, c.price_sek AS pris, c.mockup_url AS bild, s.status, s.text
        FROM club_products c JOIN designs d ON d.id = c.design_id LEFT JOIN kanal_status s ON s.kanal_id = $1 AND s.club_product_id = c.id
-       WHERE c.status = 'publicerad' AND ${iKanal({ id: 1, bolag: 2, alla: 3 })} ORDER BY klubb, c.title`,
-      [k.id, k.companyId, k.alla],
+       WHERE c.status = 'publicerad' AND NOT (c.sku = ANY($4::text[])) AND ${iKanal({ id: 1, bolag: 2, alla: 3 })} ORDER BY klubb, c.title`,
+      [k.id, k.companyId, k.alla, doldaEgna(k.companyId)],
     );
     const l = ut[k.id];
     for (const r of rader) {

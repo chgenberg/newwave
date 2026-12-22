@@ -161,7 +161,7 @@ export function EgenVerktyg({ produkt, kategorier, regler, hos, oga }: { produkt
               type="button"
               className="m-knapp-tyst m-fara"
               onClick={async () => {
-                if (!confirm(hos && (hos.klubbprodukter || hos.ordrar) ? "Produkten används och döljs i stället för att tas bort. Fortsätta?" : `Ta bort ${produkt.data.namn}?`)) return;
+                if (!confirm(hos && (hos.klubbprodukter || hos.ordrar) ? "Produkten används. Den döljs i stället för att tas bort och säljs inte längre. Fortsätta?" : `Ta bort ${produkt.data.namn}?`)) return;
                 const svar = await taBortProdukt(produkt.id);
                 if (svar && "ok" in svar && svar.borta) return router.push("/newwave/craft/produkter");
                 if (svar && "ok" in svar) setDold(true);
@@ -174,6 +174,7 @@ export function EgenVerktyg({ produkt, kategorier, regler, hos, oga }: { produkt
               type="button"
               className="m-knapp-tyst"
               onClick={async () => {
+                if (!dold && hos?.klubbprodukter && !confirm(`${produkt.data.namn} ligger i ${hos.klubbprodukter === 1 ? "en klubbs shop" : `${hos.klubbprodukter} klubbprodukter`} och slutar säljas där. Dölja?`)) return;
                 const svar = await doljProdukt(produkt.id, !dold);
                 if (svar && "ok" in svar) setDold(!dold);
                 setBesked(svar);

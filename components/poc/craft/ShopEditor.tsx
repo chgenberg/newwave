@@ -322,7 +322,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <ul>
             {g.rader.map((p) => {
             const gone = p.status !== "publicerad";
-            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : String(p.priceSek));
+            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : p.priceSek > 0 ? String(p.priceSek) : "");
             // Produkten i katalogen som säljs nu; saknas den har hubben tagit bort den (eller katalogen bytt källa).
             const option = products.find((o) => o.sku === p.sku);
             const stock = option ? stockLabelOf(option, p.color) : null;
@@ -350,13 +350,13 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                         Trycket
                       </button>
                     ) : null}
-                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. Ett pris i euro finns bara om det skrivs här. */}
-                    <label className={euro || p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
+                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. En egen produkt utan pris får det här. Ett pris i euro finns bara om det skrivs här. */}
+                    <label className={euro || p.priceSek > 0 || p.customPrice || option?.egen ? "flex items-center gap-1.5" : "hidden"}>
                       <span className="sr-only">Pris{euro ? " i euro" : ""} för {p.title}</span>
                       <input
                         value={price}
                         inputMode={euro ? "decimal" : "numeric"}
-                        placeholder={euro ? "–" : undefined}
+                        placeholder={euro || p.priceSek <= 0 ? "–" : undefined}
                         onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
                         onBlur={() => savePrice(p)}
                         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}

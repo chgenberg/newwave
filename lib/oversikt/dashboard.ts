@@ -1,6 +1,6 @@
 import { query } from "@/lib/poc/db";
 import type { Bolag } from "@/lib/poc/store";
-import { type Kategori, kategoriSql } from "./kategori";
+import { doldEgenSql, type Kategori, kategoriSql } from "./kategori";
 
 /**
  * Dashboardens siffror (New Waves krav 13): ordrar, försäljning och de mest beställda produkterna för en period, med
@@ -64,7 +64,7 @@ async function nyckeltal(f: DashFilter, p: Period): Promise<Nyckeltal> {
     // Shopparna: klubbar och artiklar som är publicerade nu (inte per period).
     query<{ klubbar: string; artiklar: string }>(
       `SELECT count(DISTINCT cp.club_id) AS klubbar, count(*) AS artiklar FROM club_products cp JOIN designs d ON d.id = cp.design_id
-       WHERE cp.status = 'publicerad' AND ($1::text IS NULL OR d.company_id = $1) AND ($2::text IS NULL OR cp.club_id = $2) AND ($3::text IS NULL OR cp.sku = $3)
+       WHERE cp.status = 'publicerad' AND NOT ${doldEgenSql("cp.sku")} AND ($1::text IS NULL OR d.company_id = $1) AND ($2::text IS NULL OR cp.club_id = $2) AND ($3::text IS NULL OR cp.sku = $3)
          AND ($4::text IS NULL OR ${kategoriSql("cp.kind", "coalesce(cp.spec->'product'->>'name', cp.title)", "cp.sku")} = $4)`,
       [f.bolag, f.clubId ?? null, f.sku ?? null, f.kategori ?? null],
     ),
@@ -100,7 +100,7 @@ export async function dashboard(f: DashFilter): Promise<Dashboard> {
     query<{ club_id: string; club_name: string; publicerade: string }>(
       `WITH k AS (
          SELECT cp.club_id, count(*) AS publicerade FROM club_products cp JOIN designs d ON d.id = cp.design_id
-         WHERE cp.status = 'publicerad' AND ($1::text IS NULL OR d.company_id = $1) AND ($4::text IS NULL OR cp.club_id = $4)
+         WHERE cp.status = 'publicerad' AND NOT ${doldEgenSql("cp.sku")} AND ($1::text IS NULL OR d.company_id = $1) AND ($4::text IS NULL OR cp.club_id = $4)
          GROUP BY cp.club_id)
        SELECT k.club_id, ${KLUBBNAMN} AS club_name, k.publicerade FROM k
        WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.club_id = k.club_id AND o.status <> 'avbruten' AND o.created_at >= $2 AND o.created_at < $3 AND ($1::text IS NULL OR o.company_id = $1))

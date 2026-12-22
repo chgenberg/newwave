@@ -43,6 +43,15 @@ const HANDELSE: Record<string, string> = {
   villkor: "ändrade villkoren",
   "bolagets-klubbar": "ändrade bolagets klubbar",
   "bolagets-produkter": "ändrade bolagets produkter",
+  "egen-ny": "lade in en egen produkt",
+  "egen-andrad": "ändrade en egen produkt",
+  "egen-dold": "dolde en egen produkt",
+  "egen-visad": "visade en egen produkt igen",
+  "egen-borttagen": "tog bort en egen produkt",
+  "kategori-ny": "lade till en produktkategori",
+  "kategori-borttagen": "tog bort en produktkategori",
+  teknikregel: "ändrade en tekniks regler",
+  "teknikregel-aterstalld": "återställde en tekniks regler",
   "bolagets-publicering": "ändrade vart bolaget publicerar",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
@@ -234,6 +243,7 @@ export default async function Anvandare() {
                   {h.email ?? "Okänd"} {HANDELSE[h.action] ?? h.action}
                   {h.action === "bolag" ? ` ${inne.company.name}` : ""}
                   {h.target && namn.has(h.target) && h.target !== h.user_id ? ` (${namn.get(h.target)})` : ""}
+                  {h.target && /^(egen|kategori)-/.test(h.action) ? ` (${h.target})` : ""}
                 </span>
               </li>
             ))}

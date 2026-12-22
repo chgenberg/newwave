@@ -1,7 +1,7 @@
 import { LAGE_SQL, nwgSchemaKlar, SKILLNAD_SQL, type StilLage } from "@/lib/nwg/stil";
 import { query } from "@/lib/poc/db";
 import type { Bolag } from "@/lib/poc/store";
-import { KATEGORIER, type Kategori, kategoriSql } from "./kategori";
+import { doldEgenSql, KATEGORIER, type Kategori, kategoriSql } from "./kategori";
 
 /**
  * Översikten över klubbarnas shoppar (New Waves krav 9): vilka produkter och designer som finns i varje klubbs shop,
@@ -13,7 +13,7 @@ import { KATEGORIER, type Kategori, kategoriSql } from "./kategori";
  * - "godkänd": godkänd i Next Wave, men inte uppladdad till New Wave (bara New Waves blankplagg laddas upp).
  * - "publicerad": säljs – uppladdad och aktiv hos New Wave, eller (för produkter som inte går via New Wave, som den
  *   stickade halsduken) publicerad i klubbens shop.
- * - "avpublicerad": borttagen ur shoppen, eller avstängd hos New Wave.
+ * - "avpublicerad": borttagen ur shoppen, avstängd hos New Wave, eller en egen produkt som bolaget har dolt.
  * - "åtgärd": något måste göras – bygget gav fel eller en anmärkning, New Wave sa nej, produkten har ändrats sedan den
  *   laddades upp, eller läget som lästs tillbaka från New Wave är ett annat än vårt (lib/nwg/avlasning.ts).
  */
@@ -82,6 +82,7 @@ const BAS = `
       WHEN cp.status = 'borttagen' OR s.lage = 'avstängd' THEN 'avpublicerad'
       WHEN s.lage IN ('fel', 'anmärkning', 'nekad', 'ändrad') THEN 'åtgärd'
       WHEN cp.status = 'utkast' THEN 'utkast'
+      WHEN ${doldEgenSql("cp.sku")} THEN 'avpublicerad'
       WHEN s.lage = 'uppladdad' OR NOT ${NWG_PRODUKT} THEN 'publicerad'
       ELSE 'godkänd'
     END AS lage

@@ -44,7 +44,7 @@ export default async function KundprisSida({ params }: { params: Promise<{ id: s
         klubbar={klubbIds.map((k) => namn.get(k) ?? { id: k, namn: k, ort: "" })}
         rader={produkter.map((p) => {
           const bas = prisFor(p.sku, catalogProduct(p.sku)?.priceSek ?? 0, egna, vill);
-          return { sku: p.sku, namn: p.name, foto: p.photo, bas: bas.pris, basMin: bas.minQty };
+          return { sku: p.sku, namn: p.name, foto: p.photo, bas: bas.pris, basMin: bas.minQty, egen: p.egen };
         })}
       />
     </div>

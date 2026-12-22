@@ -78,10 +78,13 @@ function RegelForm({ teknik, kategori, regel, status, kategorier }: RadProps) {
         {falt("maxBreddMm", "Högsta bredd, mm")}
         {falt("maxHojdMm", "Högsta höjd, mm")}
       </div>
-      <label className="flex items-center justify-between gap-3 text-[14px]">
-        En färg
-        <button type="button" role="switch" aria-checked={enfargat} aria-label="En färg" className="m-brytare" onClick={() => setEnfargat(!enfargat)} />
-      </label>
+      {/* En gravyr har ingen färg, och ett vävt emblem har alltid minst två (bottnen och kanten): där finns inget att välja. */}
+      {teknik === "gravyr" || teknik === "vavt" ? null : (
+        <label className="flex items-center justify-between gap-3 text-[14px]">
+          En färg
+          <button type="button" role="switch" aria-checked={enfargat} aria-label="En färg" className="m-brytare" onClick={() => setEnfargat(!enfargat)} />
+        </label>
+      )}
       {enfargat ? null : falt("maxFarger", "Högsta antal färger (0 = alla)")}
       <label className="flex items-center justify-between gap-3 text-[14px]">
         Bekräftad av New Wave

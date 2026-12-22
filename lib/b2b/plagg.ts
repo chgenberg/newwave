@@ -1,3 +1,4 @@
+import { egenMedSku } from "@/lib/egna/lager";
 import { TEKNIK_NAMN } from "@/lib/egna/typer";
 import { METHOD_INFO, zoneLabel } from "@/lib/newwave/marking";
 import { isNwgBase, nwgFarg, nwgNr, nwgZon } from "@/lib/nwg/bas";
@@ -28,7 +29,7 @@ function grunden(r: Rad): RadPlagg {
   const s = readSpec(r.spec);
   if (!s) return {};
   const design = { design: s.design.name, designId: s.design.id, ...(r.version ? { version: r.version } : {}) };
-  if (s.kind === "halsduk") return { tryck: { ...design, metod: "Stickat" } };
+  if (s.kind === "halsduk") return { ...(egenMedSku(r.sku) ? { egen: true as const } : {}), tryck: { ...design, metod: "Stickat" } };
   const nwg = isNwgBase({ id: s.product.baseId });
   const nr = nwg ? nwgNr(s.product.baseId) : undefined;
   const hex = s.color?.hex ?? s.product.garment;
@@ -81,6 +82,9 @@ export async function plaggFor(clubProductIds: string[], db?: Db): Promise<Map<s
   );
   return new Map(rader.map((r) => [r.id, grunden(r)]));
 }
+
+/** Ordern har bara bolagets egna produkter: inget av den går till New Wave (lib/b2b/flode.ts). */
+export const baraEgna = (o: { rader: { plagg: RadPlagg }[] }): boolean => o.rader.length > 0 && o.rader.every((r) => r.plagg.egen);
 
 const cm = (n: number) => n.toLocaleString("sv-SE", { maximumFractionDigits: 1 });
 /** "Vit · 3410010-100-4" – det beställaren och New Wave känner igen plagget på. */

@@ -4,6 +4,7 @@ import { arKlubbsparr } from "@/lib/konto/roller";
 import { mailConfigured, sendMail } from "@/lib/mail";
 import { SITE } from "@/lib/newwave/site";
 import type { B2bOrder } from "./order";
+import { baraEgna } from "./plagg";
 
 /**
  * Beskeden om ordrar som mejl. I appen syns de alltid: i menyn, på översikten och i portalen. Mejlen går bara ut när
@@ -49,7 +50,7 @@ export async function mejlaVantar(o: B2bOrder): Promise<number> {
 const KUND: Partial<Record<B2bOrder["status"], (o: B2bOrder) => [string, string]>> = {
   bekraftad: (o) => [`${o.number} är godkänd`, `Beställningen till ${o.clubName} är godkänd.`],
   nekad: (o) => [`${o.number} behöver rättas`, `${o.avvikelse ?? "Öppna ordern och rätta den."}`],
-  skickad: (o) => [`${o.number} är skickad till New Wave`, `Beställningen till ${o.clubName} är mottagen och behandlas.`],
+  skickad: (o) => [`${o.number} är skickad${baraEgna(o) ? "" : " till New Wave"}`, `Beställningen till ${o.clubName} är mottagen och behandlas.`],
   pa_vag: (o) => [`${o.number} är på väg`, [`Beställningen till ${o.clubName} är på väg.`, [o.sparning.transportor, o.sparning.nummer].filter(Boolean).join(" ")].filter(Boolean).join(" ")],
   levererad: (o) => [`${o.number} är levererad`, `Beställningen till ${o.clubName} är levererad.`],
   avbruten: (o) => [`${o.number} är avbruten`, o.avvikelse ?? `Beställningen till ${o.clubName} är avbruten.`],

@@ -54,3 +54,6 @@ const egenGruppSql = (sku: string) => {
   const inbyggda = INBYGGDA_KATEGORIER.map((k) => `WHEN ${sqlText(k.id)} THEN ${sqlText(k.grupp)}`).join(" ");
   return `(SELECT CASE ep.data->>'kategori' ${inbyggda} ELSE (SELECT pk.grupp FROM produktkategorier pk WHERE pk.company_id = ep.company_id AND pk.id = ep.data->>'kategori') END FROM egna_produkter ep WHERE lower(ep.sku) = lower(${sku}))`;
 };
+
+/** Bolagets egen produkt är dold (lib/egna/lager.ts, `doljEgen`): den säljs inte, fast klubbprodukten står som publicerad. */
+export const doldEgenSql = (sku: string) => `EXISTS (SELECT 1 FROM egna_produkter ep WHERE lower(ep.sku) = lower(${sku}) AND ep.dold)`;
