@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { CRAFT } from "@/lib/konto/bolag";
 import { INGEN_BEHORIGHET, inloggad, inloggningFran, kontonKravs, loginSida, personal } from "@/lib/konto/session";
 import type { Producer, Role, Session } from "./types";
 
@@ -115,13 +116,18 @@ async function save(list: Session[]) {
 // ── Inloggning ──────────────────────────────────────────────────────────────
 
 /**
- * Den guidade demon (/newwave/demo): Crafts lösenord, eller en redan inloggad Craft, ger alla tre rollerna på en gång,
- * så att visningen går från Craft till shoppen och producenterna utan fler inloggningar. Bara i serveråtgärder och routes.
+ * Den guidade demon (/newwave/demo): Crafts lösenord, eller Crafts gemensamma inloggning som redan finns i kakan, ger
+ * alla tre rollerna på en gång, så att visningen går från Craft till shoppen och producenterna utan fler inloggningar.
+ * En administratör i Craft med ett personligt konto får producenternas roller, som annars kräver deras lösenord. Rollen
+ * craft kommer då från kontot och skrivs aldrig i kakan: där gäller den som den gemensamma inloggningen, med alla
+ * rättigheter i Craft, också när kontot är borta. Bara i serveråtgärder och routes.
  */
 export async function loginDemo(password: string | null): Promise<boolean> {
-  const craft = (await currentRoles()).includes("craft");
-  if (!craft && (kontonKravs() || !keyOk(password ?? "", passwordOf("craft")))) return false;
-  await save(ROLES.map((role) => ({ role, exp: Date.now() + SESSION_MAX_AGE * 1000 })));
+  const gemensam = (await sessions()).some((s) => s.role === "craft") || (!kontonKravs() && keyOk(password ?? "", passwordOf("craft")));
+  const inne = gemensam ? null : await inloggad();
+  if (!gemensam && !(inne?.company?.id === CRAFT && inne.behorigheter.includes("anvandare"))) return false;
+  const roller = gemensam ? ROLES : ROLES.filter((r) => r !== "craft");
+  await save(roller.map((role) => ({ role, exp: Date.now() + SESSION_MAX_AGE * 1000 })));
   return true;
 }
 

@@ -24,12 +24,12 @@ export async function POST(req: Request) {
   if (!parsed.success) return Response.json({ error: "Okänt steg." }, { status: 400 });
   const b = parsed.data;
   try {
+    // Demon publicerar och beställer i Crafts namn; ett konto i ett annat bolag når den inte, inte heller starten.
+    if (!(await iCraft(req))) return Response.json({ error: "Demon finns bara i Craft." }, { status: 404 });
     if (b.action === "start") {
       return (await loginDemo(b.password ?? null)) ? Response.json({ ok: true }) : Response.json({ error: "Fel lösenord." }, { status: 401 });
     }
     if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Inloggningen har gått ut – ladda om sidan och logga in igen." }, { status: 401 });
-    // Demon publicerar och beställer i Crafts namn; ett konto i ett annat bolag når den inte.
-    if (!(await iCraft(req))) return Response.json({ error: "Demon finns bara i Craft." }, { status: 404 });
     if (b.action !== "status") {
       const nej = b.action === "publicera" ? await publiceringsSparr(req) : await behorighetsSparr(req, "order");
       if (nej) return nej;
