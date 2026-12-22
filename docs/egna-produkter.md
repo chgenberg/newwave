@@ -2,7 +2,7 @@
 
 Produkter som inte finns i New Waves sortiment, t.ex. en halsduk eller en mössa från lager, en flaska eller en mugg.
 En administratör lägger in dem under Produkter. De väljs i klubbkollektionen bredvid New Waves plagg och går samma väg:
-mockup per klubb, granskning, publicering, order, produktionsfil, export, kanalflöde, bildmallar och material.
+mockup per klubb, granskning, publicering, order, produktionsfil, export, kanalflöde, bildmallar (`docs/bildmallar.md`) och material.
 
 ## Så hänger det ihop
 
