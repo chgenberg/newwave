@@ -65,7 +65,7 @@ export default async function Ai() {
         </a>
       </Sidhuvud>
 
-      <Kort rubrik="Funktioner" slut={ai.pa ? <span className="m-marke m-gron">Påslagen</span> : <span className="m-marke m-rod">Avstängd</span>}>
+      <Kort rubrik="Funktioner" slut={ai.pa ? <span className={`m-marke ${AI_FUNKTIONSLISTA.some((f) => ai.funktioner[f]) ? "m-gron" : ""}`}>{AI_FUNKTIONSLISTA.some((f) => ai.funktioner[f]) ? "Påslagen" : "Inget påslaget"}</span> : <span className="m-marke m-rod">Avstängd</span>}>
         <div className="m-rad grid-cols-[minmax(0,1fr)_auto]">
           <span className="min-w-0">
             <span className="block font-semibold">All AI</span>

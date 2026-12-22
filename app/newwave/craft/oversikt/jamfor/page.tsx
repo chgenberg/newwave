@@ -104,7 +104,7 @@ function Bredvid({ kolumner, matt, matten, utanKlubbar }: { kolumner: Kolumn[]; 
               <th />
               {kolumner.map((k, i) => (
                 <th key={k.id} className="min-w-[150px] !normal-case !tracking-normal">
-                  <Link href={k.href ?? "#"} className="flex items-center gap-2 font-[family-name:var(--m-sans)] text-[14.5px] font-semibold text-[var(--m-ink)] hover:underline">
+                  <Link href={k.href ?? "#"} className="flex items-center gap-2 font-[family-name:var(--m-sans)] text-[14.5px] font-semibold leading-[1.4] text-[var(--m-ink)] hover:underline">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: `var(--m-serie-${i + 1})` }} aria-hidden />
                     <span className="max-w-[180px] truncate">{k.namn}</span>
                   </Link>

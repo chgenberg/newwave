@@ -150,6 +150,12 @@ export default async function CraftOrder({ params }: { params: Promise<{ id: str
                   {priced ? <span className="col-span-2 text-right font-semibold tabular-nums sm:col-span-1">{l.unitSek > 0 ? fmtKr(l.qty * l.unitSek) : ""}</span> : <span className="hidden sm:block" />}
                 </li>
               ))}
+              {priced && order.shipping ? (
+                <li className="m-rad min-h-[48px] grid-cols-[minmax(0,1fr)_auto]">
+                  <span className="m-dam">Frakt · {order.shipping.label}</span>
+                  <span className="tabular-nums">{fmtKr(order.shipping.priceSek)}</span>
+                </li>
+              ) : null}
               <li className="m-rad min-h-[56px] grid-cols-[minmax(0,1fr)_auto]">
                 <span className="m-oga-utan">Totalt</span>
                 <span className="font-semibold tabular-nums">{priced ? fmtKr(order.totalSek) : "Pris sätts av New Wave"}</span>

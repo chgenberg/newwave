@@ -42,7 +42,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
 
   const vantar = [
     { href: "/newwave/craft/bestallningar?status=att_godkanna", namn: "Beställningar", rad: "Att godkänna", n: ordrar?.att_godkanna ?? 0 },
-    { href: `${OVERSIKT}/shoppar?lage=%C3%A5tg%C3%A4rd`, namn: "Kräver åtgärd", rad: "Produkter som New Wave sagt nej till eller som har ändrats", n: shoppar?.perLage["åtgärd"] ?? 0 },
+    { href: `${OVERSIKT}/shoppar?lage=%C3%A5tg%C3%A4rd`, namn: "Kräver åtgärd", rad: "Nekade eller ändrade produkter", n: shoppar?.perLage["åtgärd"] ?? 0 },
     { href: `${OVERSIKT}/shoppar?lage=godk%C3%A4nd`, namn: "Godkända", rad: "Väntar på uppladdning till New Wave", n: shoppar?.perLage["godkänd"] ?? 0 },
     { href: "/newwave/craft/register?status=andrad", namn: "Ändrade klubbar", rad: "Klubbregistret", n: register?.perStatus.andrad ?? 0 },
     ...(far(vem, "anvandare") && eget && status.rader ? [{ href: `${OVERSIKT}/inlasning`, namn: "Inläst data", rad: "Rader som inte gick att para ihop", n: status.rader - status.parade }] : []),

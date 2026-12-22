@@ -127,7 +127,7 @@ export function Exporter({ start, admin, design, dagar }: { start: Export[]; adm
         ) : (
           <p className="m-tomt">Inga exporter än.</p>
         )}
-        {lista.length ? <p className="m-dam border-t border-[var(--m-line)] px-6 py-4 text-[13px]">Filerna sparas i {dagar} dagar.</p> : null}
+        {lista.length ? <p className="m-dam border-t border-[var(--m-line)] px-6 py-4 text-[13px]">Zip-filen ligger kvar i {dagar} dagar. Designerna finns kvar i Next Wave.</p> : null}
       </Kort>
     </div>
   );

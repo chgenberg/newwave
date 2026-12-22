@@ -162,7 +162,7 @@ export function Korning({ k, oga, design, format, kanGodkanna, utgangen, perZip 
               </div>
             ) : (
               <a href={zip} download className={`m-knapp m-bred ${exportera.size ? "" : "pointer-events-none opacity-45"}`} aria-disabled={!exportera.size} data-zip>
-                Ladda ner {per.godkand} {per.godkand === 1 ? "bild" : "bilder"}
+                Ladda ner för {per.godkand.toLocaleString("sv-SE")} {per.godkand === 1 ? "klubb" : "klubbar"}
               </a>
             )}
           </div>

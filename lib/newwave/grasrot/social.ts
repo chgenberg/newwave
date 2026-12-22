@@ -114,7 +114,7 @@ const PRODUCT_TEXT: Record<ProductId, (club: GrasrotClub) => string> = {
 /** En färdig bildtext till varje inlägg, i samma ordning som bilderna. */
 export function captions(club: GrasrotClub): { slide: string; text: string }[] {
   const tags = `#${club.name.replace(/\s+/g, "")} #Gräsrot360`;
-  const cta = "Beställ i klubbshoppen – länk i bion.";
+  const cta = "Beställ i klubbshoppen – länk i vår profil.";
   return [
     { slide: SOCIAL_SLIDES[0], text: `Sommarfest vid klubbstugan – och nu finns ${genitive(club.name)} klubbkollektion i klubbshoppen: t-shirt, hoodie, keps, termosflaska och halsduk. Varje köp stöttar föreningen. ${cta} ${tags}` },
     ...GRASROT_PRODUCTS.map((p, i) => ({ slide: SOCIAL_SLIDES[i + 1], text: `${PRODUCT_TEXT[p.id](club)} ${cta} ${tags}` })),

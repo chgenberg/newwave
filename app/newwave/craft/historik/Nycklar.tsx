@@ -16,12 +16,17 @@ export function Nycklar({ nycklar, adress }: { nycklar: Historiknyckel[]; adress
       <div className="grid gap-6">
         <dl className="m-uppgifter">
           {[
-            ["Händelser", `GET ${adress}/handelser`],
-            ["AI", `GET ${adress}/ai`],
+            ["Händelser", "/handelser"],
+            ["AI", "/ai"],
           ].map(([namn, varde]) => (
             <div key={namn}>
               <dt>{namn}</dt>
-              <dd className="font-[family-name:var(--m-mono)] text-[12.5px]">{varde}</dd>
+              <dd className="font-[family-name:var(--m-mono)] text-[12.5px]">
+                GET {new URL(adress).origin}
+                <wbr />
+                {new URL(adress).pathname}
+                {varde}
+              </dd>
             </div>
           ))}
         </dl>

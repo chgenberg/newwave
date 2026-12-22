@@ -25,8 +25,10 @@ export type Usage = { calls: number; input: number; cached: number; output: numb
 export const NO_USAGE: Usage = { calls: 0, input: 0, cached: 0, output: 0 };
 export const addUsage = (a: Usage, b: Usage): Usage => ({ calls: a.calls + b.calls, input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output });
 
+/** Noll för en modell utan pris i listan: användningen (tokens) loggas ändå. */
 export function costSek(model: string, u: Usage) {
   const p = PRICES[model];
+  if (!p) return 0;
   return (((u.input - u.cached) * p.in + u.cached * p.cached + u.output * p.out) / 1e6) * SEK_PER_USD;
 }
 

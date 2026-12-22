@@ -64,7 +64,9 @@ export default async function Material({ params }: { params: Promise<{ token: st
               <div>
                 <p className="m-oga">{draft.clubName}</p>
                 <h1 className="m-rubrik">
-                  {t.kollektionen} <em>{draft.designName}.</em>
+                  {/* Heter designen redan något med kollektion räcker namnet. */}
+                  {/kollektion/i.test(draft.designName) ? null : `${t.kollektionen} `}
+                  <em>{draft.designName}.</em>
                 </h1>
               </div>
               {filer.length ? (

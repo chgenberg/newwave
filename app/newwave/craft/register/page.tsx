@@ -41,7 +41,7 @@ export default async function Register({ searchParams }: { searchParams: Promise
 
   return (
     <div className="m-sida">
-      <Sidhuvud oga="Klubbar" titel={attGranska ? <>{attGranska.toLocaleString("sv-SE")} {attGranska === 1 ? "klubb" : "klubbar"} <em>att granska.</em></> : <>Registret är <em>granskat.</em></>}>
+      <Sidhuvud oga="Klubbar" titel={attGranska ? <>{attGranska.toLocaleString("sv-SE")} {attGranska === 1 ? "klubb" : "klubbar"} <em>att granska.</em></> : q || land || typ ? <>{alla.toLocaleString("sv-SE")} <em>{alla === 1 ? "klubb." : "klubbar."}</em></> : <>Registret är <em>granskat.</em></>}>
         <Link href={`${SIDA}/undantag`} className="m-knapp-tyst">
           Att åtgärda
         </Link>

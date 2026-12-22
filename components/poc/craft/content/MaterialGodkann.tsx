@@ -63,7 +63,7 @@ export function MaterialGodkann({ id, designId, klubb, rutor, godkanda, andrat, 
     });
 
   return (
-    <div id="material" className="grid scroll-mt-6 gap-4">
+    <div id="material" className="grid scroll-mt-6 grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="m-oga-utan">
           Material · {rutor.length - kvar.length} av {rutor.length} godkända

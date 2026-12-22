@@ -22,7 +22,7 @@ import { etikett, marktBild, pa } from "@/lib/ai/etikettBild";
 import type { Markning } from "@/lib/ai/lage";
 import { aiXmp, markeraAi } from "@/lib/ai/markning";
 import { loggaAi, medAi } from "@/lib/ai/logg";
-import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
+import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai, TEXT_MODEL } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { internalOrigin, publicOrigin } from "@/lib/origin";
@@ -227,9 +227,7 @@ export const sceneSekFor = (estimates: SceneEstimates, sku: string) => estimates
 export const sceneSekForAll = (estimates: SceneEstimates, skus: string[]) => (skus.length ? skus.reduce((s, sku) => s + sceneSekFor(estimates, sku), 0) / skus.length : estimates.plagg);
 
 /** Textmodellen för "Skriv om med AI". */
-export const REWRITE_MODEL = "gpt-5-mini";
-/** Ungefärligt pris för en omskrivning: cirka 1 500 tokens in och 1 500 ut med gpt-5-mini. */
-export const REWRITE_SEK_ESTIMATE = costSek(REWRITE_MODEL, { calls: 1, input: 1500, cached: 0, output: 1500 });
+export const REWRITE_MODEL = TEXT_MODEL;
 
 type CallKind = "miljobild" | "text";
 
@@ -716,7 +714,7 @@ export function contentTexts(input: { club: string; sport: string; products: Dra
   const instagram = [
     `${season ? `${season.hook}. ` : ""}${genitive(club)} klubbkollektion är här!`,
     `${capital(names)} i klubbens färger och med vårt märke. ${line}`,
-    `Allt görs på beställning, och varje köp stöttar ${club}. Handla i klubbshoppen – länken finns i bion.`,
+    `Allt görs på beställning, och varje köp stöttar ${club}. Handla i klubbshoppen – länken finns i vår profil.`,
     tags,
   ].join("\n\n");
   const facebook = [
@@ -1025,7 +1023,7 @@ const REWRITE_SCHEMA = {
 const REWRITER = `Du skriver om texter som en svensk idrottsförening publicerar när föreningens egna kläder – klubbkollektionen – finns i klubbshoppen hos Intersport.
 Plaggen har inget varumärke: nämn inget klädmärke och ingen tillverkare, varken i texten eller bland hashtaggarna.
 Behåll alla fakta: föreningens namn, produkterna, priserna och länken (exakt som den står). Hitta inte på något nytt – inga rabatter, datum, spelare eller erbjudanden.
-Skriv naturlig, varm och kort svenska som en förening skriver själv. Inga emojis. Instagram: högst 600 tecken plus hashtaggarna, utan länk (länken ligger i bion). Facebook: högst 500 tecken, med länken. Nyhetsbrev: en ämnesrad på högst 70 tecken och en kort text med länken.`;
+Skriv naturlig, varm och kort svenska som en förening skriver själv. Inga emojis. Instagram: högst 600 tecken plus hashtaggarna, utan länk (länken ligger i föreningens profil). Facebook: högst 500 tecken, med länken. Nyhetsbrev: en ämnesrad på högst 70 tecken och en kort text med länken.`;
 
 /** Samma uppdrag på tyska, för klubbar i Tyskland. */
 const REWRITER_DE = `Du überarbeitest Texte, die ein deutscher Sportverein veröffentlicht, wenn die eigene Kleidung des Vereins – die Vereinskollektion – im Vereinsshop bei Intersport erhältlich ist.
@@ -1037,7 +1035,7 @@ export const omskrivning = (sprak: Sprak) => (sprak === "de" ? { uppdrag: REWRIT
 
 const rewriteLimit = new Map<string, number[]>();
 
-/** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
+/** Skriver om utkastets texter med textmodellen och loggar kostnaden. Mejlet till klubben rörs inte. */
 export async function rewriteDraft(id: string, bolag: Bolag, vem?: Vem): Promise<{ draft: ContentDraft; costSek: number }> {
   if (!hasOpenAIKey("texter", bolag)) throw new ContentError("AI-texterna är inte påslagna.", 503);
   const draft = await getDraft(id, bolag);

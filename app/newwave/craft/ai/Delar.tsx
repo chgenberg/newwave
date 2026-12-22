@@ -141,7 +141,7 @@ export function Markning({ text, ikon, placering, kontakt, standard }: { text: s
       <div className="flex flex-wrap items-center gap-4">
         <span className="grid gap-1.5" aria-hidden>
           <span className="relative block h-[72px] w-[220px] rounded-[var(--m-r-sm)] bg-[var(--m-tint)]">
-            <AiMarke m={{ text: t || AI_ETIKETT, ikon: i, placering: p }} />
+            <AiMarke m={{ text: t || AI_ETIKETT, ikon: i, placering: p }} ikon="genererad" />
           </span>
           <AiMarke m={{ text: t || AI_ETIKETT, ikon: i, placering: p }} plats="under" />
         </span>

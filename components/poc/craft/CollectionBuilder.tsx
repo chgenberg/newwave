@@ -218,10 +218,10 @@ const forenklad = (r: Review) => reviewOk(r) && Boolean(r.egen?.forenklad);
 function reviewText(r: Review, color?: string): string {
   if (r.stickat) return r.besked === "stoppad" ? `${r.skal ?? "Halsduken går inte att sticka."} Produkten skapas inte.` : "Halsduken klarar stickeriets kontroll.";
   const i = color ? ` i ${color}` : "";
-  if (r.besked === "godkänd" && r.snoren) return `${r.yta} är godkänd${i} – trycket ligger fritt från fickor och sömmar. Snörena hänger ovanpå trycket, som på det färdiga plagget.`;
+  if (r.besked === "godkänd" && r.snoren) return `${r.yta} klarade kontrollen${i}: trycket ligger fritt från fickor och sömmar. Snörena hänger ovanpå trycket, som på det färdiga plagget.`;
   // Bröstmärkets högre yta gick inte fri i färgen: trycket hålls inom New Waves egen yta på samma sida.
-  if (r.besked === "godkänd" && r.skal) return `${r.yta} är godkänd${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
-  if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
+  if (r.besked === "godkänd" && r.skal) return `${r.yta} klarade kontrollen${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
+  if (r.besked === "godkänd") return `${r.yta} klarade kontrollen${i}. Inget är i vägen för trycket.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
   if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}${forenklad(r) ? " Titta på bilden innan produkten skapas." : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
@@ -916,7 +916,7 @@ export function CollectionBuilder({
   const tryckta = reviewed.filter((i) => !i.review?.stickat);
   const stickade = reviewed.length - tryckta.length;
   const trycktText = !tryckta.some((i) => i.review?.egen)
-    ? `Bildgranskaren har godkänt ${tryckta.length === 1 ? "trycket" : `alla ${fmtN(tryckta.length)} tryck`}`
+    ? `${tryckta.length === 1 ? "Trycket" : `Alla ${fmtN(tryckta.length)} tryck`} klarade kontrollen`
     : tryckta.length === 1
       ? "Motivet går att tillverka"
       : `Alla ${fmtN(tryckta.length)} motiv går att tillverka`;

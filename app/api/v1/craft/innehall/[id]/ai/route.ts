@@ -6,7 +6,7 @@ import { ContentError, rewriteDraft, utanKostnad } from "@/lib/poc/content";
 export const maxDuration = 120;
 
 /**
- * "Skriv om med AI": utkastets texter till Instagram, Facebook och nyhetsbrevet skrivs om av gpt-5-mini. Bara på
+ * "Skriv om med AI": utkastets texter till Instagram, Facebook och nyhetsbrevet skrivs om av textmodellen. Bara på
  * knapptryck; kostnaden loggas internt men visas inte (den ingår i det fasta priset). Mejlet till klubben rörs inte. Kräver Crafts inloggning.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {

@@ -305,7 +305,8 @@ html[data-protect] img {
   .m-sok { display: flex; align-items: center; gap: 10px; width: 260px; max-width: 100%; height: 42px; padding: 0 16px; border-radius: var(--m-r-pill); background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); transition: box-shadow 0.2s, width 0.4s var(--m-ease); }
   .m-sok:focus-within { box-shadow: inset 0 0 0 2px var(--m-accent); width: 320px; }
   .m-sok svg { flex: none; width: 15px; height: 15px; color: var(--m-muted); }
-  .m-sok input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--m-ink); font: 400 14px/1 var(--m-sans); }
+  .m-sok input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; outline: 0; border-radius: 0; background: none; box-shadow: none; color: var(--m-ink); font: 400 14px/1 var(--m-sans); letter-spacing: normal; text-transform: none; }
+  .m-falt .m-sok input:focus { box-shadow: none; }
   .m-sok input::placeholder { color: var(--m-muted); }
   .m-val { display: flex; flex-wrap: wrap; gap: 6px; }
   .m-val :is(button, a) { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 0; border-radius: var(--m-r-pill); background: none; box-shadow: inset 0 0 0 1px var(--m-line-2); color: var(--m-ink); font: 600 13.5px/1 var(--m-sans); text-decoration: none; cursor: pointer; transition: background-color 0.25s, color 0.25s, box-shadow 0.25s; }

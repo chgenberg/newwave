@@ -97,7 +97,7 @@ await page.waitForTimeout(500);
 await nasta.click(); // → Förhandsvisning
 
 // 5. Förhandsvisningen: bildgranskaren går igenom varje plagg i sin färg innan något skapas.
-const besked = page.getByText(/Bildgranskaren har godkänt|skapas inte|kunde inte granskas/).first();
+const besked = page.getByText(/klarade kontrollen|skapas inte|kunde inte granskas/).first();
 await besked.waitFor({ timeout: 240_000 });
 steg(`Bildgranskaren: ${(await besked.innerText()).replace(/\s+/g, " ").slice(0, 110)}`);
 await page.waitForLoadState("networkidle");

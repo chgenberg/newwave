@@ -163,7 +163,7 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
               ) : null}
               <div>
                 <dt>Leverans</dt>
-                <dd>{[o.leverans.namn, o.leverans.foretag, o.leverans.adress, [o.leverans.postnr, o.leverans.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"}</dd>
+                <dd>{[o.leverans.namn, o.leverans.foretag, o.leverans.adress, [o.leverans.postnr, o.leverans.ort].filter(Boolean).join(" ").replace(/ /g, "\u00a0")].filter(Boolean).join(", ") || "–"}</dd>
               </div>
               {o.leverans.kontakt || o.leverans.telefon || o.leverans.epost ? (
                 <div>

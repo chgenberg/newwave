@@ -89,7 +89,7 @@ export function SceneCard({ product, scene, garment, beskurna = [], markning, ai
             className={`flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-[var(--m-r-sm)] px-2 text-center text-[12.5px] text-[var(--m-muted)] shadow-[inset_0_0_0_1px_var(--m-line-2)] transition-colors hover:bg-[var(--m-hov)] hover:text-[var(--m-ink)] disabled:cursor-wait ${busy ? "m-vanta" : ""}`}
           >
             <span className="font-semibold text-[var(--m-ink)]">{busy ? "Skapar…" : "Skapa AI-bild"}</span>
-            <span>cirka en minut</span>
+            {plagg ? null : <span>cirka en minut</span>}
           </button>
         ) : null}
       </div>
