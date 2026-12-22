@@ -16,7 +16,7 @@ import { inloggadSom } from "./konton";
 const METODER = ["POST", "PUT", "PATCH", "DELETE"] as const;
 
 /** Kontrollerna av personens egna rättigheter, klubbens länk, eller ett systems nyckel eller signatur. */
-const KONTROLL = /\b(?:kravFran|behorigFran|behorighetsSparr|redigeringsSparr|publiceringsSparr|demoSparr|klubbSparr|farAndra|farGodkanna|producerAccess|kanalFran|butikFran|verifySignature|keyOk)\(/;
+const KONTROLL = /\b(?:kravFran|behorigFran|behorighetsSparr|redigeringsSparr|publiceringsSparr|demoSparr|klubbSparr|farAndra|farGodkanna|producerAccess|kanalFran|kallaFran|butikFran|verifySignature|keyOk)\(/;
 
 const INTE_RORT = "Halsduksagenten: ska fungera exakt som i dag, ligger bakom sajtens lösenord och är stängd i New Waves miljö.";
 const UNDANTAG: Record<string, string> = {
@@ -90,7 +90,7 @@ test("genomgången ser skillnad på en rollkontroll och en rättighet", () => {
 });
 
 /** Sidornas serveråtgärder nås också utan sidan: varje åtgärd kontrollerar rättigheten själv. */
-const ATGARDSKONTROLL = /\b(?:behorig|behorigPersonal|kravBehorighet|atgardSparr|har|hasProducerAccess|dropProducerAccess)\(/;
+const ATGARDSKONTROLL = /\b(?:behorig|behorigPersonal|kravBehorighet|kravRapport|atgardSparr|har|hasProducerAccess|dropProducerAccess)\(/;
 const OPPNA_ATGARDER: Record<string, string> = {
   "app/konto/actions.ts": "Inloggningen, valet av bolag och utloggningen; bolaget prövas mot personens medlemskap.",
   "app/logga-in/actions.ts": "Inloggningen med lösenord per roll, och utloggningen.",
