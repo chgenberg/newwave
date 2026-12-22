@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bestall } from "@/components/b2b/Bestall";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { farAndra, hamtaOrder, klubbarMedSortiment, sortiment, villkor } from "@/lib/b2b/order";
+import { farAndra, hamtaOrder, klubbarMedSortiment, sortiment, utanPriser, villkor } from "@/lib/b2b/order";
 import { behorigPersonal, far } from "@/lib/konto/atkomst";
 import { kunder } from "@/lib/konto/kund";
 
@@ -69,7 +69,7 @@ export default async function NyBestallning({ searchParams }: { searchParams: Pr
         }
         titel={utkast ? `Ändra ${utkast.number}` : klubb.namn}
       />
-      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ?? undefined} sida={SIDA} ordrarBas={SIDA} priser={priser} kunder={valbara.map((k) => ({ id: k.id, namn: k.namn }))} kundId={kundId} />
+      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ? (priser ? utkast : utanPriser(utkast)) : undefined} sida={SIDA} ordrarBas={SIDA} priser={priser} kunder={valbara.map((k) => ({ id: k.id, namn: k.namn }))} kundId={kundId} />
     </div>
   );
 }

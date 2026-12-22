@@ -1,7 +1,7 @@
 import { query, tx } from "@/lib/poc/db";
-import { releaseStock, reserveStock } from "@/lib/poc/hub/stock";
 import { mejlaBestallaren } from "./besked";
 import { loggaOrder } from "./handelser";
+import { raknaLagret } from "./lager";
 import { type B2bOrder, hamtaOrder } from "./order";
 
 /**
@@ -79,17 +79,6 @@ export const sandningsnyckel = (o: Pick<B2bOrder, "number" | "revision">) => (o.
 
 export type Skickat = { status: "skickad" | "avvikelse" | "vantar"; text?: string };
 
-/** Räknar av ordern i lagret, eller lämnar tillbaka den. Ett fel här stoppar aldrig ordern. */
-export async function raknaLagret(o: B2bOrder, av: boolean) {
-  const ref = `b2b-${o.number}`;
-  try {
-    if (!av) await releaseStock(ref);
-    else await reserveStock(o.rader.map((r) => ({ sku: r.sku, size: r.size ?? undefined, qty: r.qty, ...(r.plagg.farg ? { color: { hex: r.plagg.farg.hex, name: r.plagg.farg.namn } } : {}) })), ref);
-  } catch (e) {
-    console.error("b2b/lager", o.number, e instanceof Error ? e.message : e);
-  }
-}
-
 /** Skickar en bekräftad order. Utan inställt orderflöde väntar den. */
 export async function skickaOrder(id: string, companyId: string, fetcher: typeof fetch = fetch, av?: string): Promise<Skickat> {
   const o = await hamtaOrder(id, companyId);
@@ -120,17 +109,19 @@ export async function skickaOrder(id: string, companyId: string, fetcher: typeof
         return r.length === 1;
       });
       if (andrad) {
-        await raknaLagret(o, true);
+        await raknaLagret(o, true, true);
         await mejlaBestallaren({ ...o, status: "skickad" });
       }
       return { status: "skickad" };
     }
     if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
       const varfor = `Orderflödet sa nej (${res.status}): ${text.slice(0, 300)}`;
-      await tx(async (db) => {
+      const nekad = await tx(async (db) => {
         const r = await query("UPDATE b2b_orders SET status = 'avvikelse', avvikelse = $2, updated_at = now() WHERE id = $1 AND status = 'bekraftad' RETURNING id", [id, varfor], db);
         if (r.length) await loggaOrder({ orderId: id, status: "avvikelse", text: varfor, kalla: "flode" }, db);
+        return r.length === 1;
       });
+      if (nekad) await raknaLagret(o, false);
       return { status: "avvikelse", text: varfor };
     }
     return { status: "vantar", text: `Orderflödet svarade ${res.status}; nytt försök vid nästa körning.` };

@@ -1,7 +1,7 @@
 import { type Db, query, tx } from "@/lib/poc/db";
 import { mejlaBestallaren } from "./besked";
-import { raknaLagret } from "./flode";
 import { loggaOrder } from "./handelser";
+import { raknaLagret } from "./lager";
 import { B2bError, B2B_STATUS_NAMN, type B2bStatus, hamtaOrder, type Sparning } from "./order";
 
 /**
@@ -40,7 +40,10 @@ export async function uppdateraStatus(p: { id?: string; number?: string; company
     const nu = RANG[o.status];
     if (nu === undefined || (flode && o.status === "levererad" && !["levererad", "avvikelse"].includes(p.status))) throw new B2bError(`Ordern är ${B2B_STATUS_NAMN[o.status].toLowerCase()} och läget går inte att ändra.`, 409);
     const till = RANG[p.status];
-    const flytta = p.status !== o.status && (!flode || p.status === "avvikelse" || p.status === "avbruten" || (till ?? 0) > nu);
+    // Ett besked från orderflödet som är äldre än det som senast flyttade ordern: ett sent "nekad" eller "avbruten"
+    // stoppar inte en order som gått vidare, och ett sent "i produktion" häver inte en avvikelse.
+    const gammalt = flode && p.at ? (await query("SELECT 1 FROM b2b_order_events WHERE order_id = $1 AND kalla = 'flode' AND at > $2 AND NOT detail ? 'oandrad' LIMIT 1", [o.id, p.at], db)).length > 0 : false;
+    const flytta = p.status !== o.status && !gammalt && (!flode || p.status === "avvikelse" || p.status === "avbruten" || (till ?? 0) > nu);
     const sparning = { ...o.sparning, ...(p.sparning ?? {}) };
     const status = flytta ? p.status : o.status;
     await query(

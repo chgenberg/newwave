@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Bestall } from "@/components/b2b/Bestall";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
-import { farAndra, hamtaOrder, villkor } from "@/lib/b2b/order";
+import { farAndra, hamtaOrder, utanPriser, villkor } from "@/lib/b2b/order";
 import { far } from "@/lib/konto/atkomst";
 import { kunder } from "@/lib/konto/kund";
 import { kravBehorighet } from "@/lib/konto/session";
@@ -26,6 +26,7 @@ export default async function PortalBestall({ searchParams }: { searchParams: Pr
   const vald = p.kund === undefined ? utkast?.kundId : valbara.find((k) => k.id === p.kund)?.id;
   const kundId = insyn && insyn.roll !== "saljare" ? (utkast ? (utkast.kundId ?? null) : insyn.kundId) : (vald ?? null);
   const [s, vill] = await Promise.all([sortimentFor(v, klubb.id, kundId), villkor(v.companyId)]);
+  const priser = far(v, "priser");
   return (
     <div className="m-sida">
       <Sidhuvud
@@ -40,7 +41,7 @@ export default async function PortalBestall({ searchParams }: { searchParams: Pr
         }
         titel={utkast ? `Ändra ${utkast.number}` : klubb.namn}
       />
-      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ?? undefined} sida="/portal/ordrar" ordrarBas="/portal/ordrar" priser={far(v, "priser")} kunder={valbara.map((k) => ({ id: k.id, namn: k.namn }))} kundId={kundId} />
+      <Bestall klubb={{ id: klubb.id, namn: klubb.namn }} sortiment={s} villkor={vill.villkor} utkast={utkast ? (priser ? utkast : utanPriser(utkast)) : undefined} sida="/portal/ordrar" ordrarBas="/portal/ordrar" priser={priser} kunder={valbara.map((k) => ({ id: k.id, namn: k.namn }))} kundId={kundId} />
     </div>
   );
 }

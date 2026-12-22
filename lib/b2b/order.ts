@@ -6,6 +6,7 @@ import { type SizeStock, sizeKey, sizeStock, specColor } from "@/lib/poc/hub/sto
 import { loggaOrder } from "./handelser";
 import { type Insyn, insynParam, insynSql } from "./insyn";
 import { gallandeLista, type Kundpris, type PrisFor } from "./kundpris";
+import { raknaLagret } from "./lager";
 import { leveransFel } from "./leverans";
 import { medStorlek, plaggFor, type RadPlagg } from "./plagg";
 
@@ -315,6 +316,9 @@ export type B2bOrder = {
   updatedAt: string;
 };
 
+/** Ordern utan sina priser, för den som inte får se dem: det som lämnar servern ska inte bära dem heller. */
+export const utanPriser = (o: B2bOrder): B2bOrder => ({ ...o, netto: 0, prisSaknas: true, rader: o.rader.map((r) => ({ ...r, pris: null })) });
+
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : undefined);
 
 async function laddaOrder(where: string, params: unknown[], db?: Db): Promise<B2bOrder[]> {
@@ -460,7 +464,7 @@ export async function bekrafta(id: string, companyId: string, anvandare: string,
   const fore = await hamtaOrder(id, companyId, opt.insyn);
   if (!fore) throw new B2bError("Ordern finns inte.", 404);
   const [lager, plagg] = await Promise.all([klubbensLager(companyId, fore.clubId), plaggFor(fore.rader.map((r) => r.clubProductId))]);
-  return tx(async (db) => {
+  const svar = await tx(async (db) => {
     await query("SELECT id FROM b2b_orders WHERE id = $1 FOR UPDATE", [id], db);
     const o = await hamtaOrder(id, companyId, opt.insyn, db);
     if (!o) throw new B2bError("Ordern finns inte.", 404);
@@ -484,6 +488,14 @@ export async function bekrafta(id: string, companyId: string, anvandare: string,
     await loggaOrder({ orderId: id, status, text: s.brister.length ? "Restnotering godtagen" : "", av: anvandare, detail: s.brister.length ? { brister: s.brister } : {} }, db);
     return { status, sammanstallning: s };
   });
+  if (svar.status === "bekraftad") await raknaAv(id, companyId);
+  return svar;
+}
+
+/** Räknar av den bekräftade ordern i lagret, med raderna som de är nu. */
+async function raknaAv(id: string, companyId: string) {
+  const o = await hamtaOrder(id, companyId).catch(() => null);
+  if (o) await raknaLagret(o, true, true);
 }
 
 /** Personalen godkänner en klubbs eller partners order. */
@@ -493,6 +505,7 @@ export async function godkannOrder(id: string, companyId: string, anvandare: str
     if (!r.length) throw new B2bError("Ordern väntar inte på godkännande.", 409);
     await loggaOrder({ orderId: id, status: "bekraftad", text: "Godkänd", av: anvandare }, db);
   });
+  await raknaAv(id, companyId);
 }
 
 /** Personalen skickar tillbaka en order som väntar, med skälet: beställaren rättar den och skickar om den. */
@@ -513,15 +526,18 @@ export async function skickaIgen(id: string, companyId: string, anvandare: strin
     if (!r.length) throw new B2bError("Ordern har ingen avvikelse.", 409);
     await loggaOrder({ orderId: id, status: "bekraftad", text: "Skickas igen", av: anvandare }, db);
   });
+  await raknaAv(id, companyId);
 }
 
 /** Avbryter en order som inte har skickats. */
 export async function avbrytOrder(id: string, companyId: string, skal?: string, anvandare?: string): Promise<void> {
-  await tx(async (db) => {
-    const r = await query("UPDATE b2b_orders SET status = 'avbruten', avvikelse = coalesce($3, avvikelse), updated_at = now() WHERE id = $1 AND company_id = $2 AND status IN ('utkast', 'att_godkanna', 'nekad', 'bekraftad', 'avvikelse') RETURNING id", [id, companyId, skal?.trim() || null], db);
+  const number = await tx(async (db) => {
+    const r = await query<{ number: string }>("UPDATE b2b_orders SET status = 'avbruten', avvikelse = coalesce($3, avvikelse), updated_at = now() WHERE id = $1 AND company_id = $2 AND status IN ('utkast', 'att_godkanna', 'nekad', 'bekraftad', 'avvikelse') RETURNING number", [id, companyId, skal?.trim() || null], db);
     if (!r.length) throw new B2bError("Ordern går inte att avbryta längre.", 409);
     await loggaOrder({ orderId: id, status: "avbruten", text: skal?.trim() ?? "", av: anvandare }, db);
+    return r[0].number;
   });
+  await raknaLagret({ number, rader: [] }, false);
 }
 
 /** Klubbarna i bolaget som har ett sortiment att beställa ur (publicerade produkter), bara bolagets utvalda om det har några, och (med klubbspärr) bara de egna. */

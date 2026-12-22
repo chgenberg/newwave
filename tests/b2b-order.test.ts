@@ -9,7 +9,7 @@ import { vantarMottagare } from "@/lib/b2b/besked";
 import { skickaOrder, tillFlodet } from "@/lib/b2b/flode";
 import { orderHandelser } from "@/lib/b2b/handelser";
 import { type Insyn, insynFor } from "@/lib/b2b/insyn";
-import { antalPerLage, bekrafta, BristFel, farAndra, godkannOrder, hamtaOrder, listaOrdrar, nekaOrder, type OrderRad, skickaIgen, sortiment, sparaUtkast, sparaVillkor, villkor } from "@/lib/b2b/order";
+import { antalPerLage, avbrytOrder, bekrafta, BristFel, farAndra, godkannOrder, hamtaOrder, listaOrdrar, nekaOrder, type OrderRad, skickaIgen, sortiment, sparaUtkast, sparaVillkor, utanPriser, villkor } from "@/lib/b2b/order";
 import { uppdateraStatus } from "@/lib/b2b/status";
 import { KAKA, kontoNyckel } from "@/lib/konto/kaka";
 import { sattKund, sparaKund } from "@/lib/konto/kund";
@@ -119,6 +119,37 @@ test("lagret räknas per färg, och en brist ska godtas innan ordern bekräftas"
   assert.ok((await orderHandelser(o.id)).some((h) => h.text === "Restnotering godtagen"));
 });
 
+test("lagret räknas av när ordern är bekräftad, så att nästa order ser det som är kvar", async () => {
+  const p = await plagg();
+  await applyStock([{ sku: "craft-hoodie", size: "M", color: "#111111", available: 15 }]);
+  const kvar = async () => (await sortiment("craft", "aik"))[0].storlekar.find((x) => x.size === "M")?.available;
+  const rader = [{ clubProductId: p.id, size: "M", qty: 10 }];
+  const [a, b] = [await utkast(rader), await utkast(rader, { kanal: "klubb" })];
+  assert.equal(await kvar(), 15, "ett utkast räknar inte av");
+  await bekrafta(a.id, "craft", "u1");
+  assert.equal(await kvar(), 5);
+  await assert.rejects(bekrafta(b.id, "craft", "u1"), BristFel, "den andra ordern får veta att det inte räcker");
+  assert.equal((await bekrafta(b.id, "craft", "u1", { godtaBrist: true })).status, "att_godkanna");
+  assert.equal(await kvar(), 5, "en order som väntar på godkännande räknar inte av");
+  // Avbryts den första kommer plaggen tillbaka, och den andra tar dem när den godkänns.
+  await avbrytOrder(a.id, "craft", "Ändrade sig", "u1");
+  assert.equal(await kvar(), 15);
+  await godkannOrder(b.id, "craft", "u1");
+  assert.equal(await kvar(), 5);
+  // Säger orderflödet nej lämnas de tillbaka; skickas ordern igen räknas de av en gång.
+  process.env.NWG_B2B_URL = "https://nw.example/orders";
+  process.env.NWG_B2B_KEY = "nyckel";
+  const svara = (status: number) => (async () => new Response("", { status })) as unknown as typeof fetch;
+  await skickaOrder(b.id, "craft", svara(422));
+  assert.equal(await kvar(), 15);
+  await skickaIgen(b.id, "craft", "u1");
+  assert.equal(await kvar(), 5);
+  await skickaOrder(b.id, "craft", svara(201));
+  assert.equal(await kvar(), 5);
+  await uppdateraStatus({ id: b.id, companyId: "craft", status: "avbruten", kalla: "person", av: "u1" });
+  assert.equal(await kvar(), 15);
+});
+
 test("en nekad order rättas av beställaren och skickas om", async () => {
   const p = await plagg();
   const klubb = await person("klubb", "klubb@exempel.se", ["aik"]);
@@ -193,6 +224,29 @@ test("New Waves besked: fel nyckel nekas, spårningen sparas, dubbletter och gam
 
   delete process.env.NWG_B2B_STATUS_KEY;
   assert.equal((await skickaBesked(pavag)).status, 401, "utan nyckel på servern är vägen stängd");
+});
+
+test("ett sent besked om nej eller avbrott stoppar inte en order som gått vidare, och det loggas", async () => {
+  const p = await plagg();
+  const o = await utkast([{ clubProductId: p.id, size: "M", qty: 10 }]);
+  await bekrafta(o.id, "craft", "u1");
+  const sand = async (status: string, occurredAt: string) => ((await (await skickaBesked({ order: o.number, status, occurredAt, eventId: `${status}-${occurredAt}` })).json()) as { status: string; changed: boolean });
+  await sand("in_production", "2026-12-02T10:00:00Z");
+  assert.deepEqual(await sand("rejected", "2026-12-01T10:00:00Z"), { order: o.number, status: "in_production", changed: false });
+  assert.deepEqual(await sand("cancelled", "2026-12-01T11:00:00Z"), { order: o.number, status: "in_production", changed: false });
+  assert.equal((await orderHandelser(o.id)).filter((h) => ["avvikelse", "avbruten"].includes(h.status)).length, 2);
+  // Ett nytt nej gäller, och hävs inte av ett äldre besked om produktion.
+  assert.equal((await sand("rejected", "2026-12-03T10:00:00Z")).changed, true);
+  assert.deepEqual(await sand("shipped", "2026-12-02T12:00:00Z"), { order: o.number, status: "rejected", changed: false });
+  assert.equal((await sand("shipped", "2026-12-04T10:00:00Z")).status, "shipped");
+});
+
+test("den som inte ser priser får en order utan dem", async () => {
+  const p = await plagg();
+  const o = await utkast([{ clubProductId: p.id, size: "M", qty: 10 }]);
+  assert.ok(o.netto > 0);
+  assert.doesNotMatch(JSON.stringify(utanPriser(o)), new RegExp(`"(?:pris|netto)":[1-9]`));
+  assert.equal(utanPriser(o).rader[0].qty, 10);
 });
 
 test("personalen sätter läget för hand, åt båda håll, och bara i sitt bolag", async () => {
