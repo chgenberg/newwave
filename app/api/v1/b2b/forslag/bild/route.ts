@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { insynFor } from "@/lib/b2b/insyn";
 import { lasFoto } from "@/lib/egna/foto";
 import { farNyKund, hamtaNyKund } from "@/lib/forslag/nykund";
+import { garnvalet } from "@/lib/halsduk/paket";
 import { kravFran } from "@/lib/konto/atkomst";
 import { anvandarensTillatna } from "@/lib/konto/repo";
 import { wordmarkFile } from "@/lib/newwave/wordmark/serve";
@@ -9,8 +10,11 @@ import { parseWordmarkQuery } from "@/lib/newwave/wordmark/spec";
 import { clubArtwork, designArt, nyKlubb, pocClub, scarfPreviewUrl } from "@/lib/poc/build";
 import { fetchImage, internCtx } from "@/lib/poc/content";
 import { designensBolag, getDesign } from "@/lib/poc/store";
-import { frystKlubb } from "@/lib/register/ritklubb";
+import { aktuellKlubb, fryst as frys, frystKlubb } from "@/lib/register/ritklubb";
 import { SALJER } from "@/lib/salj/atkomst";
+
+/** Inget wordmark heter så: halsduken blir den klassiska, som i valet utan färgpaket, men i paketets garner. */
+const KLASSISK = { template: "utan-wordmark" };
 
 /**
  * Bilderna i valet av designer och plagg till ett förslag: `?mall=` eller `?design=` i kundens färger (`klubb=` eller
@@ -21,7 +25,7 @@ export async function GET(req: Request) {
   const v = await kravFran(req, SALJER, "Du har inte rätt att göra förslag.");
   if (v instanceof Response) return v;
   const q = new URL(req.url).searchParams;
-  const svar = (data: Uint8Array | Buffer, typ: string) => new Response(new Uint8Array(data), { headers: { "Content-Type": typ, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", Vary: "Cookie" } });
+  const svar = (data: Uint8Array | Buffer, typ: string, spara = "max-age=3600") => new Response(new Uint8Array(data), { headers: { "Content-Type": typ, "Cache-Control": `private, ${spara}`, "X-Content-Type-Options": "nosniff", Vary: "Cookie" } });
   const nej = () => Response.json({ error: "Bilden finns inte." }, { status: 404 });
   if (q.get("foto")) {
     const f = await lasFoto(q.get("foto")!);
@@ -37,8 +41,13 @@ export async function GET(req: Request) {
     return fil ? svar(fil.data, fil.type) : nej();
   }
   if (q.get("halsduk")) {
-    const bild = await fetchImage(scarfPreviewUrl(id, 480, undefined, undefined, kund?.profil ?? undefined), await internCtx()).catch(() => null);
-    return bild ? svar(bild, bild[0] === 0x89 ? "image/png" : "image/jpeg") : nej();
+    // Samma garner och samma klubb som mockupen (lib/poc/build.ts `clubProductDrafts`): bolagets valda färgpaket, och
+    // klubben som registret har den nu. Bytes paketet ska bilden bytas med: den sparas inte i webbläsaren.
+    const [garn, nu] = await Promise.all([garnvalet(v.companyId), kund ? null : aktuellKlubb(id)]);
+    const profil = kund ? (kund.profil ?? undefined) : nu?.andrat.length ? await frys(nu.klubb) : undefined;
+    const adress = scarfPreviewUrl(id, 480, garn?.paket ? KLASSISK : undefined, undefined, profil, garn?.paket ? { paket: garn.paket } : undefined);
+    const bild = await fetchImage(adress, await internCtx()).catch(() => null);
+    return bild ? svar(bild, bild[0] === 0x89 ? "image/png" : "image/jpeg", "no-cache") : nej();
   }
   const did = q.get("design") ?? "";
   if (!did || (await designensBolag(did)) !== v.companyId) return nej();
