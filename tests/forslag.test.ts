@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { sparaKundprislista } from "@/lib/b2b/kundpris";
 import { sattPris } from "@/lib/b2b/order";
-import { forslagetsRader, forslagslank, hamtaForslag, lasForslag, listaForslag, markeraVisat, skapaForslag } from "@/lib/forslag/forslag";
+import { forslagetsRader, forslagetsUnderlag, forslagslank, hamtaForslag, lasForslag, listaForslag, markeraVisat, skapaForslag } from "@/lib/forslag/forslag";
 import { sparaKund } from "@/lib/konto/kund";
 import { query } from "@/lib/poc/db";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
@@ -64,4 +64,12 @@ test("ett förslag utan priser visar inga, och partnerns egna priser läcker ald
   assert.equal(utan.visaPriser, false);
   assert.equal((await forslagetsRader((await hamtaForslag(utan.id))!))[0].pris, null);
   assert.equal((await listaForslag({ companyId: "craft", insyn: { roll: "partner", userId: "p2", klubbar: ["aik"], kundId } })).length, 2, "kollegan i samma företag ser dem");
+});
+
+test("materialet ur ett förslag visar bara prislistans priser när de är valda, aldrig genom ett annat val", async () => {
+  const a = await produkt("craft", "aik", "A");
+  await sattPris("craft", "A", 150, 24);
+  const f = await skapaForslag({ companyId: "craft", clubId: "aik", skapadAv: "s1", saljare: "S", rubrik: "R", produkter: [a.id] });
+  const visar = async (pris?: "lista" | "butik" | "inga") => JSON.stringify(await forslagetsUnderlag(f, { namn: "Craft", epost: "" }, pris)).includes("150");
+  assert.deepEqual([await visar(), await visar("lista"), await visar("butik"), await visar("inga")], [true, true, false, false]);
 });

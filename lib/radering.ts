@@ -3,6 +3,7 @@ import path from "node:path";
 import { korningensMapp } from "@/lib/bildmallar/korning";
 import { oanvandaEgna, raderaEgna, taBortKategori } from "@/lib/egna/lager";
 import { halsdukarAttRadera, raderaHalsduksfiler, raderaHalsdukar } from "@/lib/halsduk/lager";
+import { VisaFel } from "@/lib/fel";
 import { logga, type Vem } from "@/lib/handelser/logg";
 import { taBortExport } from "@/lib/koppling/export";
 import { bolagetsWordmarks, raderaWordmarks } from "@/lib/newwave/wordmark/store";
@@ -44,9 +45,12 @@ import { deleteFile } from "@/lib/store";
 export type Omfang = { typ: "design"; designId: string } | { typ: "klubb"; clubId: string } | { typ: "material" } | { typ: "allt" };
 /** Det som bara gäller hela bolaget. */
 export type AlltPlan = { designer: number; wordmarks: number; bildmallar: number; forslag: number; planer: number; exporter: number; filer: number; /** Bolagets egna produkter (lib/egna), när det finns några. */ egna?: number; /** Kunder i förslag som inte finns i klubbregistret. */ nyaKunder?: number; /** Produktkategorier som ingen kvarvarande produkt använder. */ kategorier?: number; /** Säljmaterialets kontakt och villkor. */ uppgifter?: number; kvar: { designer: number; wordmarks: number; /** Reglerna för teknikerna är en inställning och står kvar. */ regler?: number } };
-export type Plan = { produkter: number; utkast: number; bilder: number; /** Säljblad, kataloger och presentationer, när det finns några. */ saljmaterial?: number; /** Förslagen med mockuper till föreningen, när det finns några. */ forslag?: number; /** De nya kunder som föreningen var innan den blev en klubb. */ nyaKunder?: number; /** Bilderna ur bildmallarna, och körningarna som blir tomma. */ mallbilder?: number; mallkorningar?: number; design: boolean; kvar: { iOrder: number; hosNewWave: number; /** Förslag som gäller och ritas med designen, som därför står kvar. */ forslag?: number; /** Designer av klubbens halsdukar som används i ett förslag till någon annan. */ halsduksdesigner?: number }; /** Klubbens eller bolagets sparade halsdukar, och klubbens designer som är gjorda av dem, när det finns några. */ halsdukar?: number; halsduksdesigner?: number; allt?: AlltPlan };
+export type Plan = { produkter: number; utkast: number; bilder: number; /** Säljblad, kataloger och presentationer, när det finns några. */ saljmaterial?: number; /** Förslagen med mockuper till föreningen, när det finns några. */ forslag?: number; /** De nya kunder som föreningen var innan den blev en klubb. */ nyaKunder?: number; /** Bilderna ur bildmallarna, och körningarna som blir tomma. */ mallbilder?: number; mallkorningar?: number; design: boolean; kvar: { iOrder: number; hosNewWave: number; /** Förslag som gäller och ritas med designen, som därför står kvar. */ forslag?: number; /** Designer av klubbens halsdukar som används i ett förslag till någon annan. */ halsduksdesigner?: number; /** Färdiga exporter som kan ha det raderade i sig, tills de tas bort av sig själva. */ exporter?: number }; /** Klubbens eller bolagets sparade halsdukar, och klubbens designer som är gjorda av dem, när det finns några. */ halsdukar?: number; halsduksdesigner?: number; allt?: AlltPlan };
 
 const FIL = /^\/api\/v1\/files\/([0-9a-f-]{36}\.(?:png|jpg))$/;
+
+/** Stilen ligger hos New Wave, eller är på väg dit just nu (kön i lib/nwg/stil.ts låser den så länge). */
+const HOS_NW = "sent_at IS NOT NULL OR (begard = 'uppladdning' AND last_till > now())";
 
 /** Bolagets klubbprodukter i omfånget, med varför en produkt inte får raderas. */
 async function produkter(bolag: string, o: Omfang) {
@@ -54,7 +58,7 @@ async function produkter(bolag: string, o: Omfang) {
   return query<{ id: string; design_id: string; i_order: boolean; hos_nw: boolean }>(
     `SELECT c.id, c.design_id,
        EXISTS (SELECT 1 FROM order_lines l WHERE l.club_product_id = c.id) OR EXISTS (SELECT 1 FROM b2b_order_lines b WHERE b.club_product_id = c.id) AS i_order,
-       EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND s.sent_at IS NOT NULL) AS hos_nw
+       EXISTS (SELECT 1 FROM nwg_styles s WHERE s.club_product_id = c.id AND (${HOS_NW})) AS hos_nw
      FROM club_products c JOIN designs d ON d.id = c.design_id
      WHERE d.company_id = $1 AND ${o.typ === "design" ? "c.design_id = $2" : o.typ === "klubb" ? "c.club_id = $2" : "$2::text IS NULL"}`,
     [bolag, o.typ === "design" ? o.designId : o.typ === "klubb" ? o.clubId : null],
@@ -206,6 +210,7 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
   }
   const sparade = await halsdukar(bolag, o, fria.map((x) => x.id), f);
   const [mallbilder, tomma] = [korningar.reduce((n, k) => n + k.bilder, 0), korningar.filter((k) => k.tom).length];
+  const [iExport] = o.typ === "allt" ? [{ n: 0 }] : await query<{ n: number }>("SELECT count(*)::int AS n FROM exporter WHERE company_id = $1 AND jsonb_array_length(delar) > 0 AND ($2::text IS NULL OR design_id IS NULL OR design_id = $2)", [bolag, o.typ === "design" ? o.designId : null]);
   const plan: Plan = {
     produkter: fria.length,
     utkast: u.length,
@@ -216,7 +221,7 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
     ...(mallbilder ? { mallbilder } : {}),
     ...(tomma ? { mallkorningar: tomma } : {}),
     design: designTom,
-    kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length, ...(forslagMed ? { forslag: forslagMed } : {}), ...(sparade.iForslag ? { halsduksdesigner: sparade.iForslag } : {}) },
+    kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length, ...(forslagMed ? { forslag: forslagMed } : {}), ...(sparade.iForslag ? { halsduksdesigner: sparade.iForslag } : {}), ...(iExport.n ? { exporter: iExport.n } : {}) },
     ...(sparade.halsdukar.length ? { halsdukar: sparade.halsdukar.length } : {}),
     ...(sparade.designer.length ? { halsduksdesigner: sparade.designer.length } : {}),
   };
@@ -253,6 +258,10 @@ async function stadaMaterialet(): Promise<void> {
   await tomMaterial(async () => utkastensFiler((await query<{ id: string }>("SELECT id FROM poc_content_drafts")).map((r) => r.id), utkastetsFiler)).catch((e) => console.error("radering/material", e instanceof Error ? e.message : e));
 }
 
+const kvarlamnad = (e: unknown) => console.error("radering/filer", e instanceof Error ? e.message : e);
+/** Tar bort en fil eller mapp. En mapp som någon ritar i just då försöks igen; går det ändå inte är raderingen i databasen gjord och gäller. */
+const bort = (p: string) => rm(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(kvarlamnad);
+
 /** Raderar det som planen säger, och skriver raderingen i händelseloggen. */
 export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> {
   const plan = await raderingsplan(bolag, o);
@@ -274,6 +283,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
   const ritat = await utkastensFiler(u.map((x) => x.id), utkastetsFiler);
   let halsduksfiler: string[] = [];
   await tx(async (db) => {
+    // Har en uppladdning till New Wave börjat sedan planen gjordes ska vår rad om produkten finnas kvar när svaret kommer.
+    if (fria.length && (await query<{ hos: boolean }>(`SELECT (${HOS_NW}) AS hos FROM nwg_styles WHERE club_product_id = ANY($1) ORDER BY club_product_id FOR UPDATE`, [fria], db)).some((s) => s.hos)) throw new VisaFel("En av produkterna laddas upp till New Wave just nu. Försök igen om en stund.");
     // De sparade halsdukarna: de kan bära namn, ett foto och namnteckningar. Filerna läses medan raderna finns kvar.
     const hd = await halsdukar(bolag, o, fria, f, db);
     halsduksfiler = await raderaHalsdukar({ halsdukar: hd.halsdukar, designer: [...hd.designer, ...(allt?.designer ?? []), ...(o.typ === "design" && plan.design ? [o.designId] : [])], produkter: fria }, db);
@@ -299,6 +310,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     // Bilderna ur bildmallarna: klubbens ur varje körning, eller alla. En körning utan klubbar går med.
     if (korningar.length) {
       const [ids, klubb] = [korningar.map((k) => k.id), o.typ === "klubb" ? o.clubId : null];
+      // Körningarna låses i samma ordning som när en körning ritas eller tas bort, annars kan de vänta på varandra.
+      await query("SELECT 1 FROM image_runs WHERE id = ANY($1) ORDER BY id FOR UPDATE", [ids], db);
       // Klubben tas ur körningen först: en omgång som ritas just nu väntar på det och sparar inte bilden (korOmgang).
       if (klubb) await query("UPDATE image_runs SET club_ids = array_remove(club_ids, $2) WHERE id = ANY($1)", [ids, klubb], db);
       await query("DELETE FROM image_results WHERE run_id = ANY($1) AND ($2::text IS NULL OR club_id = $2)", [ids, klubb], db);
@@ -337,6 +350,13 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       if (allt.planer.length) await query("DELETE FROM poc_season_plans WHERE id = ANY($1)", [allt.planer], db);
     }
   });
+  // Raderingen är gjord: den loggas innan filerna städas, som kan ta en stund.
+  await logga({ handelse: "raderad", vem, companyId: bolag, ...(o.typ === "design" ? { designId: o.designId } : o.typ === "klubb" ? { clubId: o.clubId } : {}), detalj: { omfang: o.typ, ...plan } });
+  if (allt) {
+    await raderaWordmarks(bolag, allt.wordmarks);
+    await raderaEgna(bolag, allt.egna);
+    for (const k of allt.kategorier) await taBortKategori(bolag, k);
+  }
   // Filerna tas bort efteråt, och bara de som ingen annan rad använder.
   for (const url of filer) {
     const anvands = await query("SELECT 1 FROM poc_scene_photos WHERE url = $1 UNION ALL SELECT 1 FROM poc_garment_photos WHERE url = $1 UNION ALL SELECT 1 FROM poc_ai_original WHERE url = $1 LIMIT 1", [url]);
@@ -344,22 +364,18 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     if (!anvands.length && fil) await deleteFile(fil[1]).catch(() => false);
   }
   await raderaHalsduksfiler(halsduksfiler);
-  for (const f of ritat) await rm(f, { force: true });
-  for (const k of korningar) await rm(k.tom || o.typ !== "klubb" ? korningensMapp(k.id) : path.join(korningensMapp(k.id), `${o.clubId}.png`), { recursive: true, force: true });
+  for (const f of ritat) await bort(f);
+  for (const k of korningar) await bort(k.tom || o.typ !== "klubb" ? korningensMapp(k.id) : path.join(korningensMapp(k.id), `${o.clubId}.png`));
   glomKorningar();
   // Säljmaterialets och förslagens filer görs om när någon hämtar dem.
-  await glomFiler();
+  await glomFiler().catch(kvarlamnad);
   glomDesigner();
   if (allt) {
-    await raderaWordmarks(bolag, allt.wordmarks);
-    await raderaEgna(bolag, allt.egna);
-    for (const k of allt.kategorier) await taBortKategori(bolag, k);
-    for (const k of allt.korningar) await rm(korningensMapp(k.id), { recursive: true, force: true });
+    for (const k of allt.korningar) await bort(korningensMapp(k.id));
     for (const e of allt.exporter) await taBortExport(e.id, bolag);
     // De ritade bilderna på disk är namngivna efter sitt innehåll och ritas om när de behövs: hela cachen töms.
-    await rm(path.join(process.cwd(), ".data", "poc", "previews"), { recursive: true, force: true });
+    await bort(path.join(process.cwd(), ".data", "poc", "previews"));
   }
   await stadaMaterialet();
-  await logga({ handelse: "raderad", vem, companyId: bolag, ...(o.typ === "design" ? { designId: o.designId } : o.typ === "klubb" ? { clubId: o.clubId } : {}), detalj: { omfang: o.typ, ...plan } });
   return plan;
 }

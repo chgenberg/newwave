@@ -1264,8 +1264,8 @@ export const materialKlubb = async (draft: Pick<ContentDraft, "clubId" | "clubNa
   (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
 
 /** Bolagets AI-märkning som den står i klubbens bilder och film, på klubbens språk. `tre`: för bilderna av plaggen i 3D, som är modeller och har sin egen text. */
-export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, slag: "bild" | "tre" = "bild"): Promise<Markning> {
-  const [m, club] = await Promise.all([markningForDesign(draft.designId), materialKlubb(draft)]);
+export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, slag: "bild" | "tre" = "bild", strikt = false): Promise<Markning> {
+  const [m, club] = await Promise.all([markningForDesign(draft.designId, strikt), materialKlubb(draft)]);
   const sprak = sprakFor(club.land);
   return slag === "tre" ? { ...m, text: texter(sprak).aiMarkningTre } : paSpraket(m, sprak);
 }
@@ -1553,7 +1553,7 @@ const scenernaFor = async (draft: ContentDraft, strikt = false) => {
 
 /** Det formaten ritas av utöver utkastet: miljöbilderna, klubben som den är nu och bolagets AI-märkning. */
 async function medieunderlag(draft: ContentDraft, strikt = false) {
-  const [scenes, markning, club] = await Promise.all([scenernaFor(draft, strikt), klubbensMarkning(draft), materialKlubb(draft)]);
+  const [scenes, markning, club] = await Promise.all([scenernaFor(draft, strikt), klubbensMarkning(draft, "bild", strikt), materialKlubb(draft)]);
   const identitet = await identitetAv(club);
   const innehall = (kind: MediaKind) => [identitet, club.land ?? "", kind === "saljblad" ? draft.designName : "", scenes.length > 0 && MED_AI_FOTO.includes(kind) ? markning : null];
   return { scenes, markning, innehall };

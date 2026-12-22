@@ -43,7 +43,12 @@ async function bolagetFor(designId: string): Promise<string | null> {
   if (bolag) m.set(designId, bolag);
   return bolag;
 }
-export const markningForDesign = async (designId: string): Promise<Markning> => markningFor(await bolagetFor(designId));
+/** `strikt`: går märkningen inte att läsa är det ett fel, och inte den gemensamma. För den som räknar fram filnamn ur den. */
+export const markningForDesign = async (designId: string, strikt = false): Promise<Markning> => {
+  if (!strikt) return markningFor(await bolagetFor(designId));
+  const bolag = await designensBolag(designId);
+  return bolag ? (await las(bolag)).markning : gemensam();
+};
 
 /** Glöm det lästa (efter en ändring, och i proven). */
 export const glomAiBolag = () => {

@@ -68,6 +68,19 @@ test("cellerna läses som förut: datum, formler, länkar, formaterad text och e
   assert.deepEqual(await lasTabell(Buffer.from(await bok.xlsx.writeBuffer())), [["Datum", "Summa", "Webb", "Namn"], ["2026-05-01", "2", "aik.se", "Åsa BK"]]);
 });
 
+test("lagets lista läser en länk med formaterad text, och en formel med ett fel blir tom", async () => {
+  const bok = new ExcelJS.Workbook();
+  const blad = bok.addWorksheet("Laget");
+  blad.addRow(["Namn", "Nummer", "E-post"]);
+  blad.addRow(["Åsa", 7, { text: { richText: [{ text: "asa@" }, { font: { bold: true }, text: "aik.se" }] }, hyperlink: "mailto:asa@aik.se" } as unknown as ExcelJS.CellHyperlinkValue]);
+  blad.addRow(["Kim", { formula: "1/0", result: { error: "#DIV/0!" } }, { text: "kim@aik.se", hyperlink: "mailto:kim@aik.se" }]);
+  const svar = await textUrListfil("laget.xlsx", Buffer.from(await bok.xlsx.writeBuffer()));
+  assert.ok("text" in svar, JSON.stringify(svar));
+  assert.match(svar.text, /Åsa.*7.*asa@aik\.se/);
+  assert.match(svar.text, /Kim.*kim@aik\.se/);
+  assert.doesNotMatch(svar.text, /object/);
+});
+
 test("en fil som packas upp för stor nekas innan den läses, och ett kalkylark som inte går att läsa får sitt besked", { timeout: 60_000 }, async () => {
   const bomb = await ark(rad(1, "Namn"), { "xl/media/fyllnad.xml": "0".repeat(21_000_000) });
   assert.ok(bomb.length < 100_000);

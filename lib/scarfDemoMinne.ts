@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -27,6 +27,12 @@ export async function demoFinns(delar: unknown[]): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+/** Sparade svar som pekar på filen. Raderas en halsduk som sparats ur demon ligger filen kvar, för demon spelar upp den. */
+export async function iDemominnet(namn: string): Promise<boolean> {
+  for (const f of await readdir(DIR).catch(() => [])) if (f.endsWith(".json") && (await readFile(path.join(DIR, f), "utf8").catch(() => "")).includes(namn)) return true;
+  return false;
 }
 
 /**

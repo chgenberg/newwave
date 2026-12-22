@@ -7,6 +7,7 @@ import { getDesign, insertDesign } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
 import { nyVersion } from "@/lib/poc/versioner";
 import { CELLS } from "@/lib/scarf";
+import { iDemominnet } from "@/lib/scarfDemoMinne";
 import { deleteFile } from "@/lib/store";
 import { type AgentHalsduk, AgentSchema, klubbensNamn, packa, saknadeFiler, type SparadHalsduk, StudioSchema } from "./sparad";
 
@@ -258,7 +259,7 @@ export async function raderaHalsdukar(ids: { halsdukar: string[]; designer: stri
   return [...new Set([...design, ...produkt, ...sparade].flatMap((r) => uppladdat(r.h)))];
 }
 
-/** Tar bort filerna från disken, utom dem som en annan halsduk, design eller produkt fortfarande bär. */
+/** Tar bort filerna från disken, utom dem som en annan halsduk, design eller produkt fortfarande bär, och dem som halsduksagentens demo spelar upp. */
 export async function raderaHalsduksfiler(filer: string[]): Promise<void> {
   for (const f of filer) {
     const bars = await query(
@@ -267,6 +268,6 @@ export async function raderaHalsduksfiler(filer: string[]): Promise<void> {
        UNION ALL SELECT 1 FROM club_products WHERE kind = 'halsduk' AND strpos((spec->'pattern')::text, $1) > 0 LIMIT 1`,
       [f],
     );
-    if (!bars.length) await deleteFile(f).catch(() => false);
+    if (!bars.length && !(await iDemominnet(f))) await deleteFile(f).catch(() => false);
   }
 }

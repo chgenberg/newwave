@@ -112,10 +112,13 @@ export async function saljfil(d: Dokumentfil, slag: Filslag): Promise<Buffer> {
       // Saknas en bild som ska vara med sparas inte filen: nästa gång kan den finnas. Filen utan ett foto vars rätt gått ut
       // sparas aldrig: förlängs rätten medan filen väntar på sin tur är fotot med, och då låg det kvar här när den går ut igen.
       if (!ute.length && bilder.size === bilderna(d.ytor).length) {
-        await mkdir(MAPP, { recursive: true });
-        await writeFile(`${fil}.tmp`, data);
-        await rename(`${fil}.tmp`, fil);
-        await stadaGamla();
+        // Disken är bara ett mellanlager: går det inte att skriva dit lämnas filen ut ändå.
+        await (async () => {
+          await mkdir(MAPP, { recursive: true });
+          await writeFile(`${fil}.tmp`, data);
+          await rename(`${fil}.tmp`, fil);
+          await stadaGamla();
+        })().catch((e) => console.error("salj/fil", e instanceof Error ? e.message : e));
       }
       return data;
     });

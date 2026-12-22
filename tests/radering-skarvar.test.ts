@@ -2,15 +2,18 @@ import "./egendata";
 import "./hjalp";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
+import { glomAiBolag } from "@/lib/ai/bolag";
 import { godkandaBilder, korningensMapp, korOmgang } from "@/lib/bildmallar/korning";
+import { raderaHalsduksfiler } from "@/lib/halsduk/lager";
 import { getDraft, mediafiler } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
 import { filmfiler, tomMaterial } from "@/lib/poc/film";
 import { insertDesign } from "@/lib/poc/store";
 import { radera, raderingsplan } from "@/lib/radering";
+import { loadFile, saveFile } from "@/lib/store";
 import { stang, testdatabas } from "./hjalp";
 
 /** Raderingen och det som hör till andra delar: bildmallarnas bilder, förslagen, säljmaterialets uppgifter, kategorierna och äldre filer på disk. */
@@ -211,4 +214,75 @@ test("går fotografierna inte att läsa räknas utkastets bilder och film inte s
       await query(`ALTER TABLE undan RENAME TO ${tabell}`);
     }
   }
+});
+
+test("går AI-märkningen inte att läsa räknas utkastets bilder och film inte som andra filer", async () => {
+  await utkast("u-1", (await design("A")).id, "aik");
+  const d = (await getDraft("u-1", null))!;
+  glomAiBolag();
+  await query("ALTER TABLE ai_markning RENAME TO undan");
+  try {
+    await assert.rejects(mediafiler(d), /ai_markning/);
+  } finally {
+    await query("ALTER TABLE undan RENAME TO ai_markning");
+  }
+  assert.ok((await mediafiler(d)).length);
+});
+
+test("en produkt som laddas upp till New Wave just nu står kvar, också när uppladdningen börjar efter planen", async () => {
+  const d = await design("På väg");
+  await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ('cp-1', $1, 'aik', 'cp-1', 'plagg', 'T-shirt', 0, '{}', 'publicerad')", [d.id]);
+  await query("INSERT INTO nwg_styles (club_product_id, referens, produktnummer, club_id, design_id, status, begard) VALUES ('cp-1', 'r', 'n', 'aik', $1, 'förberedd', 'uppladdning')", [d.id]);
+  const o = { typ: "design", designId: d.id } as const;
+  assert.equal((await raderingsplan("craft", o)).produkter, 1, "den som bara står i kön går att radera");
+  await query("UPDATE nwg_styles SET last_till = now() + interval '5 minutes'");
+  const plan = await raderingsplan("craft", o);
+  assert.deepEqual([plan.produkter, plan.design, plan.kvar.hosNewWave], [0, false, 1]);
+  await radera("craft", o, VEM);
+  assert.equal((await query("SELECT 1 FROM nwg_styles")).length, 1);
+
+  // Uppladdningen tar produkten medan raderingen väntar på raden.
+  await query("UPDATE nwg_styles SET last_till = NULL");
+  let raderar: Promise<unknown> = Promise.resolve();
+  await tx(async (db) => {
+    await query("UPDATE nwg_styles SET last_till = now() + interval '5 minutes'", [], db);
+    raderar = assert.rejects(radera("craft", o, VEM), /laddas upp till New Wave just nu/);
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  await raderar;
+  assert.deepEqual([(await query("SELECT 1 FROM nwg_styles")).length, (await query("SELECT 1 FROM club_products")).length, (await query("SELECT 1 FROM designs")).length], [1, 1, 1], "inget raderades");
+});
+
+test("raderingen är gjord och loggad också när en mapp på disken inte går att tömma", async () => {
+  await design("A");
+  // En mapp utan skrivrätt: filen i den går inte att ta bort.
+  const last = path.join(process.cwd(), ".data", "poc", "previews", "last");
+  await mkdir(last, { recursive: true });
+  await writeFile(path.join(last, "bild.png"), "x");
+  await chmod(last, 0o500);
+  try {
+    const plan = await radera("craft", { typ: "allt" }, VEM);
+    assert.equal(plan.allt?.designer, 1);
+    assert.equal((await query("SELECT 1 FROM designs WHERE company_id = 'craft'")).length, 0);
+    assert.equal((await query("SELECT 1 FROM design_events WHERE handelse = 'raderad'")).length, 1);
+  } finally {
+    await chmod(last, 0o700);
+  }
+});
+
+test("motivet som halsduksagentens demo spelar upp ligger kvar när en halsduk med samma fil raderas", async () => {
+  const [demons, egen] = [(await saveFile(Buffer.from("a"), "png")).id, (await saveFile(Buffer.from("b"), "png")).id];
+  const minne = path.join(process.cwd(), ".data", "halsduk", "demominne");
+  await mkdir(minne, { recursive: true });
+  await writeFile(path.join(minne, "steg.json"), JSON.stringify({ artFile: demons }));
+  await raderaHalsduksfiler([demons, egen]);
+  assert.deepEqual([Boolean(await loadFile(demons)), Boolean(await loadFile(egen))], [true, false]);
+});
+
+test("planen säger att det raderade kan finnas i en färdig export", async () => {
+  const d = await design("A");
+  await query("INSERT INTO exporter (id, company_id, design_id, status, delar, totalt, arbete, vem) VALUES ('exp-1', 'craft', NULL, 'klar', '[{\"nr\":1}]', 1, '[]', '{}'), ('exp-2', 'craft', 'en-annan', 'klar', '[{\"nr\":1}]', 1, '[]', '{}'), ('exp-3', $1, NULL, 'klar', '[{\"nr\":1}]', 1, '[]', '{}')", [ANNAT]);
+  assert.equal((await raderingsplan("craft", { typ: "design", designId: d.id })).kvar.exporter, 1);
+  assert.equal((await raderingsplan("craft", { typ: "klubb", clubId: "aik" })).kvar.exporter, 2);
+  await query("DELETE FROM exporter");
 });

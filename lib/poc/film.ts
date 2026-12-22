@@ -209,7 +209,7 @@ async function fotonAv(draft: ContentDraft, strikt = false): Promise<Foton> {
  * Nyckeln ur allt filmen byggs av: ändras något – en AI-bild kommer, en produkt byts, klubben får ett nytt märke eller
  * nya färger – blir det en ny film. Märkningen räknas bara när det finns en AI-bild att märka.
  */
-const nyckel = async (draft: ContentDraft, foton: Foton) =>
+const nyckel = async (draft: ContentDraft, foton: Foton, strikt = false) =>
   createHash("sha256")
     .update(
       JSON.stringify([
@@ -222,7 +222,7 @@ const nyckel = async (draft: ContentDraft, foton: Foton) =>
         foton.miljo ?? "",
         foton.plagg ?? "",
         await identitetAv(await materialKlubb(draft)),
-        ...(foton.miljo || foton.plagg ? [await klubbensMarkning(draft)] : []),
+        ...(foton.miljo || foton.plagg ? [await klubbensMarkning(draft, "bild", strikt)] : []),
       ]),
     )
     .digest("hex")
@@ -435,7 +435,7 @@ export async function filmOmslag(draft: ContentDraft): Promise<Buffer | null> {
  * det ett fel och inte en film utan foton, för då skulle den riktiga filmen räknas som oanvänd.
  */
 export async function filmfiler(draft: ContentDraft): Promise<string[]> {
-  const key = await nyckel(draft, await fotonAv(draft, true));
+  const key = await nyckel(draft, await fotonAv(draft, true), true);
   return [fil(key, "mp4"), fil(key, "jpg")];
 }
 

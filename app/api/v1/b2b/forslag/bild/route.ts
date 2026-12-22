@@ -7,6 +7,7 @@ import { kravFran } from "@/lib/konto/atkomst";
 import { anvandarensTillatna } from "@/lib/konto/repo";
 import { wordmarkFile } from "@/lib/newwave/wordmark/serve";
 import { parseWordmarkQuery } from "@/lib/newwave/wordmark/spec";
+import { bolagetsMall } from "@/lib/newwave/wordmark/store";
 import { clubArtwork, designArt, nyKlubb, pocClub, scarfPreviewUrl } from "@/lib/poc/build";
 import { fetchImage, internCtx } from "@/lib/poc/content";
 import { designensBolag, getDesign } from "@/lib/poc/store";
@@ -36,6 +37,7 @@ export async function GET(req: Request) {
   if (q.get("kund") ? !kund || !farNyKund(kund, await insynFor(v)) : !(await anvandarensTillatna(v, [klubb])).length) return nej();
   const id = kund?.id ?? klubb;
   if (q.get("mall")) {
+    if (!(await bolagetsMall(q.get("mall")!, v.companyId))) return nej();
     const w = parseWordmarkQuery(new URLSearchParams({ t: q.get("mall")!, c: id, s: "480", v: "light", pf: kund?.profil ?? "nu" }));
     const fil = w ? await wordmarkFile(w) : null;
     return fil ? svar(fil.data, fil.type) : nej();

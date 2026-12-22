@@ -82,7 +82,8 @@ export async function sparaForslag(id: string, a: { rubrik: string; meddelande: 
     const ny = await andraForslag(f, { rubrik: String(a.rubrik ?? ""), meddelande: String(a.meddelande ?? ""), ...(far(s.v, "priser") ? { visaPriser: a.visaPriser === true } : {}), ...(Array.isArray(a.varor) ? { varor: a.varor.map(String) } : {}), skicka: a.skicka === true });
     if (a.skicka && f.lage === "utkast") await handelse(s, ny, "forslag_skickat");
     rita();
-    return { ok: true, url: forslagslank(f.id).url };
+    // Länken visar förslagets priser: den som inte får se dem får den inte heller här.
+    return { ok: true, url: ny.visaPriser && !far(s.v, "priser") ? "" : forslagslank(f.id).url };
   } catch (e) {
     return fel(e);
   }

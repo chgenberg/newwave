@@ -128,8 +128,9 @@ export async function forslagetsRader(f: Forslag): Promise<SortimentRad[]> {
 
 /** Förslagets innehåll för sidan, PDF:en och presentationen: mockuperna, eller klubbens produkter, med bolagets prislista. */
 export async function forslagetsUnderlag(f: Forslag, avsandare: { namn: string; epost: string }, pris?: Prisslag, valda?: ReadonlySet<string>): Promise<Underlag> {
-  // Priserna som inte visas i förslaget visas inte heller i det som görs av det.
-  const prisslag: Prisslag = !f.visaPriser || pris === "inga" ? "inga" : "lista";
+  // Priserna som inte visas i förslaget visas inte heller i det som görs av det. Ett förslag har bara prislistans priser,
+  // så något annat val än dem ger inga: prislistan kräver en egen rätt (lib/salj/atkomst.ts `tillatetPris`).
+  const prisslag: Prisslag = f.visaPriser && (pris ?? "lista") === "lista" ? "lista" : "inga";
   // Kunden pratar med säljaren som gjorde förslaget. Äldre förslag har ingen adress: då gäller bolagets kontakt.
   const fran = f.epost ? { namn: f.saljare, epost: f.epost, egen: true } : avsandare;
   if (!f.varor) return klubbarnasUnderlag(f.companyId, [{ id: f.clubId, produkter: f.produkter }], prisslag, fran, valda);

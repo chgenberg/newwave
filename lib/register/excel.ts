@@ -52,6 +52,13 @@ const cell = (v) => {
   return "";
 };
 
+/** Cellen som den visas i arket. En länk med formaterad text och en formel med ett fel ger annars något som inte är text. */
+const visad = (c) => {
+  let text;
+  try { text = c.text; } catch {}
+  return typeof text === "string" && text !== "[object Object]" ? text : cell(c.value);
+};
+
 async function las({ data, tak, rader: hogst, kolumner, lista }) {
   const filer = Object.values((await JSZip.loadAsync(data)).files).filter((f) => !f.dir).map((f) => f._data);
   if (filer.reduce((n, d) => n + d.uncompressedSize, 0) > tak) throw new Stor();
@@ -76,7 +83,7 @@ async function las({ data, tak, rader: hogst, kolumner, lista }) {
     const ut = [];
     for (let k = 1; k <= (lista ? Math.min(rad.cellCount, kolumner) : bredd); k++) {
       const c = rad.findCell(k);
-      const text = !c ? "" : lista ? c.text : cell(c.value);
+      const text = !c ? "" : lista ? visad(c) : cell(c.value);
       if ((tecken += text.length) > tak) throw new Stor();
       ut.push(lista ? text.replace(/\\s+/g, " ").trim() : text);
     }
