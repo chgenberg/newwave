@@ -11,7 +11,8 @@ export async function bildvalen(bolag: string): Promise<Bildval[]> {
   const [designer, egna] = await Promise.all([listDesigns(bolag), bolagetsWordmarks(bolag)]);
   const inbyggda = new Set(TEMPLATES.map((t) => t.id));
   return [
-    ...designer.map((d) => ({ id: d.id, namn: d.name, stil: "Sparade designer" })),
+    // En sparad halsduk är en färdig vara: den läggs på en stickad yta, inte som motiv.
+    ...designer.filter((d) => !(d.source.type === "fil" && d.source.halsduk)).map((d) => ({ id: d.id, namn: d.name, stil: "Sparade designer" })),
     ...egna.filter((t) => !inbyggda.has(t.id)).map((t) => ({ id: t.id, namn: t.name, stil: "Egna wordmarks" })),
     ...TEMPLATES.map((t) => ({ id: t.id, namn: t.name, stil: t.style })),
   ];
