@@ -97,7 +97,7 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
       setFil(null);
       setRatt(null);
       setBesked({
-        ok: e
+        ok: e && (e.publicerade || e.stoppadeAntal)
           ? `${produkter(e.publicerade)} i ${klubbar(e.klubbar)} har ${behall ? "lagts till" : "bytts"}${e.stoppadeAntal ? `; ${fmtN(e.stoppadeAntal)} stoppades och står kvar i den förra versionen${e.stoppade[0]?.skal ? ` (${e.stoppade[0].skal.replace(/\.$/, "")})` : ""}` : ""}${e.omjusteras ? `; ${fmtN(e.omjusteras)} justerade tryck fick inte plats och ligger på standardplatsen` : ""}${e.material ? `; nytt material till ${klubbar(e.material)}` : ""}.`
           : "Den nya versionen är sparad.",
       });
@@ -124,7 +124,7 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
           ))}
         </ul>
       ) : null}
-      {andra.length && far.publicera && !far.hinder.shoppar ? (
+      {andra.length && har.length && far.publicera && !far.hinder.shoppar ? (
         <div className="m-falt">
           <label htmlFor={`ver-till-${design.id}`}>Byt till</label>
           <select id={`ver-till-${design.id}`} value={till} onChange={(e) => setTill(e.target.value)}>
@@ -175,7 +175,7 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
       ) : null}
       {!far.hinder.shoppar && far.publicera ? (
         <>
-          {bytTill ? null : (
+          {bytTill || !har.length ? null : (
             <label className="flex items-center justify-between gap-3">
               <span className="text-[14px] font-semibold">Lägg ut i shopparna</span>
               <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
