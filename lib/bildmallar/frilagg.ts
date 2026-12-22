@@ -26,6 +26,18 @@ export const MAX_FRILAGD = 2600;
 /** Släpper fram andra anrop mellan stegen: servern svarar alla på samma tråd. */
 export const andas = () => new Promise<void>((klar) => setImmediate(klar));
 
+/** Ett tal eller en etta/nolla per bildpunkt. Typade fältens egna `from` med en funktion tar tio gånger så lång tid. */
+function rakna(N: number, v: (p: number) => number): Float32Array {
+  const ut = new Float32Array(N);
+  for (let p = 0; p < N; p++) ut[p] = v(p);
+  return ut;
+}
+function markera(N: number, v: (p: number) => boolean): Uint8Array {
+  const ut = new Uint8Array(N);
+  for (let p = 0; p < N; p++) ut[p] = v(p) ? 1 : 0;
+  return ut;
+}
+
 /** Summan av bildpunkterna runt varje punkt inom `r`, i två svep. */
 function ruta(src: Float32Array, W: number, H: number, r: number): Float32Array {
   const [mellan, ut] = [new Float32Array(W * H), new Float32Array(W * H)];
@@ -228,7 +240,7 @@ function skuggan(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Arr
   // Så mjuk som skuggan är: en ljus produkt mot en ljus skugga har en svagare kant och kräver en strängare gräns.
   for (const grans of [6, 4, 2.6]) {
     const nara = ruta(kant.map((k) => (k > grans ? 1 : 0)), W, H, 1);
-    const s = franKanten(Uint8Array.from(nara, (v) => (v === 0 ? 1 : 0)), W, H, ute);
+    const s = franKanten(markera(W * H, (p) => nara[p] === 0), W, H, ute);
     let [n, under, morkast] = [0, 0, 0];
     for (let p = 0; p < W * H; p++)
       if (inne[p] && s[p]) {
@@ -248,16 +260,16 @@ function skuggan(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Arr
  */
 function skugganIntill(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Array, W: number, H: number): Uint8Array | null {
   const N = W * H;
-  const jamn = [0, 1, 2].map((c) => ruta(Float32Array.from({ length: N }, (_, p) => px[p * 3 + c]), W, H, 2).map((v) => v / 25));
+  const jamn = [0, 1, 2].map((c) => ruta(rakna(N, (p) => px[p * 3 + c]), W, H, 2).map((v) => v / 25));
   const [mork, andel] = [new Float32Array(N), new Float32Array(N)];
   const ute = new Uint8Array(N);
   const intill = storst(avstand, W, H, Math.max(9, Math.round(Math.max(W, H) * 0.05)));
   let [y0, y1, produkt] = [H, 0, 0];
   for (let p = 0; p < N; p++) {
-    const d = [0, 1, 2].map((c) => 255 * (1 - jamn[c][p] / Math.max(1, bg[c])));
-    mork[p] = Math.max(d[0], d[1], d[2]);
+    const [r, g, b] = [255 - (255 * jamn[0][p]) / Math.max(1, bg[0]), 255 - (255 * jamn[1][p]) / Math.max(1, bg[1]), 255 - (255 * jamn[2][p]) / Math.max(1, bg[2])];
+    mork[p] = Math.max(r, g, b);
     // Hur mörk punkten är mot produkten intill. Har den en egen färg, eller är ljusare än bottnen, är den inte skugga.
-    andel[p] = mork[p] > 0 && mork[p] - Math.min(d[0], d[1], d[2]) < 12 + 0.15 * mork[p] ? mork[p] / Math.max(1, intill[p]) : 1;
+    andel[p] = mork[p] > 0 && mork[p] - Math.min(r, g, b) < 12 + 0.15 * mork[p] ? mork[p] / Math.max(1, intill[p]) : 1;
     if (!inne[p]) {
       ute[p] = 1;
       continue;
@@ -276,11 +288,11 @@ function skugganIntill(px: Buffer, bg: number[], avstand: Float32Array, inne: Ui
   while (mitt < 255 && (kvar -= fordelning[mitt]) > 0) mitt++;
   if (mitt < 90) return null;
   const lutning = (p: number, steg: number) => (p - langt * steg >= 0 && p + langt * steg < N ? Math.abs(mork[p + langt * steg] - mork[p - langt * steg]) : 0);
-  const skarp = Uint8Array.from(mork, (v, p) => (Math.max(lutning(p, 1), lutning(p, W)) < Math.max(9, 0.5 * v) ? 0 : 1));
+  const skarp = markera(N, (p) => Math.max(lutning(p, 1), lutning(p, W)) >= Math.max(9, 0.5 * mork[p]));
   // En grå produkt ligger nära sin skugga: går det inte att skilja dem åt med den vida gränsen prövas en snävare.
   for (const grans of [0.5, 0.35]) {
     // Från bottnen och in: skuggan mörknar mot produkten. Det som är ljusare innanför en mörkare skugga är produkten.
-    const s = franKanten(Uint8Array.from(andel, (v, p) => (inne[p] && v < grans ? 1 : 0)), W, H, ute, (fran, till) => (ute[fran] ? !skarp[till] : mork[till] > mork[fran] - 2));
+    const s = franKanten(markera(N, (p) => inne[p] === 1 && andel[p] < grans), W, H, ute, (fran, till) => (ute[fran] ? !skarp[till] : mork[till] > mork[fran] - 2));
     for (let p = 0; p < N; p++) if (ute[p]) s[p] = 0;
     const { nr, antal } = delarna(s, W, H);
     const [under, rand, mjuk] = [new Float64Array(antal.length), new Float64Array(antal.length), new Float64Array(antal.length)];
@@ -321,7 +333,7 @@ function skugganIntill(px: Buffer, bg: number[], avstand: Float32Array, inne: Ui
           if (s[p] && skarp[p] && p + 2 * langt * W < N && s[p + langt * W] && s[p + 2 * langt * W] && mork[p - langt * W] < mork[p + langt * W] - Math.max(9, 0.4 * mork[p + langt * W])) fran = p;
         } else if (inne[p] && !s[p]) {
           for (let q = p + W; q <= fran; q += W) (s[q] = 0), (inne[q] = 1);
-          fran = -1;
+          [fran, tomt] = [-1, 0];
         } else if (!s[p] && ++tomt > glipa) [fran, tomt] = [-1, 0];
       }
     }
@@ -338,7 +350,7 @@ function skugganIntill(px: Buffer, bg: number[], avstand: Float32Array, inne: Ui
 function skugganUnder(px: Buffer, bg: number[], inne: Uint8Array, W: number, H: number): Uint8Array | null {
   const N = W * H;
   const r = Math.max(2, Math.round(Math.max(W, H) / 500));
-  const jamn = [0, 1, 2].map((c) => ruta(Float32Array.from({ length: N }, (_, p) => 255 * (1 - px[p * 3 + c] / Math.max(1, bg[c]))), W, H, r).map((v) => v / (2 * r + 1) ** 2));
+  const jamn = [0, 1, 2].map((c) => ruta(rakna(N, (p) => 255 * (1 - px[p * 3 + c] / Math.max(1, bg[c]))), W, H, r).map((v) => v / (2 * r + 1) ** 2));
   const mork = new Float32Array(N);
   const gra = new Uint8Array(N);
   const lagst = new Int32Array(W);
@@ -412,7 +424,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   const fylld = franKanten(oppet, W, H);
   // Tillbaka till kanten: bottnen växer de bildpunkter den stannade före, steg för steg, så att den inte hoppar över en
   // tunn kant och in i ett utfrätt parti på ett vitt plagg.
-  const inne = Uint8Array.from(fylld, (v) => (v ? 0 : 1));
+  const inne = markera(N, (p) => fylld[p] === 0);
   let rand: number[] = [];
   for (let p = 0; p < N; p++) if (fylld[p] && ((p % W && !fylld[p - 1]) || (p % W < W - 1 && !fylld[p + 1]) || (p >= W && !fylld[p - W]) || (p < N - W && !fylld[p + W]))) rand.push(p);
   for (let steg = 0; steg <= springa; steg++) {
@@ -440,7 +452,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   await andas();
   // Ett vitt plaggs kant kan vara utfrätt av ljuset: en springa på några bildpunkter i kanten är plagget, inte bottnen.
   if (springa === 2) {
-    const vaxt = Float32Array.from(ruta(Float32Array.from(inne), W, H, 3), (v) => (v > 0 ? 1 : 0));
+    const vaxt = ruta(Float32Array.from(inne), W, H, 3).map((v) => (v > 0 ? 1 : 0));
     const krympt = ruta(vaxt, W, H, 3);
     for (let p = 0; p < N; p++) if (krympt[p] >= 49) inne[p] = 1;
     // Och kanten är trappig av bildens komprimering: varje punkt följer flertalet omkring sig.
@@ -452,7 +464,13 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   await andas();
   oppnaHal(inne, avstand, stark, grans, W, H, springa === 2);
   await andas();
-  const skugga = o.skugga ? ((springa === 1 ? skugganIntill(px, bg, avstand, inne, W, H) : null) ?? skuggan(px, bg, avstand, inne, W, H) ?? skugganUnder(px, bg, inne, W, H)) : null;
+  // En mörk produkts skugga känns igen på ett sätt, en ljus produkts på två andra: det första som hittar en gäller.
+  let skugga: Uint8Array | null = null;
+  if (o.skugga && springa === 1) skugga = skugganIntill(px, bg, avstand, inne, W, H);
+  await andas();
+  if (o.skugga && !skugga) skugga = skuggan(px, bg, avstand, inne, W, H);
+  await andas();
+  if (o.skugga && !skugga) skugga = skugganUnder(px, bg, inne, W, H);
   if (skugga) {
     for (let p = 0; p < N; p++) if (skugga[p]) inne[p] = 0;
     // Randen närmast produkten är för brant för att räknas som mjuk, men är fortfarande skugga: mycket ljusare än
@@ -497,7 +515,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   const hel = (2 * R + 1) ** 2;
   for (let p = 0; p < N; p++) inre[p] = inneSumma[p] >= hel ? 1 : 0;
   const v = ruta(inre, W, H, 2 * R + 1);
-  const egen = [0, 1, 2].map((c) => ruta(Float32Array.from(inre, (i, p) => (i ? px[p * 3 + c] : 0)), W, H, 2 * R + 1));
+  const egen = [0, 1, 2].map((c) => ruta(rakna(N, (p) => (inre[p] ? px[p * 3 + c] : 0)), W, H, 2 * R + 1));
 
   await andas();
   const m = 2;

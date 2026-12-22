@@ -46,7 +46,7 @@ Ett foto som inte duger får ett nej med skälet. Det förstoras inte till en su
 - Motivet följer tyget där det syns i fotot. Ett djupt veck som gömmer en del av ytan måste maskas för hand.
 - I en grupp följer fotots egen skugga på bottnen med som skugga, för mörka och färgade produkter hela vägen in. En vit
   produkt på vit botten går inte att skilja helt från sin skugga: på färgad bakgrund kan små ljusa flisor bli kvar under
-  den, och hålet i ett vitt handtag förblir vitt.
+  den, och hålet i ett vitt handtag eller inne i ett smalt band kan förbli vitt.
 - En närbild av ett vanligt produktfoto räcker till webbshop, kvadrat och nyhetsbrev. Format den inte fyller skarpt erbjuds inte.
 - Små bokstäver på grovt stickat blir svårlästa, precis som på riktigt.
 - Rygg och sidor finns bara för de plagg och färger där New Waves foto redan ligger på volymen. Inget hämtas utifrån.
