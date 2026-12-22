@@ -241,10 +241,10 @@ export async function nwgButikFor(designId: string, standard: string): Promise<{
   return r ? { id: r.butik_id, namn: r.butik_namn, kanalId: r.id } : { id: standard, namn: null, kanalId: null };
 }
 
-/** Alla butiker hos New Wave som är i bruk, för avstämningen mot deras katalog. */
-export async function nwgButiker(standard: string): Promise<string[]> {
-  const rader = await query<{ butik_id: string }>("SELECT DISTINCT butik_id FROM kanaler WHERE typ = 'newwave' AND butik_id IS NOT NULL");
-  return [...new Set([standard, ...rader.map((r) => r.butik_id)])];
+/** Alla butiker hos New Wave som är i bruk, för avstämningen mot deras katalog, och bolaget vars kanal butiken är. */
+export async function nwgButiker(standard: string): Promise<{ id: string; companyId: string | null }[]> {
+  const rader = await query<{ butik_id: string; company_id: string }>("SELECT DISTINCT ON (butik_id) butik_id, company_id FROM kanaler WHERE typ = 'newwave' AND butik_id IS NOT NULL ORDER BY butik_id, created_at");
+  return [{ id: standard, companyId: null }, ...rader.filter((r) => r.butik_id !== standard).map((r) => ({ id: r.butik_id, companyId: r.company_id }))];
 }
 
 // ── Klubbens shop ───────────────────────────────────────────────────────────

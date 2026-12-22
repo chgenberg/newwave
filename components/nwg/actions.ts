@@ -15,10 +15,10 @@ import { query } from "@/lib/poc/db";
 
 export type MerchState = { error?: string; done?: string };
 
-/** Anropen i anropsloggen får namnet på den som tryckte på knappen. */
+/** Anropen i anropsloggen får namnet på den som tryckte på knappen, och hör till hens bolag. */
 const somJag = async <T,>(anledning: string, arbete: () => Promise<T>) => {
   const inne = await inloggad().catch(() => null);
-  return iSammanhang({ vem: inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)", anledning }, arbete);
+  return iSammanhang({ companyId: await aktivtBolag(), vem: inne ? inne.user.name || inne.user.email : "Craft (gemensam inloggning)", anledning }, arbete);
 };
 
 const UTLOGGAD = "Du är utloggad. Ladda om sidan och logga in som Craft igen.";
@@ -69,7 +69,7 @@ export async function tillvalAction(extrafalt: boolean): Promise<MerchState> {
 export async function stamAvAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
-    const a = await somJag("Stäm av", () => stamAvKatalogen());
+    const a = await somJag("Stäm av", async () => stamAvKatalogen(await aktivtBolag()));
     const n = (antal: number, en: string, flera: string) => `${antal.toLocaleString("sv-SE")} ${antal === 1 ? en : flera}`;
     const visa = (rader: { referens: string; produktnummer: string }[]) => rader.slice(0, 3).map((r) => `${r.referens}/${r.produktnummer}`).join(", ") + (rader.length > 3 ? " …" : "");
     const avvikelser = [
@@ -77,6 +77,7 @@ export async function stamAvAction(): Promise<MerchState> {
       a.saknas.length ? `${n(a.saknas.length, "påslagen produkt saknas", "påslagna produkter saknas")} i katalogen (${visa(a.saknas)})` : "",
       a.okanda.length ? `${n(a.okanda.length, "produkt", "produkter")} under våra klubbar finns inte i vår tabell (${a.okanda.slice(0, 3).map((o) => o.styleId).join(", ")}${a.okanda.length > 3 ? " …" : ""})` : "",
       a.utanId.length ? `${n(a.utanId.length, "uppladdad produkt saknar", "uppladdade produkter saknar")} id hos New Wave och går inte att stämma av` : "",
+      a.olasta.length ? `butiken ${a.olasta.join(", ")} gick inte att läsa` : "",
     ].filter(Boolean);
     const text = `${a.stammer.toLocaleString("sv-SE")} av ${n(a.uppladdade, "uppladdad produkt", "uppladdade produkter")} ligger som de ska hos New Wave.`;
     return avvikelser.length ? { error: `${text} ${avvikelser.join(". ")}.` } : { done: text };

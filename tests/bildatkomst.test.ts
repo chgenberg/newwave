@@ -23,7 +23,7 @@ after(stang);
 
 async function produkt(id: string, designId: string, status: string, club = "aik") {
   await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ($1, $2, $3, $1, 'plagg', 'T-shirt', 0, '{}', $4)", [id, designId, club, status]);
-  return { id, designId, status };
+  return { id, designId, clubId: club, status };
 }
 
 test("bolaget ser allt sitt, andra bolag inget, och säljare och klubbar bara det publicerade", async () => {
@@ -32,7 +32,8 @@ test("bolaget ser allt sitt, andra bolag inget, och säljare och klubbar bara de
   const far = async (h: Record<string, string>, adress = U) => [await farSeProdukt(new Request(adress, { headers: h }), ute), await farSeProdukt(new Request(adress, { headers: h }), utkast)];
   assert.deepEqual(await far({}), [false, false], "utan inloggning");
   assert.deepEqual(await far({ cookie: await inloggadSom("designer") }), [true, true]);
-  assert.deepEqual(await far({ cookie: await inloggadSom("saljare") }), [true, false]);
+  assert.deepEqual(await far({ cookie: await inloggadSom("saljare", "craft", ["aik", "hammarby"]) }), [true, false]);
+  for (const roll of ["saljare", "partner", "klubb"] as const) assert.deepEqual(await far({ cookie: await inloggadSom(roll, "craft", ["hammarby"]) }), [false, false], `${roll} med en annan klubb`);
   assert.deepEqual(await far({ cookie: await inloggadSom("admin", "merch-mechanics") }), [false, false], "ett annat bolag");
   // Butikens nyckel och en kanals nyckel: bara det publicerade, och kanalen bara sina kampanjer.
   assert.deepEqual(await far({ "x-api-key": "butikens-nyckel-i-testet" }), [true, false]);
@@ -56,9 +57,45 @@ test("kampanjens konstverk: andra än bolaget ser det bara på en klubb med en p
   const far = async (h: Record<string, string>) => [await farSeDesign(new Request(U, { headers: h }), d.id, "aik"), await farSeDesign(new Request(U, { headers: h }), d.id, "hammarby")];
   assert.deepEqual(await far({}), [false, false]);
   assert.deepEqual(await far({ cookie: await inloggadSom("granskare") }), [true, true]);
-  assert.deepEqual(await far({ cookie: await inloggadSom("klubb") }), [true, false]);
+  assert.deepEqual(await far({ cookie: await inloggadSom("klubb", "craft", ["aik", "hammarby"]) }), [true, false]);
+  // En partner som byter klubb i adressen får inte se en annan klubbs produkt, fast den är publicerad.
+  assert.deepEqual(await far({ cookie: await inloggadSom("partner", "craft", ["hammarby"]) }), [false, false]);
   assert.deepEqual(await far({ cookie: await inloggadSom("admin", "merch-mechanics") }), [false, false]);
   assert.deepEqual(await far({ "x-api-key": "butikens-nyckel-i-testet" }), [true, false]);
+});
+
+test("en klubbs personliga länk visar bara den klubbens produkter", async () => {
+  const { clubLink, LINK_COOKIE } = await import("@/lib/newwave/clubLink");
+  const d = await insertDesign({ name: "A", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  const [aik, hammarby] = [await produkt("ute", d.id, "publicerad", "aik"), await produkt("ute-2", d.id, "publicerad", "hammarby")];
+  const k = new URL(await clubLink("aik", "shop")).searchParams.get("k");
+  const req = new Request(U, { headers: { cookie: `${LINK_COOKIE.shop}=aik.${k}` } });
+  assert.deepEqual([await farSeProdukt(req, aik), await farSeProdukt(req, hammarby)], [true, false]);
+});
+
+test("fotografiet av en klubbprodukt visas bara för den som får se produkten, andra filer som förut", async () => {
+  const { GET } = await import("@/app/api/v1/files/[id]/route");
+  const { deleteFile, saveFile } = await import("@/lib/store");
+  const { listDrafts } = await import("@/lib/poc/content");
+  await listDrafts({ bolag: "craft" }); // skapar tabellerna
+  const d = await insertDesign({ name: "A", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  await produkt("ute", d.id, "publicerad", "aik");
+  const [foto, annan] = [await saveFile(Buffer.from("foto"), "jpg"), await saveFile(Buffer.from("annan"), "jpg")];
+  try {
+    await query("DELETE FROM poc_scene_photos");
+    await query("INSERT INTO poc_scene_photos (club_product_id, club_id, design_id, url, season, place, model) VALUES ('ute', 'aik', $1, $2, 'vinter', 'arena', 'x')", [d.id, foto.url]);
+    const hamta = async (id: string, h: Record<string, string>) => {
+      const r = await GET(new Request(`http://localhost/api/v1/files/${id}`, { headers: h }), { params: Promise.resolve({ id }) });
+      return [r.status, r.headers.get("cache-control")?.split(",")[0] ?? null];
+    };
+    assert.deepEqual(await hamta(foto.id, { cookie: await inloggadSom("designer") }), [200, "private"]);
+    assert.deepEqual(await hamta(foto.id, { cookie: await inloggadSom("klubb", "craft", ["aik"]) }), [200, "private"]);
+    assert.deepEqual(await hamta(foto.id, { cookie: await inloggadSom("partner", "craft", ["hammarby"]) }), [404, null]);
+    assert.deepEqual(await hamta(foto.id, { cookie: await inloggadSom("admin", "merch-mechanics") }), [404, null]);
+    assert.deepEqual(await hamta(annan.id, { cookie: await inloggadSom("admin", "merch-mechanics") }), [200, "public"]);
+  } finally {
+    await Promise.all([deleteFile(foto.id), deleteFile(annan.id), query("DELETE FROM poc_scene_photos")]);
+  }
 });
 
 test("förhandsbilden med namn: öppen väg, men bara med inloggning eller butikens nyckel", async () => {

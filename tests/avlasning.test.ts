@@ -4,9 +4,10 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { oppnaLarm } from "@/lib/koppling/larm";
+import { skapaKanal } from "@/lib/koppling/kanaler";
 import { korAvlasning } from "@/lib/nwg/avlasning";
-import { glomPaus } from "@/lib/nwg/paus";
-import { begar, korBegarda, stil } from "@/lib/nwg/stil";
+import { glomPaus, sattPaus } from "@/lib/nwg/paus";
+import { begar, korBegarda, stamAvKatalogen, stil } from "@/lib/nwg/stil";
 import { shopOversikt } from "@/lib/oversikt/shoppar";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -20,6 +21,10 @@ import { stang, testdatabas, tomKonton } from "./hjalp";
 
 let server: Server;
 let katalog: string[] = [];
+/** Butikernas egna kataloger, när de skiljer sig: null går inte att läsa. */
+let butiker: Record<string, string[] | null> = {};
+/** Körs medan katalogen läses. */
+let medan: (() => Promise<void>) | null = null;
 let svar: { status: number; huvud?: Record<string, string> }[] = [];
 let sedda: string[] = [];
 
@@ -27,13 +32,17 @@ before(async () => {
   await testdatabas();
   server = createServer((req, res) => {
     req.resume();
-    req.on("end", () => {
+    req.on("end", async () => {
       const ut = (status: number, kropp: unknown, huvud = {}) => res.writeHead(status, { "content-type": "application/json", ...huvud }).end(JSON.stringify(kropp));
       if (req.url === "/token") return ut(200, { access_token: "token", expires_in: 3600 });
       sedda.push(`${req.method} ${req.url!.split("?")[0]}`);
       const s = svar.shift();
       if (s) return ut(s.status, { detail: "Tillfälligt fel" }, s.huvud);
-      if (req.url!.startsWith("/catalog/products")) return ut(200, { totalPages: 1, items: katalog.map((styleId) => ({ styleId, hierarchy: { club: { id: "klubb1" } } })) });
+      const butik = new URL(req.url!, "http://x").searchParams.get("shop") ?? "";
+      const lista = butik in butiker ? butiker[butik] : katalog;
+      await medan?.();
+      if (!lista) return ut(404, { detail: "Butiken finns inte" });
+      if (req.url!.startsWith("/catalog/products")) return ut(200, { totalPages: 1, items: lista.map((styleId) => ({ styleId, hierarchy: { club: { id: "klubb1" } } })) });
       ut(200, { ok: true });
     });
   });
@@ -43,10 +52,10 @@ before(async () => {
   await stil("finns-inte");
 });
 beforeEach(async () => {
-  [katalog, svar, sedda] = [[], [], []];
+  [katalog, svar, sedda, butiker, medan] = [[], [], [], {}, null];
   glomPaus();
   delete process.env.NWG_AVLASNING;
-  await query("TRUNCATE designs, club_products, nwg_styles, nwg_anrop, koppling_lage, larm CASCADE");
+  await query("TRUNCATE designs, club_products, nwg_styles, nwg_lag, nwg_anrop, koppling_lage, larm, kanaler CASCADE");
   await tomKonton();
 });
 after(async () => {
@@ -100,6 +109,62 @@ test("en produkt som är avstängd hos New Wave fast den är på hos oss kräver
   katalog = ["stil-1", "stil-2"];
   assert.equal(await korAvlasning(nu + 25 * 3600_000), true);
   assert.notEqual((await shopOversikt({ bolag: "craft" })).rader.find((r) => r.clubProductId === "p2")!.lage, "åtgärd");
+});
+
+test("en butik som inte går att läsa stoppar inte de andra, och en ändring under läsningen flaggas inte", async () => {
+  const craft = await insertDesign({ name: "Kapseln", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  const merch = await insertDesign({ name: "Merchs", source: { type: "ordmall", template: "kapsel" }, companyId: "merch-mechanics" });
+  await uppladdad(1, craft.id);
+  await uppladdad(2, merch.id);
+  await uppladdad(3, craft.id);
+  await skapaKanal("merch-mechanics", "newwave", { namn: "Merchs butik", butikId: "merchbutiken", alla: true }, "Elin");
+  await query("UPDATE nwg_styles SET data = jsonb_build_object('shop', jsonb_build_object('shopId', $1::text)) WHERE club_product_id = 'p2'", ["merchbutiken"]);
+  butiker = { merchbutiken: null };
+  // Medan katalogen läses stänger någon av p3 hos New Wave.
+  medan = async () => {
+    await query("UPDATE nwg_styles SET aktiv = false, aktiv_at = clock_timestamp() WHERE club_product_id = 'p3'");
+  };
+  katalog = ["stil-1", "stil-3"];
+  assert.equal(await korAvlasning(), true);
+  const lage = async (id: string) => (await stil(id))?.hosNw;
+  assert.deepEqual([(await lage("p1"))?.skiljer, await lage("p2"), (await lage("p3"))?.skiljer], [false, undefined, false]);
+  medan = null;
+
+  // "Stäm av": bara det egna bolagets produkter och butiker, och den andra butiken nämns aldrig.
+  sedda = [];
+  await query("UPDATE nwg_styles SET aktiv = true WHERE club_product_id = 'p3'");
+  katalog = ["stil-1", "stil-2"];
+  await query("INSERT INTO nwg_lag (club_id, team_id, team_name, league_id, league_name) VALUES ('aik', 'klubb1', 'AIK', 'liga1', 'Ligan') ON CONFLICT DO NOTHING");
+  const mitt = await stamAvKatalogen("craft");
+  assert.deepEqual([mitt.uppladdade, mitt.stammer, mitt.saknas.map((r) => r.clubProductId), mitt.olasta, mitt.okanda], [2, 1, ["p3"], [], []]);
+  assert.equal(sedda.length, 1);
+  const deras = await stamAvKatalogen("merch-mechanics");
+  assert.deepEqual([deras.uppladdade, deras.stammer, deras.olasta], [1, 1, ["merchbutiken"]], "stil-2 syntes i den gemensamma butiken");
+  katalog = [];
+  assert.deepEqual([(await stamAvKatalogen("merch-mechanics")).uppladdade, (await lage("p2"))?.aktiv], [0, true], "det senast lästa läget står kvar");
+});
+
+test("en begäran som väntat på New Waves väntetid släpps inte som gammal", async () => {
+  const d = await insertDesign({ name: "Kapseln", source: { type: "ordmall", template: "kapsel" }, companyId: "craft" });
+  await uppladdad(1, d.id);
+  await begar({ bolag: "craft", ids: ["p1"] }, "av");
+  await query("UPDATE nwg_styles SET begard_at = now() - interval '25 hours'");
+  await sattPaus("api", 3600_000);
+  await korBegarda();
+  assert.equal((await query("SELECT 1 FROM nwg_styles WHERE begard = 'av'")).length, 1, "ligger kvar medan vi väntar");
+  assert.equal(sedda.length, 0);
+  // Väntetiden är just ute: begäran görs.
+  await query("UPDATE koppling_lage SET varde = jsonb_build_object('till', (extract(epoch FROM now()) * 1000)::bigint - 60000) WHERE nyckel = 'nwg-paus:api'");
+  glomPaus();
+  await korBegarda();
+  assert.deepEqual(sedda, ["PUT /styles/klubb-1/3410011/active"]);
+  // Utan någon väntetid släpps en gammal begäran, som förut.
+  await query("TRUNCATE koppling_lage");
+  await begar({ bolag: "craft", ids: ["p1"] }, "pa");
+  await query("UPDATE nwg_styles SET begard_at = now() - interval '25 hours'");
+  sedda = [];
+  await korBegarda();
+  assert.equal(sedda.length, 0);
 });
 
 test("en sändning får fyra försök sammanlagt och blir sedan ett larm", async () => {

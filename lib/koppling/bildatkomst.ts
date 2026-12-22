@@ -1,6 +1,7 @@
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
 import { inloggningFran } from "@/lib/konto/session";
 import { kontoNyckel } from "@/lib/konto/kaka";
+import { anvandarensKlubbar } from "@/lib/konto/repo";
 import { arKlubbsparr } from "@/lib/konto/roller";
 import { lasSignerad, signera } from "@/lib/konto/token";
 import { nwgMiljo } from "@/lib/miljo";
@@ -14,16 +15,16 @@ import { kanalensProdukter, kanalMedNyckel, nyckelUr } from "./kanaler";
  * Adresserna bär bara ett id, så varje bild kontrollerar själv vem som frågar.
  *
  * - Bolagets egen personal ser allt i bolaget, också det som inte är publicerat. Säljare, partner och klubbar ser det
- *   som är publicerat.
+ *   som är publicerat för deras egna klubbar.
  * - Tryckeriet och stickeriet ser produkterna de kan få att tillverka.
  * - En försäljningskanal med sin nyckel ser kanalens publicerade produkter, och butikens nyckel de publicerade.
  * - En signerad adress gäller den produkt den är utställd för, tills den går ut. Så hämtar serverns egen webbläsare
  *   3D-bilden, och så hämtar en webbshop bilderna i produktflödet.
  * - Den som bara har sajtens lösenord (demobutikerna) ser det som är publicerat. I New Waves miljö finns inga
- *   demobutiker, och då räcker det inte.
+ *   demobutiker, och då räcker det inte. En klubbs personliga länk visar bara den klubbens produkter.
  */
 
-export type Bildprodukt = { id: string; designId: string; status: string };
+export type Bildprodukt = { id: string; designId: string; clubId: string; status: string };
 
 const nyckel = () => `${kontoNyckel()}:bild`;
 
@@ -51,15 +52,21 @@ function kaka(req: Request, namn: string) {
   }
 }
 
-/** Vad den som frågar får se i kampanjens bolag: allt, det publicerade, eller inget. */
-async function omfattning(req: Request, companyId: string): Promise<"allt" | "publicerat" | null> {
+/** Vad den som frågar får se av klubbens produkter i kampanjens bolag: allt, det publicerade, eller inget. */
+async function omfattning(req: Request, companyId: string, clubId: string): Promise<"allt" | "publicerat" | null> {
   const inne = await inloggningFran(req);
-  if (inne) return inne.company?.id !== companyId ? null : arKlubbsparr(inne.role) ? "publicerat" : "allt";
+  if (inne) {
+    if (inne.company?.id !== companyId) return null;
+    if (!arKlubbsparr(inne.role)) return "allt";
+    if ((await anvandarensKlubbar(inne.user.id, companyId)).includes(clubId)) return "publicerat";
+    // En annan klubb: bara det som sajtens lösenord visar för vem som helst (demobutikerna).
+    return !nwgMiljo() && (await hasAccess(kaka(req, ACCESS_COOKIE))) ? "publicerat" : null;
+  }
   if (await roleFromRequest(req, "craft")) return companyId === "craft" ? "allt" : null;
   if ((await roleFromRequest(req, "tryckeri")) || (await roleFromRequest(req, "stickeri"))) return "allt";
   if (nwgMiljo()) return null;
   // Sajtens lösenord, eller klubbens och supporterns personliga länk (lib/newwave/clubLink.ts).
-  return (await hasAccess(kaka(req, ACCESS_COOKIE))) || (await clubAccess(new URL(req.url), req.method, (namn) => kaka(req, namn))) ? "publicerat" : null;
+  return (await hasAccess(kaka(req, ACCESS_COOKIE))) || (await clubAccess(new URL(req.url), req.method, (namn) => kaka(req, namn)))?.id === clubId ? "publicerat" : null;
 }
 
 /** Får anropet se produktens bilder? */
@@ -75,7 +82,7 @@ export async function farSeProdukt(req: Request, p: Bildprodukt): Promise<boolea
   }
   const bolag = await designensBolag(p.designId);
   if (!bolag) return false;
-  const far = await omfattning(req, bolag);
+  const far = await omfattning(req, bolag, p.clubId);
   return far === "allt" || (far === "publicerat" && p.status === "publicerad");
 }
 
@@ -96,9 +103,23 @@ export async function farSeDesign(req: Request, designId: string, clubId: string
     if (k) return (await kanalensProdukter(k, rader.map((r) => r.id))).size > 0;
     if (keyOk(given, shopKey())) return bolag === "craft" && rader.some((r) => r.status === "publicerad");
   }
-  const far = await omfattning(req, bolag);
+  const far = await omfattning(req, bolag, clubId);
   if (far !== "publicerat") return far === "allt";
   return (await query("SELECT 1 FROM club_products WHERE design_id = $1 AND club_id = $2 AND status = 'publicerad' LIMIT 1", [designId, clubId])).length > 0;
+}
+
+/**
+ * Klubbprodukterna som en sparad fil är en bild av: miljöbilden, plaggfotot och 3D-bilden. Samma fotografi kan höra
+ * till flera. Tomt för alla andra filer (halsduksagentens, loggor, demons), som inte hör till en klubbprodukt.
+ */
+export async function filensProdukter(filId: string): Promise<Bildprodukt[]> {
+  const tabeller = await query<{ namn: string }>("SELECT t AS namn FROM unnest(ARRAY['poc_scene_photos', 'poc_garment_photos', 'nwg_trebilder']) t WHERE to_regclass(t) IS NOT NULL");
+  if (!tabeller.length) return [];
+  return query<Bildprodukt>(
+    `SELECT c.id, c.design_id AS "designId", c.club_id AS "clubId", c.status FROM club_products c
+     WHERE c.id IN (${tabeller.map((t) => `SELECT club_product_id FROM ${t.namn} WHERE url = $1`).join(" UNION ")})`,
+    [`/api/v1/files/${filId}`],
+  );
 }
 
 /**

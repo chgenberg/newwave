@@ -25,9 +25,12 @@ export async function larma(nyckel: string, text: string, o: { companyId?: strin
   await alert(nyckel, text);
 }
 
-/** Felet har gått över: larmet stängs, om det fanns något. */
+/**
+ * Felet har gått över: larmet stängs, om det fanns något. `over_at` sätts också på det som någon redan kvitterat, för
+ * en kvittering säger bara att någon sett felet, inte att det är borta.
+ */
 export async function larmKlart(nyckel: string): Promise<void> {
-  await query("UPDATE larm SET klar_at = now(), klar_av = 'plattformen' WHERE nyckel = $1 AND klar_at IS NULL", [nyckel.slice(0, 200)]).catch((e) => console.error("koppling/larm", nyckel, e instanceof Error ? e.message : e));
+  await query("UPDATE larm SET over_at = now(), klar_av = CASE WHEN klar_at IS NULL THEN 'plattformen' ELSE klar_av END, klar_at = COALESCE(klar_at, now()) WHERE nyckel = $1 AND over_at IS NULL", [nyckel.slice(0, 200)]).catch((e) => console.error("koppling/larm", nyckel, e instanceof Error ? e.message : e));
 }
 
 /** Bolagets öppna larm och plattformens egna, det senaste först. */
@@ -39,7 +42,7 @@ export async function oppnaLarm(bolag: string, limit = 20): Promise<{ larm: Larm
   return { larm: rader.map((r) => ({ id: String(r.id), text: r.text, lank: r.lank, antal: r.antal, at: new Date(r.senast_at).toISOString() })), antal: Number(rader[0]?.totalt ?? 0) };
 }
 
-/** Någon har tagit hand om larmet. Ger false när det inte finns i bolaget. */
+/** Någon har sett larmet och tar hand om det. Ger false när det inte finns i bolaget. */
 export async function kvitteraLarm(id: string, bolag: string, vem: string): Promise<boolean> {
   if (!/^\d{1,18}$/.test(id)) return false;
   return (await query("UPDATE larm SET klar_at = now(), klar_av = $3 WHERE id = $1 AND klar_at IS NULL AND (company_id IS NULL OR company_id = $2) RETURNING id", [id, bolag, vem])).length > 0;

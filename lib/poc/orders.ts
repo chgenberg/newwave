@@ -141,11 +141,10 @@ async function orderWithRef(ref: string, n: ParsedOrder, kanal: string): Promise
   if (!r) return null;
   const order = (await getOrderView(r.id, null))!;
   const finns = { order, token: r.token, existing: true as const };
-  if (r.request_hash === fingerprint(n)) return finns;
+  // Namnen jämförs mot orderraderna först: en order från innan namnen räknades har samma avtryck som en utan namn.
   const andrade = order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig) === namnetPa(order.lines[i].personlig) ? [] : [i])) : [];
-  // En order från innan namnen räknades: avtrycket är det gamla, men namnen på orderraderna är desamma.
   const sammaUtanNamn = r.request_hash === fingerprint(n, true);
-  if (sammaUtanNamn && !andrade.length) return finns;
+  if ((sammaUtanNamn || r.request_hash === fingerprint(n)) && !andrade.length) return finns;
   if (andrade.length && (sammaUtanNamn || sammaOvrigt(n, order))) {
     const rader = andrade.map((i) => ({ path: `lines.${i}.personlig`, message: `Ordern har ${namnetPa(order.lines[i].personlig) ?? "inget namn"}, nu skickades ${namnetPa(n.lines[i].personlig) ?? "inget namn"}` }));
     throw new PocError(`Order ${order.number} (${ref}) finns redan med ett annat namn på halsduken. Inget är ändrat. Avbryt den ordern och lägg en ny med ett nytt ordernummer.`, 409, rader);
@@ -499,16 +498,16 @@ async function larmaOmFilerna(job: JobView, fel: NonNullable<BuiltFile["fel"]>):
   const nyckel = fillarm(job.id);
   if (!fel.length) return larmKlart(nyckel);
   const [o] = await query<{ company_id: string }>("SELECT company_id FROM orders WHERE id = $1", [job.orderId]);
-  const [nytt] = await query("SELECT 1 FROM larm WHERE nyckel = $1 AND klar_at IS NULL", [nyckel]).then((r) => [!r.length]);
+  const [nytt] = await query("SELECT 1 FROM larm WHERE nyckel = $1 AND over_at IS NULL", [nyckel]).then((r) => [!r.length]);
   const text = `${fel.length === 1 ? "En produktionsfil" : `${fel.length} produktionsfiler`} i order ${job.orderNumber} gick inte att bygga: ${fel.map((f) => `${f.title} – ${f.text}`).join("; ")}`;
   await larma(nyckel, text, { companyId: o?.company_id, lank: `/newwave/craft/ordrar/${job.orderNumber}` });
   if (nytt) await addEvent({ orderId: job.orderId, jobId: job.id, actor: "affärssystem", text: text.slice(0, 500) });
 }
 
-/** Orderns jobb vars filer inte gick att bygga, med larmets text. */
+/** Orderns jobb vars filer inte gick att bygga, med larmets text. De är trasiga tills de byggts, också när larmet är kvitterat. */
 export async function trasigaFiler(jobIds: string[]): Promise<{ jobId: string; text: string }[]> {
   if (!jobIds.length) return [];
-  const rader = await query<{ nyckel: string; text: string }>("SELECT nyckel, text FROM larm WHERE klar_at IS NULL AND nyckel = ANY($1) ORDER BY id", [jobIds.map(fillarm)]);
+  const rader = await query<{ nyckel: string; text: string }>("SELECT DISTINCT ON (nyckel) nyckel, text FROM larm WHERE over_at IS NULL AND nyckel = ANY($1) ORDER BY nyckel, id DESC", [jobIds.map(fillarm)]);
   return rader.map((r) => ({ jobId: r.nyckel.slice(fillarm("").length), text: r.text }));
 }
 

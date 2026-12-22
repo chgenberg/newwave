@@ -5,6 +5,7 @@ import { type Tone, when } from "@/components/poc/craft/integration/parts";
 import { nwgBaser, nwgEjKlara } from "@/lib/nwg/bas";
 import { nwgLage } from "@/lib/nwg/config";
 import { granskarenPa } from "@/lib/nwg/granska";
+import { pausTill } from "@/lib/nwg/paus";
 import { sortiment } from "@/lib/nwg/sortiment";
 import { type NwgStil, stilar, stilLage, type StilLage } from "@/lib/nwg/stil";
 import { listClubProducts } from "@/lib/poc/store";
@@ -55,7 +56,7 @@ export async function MerchPanel({ design }: { design?: string }) {
   const bolag = await aktivtBolag();
   const lage = nwgLage();
   const tillatet = { kontrollerar: lage.kontrollerar, skickar: lage.skickar };
-  const [inne, val] = await Promise.all([inloggad(), tillval().catch(() => ({ extrafalt: false }))]);
+  const [inne, val, vantar] = await Promise.all([inloggad(), tillval().catch(() => ({ extrafalt: false })), pausTill("api")]);
   const admin = !inne || kan(inne.role, "anvandare");
   const s = sortiment();
   const baser = nwgBaser();
@@ -81,6 +82,7 @@ export async function MerchPanel({ design }: { design?: string }) {
           <Marke tone={lage.redo ? "grön" : "röd"}>{lage.redo ? "Klar" : "Inställningar saknas"}</Marke>
           <Marke tone={lage.skickar ? "blå" : "grå"}>{lage.skickar ? "Uppladdning på" : lage.kontrollerar ? "Bara kontroll hos New Wave" : "Bara hämtning"}</Marke>
           <Marke tone={granskarenPa() ? "grön" : "grå"}>{granskarenPa() ? "Bildgranskning på" : "Bildgranskning av"}</Marke>
+          {vantar ? <Marke tone="gul">New Wave har bett oss vänta till {vantar}</Marke> : null}
         </div>
         {lage.problem.length ? (
           <ul className="grid gap-1.5 px-6 pb-4">

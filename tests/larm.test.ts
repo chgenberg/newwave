@@ -2,7 +2,7 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
-import { larma, larmKlart, oppnaLarm } from "@/lib/koppling/larm";
+import { kvitteraLarm, larma, larmKlart, oppnaLarm } from "@/lib/koppling/larm";
 import { clubProductDrafts, pocClub } from "@/lib/poc/build";
 import { SCARF_SKU, sellable } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -72,8 +72,13 @@ test("en produktionsfil som inte går att bygga ger ett larm, och filerna går a
   assert.equal((await igen(await inloggadSom("admin", "merch-mechanics"))).status, 404);
   const kaka = await inloggadSom("admin");
   assert.equal(((await (await igen(kaka)).json()) as { trasiga: unknown[] }).trasiga.length, 1);
+  // Kvitterat men inte lagat: larmet är borta ur listan, men filerna räknas fortfarande som trasiga och går att bygga om.
+  assert.equal(await kvitteraLarm((await oppnaLarm("craft")).larm[0].id, "craft", "Elin"), true);
+  assert.equal((await oppnaLarm("craft")).antal, 0);
+  assert.equal((await trasigaFiler([jobb])).length, 1);
   await query("UPDATE club_products SET spec = $2 WHERE id = $1", [p.id, JSON.stringify(spec)]);
   assert.deepEqual(await byggFilernaIgen(order.id, "craft"), []);
   assert.equal((await oppnaLarm("craft")).antal, 0, "larmet stängs när filerna gick att bygga");
+  assert.equal((await trasigaFiler([jobb])).length, 0);
   assert.ok((await getOrderView(order.id, "craft"))!.jobs[0].files.length > 0);
 });

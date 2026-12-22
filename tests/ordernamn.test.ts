@@ -68,6 +68,9 @@ test("samma ordernummer med ett annat namn ger ett tydligt fel, aldrig tyst den 
   await query("UPDATE orders SET request_hash = $2 WHERE id = $1", [forsta.order.id, gammalt]);
   assert.equal((await createOrder(order("Ella", "7"))).existing, true);
   await assert.rejects(createOrder(order("Alma", "7")), (e: PocError) => e.status === 409 && /annat namn/.test(e.message));
+  // Och utan namn: avtrycket är exakt detsamma som den gamla orderns, men halsduken har ett namn.
+  const utan: NewOrder = { clubId: KLUBB, externalRef: "INT-1", customer: KUND, lines: [{ clubProductId: p.id, qty: 1 }] };
+  await assert.rejects(createOrder(utan), (e: PocError) => e.status === 409 && /annat namn/.test(e.message) && /Ordern har ELLA 7, nu skickades inget namn/.test(e.issues?.[0].message ?? ""));
 });
 
 test("en butiks nyckel läser bara butikens egna ordrar, och personalen bara sitt bolags", async (t) => {

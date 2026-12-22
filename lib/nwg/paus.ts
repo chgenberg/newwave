@@ -10,8 +10,8 @@ import { query } from "@/lib/poc/db";
 
 export type Mal = "api" | "bild";
 
-/** Längre än så här väntar vi aldrig på ett och samma besked, vad som än står i svaret. */
-const MAX_MS = 6 * 60 * 60 * 1000;
+/** Längre än ett dygn väntar vi aldrig på ett och samma besked: då är datumet i svaret troligen fel. */
+const MAX_MS = 24 * 60 * 60 * 1000;
 /** Så länge litar processen på det den nyss läste ur databasen. */
 const LAS_OM_MS = 10_000;
 
@@ -46,6 +46,15 @@ export async function pausKvar(mal: Mal): Promise<number> {
     }
   }
   return Math.max(0, m.till - Date.now());
+}
+
+/** Klockslaget då väntetiden är ute ("14:20", med datum när det inte är i dag), eller null när inget hindrar. */
+export async function pausTill(mal: Mal): Promise<string | null> {
+  const kvar = await pausKvar(mal);
+  if (kvar <= 0) return null;
+  const [nu, till] = [new Date(), new Date(Date.now() + kvar)];
+  const dag = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" });
+  return till.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm", hour: "2-digit", minute: "2-digit", ...(dag(nu) === dag(till) ? {} : { day: "numeric", month: "short" }) });
 }
 
 /** Glömmer processens minne, som efter en omstart. För testerna. */

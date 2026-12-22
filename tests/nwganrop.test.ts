@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { anropsCsv, anropslogg, iSammanhang, rensaAnropslogg, vagUr } from "@/lib/nwg/anropslogg";
 import { NwgFel, nwgGet, nwgPutStyle, nwgSetActive } from "@/lib/nwg/client";
-import { glomPaus, pausKvar, sattPaus } from "@/lib/nwg/paus";
+import { glomPaus, pausKvar, pausTill, sattPaus } from "@/lib/nwg/paus";
 import { query } from "@/lib/poc/db";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
@@ -96,6 +96,12 @@ test("väntetiden från New Wave gäller alla anrop, också över en minut och e
   // En kortare väntetid förkortar inte den längre.
   await sattPaus("api", 1000);
   assert.ok((await pausKvar("api")) > 890_000);
+  assert.match((await pausTill("api")) ?? "", /\d\d:\d\d/);
+  // Åtta timmar är åtta timmar; ett orimligt datum blir högst ett dygn.
+  await sattPaus("api", 8 * 3600_000);
+  assert.ok((await pausKvar("api")) > 7.9 * 3600_000);
+  await sattPaus("api", 400 * 24 * 3600_000);
+  assert.ok((await pausKvar("api")) <= 24 * 3600_000);
 });
 
 test("en kort väntetid väntas ut och anropet görs om", async () => {

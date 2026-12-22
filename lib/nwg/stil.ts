@@ -754,7 +754,12 @@ export function korBegarda(o: { maxMs?: number } = {}): Promise<Korning> {
 
 async function kor(o: { maxMs?: number }): Promise<Korning> {
   const slut = Date.now() + (o.maxMs ?? 25_000);
-  await q("UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND begard_at < now() - make_interval(hours => $1)", [GAMMAL_H]);
+  // En begäran som väntat för att New Wave bett oss vänta släpps inte: den ska hinna göras när väntetiden är ute.
+  await q(
+    `UPDATE nwg_styles SET begard = NULL, nasta_at = NULL, last_till = NULL, forsok = 0 WHERE begard IS NOT NULL AND begard_at < now() - make_interval(hours => $1)
+       AND NOT EXISTS (SELECT 1 FROM koppling_lage WHERE nyckel = 'nwg-paus:api' AND to_timestamp((varde->>'till')::bigint / 1000.0) > now() - interval '1 hour')`,
+    [GAMMAL_H],
+  );
   await foljShoppen();
   let gjorda = 0;
   // Utan kontrollen påslagen görs ingenting: det begärda ligger kvar tills det släpps som gammalt.
@@ -793,32 +798,65 @@ export type Avstamning = {
   utanId: AvstamdRad[];
   /** I katalogen under en av våra klubbar, men okända i vår tabell. */
   okanda: { styleId: string; klubb: string }[];
+  /** Kanalernas butiker vars katalog inte gick att läsa. */
+  olasta: string[];
 };
+
+/** Butikens hela katalog hos New Wave: stilens id → klubbens id. */
+async function lasKatalogen(butik: string): Promise<Map<string, string>> {
+  const ut = new Map<string, string>();
+  for (let sida = 1; sida <= 2000; sida++) {
+    const svar = await nwgGet<{ totalPages?: number; items?: { styleId?: unknown; hierarchy?: { club?: { id?: unknown } } }[] }>(`/catalog/products?shop=${encodeURIComponent(butik)}&page=${sida}&pageSize=100`);
+    for (const it of svar.items ?? []) if (typeof it.styleId === "string" && it.styleId) ut.set(it.styleId, typeof it.hierarchy?.club?.id === "string" ? it.hierarchy.club.id : "");
+    if (!svar.items?.length || sida >= (svar.totalPages ?? 1)) break;
+  }
+  return ut;
+}
 
 /**
  * Stämmer av vår tabell mot New Waves katalog (`GET /catalog/products`, bara läsning – går också med uppladdningen
  * avstängd). Katalogen visar bara påslagna produkter, och det finns inget anrop som listar de avstängda: en avstängd
  * produkt stämmer alltså när den inte finns där. En produkt känns igen på `styleId`.
+ *
+ * Med `bolag` läses och räknas bara bolagets butiker och produkter; utan gäller det alla (den dagliga avläsningen).
+ * Går en kanals butik inte att läsa lämnas dess produkter som de var, och de andra stäms av ändå. Går miljöns egen
+ * butik inte att läsa kastas felet.
  */
-export async function stamAvKatalogen(): Promise<Avstamning> {
+export async function stamAvKatalogen(bolag: string | null = null): Promise<Avstamning> {
+  // Databasens klocka före läsningen: en produkt som slås av eller på medan katalogen läses ska inte flaggas.
+  const [{ fran }] = await q("SELECT now()::text AS fran");
+  const standard = nwgLage().butik;
   const katalog = new Map<string, string>();
-  for (const butik of await nwgButiker(nwgLage().butik)) for (let sida = 1; sida <= 2000; sida++) {
-    const svar = await nwgGet<{ totalPages?: number; items?: { styleId?: unknown; hierarchy?: { club?: { id?: unknown } } }[] }>(`/catalog/products?shop=${encodeURIComponent(butik)}&page=${sida}&pageSize=100`);
-    for (const it of svar.items ?? []) if (typeof it.styleId === "string" && it.styleId) katalog.set(it.styleId, typeof it.hierarchy?.club?.id === "string" ? it.hierarchy.club.id : "");
-    if (!svar.items?.length || sida >= (svar.totalPages ?? 1)) break;
+  const olasta: string[] = [];
+  for (const butik of await nwgButiker(standard)) {
+    if (bolag && butik.companyId && butik.companyId !== bolag) continue;
+    try {
+      const sidor = await iSammanhang(butik.companyId ? { companyId: butik.companyId } : {}, () => lasKatalogen(butik.id));
+      for (const [styleId, klubb] of sidor) katalog.set(styleId, klubb);
+    } catch (e) {
+      if (butik.id === standard || (e instanceof NwgFel && e.vilar)) throw e;
+      console.error("nwg/avstämning", butik.id, e instanceof Error ? e.message : e);
+      olasta.push(butik.id);
+    }
   }
-  const rader = await q("SELECT club_product_id, referens, produktnummer, style_id, aktiv FROM nwg_styles WHERE sent_at IS NOT NULL ORDER BY referens, produktnummer");
+  // Produkterna i en butik som inte gick att läsa vet vi inget nytt om, om de inte syntes i en annan.
+  const kant = "(NOT (COALESCE(s.data->'shop'->>'shopId', '') = ANY($2)) OR s.style_id = ANY($3))";
+  const rader = await q(
+    `SELECT s.club_product_id, s.referens, s.produktnummer, s.style_id, s.aktiv FROM nwg_styles s JOIN designs d ON d.id = s.design_id
+     WHERE s.sent_at IS NOT NULL AND ($1::text IS NULL OR d.company_id = $1) AND ${kant} ORDER BY s.referens, s.produktnummer`,
+    [bolag, olasta, [...katalog.keys()]],
+  );
   const rad = (r: Record<string, unknown>): AvstamdRad => ({ clubProductId: String(r.club_product_id), referens: String(r.referens), produktnummer: String(r.produktnummer), ...(r.style_id ? { styleId: String(r.style_id) } : {}) });
-  const ut: Avstamning = { iKatalogen: katalog.size, uppladdade: rader.length, stammer: 0, saknas: [], synliga: [], utanId: [], okanda: [] };
-  const vara = new Set<string>();
+  const ut: Avstamning = { iKatalogen: katalog.size, uppladdade: rader.length, stammer: 0, saknas: [], synliga: [], utanId: [], okanda: [], olasta };
+  // Alla bolags stilar är kända, också när bara det egna bolaget stäms av.
+  const vara = new Set((await q("SELECT style_id FROM nwg_styles WHERE style_id IS NOT NULL")).map((r) => String(r.style_id)));
   // Det lästa läget sparas per stil, så att skillnaden mot vårt syns i översikten utan ett nytt anrop.
-  await q("UPDATE nwg_styles SET nw_aktiv = CASE WHEN style_id IS NULL THEN NULL ELSE style_id = ANY($1) END, nw_last_at = now() WHERE sent_at IS NOT NULL", [[...katalog.keys()]]);
+  await q("UPDATE nwg_styles SET nw_aktiv = CASE WHEN style_id IS NULL THEN NULL ELSE style_id = ANY($1) END, nw_last_at = $3::timestamptz WHERE club_product_id = ANY($2) AND sent_at IS NOT NULL", [[...katalog.keys()], rader.map((r) => String(r.club_product_id)), fran]);
   for (const r of rader) {
     if (!r.style_id) {
       ut.utanId.push(rad(r));
       continue;
     }
-    vara.add(String(r.style_id));
     const finns = katalog.has(String(r.style_id));
     if (finns === (r.aktiv !== false)) ut.stammer++;
     else (finns ? ut.synliga : ut.saknas).push(rad(r));

@@ -1,4 +1,5 @@
 import { vemFran } from "@/lib/handelser/vem";
+import { bolagFran } from "@/lib/konto/bolag";
 import { iSammanhang } from "@/lib/nwg/anropslogg";
 import { NwgFel } from "@/lib/nwg/client";
 import { nwgLage } from "@/lib/nwg/config";
@@ -15,7 +16,7 @@ export const maxDuration = 300;
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att synka sortimentet." }, { status: 401 });
   try {
-    return Response.json(await iSammanhang({ vem: (await vemFran(req)).namn, anledning: "Hämta sortimentet" }, () => synkaSortiment()));
+    return Response.json(await iSammanhang({ vem: (await vemFran(req)).namn, companyId: (await bolagFran(req)) ?? undefined, anledning: "Hämta sortimentet" }, () => synkaSortiment()));
   } catch (e) {
     console.error("nwg/synk", e instanceof Error ? e.message : e);
     // Klientens egna fel är skrivna för att visas och bär aldrig hemligheten eller token.

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS larm (
   klar_at timestamptz,
   klar_av text
 );
+ALTER TABLE larm ADD COLUMN IF NOT EXISTS over_at timestamptz;
 CREATE UNIQUE INDEX IF NOT EXISTS larm_oppna ON larm (nyckel) WHERE klar_at IS NULL;
 CREATE INDEX IF NOT EXISTS larm_bolag ON larm (company_id, senast_at DESC) WHERE klar_at IS NULL;
 
