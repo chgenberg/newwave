@@ -1,9 +1,11 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import JSZip from "jszip";
 import { newId, query } from "@/lib/poc/db";
 import { formatFor, iFormaten } from "./detalj";
-import { bolagetsVal, type Design, hamtaMall, idag, type Mall, mallFoto, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
+import { bolagetsVal, type Design, hamtaMall, idag, type Mall, mallFoto, renderaForKlubb, taBortMall, UTGANGEN, utgangen } from "./mallar";
 import { FORMAT, FORMATEN, type FormatId, iFormat } from "./motor";
 
 /**
@@ -14,6 +16,10 @@ import { FORMAT, FORMATEN, type FormatId, iFormat } from "./motor";
 
 const DIR = path.join(process.cwd(), ".data", "bildmallar");
 export const OMGANG = 12;
+/** Så många klubbar ligger i varje zip; fler blir flera filer. */
+export const KLUBBAR_PER_ZIP = 100;
+/** Under så här mycket ledigt på disken ritas inget mer: en körning för hela registret är flera gigabyte. */
+const MINST_LEDIGT = 500_000_000;
 
 export type Resultat = { clubId: string; clubName: string; status: "vantar" | "klar" | "undantag" | "godkand"; skal: string[]; harBild: boolean; godkandAt?: string };
 export type Korning = { id: string; templateId: string; design: Design; clubIds: string[]; createdAt: string; resultat: Resultat[]; kvar: number };
@@ -54,6 +60,8 @@ export async function korOmgang(runId: string, companyId: string): Promise<{ rit
   if (!mall || !foto) throw new Error("Mallen finns inte längre.");
   if (utgangen(mall)) throw new Error(UTGANGEN);
   await mkdir(path.join(DIR, runId), { recursive: true });
+  const disk = await statfs(DIR).catch(() => null);
+  if (disk && disk.bavail * disk.bsize < MINST_LEDIGT) throw new Error("Disken är nästan full. Ta bort en gammal körning och försök igen.");
   for (const clubId of nasta) {
     const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [`Bilden gick inte att rita: ${e instanceof Error ? e.message : e}`], clubName: clubId }));
     if (r.png) await writeFile(fil(runId, clubId), r.png);
@@ -106,13 +114,29 @@ export const korningensBild = (runId: string, clubId: string): Promise<Buffer | 
 /** Mappen med körningens bilder, för raderingen. */
 export const korningensMapp = (runId: string) => path.join(DIR, runId);
 
-/** En klubbs bild i ett format (eller som PNG i fotots format utan `format`). */
+/** Tar bort en körning med sina bilder. Har den godkända bilder försvinner de också ur portalen. */
+export async function taBortKorning(runId: string, companyId: string): Promise<boolean> {
+  const bort = await query("DELETE FROM image_runs WHERE id = $1 AND company_id = $2 RETURNING id", [runId, companyId]);
+  if (bort.length) await rm(korningensMapp(runId), { recursive: true, force: true });
+  return bort.length > 0;
+}
+
+/** Tar bort en mall med sina körningar, och bilderna på disken. */
+export async function taBortMallen(id: string, companyId: string): Promise<boolean> {
+  const korningar = await query<{ id: string }>("SELECT id FROM image_runs WHERE template_id = $1 AND company_id = $2", [id, companyId]);
+  if (!(await taBortMall(id, companyId))) return false;
+  for (const k of korningar) await rm(korningensMapp(k.id), { recursive: true, force: true });
+  return true;
+}
+
+/** En klubbs bild i ett format (eller som PNG i fotots format utan `format`). Null i ett format när rätten till fotot har gått ut. */
 export async function bild(runId: string, companyId: string, clubId: string, format?: FormatId): Promise<Buffer | null> {
   const k = await hamtaKorning(runId, companyId);
   if (!k || !k.clubIds.includes(clubId)) return null;
   const png = await readFile(fil(runId, clubId)).catch(() => null);
   if (!png || !format) return png;
   const mall = await hamtaMall(k.templateId, companyId);
+  if (mall && utgangen(mall)) return null;
   return iFormat(png, format, iFormaten(mall));
 }
 
@@ -128,8 +152,8 @@ const slug = (s: string) =>
 
 /** Filens namn i formatet: mallen, formatet, måtten, och att bilden är till för visning och inte för tryck (krav 16.10). */
 const iFormatet = (mall: string | undefined, f: FormatId) => `${slug(mall ?? "bild")}-${f}-${FORMAT[f].bredd}x${FORMAT[f].hojd}-visning.jpg`;
-/** Namnet på en bild som laddas ner för sig, med klubben först. */
-export const filnamn = (klubb: string, mall: string | undefined, f?: FormatId) => (f ? `${slug(klubb)}-${iFormatet(mall, f)}` : `${slug(klubb)}-${slug(mall ?? "bild")}-visning.png`);
+/** Namnet på en bild som laddas ner för sig, med klubben först. En bild som ingen har godkänt säger det i namnet. */
+export const filnamn = (klubb: string, mall: string | undefined, f?: FormatId, godkand = true) => (f ? `${slug(klubb)}-${iFormatet(mall, f)}` : `${slug(klubb)}-${slug(mall ?? "bild")}-visning.png`).replace(/(\.[a-z]+)$/, godkand ? "$1" : "-ej-godkand$1");
 
 /** Rätten till körningens foto har gått ut: bilderna går att se men inte att ta ut. */
 export async function korningenUtgangen(runId: string, companyId: string): Promise<boolean> {
@@ -140,16 +164,16 @@ export async function korningenUtgangen(runId: string, companyId: string): Promi
 
 /** Filnamnet för en klubbs bild ur körningen. */
 export async function bildensNamn(runId: string, companyId: string, clubId: string, f?: FormatId): Promise<string> {
-  const [r] = await query<{ club_name: string; namn: string | null }>(
-    "SELECT x.club_name, t.namn FROM image_results x JOIN image_runs r ON r.id = x.run_id LEFT JOIN image_templates t ON t.id = r.template_id WHERE x.run_id = $1 AND x.club_id = $2 AND r.company_id = $3",
+  const [r] = await query<{ club_name: string; namn: string | null; status: string }>(
+    "SELECT x.club_name, x.status, t.namn FROM image_results x JOIN image_runs r ON r.id = x.run_id LEFT JOIN image_templates t ON t.id = r.template_id WHERE x.run_id = $1 AND x.club_id = $2 AND r.company_id = $3",
     [runId, clubId, companyId],
   );
-  return filnamn(r?.club_name ?? clubId, r?.namn ?? undefined, f);
+  return filnamn(r?.club_name ?? clubId, r?.namn ?? undefined, f, r?.status === "godkand");
 }
-/** Zip-filens namn: mallen och dagen den hämtas. */
-export async function zipnamn(runId: string, companyId: string): Promise<string> {
+/** Zip-filens namn: mallen, delen när bilderna är många, och dagen den hämtas. */
+export async function zipnamn(runId: string, companyId: string, del?: number): Promise<string> {
   const [r] = await query<{ namn: string | null }>("SELECT t.namn FROM image_runs r LEFT JOIN image_templates t ON t.id = r.template_id WHERE r.id = $1 AND r.company_id = $2", [runId, companyId]);
-  return `${slug(r?.namn ?? "bilder")}-visning-${idag()}.zip`;
+  return `${slug(r?.namn ?? "bilder")}-visning-${del ? `del-${del}-` : ""}${idag()}.zip`;
 }
 
 export type GodkandBild = { runId: string; clubId: string; clubName: string; namn: string; format: FormatId[]; godkandAt: string };
@@ -186,16 +210,44 @@ export async function klubbensZip(companyId: string, clubId: string, format: For
   return { data: await z.generateAsync({ type: "nodebuffer", compression: "STORE" }), namn: `${slug(bilder[0].clubName)}-bilder-visning-${idag()}.zip` };
 }
 
-/** De godkända bilderna i formaten, som zip: en mapp per klubb. En närbild tas bara ut i format som fotot räcker till. */
-export async function zip(runId: string, companyId: string, format: FormatId[]): Promise<Buffer | null> {
+/**
+ * De godkända bilderna i formaten, som en zip med en mapp per klubb. Varje bild görs först när den skrivs, så att en
+ * zip för hundra klubbar inte ligger i minnet. `del`: de första hundra klubbarna (1), de nästa hundra (2) och så vidare.
+ * En närbild tas bara ut i format som fotot räcker till.
+ */
+export async function zipStrom(runId: string, companyId: string, format: FormatId[], del?: number): Promise<Readable | null> {
   const k = await hamtaKorning(runId, companyId);
   if (!k) return null;
   const mall = await hamtaMall(k.templateId, companyId);
+  const godkanda = k.resultat.filter((x) => x.status === "godkand");
+  // Två klubbar kan heta lika: då får mappen klubbens id, annars skriver den ena över den andra.
+  const lika = new Map<string, number>();
+  for (const r of godkanda) lika.set(slug(r.clubName), (lika.get(slug(r.clubName)) ?? 0) + 1);
+  const mapp = (r: Resultat) => (lika.get(slug(r.clubName))! > 1 ? r.clubId : slug(r.clubName));
   const z = new JSZip();
-  for (const r of k.resultat.filter((x) => x.status === "godkand")) {
-    const png = await readFile(fil(runId, r.clubId)).catch(() => null);
-    if (!png) continue;
-    for (const f of mall ? formatFor(mall, format) : format) z.file(`${slug(r.clubName)}/${iFormatet(mall?.namn, f)}`, await iFormat(png, f, iFormaten(mall)));
+  for (const r of del ? godkanda.slice((del - 1) * KLUBBAR_PER_ZIP, del * KLUBBAR_PER_ZIP) : godkanda) {
+    if (!(await access(fil(runId, r.clubId)).then(() => true, () => false))) continue;
+    let png: Promise<Buffer> | null = null;
+    const valda = mall ? formatFor(mall, format) : format;
+    for (const [i, f] of valda.entries())
+      z.file(
+        `${mapp(r)}/${iFormatet(mall?.namn, f)}`,
+        Readable.from(
+          (async function* () {
+            const hel = await (png ??= readFile(fil(runId, r.clubId)));
+            // Efter klubbens sista format släpps bilden.
+            if (i === valda.length - 1) png = null;
+            yield await iFormat(hel, f, iFormaten(mall));
+          })(),
+        ),
+      );
   }
-  return z.generateAsync({ type: "nodebuffer", compression: "STORE" });
+  // Zipens egen ström är av den gamla sorten, utan stopp när mottagaren går.
+  return new Readable().wrap(z.generateNodeStream({ type: "nodebuffer", compression: "STORE" }));
+}
+
+/** Samma zip i minnet, för en körning som ryms där. */
+export async function zip(runId: string, companyId: string, format: FormatId[]): Promise<Buffer | null> {
+  const s = await zipStrom(runId, companyId, format);
+  return s && buffer(s);
 }

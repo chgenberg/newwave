@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { type Design, hamtaMall, helTyp, type Mall, mallFoto, nyMall, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
 import { FORMAT, type FormatId, type iFormat, type Pt, type Yta } from "./motor";
+import { MINST_DETALJ } from "./val";
 
 /**
  * Detaljbilden (New Waves krav U2 16.3 och 16.6): en närbild på trycket, brodyren eller materialet, som ett utsnitt ur
@@ -9,8 +10,6 @@ import { FORMAT, type FormatId, type iFormat, type Pt, type Yta } from "./motor"
  * tjocklek och halsdukens maskor en och en.
  */
 
-/** Utsnittets kortaste sida i fotot måste vara minst så här många bildpunkter. */
-export const MINST_DETALJ = 1000;
 /** Ett format får förstora fotot högst så här mycket. */
 export const MEST_FORSTORAT = 2.3;
 
@@ -35,13 +34,12 @@ type Ruta = { x: number; y: number; w: number; h: number };
 export const utsnittPx = (m: Pick<Mall, "bredd" | "hojd">, r: Ruta) => ({ bredd: Math.round(r.w * m.bredd), hojd: Math.round(r.h * m.hojd) });
 
 /**
- * Formaten en detalj håller för: de som inte förstorar fotot för mycket. En närbild fyller formatet, en uppladdad detalj
- * ryms i det. Andra mallar har alla format, som förut.
+ * Formaten en närbild håller för: den fyller formatet, och de som förstorar fotot för mycket går bort. Alla andra mallar
+ * har alla format, som förut – också en detalj som laddades upp för sig.
  */
 export function formatFor(mall: Pick<Mall, "typ" | "bredd" | "hojd" | "kalla">, format: readonly FormatId[]): FormatId[] {
-  if (mall.typ !== "detalj") return [...format];
-  const skala = mall.kalla?.startsWith(NARBILD) ? Math.max : Math.min;
-  return format.filter((f) => skala(FORMAT[f].bredd / mall.bredd, FORMAT[f].hojd / mall.hojd) <= MEST_FORSTORAT);
+  if (mall.typ !== "detalj" || !mall.kalla?.startsWith(NARBILD)) return [...format];
+  return format.filter((f) => Math.max(FORMAT[f].bredd / mall.bredd, FORMAT[f].hojd / mall.hojd) <= MEST_FORSTORAT);
 }
 
 const r5 = (v: number) => Math.round(v * 100_000) / 100_000;

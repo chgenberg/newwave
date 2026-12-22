@@ -18,6 +18,14 @@ export type Frilagd = {
 
 export class IngenBotten extends Error {}
 
+/**
+ * Fotots längsta sida när produkten friläggs. Produkten i en grupp är aldrig större än så, gränserna nedan är satta för
+ * New Waves foton på 2 000 bildpunkter, och ett foto på 24 miljoner bildpunkter tar annars en gigabyte minne.
+ */
+export const MAX_FRILAGD = 2600;
+/** Släpper fram andra anrop mellan stegen: servern svarar alla på samma tråd. */
+export const andas = () => new Promise<void>((klar) => setImmediate(klar));
+
 /** Summan av bildpunkterna runt varje punkt inom `r`, i två svep. */
 function ruta(src: Float32Array, W: number, H: number, r: number): Float32Array {
   const [mellan, ut] = [new Float32Array(W * H), new Float32Array(W * H)];
@@ -229,7 +237,7 @@ function skuggan(px: Buffer, bg: number[], avstand: Float32Array, inne: Uint8Arr
  * produkten går ut i kanten: då går fotot bara att använda som det är. `skugga`: fotot kan ha en egen skugga på bottnen.
  */
 export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promise<Frilagd> {
-  const { data: px, info } = await sharp(foto).rotate().toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data: px, info } = await sharp(foto).rotate().resize({ width: MAX_FRILAGD, height: MAX_FRILAGD, fit: "inside", withoutEnlargement: true }).toColourspace("srgb").removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const [W, H] = [info.width, info.height];
   const N = W * H;
   // Bottnens färg: medianen längs kanten, och hur jämn den är.
@@ -246,6 +254,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
 
   // Öppet är det som liknar bottnen, i förhållande till hur mörk produkten är intill: JPEG-störningen runt en svart kant
   // är starkare än hela kanten på ett vitt plagg. En smal springa släpper inte igenom.
+  await andas();
   const stark = storst(avstand, W, H, 9);
   const stangt = new Float32Array(N);
   let [antal, tydligt] = [0, 0];
@@ -255,10 +264,12 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       antal++;
       if (avstand[p] > 60) tydligt++;
     }
+  await andas();
   const springa = tydligt > antal * 0.6 ? 1 : 2;
   const nara = ruta(stangt, W, H, springa);
   const oppet = new Uint8Array(N);
   for (let p = 0; p < N; p++) oppet[p] = nara[p] === 0 ? 1 : 0;
+  await andas();
   const fylld = franKanten(oppet, W, H);
   // Tillbaka till kanten: bottnen växer de bildpunkter den stannade före, steg för steg, så att den inte hoppar över en
   // tunn kant och in i ett utfrätt parti på ett vitt plagg.
@@ -275,6 +286,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
         }
     rand = nasta;
   }
+  await andas();
   // Damm och reflexer på bottnen utgår: allt som är mindre än två procent av produkten.
   const utanDamm = (tillSkugga?: Uint8Array) => {
     const d = delarna(inne, W, H);
@@ -286,6 +298,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       }
   };
   utanDamm();
+  await andas();
   // Ett vitt plaggs kant kan vara utfrätt av ljuset: en springa på några bildpunkter i kanten är plagget, inte bottnen.
   if (springa === 2) {
     const vaxt = Float32Array.from(ruta(Float32Array.from(inne), W, H, 3), (v) => (v > 0 ? 1 : 0));
@@ -295,8 +308,11 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
     const flertal = ruta(Float32Array.from(inne), W, H, 4);
     for (let p = 0; p < N; p++) inne[p] = flertal[p] > 40 ? 1 : 0;
   }
+  await andas();
   foljSpringor(inne, avstand, grans, W, H);
+  await andas();
   oppnaHal(inne, avstand, stark, grans, W, H, springa === 2);
+  await andas();
   const skugga = o.skugga ? skuggan(px, bg, avstand, inne, W, H) : null;
   if (skugga) {
     for (let p = 0; p < N; p++) if (skugga[p]) inne[p] = 0;
@@ -334,6 +350,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   if (x1 < 0) throw new IngenBotten("Produkten syns inte mot bakgrunden.");
   if (x0 <= 1 || y0 <= 1 || x1 >= W - 2 || y1 >= H - 2) throw new IngenBotten("Produkten går ut i fotots kant.");
 
+  await andas();
   // Produktens egen färg vid kanten: medelvärdet av det som ligger några bildpunkter in.
   const R = Math.max(2, Math.round(Math.max(W, H) / 700));
   const inre = new Float32Array(N);
@@ -343,6 +360,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
   const v = ruta(inre, W, H, 2 * R + 1);
   const egen = [0, 1, 2].map((c) => ruta(Float32Array.from(inre, (i, p) => (i ? px[p * 3 + c] : 0)), W, H, 2 * R + 1));
 
+  await andas();
   const m = 2;
   const [L, T, B, HO] = [x0 - m, y0 - m, x1 - x0 + 1 + 2 * m, y1 - y0 + 1 + 2 * m];
   const ut = Buffer.alloc(B * HO * 4);
@@ -379,6 +397,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
       ut[o4 + 2] = farg[2];
       ut[o4 + 3] = Math.round(255 * a);
     }
+  await andas();
   const png = await sharp(ut, { raw: { width: B, height: HO, channels: 4 } }).png({ compressionLevel: 6 }).toBuffer();
   return { png, bredd: B, hojd: HO, ruta: { x: L / W, y: T / H, w: B / W, h: HO / H }, skugga: Boolean(skugga) };
 }

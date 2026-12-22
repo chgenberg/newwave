@@ -92,16 +92,21 @@ export const egnaInlasta = async () => {
   if (!egnaLage().produkter.length) await laddaEgna();
 };
 
+/** Produkten och tekniken bakom en mallyta, bara när produkten är mallens eget bolags. */
+function produktens(y: Yta, companyId: string) {
+  const e = y.egen ? egenAvBas(y.egen.bas) : undefined;
+  if (e?.companyId !== companyId) return null;
+  const teknik = e.data.ytor.find((x) => x.id === y.egen!.yta)?.teknik;
+  return teknik ? { e, teknik } : null;
+}
+
 /** Görs ytan i en enda färg, som gravyr och tampongtryck? */
-export function iEnFarg(y: Yta): boolean {
-  const e = y.egen ? egenAvBas(y.egen.bas) : null;
-  const teknik = e?.data.ytor.find((x) => x.id === y.egen!.yta)?.teknik;
-  return Boolean(e && teknik && regelFor(e.companyId, e.data.kategori, teknik).enfargat);
+export function iEnFarg(y: Yta, companyId: string): boolean {
+  const p = produktens(y, companyId);
+  return Boolean(p && regelFor(companyId, p.e.data.kategori, p.teknik).enfargat);
 }
 
 /** Ett sammansatt motiv på en egen produkts yta, i produktens teknik: graverat blir det materialets ton. */
-export async function iProduktensTeknik(y: Yta, png: Buffer): Promise<Buffer> {
-  const e = y.egen ? egenAvBas(y.egen.bas) : null;
-  const teknik = e?.data.ytor.find((x) => x.id === y.egen!.yta)?.teknik;
-  return teknik === "gravyr" ? gravyrton(png, y.egen!.farg) : png;
+export async function iProduktensTeknik(y: Yta, png: Buffer, companyId: string): Promise<Buffer> {
+  return produktens(y, companyId)?.teknik === "gravyr" ? gravyrton(png, y.egen!.farg) : png;
 }

@@ -160,13 +160,16 @@ export function nyDel(slag: DelSlag, finns: readonly MotivDel[], mer: Partial<Mo
   return { ...bas, ...inomYtan({ x: 0.1, y, w: 0.8, h }), ...(slag === "text" ? { text: finns.some((d) => d.slag === "text") ? "{ort}" : "{klubb}", typsnitt: "anton", versal: true } : {}), ...mer };
 }
 
-/** Färdiga uppställningar av delarna, att börja med: ett val i stället för sex. */
+/**
+ * Färdiga uppställningar av delarna, att börja med: ett val i stället för sex. Bara fält som nästan alla klubbar har:
+ * grundåret är känt för en av nio, och resten hade blivit undantag.
+ */
 export const UPPSTALLNINGAR = {
   "wordmark-text": {
     namn: "Wordmark och text",
     delar: [
       { id: "del-1", slag: "wordmark", x: 0, y: 0, w: 1, h: 0.76 },
-      { id: "del-2", slag: "text", x: 0.1, y: 0.82, w: 0.8, h: 0.13, text: "{ort} {år}", typsnitt: "oswald-bold", versal: true, sparr: 0.12 },
+      { id: "del-2", slag: "text", x: 0.1, y: 0.82, w: 0.8, h: 0.13, text: "{ort}", typsnitt: "oswald-bold", versal: true, sparr: 0.12 },
     ],
   },
   "marke-text": {
@@ -174,7 +177,7 @@ export const UPPSTALLNINGAR = {
     delar: [
       { id: "del-1", slag: "marke", x: 0.2, y: 0, w: 0.6, h: 0.62 },
       { id: "del-2", slag: "text", x: 0, y: 0.68, w: 1, h: 0.18, text: "{klubb}", typsnitt: "anton", versal: true },
-      { id: "del-3", slag: "text", x: 0.2, y: 0.9, w: 0.6, h: 0.09, text: "{ort} {år}", typsnitt: "oswald-bold", versal: true, sparr: 0.12 },
+      { id: "del-3", slag: "text", x: 0.2, y: 0.9, w: 0.6, h: 0.09, text: "{ort}", typsnitt: "oswald-bold", versal: true, sparr: 0.12 },
     ],
   },
   textblock: {
@@ -182,7 +185,7 @@ export const UPPSTALLNINGAR = {
     delar: [
       { id: "del-1", slag: "text", x: 0.15, y: 0, w: 0.7, h: 0.1, text: "{sport}", typsnitt: "oswald-bold", versal: true, sparr: 0.2 },
       { id: "del-2", slag: "text", x: 0, y: 0.14, w: 1, h: 0.62, text: "{klubb}", typsnitt: "anton", versal: true, bryt: true, rad: 0.95 },
-      { id: "del-3", slag: "text", x: 0.15, y: 0.83, w: 0.7, h: 0.12, text: "{ort} sedan {år}", typsnitt: "oswald-bold", versal: true, sparr: 0.12, farg: "klubb2" },
+      { id: "del-3", slag: "text", x: 0.15, y: 0.83, w: 0.7, h: 0.12, text: "{ort}", typsnitt: "oswald-bold", versal: true, sparr: 0.12, farg: "klubb2" },
     ],
   },
 } as const satisfies Record<string, { namn: string; delar: MotivDel[] }>;

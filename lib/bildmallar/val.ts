@@ -19,6 +19,12 @@ export const tarKorningensVal = (ytor: readonly Motivyta[]) => ytor.some((y) => 
 /** Vad en mall utan körningens wordmark lägger på ytorna, i ord. */
 export const mallensMotiv = (ytor: readonly Motivyta[]) => (ytor.some((y) => y.delar) ? "Eget motiv" : ytor.some((y) => y.metod === "stick") ? "Halsduken" : "Märket");
 
+/** En närbilds kortaste sida måste vara minst så här många bildpunkter: annars är tyget suddigt i den färdiga bilden. */
+export const MINST_DETALJ = 1000;
+/** Beskedet när fotot är för litet för en närbild, annars null. */
+export const forLitenNarbild = (bredd: number, hojd: number): string | null =>
+  Math.min(bredd, hojd) < MINST_DETALJ ? `Fotot är för litet för en närbild: ${bredd} × ${hojd} bildpunkter. Kortaste sidan behöver minst ${MINST_DETALJ}.` : null;
+
 /** En mall att välja, med namnet som den söks på. */
 export type Mallval = { id: string; namn: string };
 const enkel = (s: string) =>

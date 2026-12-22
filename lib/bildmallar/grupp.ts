@@ -6,8 +6,8 @@ import { nwgData } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import type { Vinkel } from "@/lib/nwg/types";
 import { query, tx } from "@/lib/poc/db";
-import { type Frilagd, frilagg } from "./frilagg";
-import { hamtaMall, idag, type Mall, mallFoto, nyMall, plaggfarg, sparaGrupp, UTGANGEN, utgangen } from "./mallar";
+import { andas, type Frilagd, frilagg } from "./frilagg";
+import { gemensamRatt, hamtaMall, type Mall, mallFoto, MAX_YTOR, nyMall, plaggfarg, sparaGrupp, UTGANGEN, utgangen } from "./mallar";
 import type { Pt, Yta } from "./motor";
 import { GRUPPFORMAT, type Gruppformat, MAX_I_GRUPP, type Uppstallningen } from "./uppstallning";
 
@@ -43,7 +43,7 @@ export function frilagdMall(mall: Mall, foto: Buffer): Promise<Frilagd> {
 }
 
 /** Hur hög den frilagda produkten är i verkligheten, i centimeter. Null när måttet inte finns i underlaget. */
-export async function produktensCm(mall: Pick<Mall, "kalla" | "bredd" | "hojd" | "ytor">, f: Pick<Frilagd, "ruta">): Promise<number | null> {
+export async function produktensCm(mall: Pick<Mall, "companyId" | "kalla" | "bredd" | "hojd" | "ytor">, f: Pick<Frilagd, "ruta">): Promise<number | null> {
   const [slag, a, b, c] = (mall.kalla ?? "").split(":");
   if (slag === "nwg") {
     const plagg = nwgPlagg(a)?.farger.find((x) => x.kod === b)?.bilder[c as Vinkel];
@@ -56,6 +56,7 @@ export async function produktensCm(mall: Pick<Mall, "kalla" | "bredd" | "hojd" |
   if (id && !egnaLage().produkter.some((p) => p.id === id)) await laddaEgna();
   const nu = id ? egnaLage().produkter.find((p) => p.id === id) : undefined;
   const e = y?.egen ? (egenAvBas(y.egen.bas) ?? (nu && egenAvBas(egenBasId(nu)))) : null;
+  if (e?.companyId !== mall.companyId) return null;
   const yta = e?.data.ytor.find((x) => x.id === y!.egen!.yta);
   const foto = e?.data.farger.find((x) => x.hex === y!.egen!.farg)?.foton[yta?.vy ?? "fram"];
   if (!yta || !foto) return null;
@@ -78,7 +79,8 @@ function platsen(d: Uppstallningen["delar"][number], f: Pick<Frilagd, "bredd" | 
 }
 
 export type Gruppunderlag = { mall: Mall; foto: Buffer };
-export type Gruppbild = { foto: Buffer; bredd: number; hojd: number; ytor: Yta[]; tack: Buffer[] };
+/** `platser`: kvadraten i bilden som är varje produkts eget foto. */
+export type Gruppbild = { foto: Buffer; bredd: number; hojd: number; ytor: Yta[]; platser: NonNullable<Yta["lager"]>[]; tack: Buffer[] };
 
 /**
  * Gruppen som ett foto, med produkternas ytor flyttade till sina platser och en bild per produkt av det som täcker den
@@ -121,6 +123,7 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
     const alfa = new Uint8Array(N);
     const [xa, xb, ya, yb] = [Math.max(0, -plats.x), Math.min(plats.w, W - plats.x), Math.max(0, -plats.y), Math.min(plats.h, H - plats.y)];
     for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) alfa[(y + plats.y) * W + x + plats.x] = stor[(y * plats.w + x) * 4 + 3];
+    await andas();
     const m = Math.min(plats.w, plats.h);
     const kvar = new Float32Array(N).fill(1);
     // Skuggan på det som ligger bakom: tät intill kanten och mjuk längre ut. Ljuset kommer snett uppifrån vänster.
@@ -152,6 +155,7 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
       const [nara, bred] = [await suddig(platt(m * 0.035, -m * 0.004), W, H, m * 0.008), await suddig(platt(m * 0.12, m * 0.012), W, H, m * 0.035)];
       for (let p = 0; p < N; p++) if (nara[p] || bred[p]) kvar[p] *= (1 - (0.5 * nara[p]) / 255) * (1 - (0.34 * bred[p]) / 255);
     }
+    await andas();
     // Skuggan faller på allt som redan står där, sedan läggs produkten överst.
     for (let p = 0; p < N; p++) {
       const k = kvar[p];
@@ -181,6 +185,7 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
   const foto = await sharp(Buffer.from(bild.buffer), { raw: { width: W, height: H, channels: 3 } }).jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer();
   const tack: Buffer[] = [];
   for (const i of lager.keys()) {
+    await andas();
     const t = Buffer.alloc(N * 3);
     for (let p = 0; p < N; p++) {
       t[p * 3] = tackt[i][p];
@@ -196,20 +201,27 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
     const skiljer = namn[i].filter((d) => antal(d) < namn.length || new Set(namn.map((x) => x.join())).size < 2);
     return (skiljer.length ? skiljer.sort((a, b) => antal(a) - antal(b)).slice(0, 2) : [lager[i].u.mall.ytor[0]?.etikett ?? "Yta"]).join(" · ");
   };
-  for (const [i, l] of lager.entries()) ytor.push(...(await flyttaYtor(l.u, l.f, l.plats, i, W, H, etikett(i))));
-  return { foto, bredd: W, hojd: H, ytor, tack };
+  const platser: Gruppbild["platser"] = [];
+  for (const [i, l] of lager.entries()) {
+    const flyttade = await flyttaYtor(l.u, l.f, l.plats, i, W, H, etikett(i));
+    ytor.push(...flyttade.ytor);
+    platser.push(flyttade.lager);
+  }
+  return { foto, bredd: W, hojd: H, ytor, platser, tack };
 }
 
 /** Mallens ytor där produkten står i gruppen. */
-async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: number; skala: number }, nr: number, W: number, H: number, kort: string): Promise<Yta[]> {
+async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: number; h: number }, nr: number, W: number, H: number, kort: string): Promise<{ ytor: Yta[]; lager: NonNullable<Yta["lager"]> }> {
   const { mall } = u;
-  const [bw, bh] = [mall.bredd * plats.skala, mall.hojd * plats.skala];
+  // Hela fotot i gruppens storlek. Det frilagda kan vara gjort ur ett mindre foto än mallens.
+  const bh = plats.h / f.ruta.h;
+  const bw = (bh * mall.bredd) / mall.hojd;
   const [x0, y0] = [plats.x - f.ruta.x * bw, plats.y - f.ruta.y * bh];
   const r = (v: number) => Math.round(v * 100_000) / 100_000;
   const pt = (p: Pt): Pt => [r((x0 + p[0] * bw) / W), r((y0 + p[1] * bh) / H)];
   const s = Math.max(bw, bh);
   const lager = { nr, x: r((x0 - (s - bw) / 2) / W), y: r((y0 - (s - bh) / 2) / H), s: r(s / W) };
-  return Promise.all(
+  const ytor = await Promise.all(
     mall.ytor.map(async (y): Promise<Yta> => {
       let yta: Yta["yta"];
       if ("quad" in y.yta) yta = { ...y.yta, quad: y.yta.quad.map(pt) as [Pt, Pt, Pt, Pt] };
@@ -229,6 +241,7 @@ async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: n
       };
     }),
   );
+  return { ytor, lager };
 }
 
 /** Mallarna i uppställningen, med sina foton: bara bolagets egna, och ingen vars rätt har gått ut. */
@@ -248,18 +261,15 @@ export async function gruppunderlag(upp: Uppstallningen, companyId: string): Pro
 export async function byggGrupp(g: { companyId: string; namn: string; upp: Uppstallningen; id?: string }, anvandare: string): Promise<Mall> {
   const underlag = await gruppunderlag(g.upp, g.companyId);
   const b = await ritaGrupp(g.upp, underlag);
-  // Gruppens rätt är den kortaste bland fotona i den.
-  const ratter = underlag.flatMap((u) => (u.mall.ratt ? [u.mall.ratt] : []));
-  const till = ratter.flatMap((r) => (r.till && r.till >= idag() ? [r.till] : [])).sort()[0];
-  const lista = (v: (string | undefined)[]) => [...new Set(v.filter((x): x is string => Boolean(x)))].join(", ").slice(0, 200) || undefined;
-  const ratt = ratter.length ? { fotograf: lista(ratter.map((r) => r.fotograf)), kalla: lista(ratter.map((r) => r.kalla)), till } : undefined;
-  const mall = g.id
-    ? await sparaGrupp(g.id, g.companyId, { namn: g.namn, foto: b.foto, ytor: b.ytor, grupp: g.upp, ratt })
-    : await nyMall({ companyId: g.companyId, namn: g.namn, typ: "grupp", foto: b.foto, ytor: b.ytor, grupp: g.upp, ratt }, anvandare);
-  if (!mall) throw new Error("Gruppen finns inte.");
-  await tx(async (db) => {
+  const ratt = gemensamRatt(underlag.map((u) => u.mall.ratt));
+  // Fotot och det som täcker produkterna byts tillsammans: annars läggs motiven fel om något går snett mitt i.
+  return tx(async (db) => {
+    const mall = g.id
+      ? await sparaGrupp(g.id, g.companyId, { namn: g.namn, foto: b.foto, ytor: b.ytor, platser: b.platser, grupp: g.upp, ratt }, db)
+      : await nyMall({ companyId: g.companyId, namn: g.namn, typ: "grupp", foto: b.foto, ytor: b.ytor.slice(0, MAX_YTOR), grupp: g.upp, ratt }, anvandare, db);
+    if (!mall) throw new Error("Gruppen finns inte.");
     await query("DELETE FROM image_template_layers WHERE template_id = $1", [mall.id], db);
     for (const [nr, t] of b.tack.entries()) await query("INSERT INTO image_template_layers (template_id, nr, tack) VALUES ($1, $2, $3)", [mall.id, nr, t], db);
+    return mall;
   });
-  return mall;
 }

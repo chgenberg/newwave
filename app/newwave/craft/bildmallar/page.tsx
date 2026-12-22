@@ -81,12 +81,12 @@ export default async function Bildmallar({ searchParams }: { searchParams: Promi
         <ul className="grid grid-cols-2 gap-[14px] sm:grid-cols-3 lg:grid-cols-4">
           {mallar.map((m, i) => (
             <li key={m.id} className="m-upp" style={{ "--i": Math.min(i, 12) } as React.CSSProperties}>
-              <Link href={`${SIDA}/${m.id}`} className="m-kort m-kort-lyft grid gap-3 p-3 no-underline" data-mall={m.id}>
+              <Link href={`${SIDA}/${m.id}`} className="m-kort m-kort-lyft grid grid-cols-[minmax(0,1fr)] gap-3 p-3 no-underline" data-mall={m.id}>
                 <span className="m-bild aspect-[4/5]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/api/v1/bildmallar/${m.id}/foto?w=480&v=${Date.parse(m.updatedAt)}`} alt="" loading="lazy" />
                 </span>
-                <span className="grid gap-1.5 px-1 pb-1">
+                <span className="grid grid-cols-[minmax(0,1fr)] gap-1.5 px-1 pb-1">
                   <span className="truncate text-[14px] font-semibold text-[var(--m-ink)]">{m.namn}</span>
                   <span className="flex flex-wrap items-center gap-1.5">
                     {utgangen(m) ? <span className="m-marke m-rod">Rätten har gått ut</span> : <span className={`m-marke ${m.status === "godkand" ? "m-gron" : "m-gra"}`}>{m.status === "godkand" ? "Godkänd" : "Utkast"}</span>}
@@ -116,7 +116,7 @@ export default async function Bildmallar({ searchParams }: { searchParams: Promi
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{namn.get(k.template_id) ?? "Borttagen mall"}</span>
                       <span className="m-dam block truncate">
-                        {val.get(k.id)} · {Number(k.antal).toLocaleString("sv-SE")} klubbar · {datum(k.created_at)}
+                        {val.get(k.id)} · {Number(k.antal).toLocaleString("sv-SE")} {Number(k.antal) === 1 ? "klubb" : "klubbar"} · {datum(k.created_at)}
                       </span>
                     </span>
                     <span className="col-span-2 row-start-2 flex flex-wrap gap-1.5 sm:col-span-1 sm:row-start-auto">

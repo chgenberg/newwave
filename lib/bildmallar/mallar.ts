@@ -12,12 +12,13 @@ import { lokaltNwgFoto, nwgFoto } from "@/lib/nwg/foto";
 import { sortiment } from "@/lib/nwg/sortiment";
 import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "@/lib/nwg/types";
 import { pocClub, readSpec, scarfYta } from "@/lib/poc/build";
-import { newId, query } from "@/lib/poc/db";
+import { type Db, newId, query, tx } from "@/lib/poc/db";
 import { getDesign } from "@/lib/poc/store";
 import { designPa, komponera, marke, stadadPlaggfarg, stickad, taligtForMultiply, type Underlag, underlagFor, wordmarkPa } from "./motiv";
 import { DEL_SLAG, isDelFarg, MAX_DELAR, type MotivDel } from "./motivdel";
 import { METODER, type Pt, rendera, type Yta, ytansKvot } from "./motor";
 import type { Uppstallningen } from "./uppstallning";
+import { forLitenNarbild } from "./val";
 
 /**
  * Bildmallarna (krav 16): fotot och ytorna i databasen, kontrollen av ytorna, importen ur New Waves egna produktfoton
@@ -94,7 +95,9 @@ export const YtaSchema = z.object({
   cm: z.number().min(0.5).max(500).optional(),
   lager: z.object({ nr: z.number().int().min(0).max(20), x: z.number().min(-3).max(3), y: z.number().min(-3).max(3), s: z.number().min(0.01).max(6) }).optional(),
 });
-export const YtorSchema = z.array(YtaSchema).min(1).max(24);
+/** Åtta produkter i en grupp med upp till sex ytor var. */
+export const MAX_YTOR = 48;
+export const YtorSchema = z.array(YtaSchema).min(1).max(MAX_YTOR);
 
 /** Högst så här stort uppladdat foto: proxyn (proxy.ts) buffrar 10 MB av varje anrop. */
 export const MAX_FOTO = 9_500_000;
@@ -167,13 +170,16 @@ async function las(foto: Buffer): Promise<{ data: Buffer; typ: string; bredd: nu
   return { data, typ: "image/jpeg", bredd: ny.width!, hojd: ny.height! };
 }
 
-export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp; foto: Buffer; ytor: Yta[]; kalla?: string; ratt?: Ratt; grupp?: Uppstallningen }, anvandare: string): Promise<Mall> {
+export async function nyMall(m: { companyId: string; namn: string; typ: MallTyp; foto: Buffer; ytor: Yta[]; kalla?: string; ratt?: Ratt; grupp?: Uppstallningen }, anvandare: string, db?: Db): Promise<Mall> {
   const ytor = YtorSchema.parse(m.ytor);
   const f = await las(m.foto);
+  const liten = m.typ === "detalj" && forLitenNarbild(f.bredd, f.hojd);
+  if (liten) throw new Error(liten);
   const [r] = await query(
     `INSERT INTO image_templates (id, company_id, namn, typ, foto, foto_typ, bredd, hojd, ytor, kalla, skapad_av, fotograf, ratt_kalla, ratt_till, ratt_at, grupp)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::date, CASE WHEN $15 THEN now() END, $16) RETURNING ${KOL}`,
     [newId("bm"), m.companyId, m.namn.trim().slice(0, 80), m.typ, f.data, f.typ, f.bredd, f.hojd, JSON.stringify(ytor), m.kalla ?? null, anvandare, ...rattrad(m.ratt), Boolean(m.ratt), m.grupp ? JSON.stringify(m.grupp) : null],
+    db,
   );
   return till(r);
 }
@@ -185,28 +191,94 @@ function rattrad(r: Ratt | undefined): [string | null, string | null, string | n
   return [r?.fotograf?.trim().slice(0, 200) || null, r?.kalla?.trim().slice(0, 200) || null, r?.till || null];
 }
 
-/** Ändrar rätten till fotot. Bilderna som redan är gjorda och mallens läge ändras inte. */
-export async function sparaRatt(id: string, companyId: string, ratt: Ratt): Promise<Mall | null> {
-  const [r] = await query(`UPDATE image_templates SET fotograf = $3, ratt_kalla = $4, ratt_till = $5::date, ratt_at = now(), updated_at = now() WHERE id = $1 AND company_id = $2 RETURNING ${KOL}`, [id, companyId, ...rattrad(ratt)]);
-  return r ? till(r) : null;
+/** Rätten till en bild av flera foton: alla fotografer och källor, och den tidigaste sista dagen. */
+export function gemensamRatt(ratter: readonly (Ratt | undefined)[]): Ratt | undefined {
+  const med = ratter.filter((r): r is Ratt => Boolean(r));
+  if (!med.length) return undefined;
+  const lista = (v: (string | undefined)[]) => [...new Set(v.flatMap((x) => x?.split(", ") ?? []))].join(", ").slice(0, 200) || undefined;
+  return { fotograf: lista(med.map((r) => r.fotograf)), kalla: lista(med.map((r) => r.kalla)), till: med.flatMap((r) => (r.till ? [r.till] : [])).sort()[0] };
 }
 
-/** En grupp som byggts om: nytt foto och nya platser. Motiven på de ytor som finns kvar behålls. */
-export async function sparaGrupp(id: string, companyId: string, g: { namn: string; foto: Buffer; ytor: Yta[]; grupp: Uppstallningen; ratt?: Ratt }): Promise<Mall | null> {
+const SATT_RATT = "UPDATE image_templates SET fotograf = $3, ratt_kalla = $4, ratt_till = $5::date, ratt_at = now(), updated_at = now() WHERE id = $1 AND company_id = $2";
+/**
+ * Ändrar rätten till fotot, och till närbilderna och grupperna som är gjorda av det: går rätten ut gäller det dem också.
+ * Bilderna som redan är gjorda och mallens läge ändras inte.
+ */
+export async function sparaRatt(id: string, companyId: string, ratt: Ratt): Promise<Mall | null> {
+  const rad = rattrad(ratt);
+  return tx(async (db) => {
+    const [r] = await query(`${SATT_RATT} RETURNING ${KOL}`, [id, companyId, ...rad], db);
+    if (!r) return null;
+    await query("UPDATE image_templates SET fotograf = $3, ratt_kalla = $4, ratt_till = $5::date, ratt_at = now() WHERE kalla = 'detalj:' || $1 AND company_id = $2", [id, companyId, ...rad], db);
+    const grupper = (await query(`SELECT ${KOL} FROM image_templates WHERE company_id = $1 AND grupp -> 'delar' @> $2::jsonb`, [companyId, JSON.stringify([{ mall: id }])], db)).map(till);
+    for (const g of grupper) {
+      const mallar = [...new Set(g.grupp!.delar.map((d) => d.mall))];
+      const kvar = (await query(`SELECT ${KOL} FROM image_templates WHERE company_id = $1 AND id = ANY($2)`, [companyId, mallar], db)).map(till);
+      // En produkt vars mall är borttagen har sin rätt kvar i gruppen: då får den bara bli kortare.
+      await query(SATT_RATT, [g.id, companyId, ...rattrad(gemensamRatt([...kvar.map((m) => m.ratt), ...(kvar.length < mallar.length ? [g.ratt] : [])]))], db);
+    }
+    return till(r);
+  });
+}
+
+type Matt = Pick<Mall, "bredd" | "hojd">;
+/** Ytan flyttad med sin produkt i en grupp: samma plats på produkten, i den nya bilden. */
+function medProdukten(y: Yta, fran: NonNullable<Yta["lager"]>, dit: NonNullable<Yta["lager"]>, f: Matt, t: Matt): Yta {
+  const r = (v: number) => Math.round(v * 100_000) / 100_000;
+  const k = (dit.s * t.bredd) / (fran.s * f.bredd);
+  const pt = ([x, v]: Pt): Pt => [r(dit.x + ((x - fran.x) * f.bredd * k) / t.bredd), r(dit.y + ((v - fran.y) * f.hojd * k) / t.hojd)];
+  const [kx, ky] = [(f.bredd * k) / t.bredd, (f.hojd * k) / t.hojd];
+  let yta: Yta["yta"];
+  if ("quad" in y.yta) yta = { ...y.yta, quad: y.yta.quad.map(pt) as [Pt, Pt, Pt, Pt] };
+  else {
+    const [cx, cy] = pt([y.yta.cx, y.yta.cy]);
+    yta = { ...y.yta, cx, cy, w: r(y.yta.w * kx), h: r(y.yta.h * ky), ...(y.yta.round ? { round: { r: r(y.yta.round.r * kx), e: y.yta.round.e } } : {}) };
+  }
+  return { ...y, yta, ...(y.mask ? { mask: y.mask.map((m) => m.map(pt)) } : {}), ...(y.klipp ? { klipp: y.klipp.map(pt) } : {}), lager: dit };
+}
+
+/**
+ * Ytorna i en ombyggd grupp. En produkt som är kvar behåller sina ytor som de ändrats i verktyget – motivet, platsen,
+ * maskerna och de tillagda – på sin nya plats; en ny produkt får ytorna från sin egen mall.
+ */
+export function gruppensYtor(nu: Matt & { ytor: readonly Yta[]; grupp: Uppstallningen }, ny: Matt & { ytor: readonly Yta[]; grupp: Uppstallningen; platser: readonly NonNullable<Yta["lager"]>[] }): Yta[] {
+  // Samma produkt kan stå två gånger: då hör den till den som står närmast i sidled.
+  const kvar = new Set(nu.grupp.delar.keys());
+  const forut = ny.grupp.delar.map((d) => {
+    const [nr] = [...kvar].filter((i) => nu.grupp.delar[i].mall === d.mall).sort((a, b) => Math.abs(nu.grupp.delar[a].x - d.x) - Math.abs(nu.grupp.delar[b].x - d.x));
+    if (nr !== undefined) kvar.delete(nr);
+    return nr;
+  });
+  const anvanda = new Set<string>();
+  const ettId = (id: string) => {
+    let [ut, n] = [id, 2];
+    while (anvanda.has(ut)) ut = `${id.slice(0, 36)}-${n++}`;
+    anvanda.add(ut);
+    return ut;
+  };
+  const ut = ny.grupp.delar.flatMap((_, i): Yta[] => {
+    const egna = ny.ytor.filter((y) => y.lager?.nr === i);
+    const fran = forut[i] === undefined ? undefined : nu.ytor.filter((y) => y.lager?.nr === forut[i]);
+    if (!fran) return egna.map((y) => ({ ...y, id: ettId(y.id) }));
+    return fran.map((y) => {
+      const id = y.id.replace(/^p\d+-/, `p${i + 1}-`);
+      return { ...medProdukten(y, y.lager!, ny.platser[i], nu, ny), id: ettId(id), etikett: egna.find((e) => e.id === id)?.etikett ?? y.etikett };
+    });
+  });
+  return ut.length ? ut : [...ny.ytor];
+}
+
+/** En grupp som byggts om: nytt foto och nya platser. Det som ändrats på ytorna följer med produkterna. */
+export async function sparaGrupp(id: string, companyId: string, g: { namn: string; foto: Buffer; ytor: Yta[]; platser: NonNullable<Yta["lager"]>[]; grupp: Uppstallningen; ratt?: Ratt }, db?: Db): Promise<Mall | null> {
   const nu = await hamtaMall(id, companyId);
   if (!nu?.grupp) return null;
   const f = await las(g.foto);
-  // Produkterna kan ha bytt ordning: motivet hör till produkten, inte till platsen.
-  const nyckel = (y: Yta, u: Uppstallningen) => `${u.delar[y.lager?.nr ?? -1]?.mall}:${y.id.replace(/^p\d+-/, "")}`;
-  const forut = new Map(nu.ytor.map((y) => [nyckel(y, nu.grupp!), y]));
-  const ytor = YtorSchema.parse(g.ytor.map((y) => {
-    const b = forut.get(nyckel(y, g.grupp));
-    return b ? { ...y, motiv: b.motiv, metod: b.metod, ...(b.delar ? { delar: b.delar } : {}) } : y;
-  }));
+  const ytor = YtorSchema.parse(gruppensYtor({ ...nu, grupp: nu.grupp }, { bredd: f.bredd, hojd: f.hojd, ytor: g.ytor, grupp: g.grupp, platser: g.platser }).slice(0, MAX_YTOR));
   const [r] = await query(
     `UPDATE image_templates SET namn = $3, foto = $4, foto_typ = $5, bredd = $6, hojd = $7, ytor = $8, grupp = $9, fotograf = $10, ratt_kalla = $11, ratt_till = $12::date, status = 'utkast', updated_at = now()
      WHERE id = $1 AND company_id = $2 RETURNING ${KOL}`,
     [id, companyId, g.namn.trim().slice(0, 80) || nu.namn, f.data, f.typ, f.bredd, f.hojd, JSON.stringify(ytor), JSON.stringify(g.grupp), ...rattrad(g.ratt)],
+    db,
   );
   return r ? till(r) : null;
 }
@@ -395,7 +467,7 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
       }
       const delar: MotivDel[] = y.delar?.length ? y.delar : HELA;
       const kvot = Math.round(ytansKvot(y.yta, mall.bredd, mall.hojd) * 200) / 200;
-      const enTon = egna?.iEnFarg(y) ?? false;
+      const enTon = egna?.iEnFarg(y, mall.companyId) ?? false;
       const nyckel = JSON.stringify([delar, plagg, y.delar ? kvot : 0, enTon]);
       let k = klara.get(nyckel);
       if (!k) {
@@ -406,7 +478,7 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
         klara.set(nyckel, k);
       }
       if (y.metod === "stick" && k.png) k = { ...k, png: await stickad(k.png, y.cm) };
-      motiv[y.id] = y.egen && egna && k.png ? await egna.iProduktensTeknik(y, k.png) : k.png;
+      motiv[y.id] = y.egen && egna && k.png ? await egna.iProduktensTeknik(y, k.png, mall.companyId) : k.png;
       undantag.push(...k.undantag);
       if (!k.png && !k.undantag.length) undantag.push("Designen gick inte att rita för klubben.");
       if (oritat && delar.some((d) => d.slag === "marke")) undantag.push(otydligt);

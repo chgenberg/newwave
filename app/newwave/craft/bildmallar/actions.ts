@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { godkann, klubbarMedProdukter, skapaKorning } from "@/lib/bildmallar/korning";
+import { godkann, klubbarMedProdukter, skapaKorning, taBortKorning, taBortMallen } from "@/lib/bildmallar/korning";
 import { importeraEgna } from "@/lib/egna/bildmallar";
-import { hamtaMall, importeraNwg, isMallTyp, type Mall, type Ratt, sparaMall, sparaRatt, taBortMall, YtorSchema } from "@/lib/bildmallar/mallar";
-import { lasVal } from "@/lib/bildmallar/val";
+import { hamtaMall, importeraNwg, isMallTyp, type Mall, type Ratt, sparaMall, sparaRatt, YtorSchema } from "@/lib/bildmallar/mallar";
+import { forLitenNarbild, lasVal } from "@/lib/bildmallar/val";
 import { logga } from "@/lib/handelser/logg";
 import { behorig } from "@/lib/konto/atkomst";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
@@ -28,6 +28,9 @@ export async function sparaYtor(id: string, a: { namn: string; typ: string; ytor
   if (!ytor.success) return { fel: "En yta saknar hörn eller har fel värden." };
   const nu = await hamtaMall(id, vem.companyId);
   if (!nu) return { fel: "Mallen finns inte." };
+  // En mall som redan är en närbild får vara kvar som den är.
+  const liten = a.typ === "detalj" && nu.typ !== "detalj" && forLitenNarbild(nu.bredd, nu.hojd);
+  if (liten) return { fel: liten };
   // En ändrad giltighetstid eller fotograf rör inte bilden: då behåller mallen sitt godkännande.
   const samma = nu.typ === a.typ && JSON.stringify(ytor.data) === JSON.stringify(YtorSchema.parse(nu.ytor));
   if (a.ratt && JSON.stringify(rattUr(a.ratt)) !== JSON.stringify(rattUr(nu.ratt ?? {}))) {
@@ -55,7 +58,7 @@ export async function godkannMall(id: string): Promise<Svar> {
 
 export async function taBort(id: string): Promise<void> {
   const vem = await behorig("design", `${SIDA}/${id}`);
-  await taBortMall(id, vem.companyId);
+  await taBortMallen(id, vem.companyId);
   revalidatePath(SIDA);
   redirect(SIDA);
 }
@@ -99,4 +102,12 @@ export async function godkannBilder(runId: string, f: { clubIds?: string[]; alla
   if (n) await logga({ handelse: "bilder_godkanda", vem: av(vem), companyId: vem.companyId, detalj: { korning: runId, antal: n } });
   revalidatePath(`${SIDA}/korning/${runId}`);
   return { ok: n === 1 ? "1 bild godkänd." : `${n} bilder godkända.` };
+}
+
+/** Tar bort körningen med sina bilder. */
+export async function taBortKorningen(runId: string): Promise<void> {
+  const vem = await behorig("design", `${SIDA}/korning/${runId}`);
+  await taBortKorning(runId, vem.companyId);
+  revalidatePath(SIDA);
+  redirect(SIDA);
 }

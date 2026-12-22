@@ -3,13 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { Mall } from "@/lib/bildmallar/mallar";
+import { MINST_DETALJ } from "@/lib/bildmallar/val";
 
-/** Samma gräns som servern har (lib/bildmallar/detalj.ts `MINST_DETALJ`). */
-const MINST = 1000;
 export type Utsnitt = { x: number; y: number; w: number; h: number };
 /** Utsnittet att börja med: kring motivet, minst så stort som fotot måste räcka till. */
 export function forstaUtsnitt(mitt: [number, number], bredd: number, hojd: number): Utsnitt {
-  const sida = Math.min(bredd, hojd, Math.max(MINST, Math.min(bredd, hojd) * 0.5));
+  const sida = Math.min(bredd, hojd, Math.max(MINST_DETALJ, Math.min(bredd, hojd) * 0.5));
   const [w, h] = [sida / bredd, sida / hojd];
   const inne = (v: number, l: number) => Math.max(0, Math.min(1 - l, v - l / 2));
   return { x: inne(mitt[0], w), y: inne(mitt[1], h), w, h };
@@ -57,7 +56,7 @@ export function NarbildRad({ mall, r, onAvbryt }: { mall: Mall; r: Utsnitt; onAv
   const [fel, setFel] = useState<string | null>(null);
   const [gor, setGor] = useState(false);
   const [b, h] = [Math.round(r.w * mall.bredd), Math.round(r.h * mall.hojd)];
-  const racker = Math.min(b, h) >= MINST;
+  const racker = Math.min(b, h) >= MINST_DETALJ;
   async function skapa() {
     setGor(true);
     setFel(null);
