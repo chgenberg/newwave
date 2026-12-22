@@ -53,6 +53,7 @@ Typerna ligger i `lib/poc/types.ts` och är det som alla delar bygger mot.
 - `GET /api/v1/orders?clubId=&status=` – Crafts ordervy.
 - `GET /api/v1/producers/{producent}/jobs?status=` – producentens kö. Huvud `x-api-key` (en nyckel per producent).
 - `GET /api/v1/producers/{producent}/jobs/{id}` och `…/jobs/{id}/files/{namn}` – jobbet och dess filer.
+  `…/jobs/{id}/files` ger alla filer i en zip.
 - `POST /api/v1/producers/{producent}/jobs/{id}/status` – `{ status, note?, tracking? }`.
 - `GET /api/v1/catalog` – katalogen (platshållarplagg tills Robin skickat produktdata, plus halsduken).
 - `POST /api/v1/craft/designs`, `POST /api/v1/craft/designs/{id}/publish` – `{ clubIds, skus }`.

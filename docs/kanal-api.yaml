@@ -100,13 +100,13 @@ paths:
                       clubProductId: { type: string, description: Produktens id i flödet }
                       size: { type: string }
                       qty: { type: integer, minimum: 1, maximum: 100 }
-                      personlig: { type: object, description: "Namnet och numret på en halsduk eller ett plagg som har det (`personalization` i flödet). Ett plagg kan ha bara ett av dem", properties: { namn: { type: string }, nummer: { type: string } } }
+                      personlig: { type: object, description: "Namnet och numret på en halsduk eller ett plagg som har det (`personalization` i flödet). Ett plagg kan ha bara ett av dem. På en halsduk går det i stället att skicka `text`: kundens egen text på en eller två rader, med radbrytning emellan. Går den inte att sticka läsbart svarar API:et 400 med skälet", properties: { namn: { type: string }, nummer: { type: string }, text: { type: string } } }
       responses:
         "201": { description: "Ordern är mottagen: `order` och `statusUrl`, kundens statussida" }
         "200": { description: Samma order fanns redan }
         "400": { description: "`issues` säger vad som är fel" }
         "401": { $ref: "#/components/responses/Nyckel" }
-        "409": { description: "Ordernumret finns redan med ett annat innehåll. `issues` säger vilken rad" }
+        "409": { description: "Ordernumret finns redan med ett annat innehåll, också när bara namnet eller texten är ändrad. `issues` säger vilken rad" }
     get:
       summary: Butikens egna ordrar
       parameters:
@@ -131,14 +131,16 @@ paths:
         "409": { description: Ordern har börjat tillverkas }
   /api/v1/halsduk/personlig:
     get:
-      summary: Förhandsbilden av en halsduk med namn och nummer
+      summary: Förhandsbilden av en halsduk med namn och nummer, eller med kundens egen text
+      description: Skicka `namn`, eller `text`.
       parameters:
         - { name: cp, in: query, required: true, description: Produktens id i flödet, schema: { type: string } }
-        - { name: namn, in: query, required: true, schema: { type: string } }
+        - { name: namn, in: query, schema: { type: string } }
         - { name: nummer, in: query, schema: { type: string } }
+        - { name: text, in: query, description: "Egen text i stället för namnet, högst två rader med `%0A` emellan", schema: { type: string } }
       responses:
         "200": { description: Bilden, content: { image/jpeg: { schema: { type: string, format: binary } } } }
-        "400": { description: "Namnet går inte att sticka: `error` säger varför" }
+        "400": { description: "Namnet eller texten går inte att sticka: `error` säger varför" }
         "404": { description: Produkten finns inte i kanalen }
         "429": { description: Vänta så länge som `Retry-After` säger }
   /api/v1/namn/bild:
@@ -177,5 +179,5 @@ components:
         variants: { type: array, items: { type: object, properties: { sku: { type: string }, size: { type: [string, "null"] }, barcode: { type: [string, "null"] } } } }
         images: { type: array, items: { type: string, format: uri } }
         personalizable: { type: boolean }
-        personalization: { type: object, description: Vad som går att fylla i. Saknas när produkten inte går att beställa med namn, properties: { name: { type: boolean }, number: { type: boolean } } }
+        personalization: { type: object, description: Vad som går att fylla i. Saknas när produkten inte går att beställa med namn, properties: { name: { type: boolean }, number: { type: boolean }, text: { type: boolean, description: "Halsduken: egen text på en eller två rader i stället för namnet" } } }
         updatedAt: { type: string, format: date-time, description: "Ändras också när tillvalet namn och nummer slås på, av eller ändras" }

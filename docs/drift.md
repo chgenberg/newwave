@@ -257,6 +257,23 @@ dolda, inte borttagna (`lib/poc/urval.ts`): de går inte att välja i klubbkolle
 föreslås inte i säsongerna, följer inte med i den guidade demon och visas inte i ordmärkets förhandsvisning.
 `NEXT_PUBLIC_ANDRA_PRODUKTER=1` visar dem igen – värdet bakas in när sajten byggs, så det kräver en ny driftsättning.
 
+**Stickad halsduk i klubbkollektionen, per bolag.** En administratör slår på halsduken för sitt bolag under Bolaget,
+utan ny byggning (`lib/halsduk/lage.ts`, tabellen `halsduk_val`). Av från start: då är allt som i stycket ovan. På:
+halsduken går att välja bredvid plaggen i kollektionen, shopparna och säsongerna, sidan **Halsdukar** finns i menyn och
+kunden kan skriva en egen text i köprutan. Slås den av igen försvinner halsduken ur flödet; det som redan är publicerat
+och beställt rörs inte. Byggflaggan visar halsduken för alla bolag, oavsett omkopplaren. Kepsen följer bara byggflaggan.
+
+På Bolaget finns också:
+
+- **Garner och nivåer** – stickeriets färgpaket (garner med namn, kod och hex, för hand eller ur CSV/Excel, högsta antal
+  garner per halsduk och per varv) och nivåerna. Tomt från start: då stickas halsduken i klubbens egna färger, byte för
+  byte som förut. Ett ändrat paket blir en ny version; produkter som redan finns behåller sin.
+- **Spärrade ord** – får inte stickas eller tryckas i kundens namn och texter. Tomt från start. Gäller plagg och
+  halsdukar, i shopparna, beställningarna och order-API:et. Kunden ser bara att texten inte kan användas.
+
+Halsdukarna på sidan Halsdukar följer med i exporten av bolaget (`halsdukar/`) och tas bort när klubben eller bolaget
+raderas. Kundens text gallras och raderas som namnet. Kedjan till stickeriet står i `docs/stickkedjan.md`.
+
 Knappen i mejlet går till klubbens shop. I dag är det demoshoppen på vår sajt, som ligger bakom sajtlösenordet: före
 ett skarpt utskick behövs adressen till klubbens riktiga shop hos Intersport.
 
