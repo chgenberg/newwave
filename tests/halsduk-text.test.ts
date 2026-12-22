@@ -194,7 +194,11 @@ test("från kanalens order till stickeriets filer: ett eget stickunderlag per pe
   assert.deepEqual(orders.map((x) => [x.number, x.status]), [[o.number, "skickad"]]);
 
   // När kundens uppgifter tas bort är texten borta ur ordern och ur händelserna, och jobbet står kvar.
+  await query("INSERT INTO order_events (order_id, actor, text) VALUES ($1, 'affärssystem', $2)", [o.id, `Fil 07 i ${o.number}: GRATTIS / FARMOR och ELLA 7, inte ELLA 70`]);
   await purgeCustomer(KUND.email);
+  const [handelse] = await query<{ text: string }>("SELECT text FROM order_events WHERE text LIKE 'Fil 07%'");
+  assert.equal(handelse.text.replace("ELLA 70", "NÅGON 70"), `Fil 07 i ${o.number}: [borttaget] och [borttaget], inte NÅGON 70`, "bara hela namn och texter tas bort");
+  await query("DELETE FROM order_events WHERE text LIKE 'Fil 07%'");
   const spar = JSON.stringify([await query("SELECT * FROM orders"), await query("SELECT * FROM order_lines"), await query("SELECT * FROM production_jobs"), await query("SELECT * FROM order_events"), await query("SELECT * FROM hub_outbox"), await query("SELECT * FROM larm")]);
   assert.ok(!/FARMOR|ELLA|farmor/.test(spar), "namnet och texten är borta ur ordern, fillistan, händelserna och utkorgen");
 });

@@ -158,8 +158,11 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
   const events = await query<{ id: string; text: string }>("SELECT id, text FROM order_events WHERE order_id = $1", [o.id], db);
   const tracking = [...jobs.flatMap((j) => (j.tracking ? [j.tracking] : [])), ...trackingIn(events.map((e) => e.text))];
   const re = removalPatterns(o.customer ?? {}, tracking);
-  const personliga = (await query<{ p: { namn?: string; nummer?: string; text?: string } }>("SELECT personlig AS p FROM order_lines WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db)).map((r) => personligText(r.p)).filter((t) => t.length > 1);
-  const rensa = (text: string) => personliga.reduce((s, t) => s.split(t).join(REMOVED), scrub(text, re));
+  const personliga = (await query<{ p: { namn?: string; nummer?: string; text?: string } }>("SELECT personlig AS p FROM order_lines WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db)).map((r) => personligText(r.p)).filter(Boolean);
+  // Hela namn och texter, inte en bit av ett ordernummer eller en tid: ett ensamt tröjnummer säger inte vem kunden är.
+  const texter = personliga.filter((t) => t.length > 1 && !/^\d{1,2}$/.test(t)).sort((a, b) => b.length - a.length);
+  const egna = texter.length ? new RegExp(whole(texter.map(escape).join("|")), "gu") : null;
+  const rensa = (text: string) => scrub(scrub(text, egna), re);
 
   for (const e of events) {
     const text = rensa(e.text);
