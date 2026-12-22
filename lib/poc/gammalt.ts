@@ -1,7 +1,9 @@
-import { logga, type Vem } from "@/lib/handelser/logg";
-import { type ContentDraft, createDrafts, DRAFTS_MAX_CLUBS, fotoNyckel, materialKlubb, type PhotoKind, taBortFoto, utkastFraga, varorAvtryck } from "./content";
+import { logga, SYSTEMET, type Vem } from "@/lib/handelser/logg";
+import { SITE } from "@/lib/newwave/site";
+import { type ContentDraft, createDrafts, DRAFTS_MAX_CLUBS, fotoNyckel, koUtkast, listDrafts, materialKlubb, type PhotoKind, taBortFoto, utkastFraga, varorAvtryck } from "./content";
 import { identitetAv } from "./identitet";
 import { aiStamplar, type Stamplar } from "./stampel";
+import { designensBolag } from "./store";
 
 /**
  * Material som blivit gammalt (krav 8.4): produkten, priset, klubbens namn, färger eller märke har ändrats sedan
@@ -115,4 +117,51 @@ export async function gorOmMaterial(drafts: ContentDraft[], opts: { origin: stri
     }
   for (const d of valda) await logga({ handelse: "material_gjort_om", vem: opts.vem, companyId: opts.companyId, designId: d.designId, clubId: d.clubId, detalj: { utkast: d.id, skal: lage.get(d.id)!.skal, nyaTexter: opts.nyaTexter } });
   return { gjorda, aiBilder };
+}
+
+// ── Av sig själv ────────────────────────────────────────────────────────────
+
+/**
+ * Med `MATERIAL_AUTO=1` görs gammalt material om av sig självt (krav 8.3): när en produkt lagts till, tagits bort,
+ * bytt pris eller fått trycket justerat, och när klubbens namn, färger eller märke ändrats. Utan den visas det som
+ * gammalt, och en person trycker "Gör om" – som förut. Bara utkast som inte är skickade, och aldrig dem vars texter är
+ * skrivna för hand eller med AI för de gamla produkterna: där väljer en person. Det som ändras tappar sitt
+ * godkännande, så inget når klubben osett.
+ */
+export const materialAuto = () => process.env.MATERIAL_AUTO === "1";
+
+const AUTO_VARJE_MS = 10 * 60_000;
+const AUTO_OMGANG = 200;
+const auto = globalThis as unknown as { pocAutoNar?: number; pocAutoGar?: boolean; pocAutoFast?: Set<string> };
+
+/** Ett varv: gör om det som blivit gammalt, högst var tionde minut. Null när det är avstängt, redan går eller nyss gjordes. */
+export async function korGammaltKo(opts: { origin?: string; nu?: boolean } = {}): Promise<number | null> {
+  if (!materialAuto() || auto.pocAutoGar || (!opts.nu && Date.now() - (auto.pocAutoNar ?? 0) < AUTO_VARJE_MS)) return null;
+  auto.pocAutoGar = true;
+  auto.pocAutoNar = Date.now();
+  // Utkast som är gamla också efter att de gjorts om provas inte igen förrän servern startas om.
+  const fast = (auto.pocAutoFast ??= new Set());
+  let gjorda = 0;
+  try {
+    const ids = (await koUtkast(0)).map((d) => d.id).filter((id) => !fast.has(id));
+    const las = async (vilka: string[]) => {
+      const drafts = await listDrafts({ ids: vilka, status: "utkast", bolag: null, limit: AUTO_OMGANG });
+      const lage = await gammalt(drafts);
+      return drafts.filter((d) => lage.get(d.id)!.skal.length && lage.get(d.id)!.gar && !lage.get(d.id)!.texter);
+    };
+    for (let i = 0; i < ids.length; i += AUTO_OMGANG) {
+      const per = new Map<string, ContentDraft[]>();
+      for (const d of await las(ids.slice(i, i + AUTO_OMGANG))) per.set(d.designId, [...(per.get(d.designId) ?? []), d]);
+      for (const [designId, drafts] of per) {
+        const bolag = await designensBolag(designId);
+        if (!bolag) continue;
+        gjorda += (await gorOmMaterial(drafts, { origin: opts.origin ?? SITE, nyaTexter: false, vem: SYSTEMET, companyId: bolag })).gjorda;
+        for (const d of await las(drafts.map((x) => x.id))) fast.add(d.id);
+      }
+    }
+    if (gjorda || fast.size) console.log(`poc/gammalt: ${gjorda} klubbars material omgjort${fast.size ? `, ${fast.size} går inte att göra om` : ""}`);
+    return gjorda;
+  } finally {
+    auto.pocAutoGar = false;
+  }
 }
