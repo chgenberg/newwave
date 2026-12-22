@@ -189,12 +189,15 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
     tack.push(await sharp(t, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 7 }).toBuffer());
   }
   const ytor: Yta[] = [];
-  for (const [i, l] of lager.entries()) ytor.push(...(await flyttaYtor(l.u, l.f, l.plats, i, W, H)));
+  // Ytan heter det som skiljer produkten från de andra: färgen när plagget är detsamma.
+  const namn = lager.map((l) => l.u.mall.namn.replace(/\s*\((OCS|RCS|OCS-RCS)\)/g, "").split(" · "));
+  const etikett = (i: number) => namn[i].filter((d) => new Set(namn.map((x) => x.join())).size < 2 || !namn.every((x) => x.includes(d))).slice(0, 2).join(" · ");
+  for (const [i, l] of lager.entries()) ytor.push(...(await flyttaYtor(l.u, l.f, l.plats, i, W, H, etikett(i))));
   return { foto, bredd: W, hojd: H, ytor, tack };
 }
 
 /** Mallens ytor där produkten står i gruppen. */
-async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: number; skala: number }, nr: number, W: number, H: number): Promise<Yta[]> {
+async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: number; skala: number }, nr: number, W: number, H: number, kort: string): Promise<Yta[]> {
   const { mall } = u;
   const [bw, bh] = [mall.bredd * plats.skala, mall.hojd * plats.skala];
   const [x0, y0] = [plats.x - f.ruta.x * bw, plats.y - f.ruta.y * bh];
@@ -202,7 +205,6 @@ async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: n
   const pt = (p: Pt): Pt => [r((x0 + p[0] * bw) / W), r((y0 + p[1] * bh) / H)];
   const s = Math.max(bw, bh);
   const lager = { nr, x: r((x0 - (s - bw) / 2) / W), y: r((y0 - (s - bh) / 2) / H), s: r(s / W) };
-  const kort = mall.namn.replace(/\s*\((OCS|RCS|OCS-RCS)\)/g, "").split(" · ").slice(0, 2).join(" · ");
   return Promise.all(
     mall.ytor.map(async (y): Promise<Yta> => {
       let yta: Yta["yta"];

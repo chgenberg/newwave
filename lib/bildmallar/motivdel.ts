@@ -65,8 +65,9 @@ const FALTET = /\{([a-zåäö]+)\}/gi;
 export const faltI = (text: string): Falt[] => [...new Set([...text.matchAll(FALTET)].map((m) => m[1].toLowerCase()).filter((f): f is Falt => f in FALT))];
 
 /**
- * Texten med klubbens uppgifter. En rad vars fält saknas för klubben utgår (hellre än "Sedan ."), och fälten kommer
- * tillbaka i `saknas` så att klubben hamnar bland undantagen.
+ * Texten med klubbens uppgifter. En rad vars fält saknas för klubben utgår (hellre än "Sedan ."), men en rad av bara
+ * fält behåller dem som finns ("{ort} {år}" blir orten). Det som saknas kommer tillbaka i `saknas`, så att klubben
+ * hamnar bland undantagen.
  */
 export function fyllFalt(text: string, v: Faltvarden): { rader: string[]; saknas: Falt[] } {
   const saknas = new Set<Falt>();
@@ -82,7 +83,10 @@ export function fyllFalt(text: string, v: Faltvarden): { rader: string[]; saknas
       }
       return varde ?? "";
     });
-    return hel && ut.trim() ? [ut.replace(/\s+/g, " ").trim()] : [];
+    if (!hel && /[\p{L}\p{N}]/u.test(rad.replace(FALTET, ""))) return [];
+    // Skiljetecken som blivit ensamma i kanten följer inte med.
+    const kvar = (hel ? ut : ut.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).replace(/\s+/g, " ").trim();
+    return kvar ? [kvar] : [];
   });
   return { rader, saknas: [...saknas] };
 }
@@ -129,6 +133,13 @@ export function inomYtan<T extends Pick<MotivDel, "x" | "y" | "w" | "h">>(d: T):
   const w = r4(mellan(d.w, MINST, 1));
   const h = r4(mellan(d.h, MINST, 1));
   return { ...d, w, h, x: r4(mellan(d.x, 0, 1 - w)), y: r4(mellan(d.y, 0, 1 - h)) };
+}
+
+/** Rutan större eller mindre kring sin mitt, med samma form, så stor som ytan rymmer. */
+export function skalad<T extends Pick<MotivDel, "x" | "y" | "w" | "h">>(d: T, faktor: number): T {
+  const k = mellan(faktor, MINST / Math.min(d.w, d.h), 1 / Math.max(d.w, d.h));
+  const [w, h] = [d.w * k, d.h * k];
+  return inomYtan({ ...d, w, h, x: d.x + (d.w - w) / 2, y: d.y + (d.h - h) / 2 });
 }
 
 const nyttId = (finns: readonly { id: string }[]) => {

@@ -3,8 +3,8 @@ import path from "node:path";
 import JSZip from "jszip";
 import { newId, query } from "@/lib/poc/db";
 import { formatFor, iFormaten } from "./detalj";
-import { bolagetsVal, type Design, hamtaMall, mallFoto, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
-import { FORMAT, type FormatId, iFormat } from "./motor";
+import { bolagetsVal, type Design, hamtaMall, idag, type Mall, mallFoto, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
+import { FORMAT, FORMATEN, type FormatId, iFormat } from "./motor";
 
 /**
  * En mall för många klubbar i ett svep (krav 16.8–16.9): körningen ritar mallen med designen för varje klubb, i
@@ -130,6 +130,61 @@ const slug = (s: string) =>
 const iFormatet = (mall: string | undefined, f: FormatId) => `${slug(mall ?? "bild")}-${f}-${FORMAT[f].bredd}x${FORMAT[f].hojd}-visning.jpg`;
 /** Namnet på en bild som laddas ner för sig, med klubben först. */
 export const filnamn = (klubb: string, mall: string | undefined, f?: FormatId) => (f ? `${slug(klubb)}-${iFormatet(mall, f)}` : `${slug(klubb)}-${slug(mall ?? "bild")}-visning.png`);
+
+/** Rätten till körningens foto har gått ut: bilderna går att se men inte att ta ut. */
+export async function korningenUtgangen(runId: string, companyId: string): Promise<boolean> {
+  const [r] = await query<{ template_id: string }>("SELECT template_id FROM image_runs WHERE id = $1 AND company_id = $2", [runId, companyId]);
+  const mall = r && (await hamtaMall(r.template_id, companyId));
+  return Boolean(mall && utgangen(mall));
+}
+
+/** Filnamnet för en klubbs bild ur körningen. */
+export async function bildensNamn(runId: string, companyId: string, clubId: string, f?: FormatId): Promise<string> {
+  const [r] = await query<{ club_name: string; namn: string | null }>(
+    "SELECT x.club_name, t.namn FROM image_results x JOIN image_runs r ON r.id = x.run_id LEFT JOIN image_templates t ON t.id = r.template_id WHERE x.run_id = $1 AND x.club_id = $2 AND r.company_id = $3",
+    [runId, clubId, companyId],
+  );
+  return filnamn(r?.club_name ?? clubId, r?.namn ?? undefined, f);
+}
+/** Zip-filens namn: mallen och dagen den hämtas. */
+export async function zipnamn(runId: string, companyId: string): Promise<string> {
+  const [r] = await query<{ namn: string | null }>("SELECT t.namn FROM image_runs r LEFT JOIN image_templates t ON t.id = r.template_id WHERE r.id = $1 AND r.company_id = $2", [runId, companyId]);
+  return `${slug(r?.namn ?? "bilder")}-visning-${idag()}.zip`;
+}
+
+export type GodkandBild = { runId: string; clubId: string; clubName: string; namn: string; format: FormatId[]; godkandAt: string };
+/**
+ * Klubbarnas godkända bilder, de nyaste först, för den som arbetar med klubbarna (portalen). `klubbar`: bara de här. Den
+ * senaste gäller när en mall körts om med samma design, och en bild vars rätt har gått ut är inte med.
+ */
+export async function godkandaBilder(companyId: string, klubbar?: string[], begransa: { runId?: string } = {}): Promise<GodkandBild[]> {
+  const rader = await query<{ run_id: string; club_id: string; club_name: string; godkand_at: Date | null; updated_at: Date; namn: string; typ: Mall["typ"]; bredd: number; hojd: number }>(
+    `SELECT DISTINCT ON (x.club_id, r.template_id, r.design) x.run_id, x.club_id, x.club_name, x.godkand_at, x.updated_at, t.namn, t.typ, t.bredd, t.hojd
+     FROM image_results x JOIN image_runs r ON r.id = x.run_id JOIN image_templates t ON t.id = r.template_id
+     WHERE r.company_id = $1 AND x.status = 'godkand' AND x.fil IS NOT NULL AND ($2::text[] IS NULL OR x.club_id = ANY($2)) AND ($3::text IS NULL OR x.run_id = $3)
+       AND (t.ratt_till IS NULL OR t.ratt_till >= $4::date)
+     ORDER BY x.club_id, r.template_id, r.design, x.godkand_at DESC NULLS LAST`,
+    [companyId, klubbar ?? null, begransa.runId ?? null, idag()],
+  );
+  return rader
+    .map((r) => ({ runId: r.run_id, clubId: r.club_id, clubName: r.club_name, namn: r.namn, format: formatFor({ typ: r.typ, bredd: Number(r.bredd), hojd: Number(r.hojd) }, FORMATEN), godkandAt: new Date(r.godkand_at ?? r.updated_at).toISOString() }))
+    .sort((a, b) => a.clubName.localeCompare(b.clubName, "sv") || (a.godkandAt < b.godkandAt ? 1 : -1));
+}
+
+/** Klubbens godkända bilder i de valda formaten, som zip. `klubbar` är de klubbar som den som frågar når. */
+export async function klubbensZip(companyId: string, clubId: string, format: FormatId[]): Promise<{ data: Buffer; namn: string } | null> {
+  const bilder = await godkandaBilder(companyId, [clubId]);
+  if (!bilder.length) return null;
+  const z = new JSZip();
+  for (const b of bilder)
+    for (const f of b.format.filter((x) => format.includes(x))) {
+      const data = await bild(b.runId, companyId, clubId, f);
+      // Två körningar av samma mall med olika designer får var sitt namn.
+      const namn = iFormatet(b.namn, f);
+      if (data) z.file(z.file(namn) ? namn.replace(/-visning\.jpg$/, `-${b.runId.slice(-4)}-visning.jpg`) : namn, data);
+    }
+  return { data: await z.generateAsync({ type: "nodebuffer", compression: "STORE" }), namn: `${slug(bilder[0].clubName)}-bilder-visning-${idag()}.zip` };
+}
 
 /** De godkända bilderna i formaten, som zip: en mapp per klubb. En närbild tas bara ut i format som fotot räcker till. */
 export async function zip(runId: string, companyId: string, format: FormatId[]): Promise<Buffer | null> {

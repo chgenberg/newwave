@@ -44,8 +44,9 @@ export const kontrast = (a: string, b: string) => {
   const [x, y] = [ljushet(a), ljushet(b)].sort((m, n) => n - m);
   return (x + 0.05) / (y + 0.05);
 };
-/** Så mycket ska delen skilja sig från plagget för att synas på bild. */
+/** Så mycket ska delen skilja sig från plagget för att synas på bild, och för att gå att läsa på håll. */
 export const MINST_KONTRAST = 2;
+export const LASBAR_KONTRAST = 3;
 
 /**
  * Delens färg på plagget. Klubbens färg byts mot nästa av klubbens färger som syns, och till sist mot vitt eller svart;
@@ -57,7 +58,7 @@ export function valjFarg(farg: DelFarg | undefined, klubbens: readonly string[],
   const egna = klubbens.filter((c) => HEX.test(c)).map((c) => c.toUpperCase());
   const i = farg === "klubb2" ? 1 : farg === "klubb3" ? 2 : 0;
   const ordning = [...egna.slice(i, i + 1), ...egna.filter((_, k) => k !== i)];
-  const hex = ordning.find((c) => kontrast(c, plagg) >= MINST_KONTRAST);
+  const hex = ordning.find((c) => kontrast(c, plagg) >= LASBAR_KONTRAST);
   if (hex) return { hex, svag: false };
   return { hex: kontrast("#FFFFFF", plagg) >= kontrast("#111111", plagg) ? "#FFFFFF" : "#111111", svag: false };
 }
@@ -248,6 +249,18 @@ async function lagret(png: Buffer, r: { x: number; y: number; w: number; h: numb
   return { input: bild, left, top };
 }
 
+/** Syns märket mot plagget? Minst en tiondel av det ska skilja sig tydligt: ett blått märke på marint försvinner. */
+async function synsMot(png: Buffer, plagg: string): Promise<boolean> {
+  const { data } = await sharp(png).resize(48, 48, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  let [syns, alla] = [0, 0];
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 200) continue;
+    alla++;
+    if (kontrast(`#${[data[i], data[i + 1], data[i + 2]].map((v) => v.toString(16).padStart(2, "0")).join("")}`, plagg) >= MINST_KONTRAST) syns++;
+  }
+  return !alla || syns / alla > 0.1;
+}
+
 export type Komposition = { png: Buffer | null; undantag: string[] };
 
 /**
@@ -295,6 +308,7 @@ export async function komponera(delar: readonly MotivDel[], kvot: number, u: Und
       const fil = await marke(u.id, u.poc.logo);
       png = fil ? await sharp(fil).ensureAlpha().trim({ threshold: 1 }).png().toBuffer().catch(() => fil) : null;
       if (!png) undantag.push("Klubbens märke saknas.");
+      else if (!(await synsMot(png, o.plagg))) undantag.push("Märket syns dåligt mot plagget.");
     } else if (d.slag === "design") {
       const design = d.design ? await getDesign(d.design, o.bolag) : null;
       png = design ? await designPa(design, u, o.bolag, o.plagg, { hex: farg?.hex, utanMarke: d.utanMarke }) : null;

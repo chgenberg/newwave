@@ -122,7 +122,7 @@ function delarna(inne: Uint8Array, W: number, H: number): { nr: Int32Array; anta
 }
 
 /** Hålen genom produkten: bottnen inne i ett handtag eller mellan två fransar, som inte hänger ihop med kanten. */
-function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, grans: number, W: number, H: number) {
+function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, grans: number, W: number, H: number, ljus: boolean) {
   const lika = new Uint8Array(W * H);
   for (let p = 0; p < W * H; p++) lika[p] = inne[p] && avstand[p] <= Math.max(grans * 0.6, 0.12 * stark[p]) ? 1 : 0;
   const { nr, antal } = delarna(lika, W, H);
@@ -137,8 +137,19 @@ function oppnaHal(inne: Uint8Array, avstand: Float32Array, stark: Float32Array, 
           summa[nr[p]] += avstand[q];
           if (avstand[q] > 14) tydlig[nr[p]]++;
         }
+  // Ett handtags hål är brett. En smal, lång remsa på ett vitt plagg är tyget intill dragkedjan eller en söm.
+  const ruta = antal.map(() => [W, H, 0, 0]);
+  if (ljus)
+    for (let p = 0; p < W * H; p++)
+      if (lika[p]) {
+        const r = ruta[nr[p]];
+        const [x, y] = [p % W, (p / W) | 0];
+        [r[0], r[1], r[2], r[3]] = [Math.min(r[0], x), Math.min(r[1], y), Math.max(r[2], x), Math.max(r[3], y)];
+      }
+  const brett = (i: number) => !ljus || antal[i] / Math.max(1, ruta[i][2] - ruta[i][0], ruta[i][3] - ruta[i][1]) > Math.max(W, H) * 0.022;
   const minst = (W * H) / 1500;
-  for (let p = 0; p < W * H; p++) if (lika[p] && antal[nr[p]] >= minst && tydlig[nr[p]] > n[nr[p]] * 0.6 && summa[nr[p]] > n[nr[p]] * 24) inne[p] = 0;
+  const hal = antal.map((a, i) => i > 0 && a >= minst && tydlig[i] > n[i] * 0.6 && summa[i] > n[i] * 24 && brett(i));
+  for (let p = 0; p < W * H; p++) if (lika[p] && hal[nr[p]]) inne[p] = 0;
 }
 
 /**
@@ -255,7 +266,7 @@ export async function frilagg(foto: Buffer, o: { skugga?: boolean } = {}): Promi
     const flertal = ruta(Float32Array.from(inne), W, H, 4);
     for (let p = 0; p < N; p++) inne[p] = flertal[p] > 40 ? 1 : 0;
   }
-  oppnaHal(inne, avstand, stark, grans, W, H);
+  oppnaHal(inne, avstand, stark, grans, W, H, springa === 2);
   const skugga = o.skugga ? skuggan(px, bg, avstand, inne, W, H) : null;
   if (skugga) {
     for (let p = 0; p < N; p++) if (skugga[p]) inne[p] = 0;

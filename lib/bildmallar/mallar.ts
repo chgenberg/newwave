@@ -344,11 +344,22 @@ export async function plaggfarg(y: Yta, foto: Buffer, bredd: number, hojd: numbe
   return stadadPlaggfarg(median(0), median(1), median(2));
 }
 
+/**
+ * Ytorna från ett liknande foto: platsen, formen, maskerna och motivet. Plaggets färg mäts på nytt, så att en ljus och
+ * en mörk variant av samma plagg kan dela ytor.
+ */
+export async function kopieradeYtor(ytor: readonly Yta[], foto: Buffer): Promise<Yta[]> {
+  const rak = await sharp(foto).rotate().toBuffer({ resolveWithObject: true });
+  return Promise.all(
+    ytor.map(async ({ plagg: _plagg, egen: _egen, lager: _lager, ...y }): Promise<Yta> => ({ ...y, mork: y.metod === "stick" || lum(await plaggfarg(y, rak.data, rak.info.width, rak.info.height)) < 110 })),
+  );
+}
+
 /** Fotots längsta sida när motivet ska hålla för en affisch: mallar med sammansatta motiv, grupper och detaljer. */
 export const SKARP = 3000;
 
-/** Mallen ritad för klubben: bilden (PNG i fotots format), och det som saknas eller bör ses över. `liten`: en snabb förhandsbild. */
-export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten?: number } = {}): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
+/** Mallen ritad för klubben: bilden (PNG i fotots format), och det som saknas eller bör ses över. `liten`: en snabb förhandsbild. `del`: `mall` och `foto` är en del av mallens foto (./detalj.ts `forhandsbild`), i andelar av det. */
+export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten?: number; del?: Ruta } = {}): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
   const club = await pocClub(clubId);
   if (!club) return { png: null, undantag: ["Klubben finns inte i registret."], clubName: clubId };
   const undantag: string[] = [];
@@ -413,14 +424,21 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
   }
   if (!Object.values(motiv).some(Boolean)) return { png: null, undantag: [...new Set(undantag)], clubName: club.name };
   const ny = Boolean(mall.grupp) || mall.typ === "detalj" || mall.ytor.some((y) => y.delar?.length);
-  const tack = mall.grupp ? await tacken(mall) : undefined;
-  const r = await rendera(foto, ytor, motiv, { ...(ny ? { minSida: SKARP } : {}), ...(o.liten ? { maxSida: o.liten } : {}), ...(mall.typ === "detalj" ? { utsnitt: true } : {}), ...(tack ? { tack } : {}) });
+  const tack = mall.grupp ? await tacken(mall, o.del) : undefined;
+  const r = await rendera(foto, ytor, motiv, { ...(ny ? { minSida: SKARP } : {}), ...(o.liten ? { maxSida: o.liten } : {}), ...(mall.typ === "detalj" || o.del ? { utsnitt: true } : {}), ...(tack ? { tack } : {}) });
   return { png: r.png, undantag: [...new Set(undantag)], clubName: club.name };
 }
 
 /** Det som ligger framför varje ytas produkt i en gruppbild. */
-async function tacken(mall: Mall): Promise<Record<string, Buffer>> {
-  const rader = await query<{ nr: number; tack: Buffer }>("SELECT nr, tack FROM image_template_layers WHERE template_id = $1", [mall.id]);
-  const per = new Map(rader.map((r) => [r.nr, r.tack]));
+async function tacken(mall: Mall, del?: Ruta): Promise<Record<string, Buffer>> {
+  const nr = [...new Set(mall.ytor.flatMap((y) => (y.lager ? [y.lager.nr] : [])))];
+  const rader = await query<{ nr: number; tack: Buffer }>("SELECT nr, tack FROM image_template_layers WHERE template_id = $1 AND nr = ANY($2)", [mall.id, nr]);
+  const klipp = async (b: Buffer) => {
+    if (!del) return b;
+    const m = await sharp(b).metadata();
+    const [W, H] = [m.width || 1, m.height || 1];
+    return sharp(b).extract({ left: Math.round(del.x * W), top: Math.round(del.y * H), width: Math.min(W - Math.round(del.x * W), Math.round(del.w * W)), height: Math.min(H - Math.round(del.y * H), Math.round(del.h * H)) }).png({ compressionLevel: 1 }).toBuffer();
+  };
+  const per = new Map(await Promise.all(rader.map(async (r) => [r.nr, await klipp(r.tack)] as const)));
   return Object.fromEntries(mall.ytor.flatMap((y) => (y.lager && per.has(y.lager.nr) ? [[y.id, per.get(y.lager.nr)!]] : [])));
 }

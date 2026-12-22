@@ -353,6 +353,8 @@ export type FormatId = keyof typeof FORMAT;
 export const FORMATEN = Object.keys(FORMAT) as FormatId[];
 export const isFormat = (v: unknown): v is FormatId => typeof v === "string" && v in FORMAT;
 
+type Utsnitt = { x0: number; y0: number; x1: number; y1: number };
+
 /** Fotots bakgrund: medelvärdet av hörnen (studiofoton har en jämn botten). */
 async function bakgrund(png: Buffer): Promise<{ r: number; g: number; b: number }> {
   const { data, info } = await sharp(png).resize(16, 16, { fit: "fill" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -364,19 +366,32 @@ async function bakgrund(png: Buffer): Promise<{ r: number; g: number; b: number 
 /**
  * Bilden i ett format. `hel`: produkten får aldrig beskäras (studio, galge, vikt, detalj, grupp) – den ryms på fotots
  * egen bakgrund. Annars fylls formatet och beskärs runt `fokus` (person och lifestyle). `kant`: bakgrunden runt en hel
- * bild är fotots egen kant som fortsätter, så att en övergång i en gruppbilds bakgrund inte får en ram. JPEG, utom PNG
- * för `png`.
+ * bild är fotots egen kant som fortsätter, så att en övergång i en gruppbilds bakgrund inte får en ram. `syns`: det som
+ * inte får hamna utanför när bilden beskärs, som motivet. JPEG, utom PNG för `png`.
  */
-export async function iFormat(png: Buffer, f: FormatId, o: { hel: boolean; fokus?: { x: number; y: number }; kant?: boolean; png?: boolean } = { hel: true }): Promise<Buffer> {
+export async function iFormat(png: Buffer, f: FormatId, o: { hel: boolean; fokus?: { x: number; y: number }; syns?: Utsnitt; kant?: boolean; png?: boolean } = { hel: true }): Promise<Buffer> {
   const { bredd, hojd } = FORMAT[f];
   const meta = await sharp(png).metadata();
   const [W, H] = [meta.width || 1, meta.height || 1];
   let bild: Sharp;
   if (o.hel && o.kant) {
     const inre = await sharp(png).resize(bredd, hojd, { fit: "inside", kernel: "lanczos3" }).removeAlpha().toBuffer({ resolveWithObject: true });
-    const [dx, dy] = [bredd - inre.info.width, hojd - inre.info.height];
-    // Uppåt och nedåt fortsätter bilden med sina yttersta rader, åt sidorna med sina yttersta kolumner.
-    bild = sharp(await sharp(inre.data).extend({ left: dx >> 1, right: dx - (dx >> 1), top: dy >> 1, bottom: dy - (dy >> 1), extendWith: "copy" }).png().toBuffer());
+    const [iw, ih] = [inre.info.width, inre.info.height];
+    const [left, top] = [(bredd - iw) >> 1, (hojd - ih) >> 1];
+    // Kanten fortsätter utåt, utjämnad så att bakgrundens korn inte blir till streck.
+    const kant = async (r: { left: number; top: number; width: number; height: number }, till: { left: number; top: number; width: number; height: number }) => {
+      if (till.width < 1 || till.height < 1) return [];
+      const jamn = await sharp(inre.data).extract(r).resize(till.width === bredd ? 24 : 1, till.width === bredd ? 1 : 24, { fit: "fill", kernel: "cubic" }).png().toBuffer();
+      return [{ input: await sharp(jamn).resize(till.width, till.height, { fit: "fill", kernel: "cubic" }).png().toBuffer(), left: till.left, top: till.top }];
+    };
+    const djup = 12;
+    const utanfor = [
+      ...(await kant({ left: 0, top: 0, width: iw, height: djup }, { left: 0, top: 0, width: bredd, height: top })),
+      ...(await kant({ left: 0, top: ih - djup, width: iw, height: djup }, { left: 0, top: top + ih, width: bredd, height: hojd - top - ih })),
+      ...(await kant({ left: 0, top: 0, width: djup, height: ih }, { left: 0, top, width: left, height: ih })),
+      ...(await kant({ left: iw - djup, top: 0, width: djup, height: ih }, { left: left + iw, top, width: bredd - left - iw, height: ih })),
+    ];
+    bild = sharp(await sharp({ create: { width: bredd, height: hojd, channels: 3, background: "#ffffff" } }).composite([...utanfor, { input: inre.data, left, top }]).png().toBuffer());
   } else if (o.hel) {
     const bg = await bakgrund(png);
     // Luft runt produkten: en tiondel av den kortaste sidan.
@@ -388,11 +403,17 @@ export async function iFormat(png: Buffer, f: FormatId, o: { hel: boolean; fokus
     const [sw, sh] = [Math.ceil(W * skala), Math.ceil(H * skala)];
     const fx = (o.fokus?.x ?? 0.5) * sw;
     const fy = (o.fokus?.y ?? 0.45) * sh;
-    const left = Math.max(0, Math.min(sw - bredd, Math.round(fx - bredd / 2)));
-    const top = Math.max(0, Math.min(sh - hojd, Math.round(fy - hojd / 2)));
+    // Beskärningen flyttas bara när motivet annars klipps, och bara så långt som behövs.
+    const med = (fran: number, langd: number, a: number | undefined, b: number | undefined, luft: number) =>
+      a === undefined || b === undefined || b - a > langd ? fran : Math.max(b + luft - langd, Math.min(a - luft, fran));
+    const inom = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v)));
+    const [lx, ly] = [bredd * 0.04, hojd * 0.04];
+    const left = inom(med(fx - bredd / 2, bredd, o.syns && o.syns.x0 * sw, o.syns && o.syns.x1 * sw, lx), sw - bredd);
+    const top = inom(med(fy - hojd / 2, hojd, o.syns && o.syns.y0 * sh, o.syns && o.syns.y1 * sh, ly), sh - hojd);
     const stor = await sharp(png).resize(sw, sh, { kernel: "lanczos3" }).toBuffer();
     bild = sharp(stor).extract({ left, top, width: bredd, height: hojd });
   }
-  bild = somVisning(bild);
+  // En affisch är måttsatt: 300 bildpunkter per tum ger A4.
+  bild = somVisning(f === "affisch" ? bild.withMetadata({ density: 300 }) : bild);
   return o.png ? bild.png().toBuffer() : bild.flatten({ background: "#ffffff" }).jpeg({ quality: 90, chromaSubsampling: "4:4:4" }).toBuffer();
 }

@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { hamtaMall, helTyp, type Mall, mallFoto, nyMall, UTGANGEN, utgangen } from "./mallar";
+import { type Design, hamtaMall, helTyp, type Mall, mallFoto, nyMall, renderaForKlubb, UTGANGEN, utgangen } from "./mallar";
 import { FORMAT, type FormatId, type iFormat, type Pt, type Yta } from "./motor";
 
 /**
@@ -17,15 +17,17 @@ export const MEST_FORSTORAT = 2.2;
 /** En närbild fyller formatet. En detalj som laddades upp före närbilderna ryms hel, som den gjorde då. */
 export const NARBILD = "detalj:";
 
-/** Hur mallens bilder läggs i formaten: hela, med bakgrunden som fortsätter för en grupp, eller fyllda runt motivet. */
+/** Hur mallens bilder läggs i formaten: hela, med bakgrunden som fortsätter för en grupp, eller fyllda med motivet i bild. */
 export function iFormaten(mall: Pick<Mall, "typ" | "kalla" | "grupp" | "ytor"> | null): Parameters<typeof iFormat>[2] {
   if (!mall) return { hel: true };
   if (mall.grupp) return { hel: true, kant: true };
-  if (mall.typ !== "detalj" || !mall.kalla?.startsWith(NARBILD)) return { hel: helTyp(mall.typ) };
+  const narbild = mall.typ === "detalj" && mall.kalla?.startsWith(NARBILD);
+  if (!narbild && helTyp(mall.typ)) return { hel: true };
   const inne = (v: number) => Math.max(0, Math.min(1, v));
-  const pts = mall.ytor.flatMap((y): Pt[] => ("quad" in y.yta ? y.yta.quad : [[y.yta.cx - y.yta.w / 2, y.yta.cy - y.yta.h / 2], [y.yta.cx + y.yta.w / 2, y.yta.cy + y.yta.h / 2]])).map((p) => [inne(p[0]), inne(p[1])]);
-  const mitt = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
-  return { hel: false, fokus: { x: mitt(pts.map((p) => p[0])), y: mitt(pts.map((p) => p[1])) } };
+  const pts = mall.ytor.flatMap((y): Pt[] => ("quad" in y.yta ? y.yta.quad : [[y.yta.cx - y.yta.w / 2, y.yta.cy - y.yta.h / 2], [y.yta.cx + y.yta.w / 2, y.yta.cy + y.yta.h / 2]]));
+  const [xs, ys] = [pts.map((p) => inne(p[0])), pts.map((p) => inne(p[1]))];
+  const syns = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  return narbild ? { hel: false, fokus: { x: (syns.x0 + syns.x1) / 2, y: (syns.y0 + syns.y1) / 2 } } : { hel: false, syns };
 }
 
 type Ruta = { x: number; y: number; w: number; h: number };
@@ -64,6 +66,25 @@ export function ytorIUtsnitt(ytor: readonly Yta[], bredd: number, hojd: number, 
     if (!syns(horn)) return [];
     return [{ ...y, yta, ...(y.mask ? { mask: y.mask.map((m) => m.map(pt)) } : {}), ...(y.klipp ? { klipp: y.klipp.map(pt) } : {}) }];
   });
+}
+
+/**
+ * Verktygets förhandsbild: hela mallen, eller en del av den (`del`) när ytan är liten på fotot och man vill se motivet
+ * nära. Bara den delen ritas, så att det går lika fort.
+ */
+export async function forhandsbild(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten: number; del?: Ruta }): ReturnType<typeof renderaForKlubb> {
+  if (!o.del) return renderaForKlubb(mall, foto, clubId, design, { liten: o.liten });
+  const del = o.del;
+  const m = await sharp(foto).metadata();
+  const [W, H] = [m.width || 1, m.height || 1];
+  const [left, top] = [Math.round(del.x * W), Math.round(del.y * H)];
+  const [width, height] = [Math.min(W - left, Math.round(del.w * W)), Math.min(H - top, Math.round(del.h * H))];
+  const nara = await sharp(foto).extract({ left, top, width, height }).resize(o.liten, o.liten, { fit: "inside", kernel: "mitchell" }).jpeg({ quality: 92 }).toBuffer({ resolveWithObject: true });
+  const [bredd, hojd] = [nara.info.width, nara.info.height];
+  const S = Math.max(bredd, hojd);
+  // I en grupp hade produkten sitt eget foto; här är det delen av bilden som är det.
+  const ytor = ytorIUtsnitt(mall.ytor, W, H, del).map((y) => (y.lager ? { ...y, lager: { nr: y.lager.nr, x: (bredd - S) / 2 / bredd, y: (hojd - S) / 2 / hojd, s: S / bredd } } : y));
+  return renderaForKlubb({ ...mall, ytor, bredd, hojd }, nara.data, clubId, design, { liten: o.liten, del });
 }
 
 /** En detaljmall ur en annan mall. Kastar med ett besked när fotot är för litet eller ingen yta syns i utsnittet. */
