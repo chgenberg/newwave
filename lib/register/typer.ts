@@ -56,5 +56,7 @@ export type Granskning = {
   /** Registrets godkända vektor, när klubben redan har ett märke som går att trycka och inget eget är uppladdat. */
   vektor: string | null;
   andringar: Skillnad[];
+  /** En egen klubb som aldrig godkänts: `andringar` är då alla uppgifterna, utan något att jämföra med. */
+  forsta: boolean;
   far: { andra: boolean; godkanna: boolean };
 };

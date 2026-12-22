@@ -72,7 +72,7 @@ export function KlubbRad({ k }: { k: RegKlubb }) {
       }}
     >
       <div className="grid gap-7">
-        <KlubbMarke id={k.id} version={k.uppdateradAt} onAndrad={() => router.refresh()} />
+        <KlubbMarke id={k.id} version={k.uppdateradAt} formular={far.register} onAndrad={() => router.refresh()} />
         {far.register ? <Andra k={k} /> : null}
       </div>
     </Ruta>

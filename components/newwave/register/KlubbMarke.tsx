@@ -49,8 +49,8 @@ function Bild({ src, text, mork }: { src: string; text: string; mork?: boolean }
 
 const TYPER = ".svg,image/svg+xml,.pdf,application/pdf,.ai,.eps,application/postscript,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp";
 
-/** `version` läser om klubben när den ändras (t.ex. när uppgifterna sparats bredvid). `onAndrad` efter varje sparad ändring; `onGodkand` när klubben godkänts, med om den går att välja i flödet. */
-export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; version?: string; onAndrad?: () => void; onGodkand?: (valbar: boolean) => void }) {
+/** `formular` när uppgifterna redan står i ett formulär bredvid. `version` läser om klubben när den ändras (t.ex. när uppgifterna sparats bredvid). `onAndrad` efter varje sparad ändring; `onGodkand` när klubben godkänts, med om den går att välja i flödet. */
+export function KlubbMarke({ id, version, formular, onAndrad, onGodkand }: { id: string; version?: string; formular?: boolean; onAndrad?: () => void; onGodkand?: (valbar: boolean) => void }) {
   const [g, setG] = useState<Granskning | null>(null);
   const [fel, setFel] = useState("");
   const [busy, setBusy] = useState("");
@@ -113,7 +113,8 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
     });
 
   if (!g) return fel ? <p className="m-fel" role="alert">{fel}</p> : <div className="m-vanta h-24 rounded-[var(--m-r-sm)] bg-[var(--m-falt)]" aria-label="Läser klubben" />;
-  const { klubb, marke, registrets, vektor, andringar, far } = g;
+  const { klubb, marke, registrets, vektor, far } = g;
+  const andringar = g.forsta && formular ? [] : g.andringar;
   // Ett märke som går att trycka: det uppladdade eller registrets godkända.
   const klart = Boolean(marke?.vektor || vektor);
   const laddar = far.andra && (byt || !klart);
@@ -164,7 +165,8 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
                   a.fore ? "Nytt märke" : "Eget märke"
                 ) : (
                   <>
-                    <s className="text-[var(--m-muted)]">{a.fore || "–"}</s> {a.efter || "–"}
+                    {a.fore ? <s className="mr-1.5 text-[var(--m-muted)]">{a.fore}</s> : null}
+                    {a.efter || "–"}
                   </>
                 )}
               </dd>

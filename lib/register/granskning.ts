@@ -19,13 +19,21 @@ export async function bolagetsKlubb(bolag: string, id: string): Promise<boolean>
 type Godkant = { typ?: string; namn?: string; smeknamn?: string; kortnamn?: string; land?: string; sport?: string; ort?: string; farger?: string[] | null; typsnitt?: Typsnitt | null; marke?: string };
 const typsnittText = (t?: Typsnitt | null) => [t?.heading, t?.body].filter(Boolean).join(" · ");
 
-async function andringar(id: string): Promise<Skillnad[]> {
-  const [r] = await query<{ approved: Godkant | null; reg_name: string | null; reg_colors: string[] | null; kind: string; name: string | null; nickname: string | null; short_name: string | null; country: string; sport: string | null; city: string | null; colors: string[] | null; fonts: Typsnitt | null; mark_hash: string | null }>(
-    "SELECT approved, reg_name, reg_colors, kind, name, nickname, short_name, country, sport, city, colors, fonts, mark_hash FROM club_registry WHERE club_id = $1 AND status = 'andrad' AND approved IS NOT NULL",
+type GranskadRad = { approved: Godkant | null; source: string; reg_name: string | null; reg_sport: string | null; reg_municipality: string | null; reg_colors: string[] | null; kind: string; name: string | null; nickname: string | null; short_name: string | null; country: string; sport: string | null; city: string | null; colors: string[] | null; fonts: Typsnitt | null; mark_hash: string | null };
+
+/**
+ * Det som granskaren godkänner. Jämförs med det som godkändes senast, eller med registrets egna uppgifter för en klubb
+ * därifrån som ingen har godkänt än. En egen klubb har inget att jämföras med: då är det `forsta`, och uppgifterna visas
+ * som de är (namnet, färgerna och märket syns redan i rutan).
+ */
+async function andringar(id: string): Promise<{ andringar: Skillnad[]; forsta: boolean }> {
+  const [r] = await query<GranskadRad>(
+    "SELECT approved, source, reg_name, reg_sport, reg_municipality, reg_colors, kind, name, nickname, short_name, country, sport, city, colors, fonts, mark_hash FROM club_registry WHERE club_id = $1 AND status <> 'godkand'",
     [id],
   );
-  if (!r?.approved) return [];
-  const da = r.approved;
+  if (!r) return { andringar: [], forsta: false };
+  const forsta = !r.approved && r.source !== "register";
+  const da: Godkant = r.approved ?? (forsta ? {} : { typ: "klubb", land: "SE" });
   const farger = (f?: string[] | null) => (f?.length ? f : (r.reg_colors ?? [])).join(" ").toUpperCase();
   const alla: Skillnad[] = [
     { falt: "Namn", fore: da.namn ?? r.reg_name ?? "", efter: r.name ?? r.reg_name ?? "" },
@@ -33,13 +41,13 @@ async function andringar(id: string): Promise<Skillnad[]> {
     { falt: "Förkortning", fore: da.kortnamn ?? "", efter: r.short_name ?? "" },
     { falt: "Typ", fore: isTyp(da.typ) ? TYP_NAMN[da.typ] : "", efter: isTyp(r.kind) ? TYP_NAMN[r.kind] : "" },
     { falt: "Land", fore: isLand(da.land) ? LAND_NAMN[da.land] : "", efter: isLand(r.country) ? LAND_NAMN[r.country] : "" },
-    { falt: "Sport", fore: da.sport ?? "", efter: r.sport ?? "" },
-    { falt: "Ort", fore: da.ort ?? "", efter: r.city ?? "" },
+    { falt: "Sport", fore: da.sport ?? r.reg_sport ?? "", efter: r.sport ?? r.reg_sport ?? "" },
+    { falt: "Ort", fore: da.ort ?? r.reg_municipality ?? "", efter: r.city ?? r.reg_municipality ?? "" },
     { falt: "Färger", fore: farger(da.farger), efter: farger(r.colors) },
     { falt: "Typsnitt", fore: typsnittText(da.typsnitt), efter: typsnittText(r.fonts) },
     { falt: "Märke", fore: da.marke ?? "", efter: r.mark_hash ?? "" },
   ];
-  return alla.filter((x) => x.fore !== x.efter);
+  return { andringar: alla.filter((x) => x.fore !== x.efter && !(forsta && ["Namn", "Färger", "Märke"].includes(x.falt))), forsta };
 }
 
 const registretsFil = async (id: string): Promise<Buffer | null> => {
@@ -76,7 +84,7 @@ export async function granskning(id: string, far: Granskning["far"]): Promise<Gr
     marke: m ? { hash: m.hash, vektor: m.vektor, metod: m.metod, avvikelse: m.avvikelse, farger: m.farger, ...(m.problem ? { problem: m.problem } : {}), godkant: Boolean(m.godkantAt) && klubb.status === "godkand" } : null,
     registrets: klubb.source === "register" ? await registrets(id) : null,
     vektor: !m && klubb.source === "register" && (await clubVector(id))?.k === "godkand" ? `/api/v1/newwave/registry/${id}/vektor.png` : null,
-    andringar: await andringar(id),
+    ...(await andringar(id)),
     far,
   };
 }
