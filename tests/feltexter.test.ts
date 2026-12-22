@@ -7,9 +7,13 @@ import sharp from "sharp";
 import { POST as nyMallAdress } from "@/app/api/v1/bildmallar/route";
 import { POST as omgang } from "@/app/api/v1/bildmallar/korning/[id]/omgang/route";
 import { POST as raderaAdress } from "@/app/api/v1/craft/radera/route";
+import { POST as publiceraPlan } from "@/app/api/v1/craft/sasong/[id]/publicera/route";
 import { skapaKorning } from "@/lib/bildmallar/korning";
 import { nyMall, ytaMitt } from "@/lib/bildmallar/mallar";
+import { registryClubs } from "@/lib/poc/build";
+import { pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { createPlan, listPlans } from "@/lib/poc/seasons";
 import { insertDesign } from "@/lib/poc/store";
 import { raderingsplan } from "@/lib/radering";
 import { stadaBilder } from "./bildmapp";
@@ -31,6 +35,7 @@ before(async () => {
   // Utkastens och New Waves tabeller skapas av sina egna moduler vid första frågan.
   await (await import("@/lib/poc/content")).modelCosts();
   await (await import("@/lib/nwg/stil")).stil("finns-inte");
+  await listPlans(null);
   await stada();
   await tomKonton();
   console.error = (...a: unknown[]) => void loggat.push(a.join(" "));
@@ -87,6 +92,20 @@ test("en körning och en radering: databasens fel visas inte, våra egna gör de
   await raderingsplan("craft", { typ: "design", designId: design });
   assert.equal(await utanTabell("designs", () => radera(design)), "Det gick inte att radera.");
   assert.equal(await radera("finns-inte"), "Designen finns inte.");
+});
+
+test("en plan som inte går att publicera: databasens fel sparas inte på planen, våra egna gör det", async (t) => {
+  const plagg = pocCatalog().find((p) => p.kind === "plagg");
+  if (!plagg) return t.skip("New Waves sortiment är inte hämtat här");
+  const cookie = await inloggadSom("admin");
+  const design = (await insertDesign({ name: "Prov", source: { type: "fil", artUrl: "data:image/png;base64,AAAA" }, companyId: "craft" })).id;
+  const plan = await createPlan({ designId: design, clubIds: [(await registryClubs())[0][0]], skus: [plagg.sku], runAt: "2027-03-01T08:00:00Z", content: false }, "craft");
+  const publicera = async () => ((await (await publiceraPlan(new Request("http://localhost/x", { method: "POST", headers: { cookie } }), { params: Promise.resolve({ id: plan.id }) })).json()) as { plan?: { error?: string } }).plan?.error;
+  assert.equal(await utanTabell("bolag_produkter", publicera), "Planen gick inte att publicera. Försök igen.");
+  assert.match(loggat.at(-1) ?? "", /plan.*relation "bolag_produkter" does not exist/, "felet står i loggen");
+  await query("UPDATE poc_season_plans SET skus = $2 WHERE id = $1", [plan.id, ["FINNS-INTE"]]);
+  assert.equal(await publicera(), "Okända artikelnummer, eller produkter som inte säljs längre: FINNS-INTE.");
+  await query("DELETE FROM poc_season_plans WHERE id = $1", [plan.id]);
 });
 
 /** Visar felets text på annat sätt. Klubbagentens flöde ändras inte; säljmaterialets egna fel kastas som vanliga fel. */
