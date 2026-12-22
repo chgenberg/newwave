@@ -168,3 +168,35 @@ test("vem som godkänt funktionen skrivs in per bolag och loggas", async () => {
   await sattAiGodkand(f, { av: "" }, vem);
   assert.equal((await aiLage("craft")).godkanda[f], undefined);
 });
+
+test("granskningen i ett bolag ersätts aldrig av måtten från ett bolag där bildgranskaren är av", async (t) => {
+  const plaggen = (await import("@/lib/nwg/sortiment")).sortiment()?.plagg ?? [];
+  if (!plaggen.length) return t.skip("New Waves sortiment är inte hämtat på den här datorn");
+  const { nwgFarg, nwgZoner } = await import("@/lib/nwg/bas");
+  const { granskningarFinns, granskningsnyckel } = await import("@/lib/nwg/granska");
+  const { nwgValjZon } = await import("@/lib/nwg/val");
+  const forut = process.env.NWG_GRANSKA;
+  delete process.env.NWG_GRANSKA;
+  await granskningarFinns();
+  await query("TRUNCATE nwg_granskningar");
+  try {
+    await sattAiFunktion("granskning", false, { userId: "test", companyId: "merch-mechanics" });
+    // Ett plagg med en yta som måtten släpper igenom.
+    let provat = false;
+    for (const plagg of plaggen) {
+      const farg = plagg.farger[0] && nwgFarg(plagg.nr, plagg.farger[0].hex);
+      if (!farg) continue;
+      const utan = await medAi({ companyId: "merch-mechanics" }, () => nwgValjZon(plagg.nr, farg.hex));
+      if (utan?.besked !== "mått") continue;
+      // Bildgranskaren har stoppat samma yta: det gäller i Craft, där den är på.
+      for (const zon of nwgZoner(plagg.nr)) await query("INSERT INTO nwg_granskningar (nyckel, nr, fargkod, zon, godkand, motivering, modell) VALUES ($1, $2, $3, $4, false, 'Snöret hänger över', 'prov') ON CONFLICT DO NOTHING", [granskningsnyckel(plagg.nr, farg.kod, zon), plagg.nr, farg.kod, zon.id]);
+      assert.equal((await medAi({ companyId: "craft" }, () => nwgValjZon(plagg.nr, farg.hex)))?.besked, "stoppad");
+      provat = true;
+      break;
+    }
+    assert.ok(provat, "inget plagg att pröva med");
+  } finally {
+    if (forut !== undefined) process.env.NWG_GRANSKA = forut;
+    await query("TRUNCATE nwg_granskningar");
+  }
+});

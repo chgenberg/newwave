@@ -38,9 +38,9 @@ async function granskningar(ids: string[]): Promise<string[]> {
 export async function designAi(designId: string, bolag: string): Promise<DesignAi | null> {
   const design = await getDesign(designId, bolag);
   if (!design) return null;
-  const versioner = await query<{ id: string }>("SELECT id FROM designs WHERE parent_id = $1 AND company_id = $2", [designId, bolag]);
-  const ids = [designId, ...versioner.map((v) => v.id)];
-  const rader = await aiForDesign(bolag, { ids, wordmark: design.source.type === "ordmall" ? design.source.template : null, granskningar: await granskningar(ids) });
+  const versioner = await query<{ id: string; mall: string | null }>("SELECT id, source->>'template' AS mall FROM designs WHERE (id = $1 OR parent_id = $1) AND company_id = $2", [designId, bolag]);
+  const ids = versioner.map((v) => v.id);
+  const rader = await aiForDesign(bolag, { ids, wordmarks: versioner.flatMap((v) => v.mall ?? []), granskningar: await granskningar(ids) });
   const till = AI_FUNKTIONSLISTA.flatMap((f) => {
     // En skiss står för sig: den är inspiration, wordmarket ritas inte ur den.
     const mina = rader.filter((r) => r.funktion === f && r.utfall !== "fel");

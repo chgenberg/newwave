@@ -1,4 +1,4 @@
-import { query } from "@/lib/poc/db";
+import { query, tx } from "@/lib/poc/db";
 import { type Sprak, texter } from "@/lib/sprak";
 import { AI_FUNKTIONSLISTA, type AiFunktion, type AiRisk, isAiRisk } from "./funktioner";
 
@@ -135,14 +135,17 @@ export async function aiLage(bolag: string = HEMBOLAG): Promise<AiLage> {
 
 type VemAndrar = { userId: string; companyId: string };
 
-/** Sparar bolagets val, skriver det i händelseloggen och läser om läget, så att det gäller direkt. */
+/** Sparar bolagets val och skriver det i händelseloggen, båda eller inget, och läser om läget, så att det gäller direkt. */
 async function sattBolagsval(vem: VemAndrar, kolumner: string, varden: unknown[], action: string, detail: Record<string, unknown>) {
-  await query(
-    `INSERT INTO ai_bolag (company_id, andrad_av, andrad_at) VALUES ($1, $2, now()) ON CONFLICT (company_id) DO UPDATE SET andrad_av = EXCLUDED.andrad_av, andrad_at = EXCLUDED.andrad_at`,
-    [vem.companyId, vem.userId],
-  );
-  await query(`UPDATE ai_bolag SET ${kolumner} WHERE company_id = $1`, [vem.companyId, ...varden]);
-  await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, $3, 'ai', $4::jsonb)", [vem.userId, vem.companyId, action, JSON.stringify(detail)]);
+  await tx(async (db) => {
+    await query(
+      `INSERT INTO ai_bolag (company_id, andrad_av, andrad_at) VALUES ($1, $2, now()) ON CONFLICT (company_id) DO UPDATE SET andrad_av = EXCLUDED.andrad_av, andrad_at = EXCLUDED.andrad_at`,
+      [vem.companyId, vem.userId],
+      db,
+    );
+    await query(`UPDATE ai_bolag SET ${kolumner} WHERE company_id = $1`, [vem.companyId, ...varden], db);
+    await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, $3, 'ai', $4::jsonb)", [vem.userId, vem.companyId, action, JSON.stringify(detail)], db);
+  });
   await lasOm();
 }
 

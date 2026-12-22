@@ -23,8 +23,10 @@ const lokal = (d: Date) => d.toLocaleString("sv-SE", { timeZone: "Europe/Stockho
 
 export type Revisionsval = Period & { bolag: string; vem: string };
 
-/** Filens namn: bolaget och perioden. */
-export const revisionsnamn = (v: Revisionsval, nu = new Date()) => `revision-${v.bolag}-${v.fran ? v.fran.toISOString().slice(0, 10) : "start"}-${(v.till ? new Date(v.till.getTime() - 1) : nu).toISOString().slice(0, 10)}.zip`;
+const svenskDag = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(d);
+
+/** Filens namn: bolaget och periodens första och sista dag, svensk tid som i valet av perioden. */
+export const revisionsnamn = (v: Revisionsval, nu = new Date()) => `revision-${v.bolag}-${v.fran ? svenskDag(v.fran) : "start"}-${svenskDag(v.till && v.till < nu ? new Date(v.till.getTime() - 1) : nu)}.zip`;
 
 /** Underlaget som en ström. Ett fel på vägen avbryter nedladdningen: en halv fil ser aldrig hel ut. */
 export async function revisionsunderlag(v: Revisionsval): Promise<ReadableStream<Uint8Array>> {

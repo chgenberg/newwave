@@ -8,7 +8,7 @@ import { medAi, underlagsnyckel } from "@/lib/ai/logg";
 import { aiSparat } from "@/lib/ai/sammanhang";
 import { logga } from "@/lib/handelser/logg";
 import { designAi } from "@/lib/historik/designAi";
-import { revisionsunderlag } from "@/lib/historik/export";
+import { revisionsnamn, revisionsunderlag } from "@/lib/historik/export";
 import { lasPeriod } from "@/lib/historik/period";
 import { aiAnvandning, historik, lasMarkor } from "@/lib/historik/rader";
 import { granskningarFinns } from "@/lib/nwg/granska";
@@ -188,6 +188,67 @@ test("wordmarket: förslaget och skissen av samma referensbild hör till designe
   }
 });
 
+/** Sparar wordmarks med uppgiften om hur AI hjälpte till, och tar bort dem efteråt. */
+async function medWordmarks<T>(uppgifter: { task: "read" | "draw"; at: string }[], arbete: (ids: string[]) => Promise<T>): Promise<T> {
+  const { raderaWordmarks, saveTemplate } = await import("@/lib/newwave/wordmark/store");
+  const { TEMPLATES } = await import("@/lib/newwave/wordmark/templates");
+  const ids: string[] = [];
+  try {
+    for (const [i, u] of uppgifter.entries()) ids.push((await saveTemplate({ ...TEMPLATES[0], id: `prov-${i}-${Date.now().toString(36)}`, name: `Prov ${i}`, source: "agent", made: { ai: { ...u, model: "prov-text" } } }, "agent")).id);
+    return await arbete(ids);
+  } finally {
+    await raderaWordmarks("craft", ids);
+  }
+}
+const medMallen = (mall: string) => insertDesign({ name: `Med ${mall}`, source: { type: "ordmall", template: mall }, companyId: "craft" });
+
+test("ett förslag som gav flera wordmarks: varje design säger att AI använts, och raden räknas en gång", async () => {
+  const at = new Date().toISOString();
+  await medWordmarks([{ task: "draw", at }, { task: "draw", at }, { task: "draw", at }], async (ids) => {
+    await medAi({ companyId: "craft", vem: anna, ref: at, detalj: { slag: "förslag" } }, () => openai("wordmark").responses.create({ model: "prov-text", input: "x" }));
+    for (const id of ids) assert.deepEqual((await designAi((await medMallen(id)).id, "craft"))?.till.map((t) => [t.text, t.antal, t.harledd]), [["Wordmark föreslaget", 1, false]], id);
+    const egna = (await aiAnvandning("craft")).rader.filter((r) => r.wordmark && ids.includes(r.wordmark));
+    assert.equal(egna.length, 1);
+  });
+});
+
+test("äldre wordmarks: förslaget och läsningen härleds, en rad per tillfälle, och står kvar när filen öppnas igen", async () => {
+  const [forslag, last, iHandelsen] = ["2026-11-10T10:00:00.000Z", "2026-11-11T10:00:00.000Z", "2026-11-12T10:00:00.000Z"];
+  await query("INSERT INTO design_events (at, company_id, handelse, vem, ai) VALUES ('2026-11-12T10:00:01Z', 'craft', 'ai_lasning', 'Anna Exempel', '{\"funktion\": \"Designläsning\", \"modell\": \"gammal-text\"}')");
+  await medWordmarks([{ task: "draw", at: forslag }, { task: "draw", at: forslag }, { task: "read", at: last }, { task: "read", at: iHandelsen }], async (ids) => {
+    const [a, b, c, d] = await Promise.all(ids.map((id) => medMallen(id)));
+    const rader = async () => (await aiAnvandning("craft", { ordning: "aldst" })).rader.filter((r) => r.at.startsWith("2026-11-1")).map((r) => [r.at.slice(0, 10), r.funktion, r.vem, r.harledd]);
+    const vantade = [["2026-11-10", "wordmark", "Okänd", true], ["2026-11-11", "lasning", "Okänd", true], ["2026-11-12", "lasning", "Anna Exempel", true]];
+    assert.deepEqual(await rader(), vantade);
+    const till = async (x: { id: string }) => (await designAi(x.id, "craft"))?.till.map((t) => [t.text, t.antal]);
+    assert.deepEqual([await till(a), await till(b), await till(c), await till(d)], [[["Wordmark föreslaget", 1]], [["Wordmark föreslaget", 1]], [["Designfilen läst", 1]], [["Designfilen läst", 1]]]);
+    // Filen öppnas ur minnet nu: en rad till, och den äldre finns kvar.
+    await medAi({ companyId: "craft", vem: anna, ref: last }, async () => aiSparat("lasning", "prov-text"));
+    assert.deepEqual(await rader(), vantade);
+    assert.deepEqual(await till(c), [["Designfilen läst", 2]]);
+  });
+});
+
+test("en rättad fil som öppnas ur minnet ger ingen påhittad rad", async () => {
+  await medAi({ companyId: "craft", vem: anna }, () => openai("texter").responses.create({ model: "prov", input: "x" }));
+  const rattad = new Date(Date.now() + 1000).toISOString();
+  await medWordmarks([{ task: "read", at: rattad }], async ([id]) => {
+    await medAi({ companyId: "craft", vem: anna, ref: rattad }, async () => aiSparat("lasning", "prov-text"));
+    assert.deepEqual((await aiAnvandning("craft")).rader.filter((r) => r.wordmark === id).map((r) => [r.utfall, r.harledd]), [["sparat", false]]);
+  });
+});
+
+test("en ny version med ett annat wordmark: AI-användningen räknas från båda", async () => {
+  const at = "2026-11-13T10:00:00.000Z";
+  await medWordmarks([{ task: "draw", at }], async ([id]) => {
+    const forsta = await medMallen("kapsel");
+    assert.equal((await designAi(forsta.id, "craft"))?.anvand, false);
+    const { nyVersion } = await import("@/lib/poc/versioner");
+    assert.ok(await nyVersion(forsta.id, "craft", { source: { type: "ordmall", template: id } }));
+    assert.deepEqual((await designAi(forsta.id, "craft"))?.till.map((t) => t.text), ["Wordmark föreslaget"]);
+  });
+});
+
 // ── Historiken ──────────────────────────────────────────────────────────────
 
 test("perioden: datum är svensk tid, till och med hela dagen", () => {
@@ -280,7 +341,7 @@ test("revisionsunderlaget: allt i perioden utan tak, roller och omkopplare, och 
   await medAi({ companyId: "craft", vem: { id: null, namn: "=HYPERLINK(\"x\")" } }, () => openai("texter").responses.create({ model: "prov", input: "x" }));
   const svar = await GET(new Request("http://localhost/api/v1/craft/revision?fran=2026-09-01", { headers: { cookie: admin } }));
   assert.equal(svar.status, 200);
-  assert.match(svar.headers.get("content-disposition") ?? "", /revision-craft-2026-08-31-|revision-craft-2026-09-01-/);
+  assert.match(svar.headers.get("content-disposition") ?? "", /revision-craft-2026-09-01-/);
   const f = await las(svar);
   assert.deepEqual(Object.keys(f).sort(), ["ai-anvandning.csv", "ai-funktioner.csv", "anvandare.csv", "handelser.csv", "las-mig.txt", "omkopplare-historik.csv", "roller-historik.csv"]);
   const rader = f["handelser.csv"].trim().split("\r\n").length - 1;
@@ -300,10 +361,32 @@ test("revisionsunderlaget: allt i perioden utan tak, roller och omkopplare, och 
   assert.ok(!mm["handelser.csv"].includes("2026-10-01"));
 });
 
-test("revisionsunderlaget går att göra medan strömmen läses långsamt, och ett fel ger ingen hel fil", async () => {
+test("revisionsfilens namn har periodens första och sista dag, svensk tid", () => {
+  const namn = (fran: string | null, till: string | null, nu: string) => {
+    const p = lasPeriod(new URLSearchParams({ ...(fran ? { fran } : {}), ...(till ? { till } : {}) }));
+    assert.ok(!("fel" in p));
+    return revisionsnamn({ bolag: "craft", vem: "Prov", ...p }, new Date(nu));
+  };
+  assert.equal(namn("2026-09-01", "2026-09-30", "2026-12-22T10:00:00Z"), "revision-craft-2026-09-01-2026-09-30.zip");
+  assert.equal(namn("2026-12-01", "2026-12-31", "2026-12-31T23:30:00Z"), "revision-craft-2026-12-01-2026-12-31.zip", "perioden är slut, svensk tid");
+  assert.equal(namn("2026-12-01", "2026-12-31", "2026-12-22T10:00:00Z"), "revision-craft-2026-12-01-2026-12-22.zip", "en period som pågår slutar i dag");
+  assert.equal(namn(null, null, "2026-12-21T23:30:00Z"), "revision-craft-start-2026-12-22.zip");
+});
+
+test("ett fel mitt i revisionsunderlaget avbryter nedladdningen, och en avbruten nedladdning fäller inget", async () => {
+  await query("INSERT INTO design_events (at, company_id, handelse, vem) SELECT timestamptz '2026-10-01T08:00:00Z' + i * interval '1 second', 'craft', 'publicerad', 'Prov' FROM generate_series(1, 6000) i");
+  // Tabellen försvinner när filen har börjat skrivas: nästa omgång går inte att läsa.
   const strom = await revisionsunderlag({ bolag: "craft", vem: "Prov" });
-  const lasare = strom.getReader();
-  const forsta = await lasare.read();
-  assert.ok(forsta.value?.length);
+  await query("ALTER TABLE ai_anvandning RENAME TO ai_anvandning_borta");
+  try {
+    await assert.rejects(async () => {
+      for await (const del of strom as unknown as AsyncIterable<Uint8Array>) assert.ok(del.length);
+    }, /ai_anvandning/);
+  } finally {
+    await query("ALTER TABLE ai_anvandning_borta RENAME TO ai_anvandning");
+  }
+  const lasare = (await revisionsunderlag({ bolag: "craft", vem: "Prov" })).getReader();
+  assert.ok((await lasare.read()).value?.length);
   await lasare.cancel();
+  assert.equal((await query("SELECT 1 AS ok")).length, 1);
 });

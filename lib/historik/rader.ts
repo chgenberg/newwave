@@ -74,15 +74,21 @@ const HANDELSER_SQL = `
     FROM audit_events a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN users m ON m.id = a.target
    WHERE a.company_id = $1 AND ${I_PERIODEN("a.at")}`;
 
-/** $4: bolagets wordmarks som AI läst eller föreslagit, `[{id, namn, at, uppgift, modell}]`. */
+/** Läsningen i händelseloggen (e) är den som wordmarket (w) kom ur: den skrevs strax efter att modellen svarat. */
+const SAMMA_LASNING = "e.at BETWEEN w.at::timestamptz - interval '5 seconds' AND w.at::timestamptz + interval '30 seconds'";
+
+/**
+ * $4: bolagets wordmarks som AI läst eller föreslagit, `[{id, namn, at, uppgift, modell}]`. Ett förslag ger flera mallar
+ * och en fil kan sparas flera gånger: `tillfalle` är tiden som står i dem alla, och den som knyter en design till raden.
+ */
 const AI_SQL = `
   WITH w AS (SELECT * FROM jsonb_to_recordset($4::jsonb) AS x(id text, namn text, at text, uppgift text, modell text))
   SELECT 'a' || a.id AS id, a.at, a.funktion, a.modell, a.utfall, a.antal, a.vem_id, a.vem, a.design_id, a.club_id, a.club_product_id,
-         (SELECT w.id FROM w WHERE a.ref IS NOT NULL AND w.at = a.ref LIMIT 1) AS wordmark, a.detalj, a.godkand_namn, a.godkand_at, false AS harledd
+         (SELECT w.id FROM w WHERE a.ref IS NOT NULL AND w.at = a.ref LIMIT 1) AS wordmark, a.ref AS tillfalle, a.detalj, a.godkand_namn, a.godkand_at, false AS harledd
     FROM ai_anvandning a WHERE a.company_id = $1 AND ${I_PERIODEN("a.at")}
   UNION ALL
   SELECT 'm' || m.id, m.at, CASE m.what WHEN 'text' THEN 'texter' ELSE 'bilder' END, m.model, CASE WHEN m.ok THEN 'klart' ELSE 'fel' END, 1,
-         e.vem_id, e.vem, d.id, coalesce(c.club_id, u.club_id), c.id, NULL, '{}'::jsonb, coalesce(nullif(p.name, ''), p.email, g.approved_by), g.approved_at, true
+         e.vem_id, e.vem, d.id, coalesce(c.club_id, u.club_id), c.id, NULL, NULL, '{}'::jsonb, coalesce(nullif(p.name, ''), p.email, g.approved_by), g.approved_at, true
     FROM poc_model_calls m
     LEFT JOIN club_products c ON m.what = 'miljobild' AND c.id = m.ref
     LEFT JOIN poc_content_drafts u ON m.what = 'text' AND u.id = m.ref
@@ -95,18 +101,19 @@ const AI_SQL = `
     LEFT JOIN users p ON p.id = g.approved_by
    WHERE NOT m.i_ai_loggen AND coalesce(d.company_id, 'craft') = $1 AND ${I_PERIODEN("m.at")}
   UNION ALL
-  SELECT 'l' || e.id, e.at, 'lasning', coalesce(e.ai->>'modell', ''), 'klart', 1, e.vem_id, e.vem, NULL, NULL, NULL, NULL, '{}'::jsonb, NULL, NULL, true
-    FROM design_events e WHERE e.handelse = 'ai_lasning' AND NOT (e.detalj ? 'aiLogg') AND coalesce(e.company_id, 'craft') = $1 AND ${I_PERIODEN("e.at")}
+  SELECT 'l' || e.id, e.at, 'lasning', coalesce(e.ai->>'modell', ''), 'klart', 1, e.vem_id, e.vem, NULL, NULL, NULL, x.id, x.at, '{}'::jsonb, NULL, NULL, true
+    FROM design_events e LEFT JOIN LATERAL (SELECT w.id, w.at FROM w WHERE w.uppgift = 'read' AND ${SAMMA_LASNING} ORDER BY w.at DESC, w.id LIMIT 1) x ON true
+   WHERE e.handelse = 'ai_lasning' AND NOT (e.detalj ? 'aiLogg') AND coalesce(e.company_id, 'craft') = $1 AND ${I_PERIODEN("e.at")}
   UNION ALL
-  SELECT 'g' || md5(n.nyckel), n.created_at, 'granskning', n.modell, 'klart', 1, NULL, NULL, NULL, NULL, NULL, NULL,
+  SELECT 'g' || md5(n.nyckel), n.created_at, 'granskning', n.modell, 'klart', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
          jsonb_build_object('plagg', n.nr, 'farg', n.fargkod, 'yta', n.zon, 'godkand', n.godkand), NULL, NULL, true
     FROM nwg_granskningar n WHERE $1 = 'craft' AND NOT n.i_ai_loggen AND ${I_PERIODEN("n.created_at")}
   UNION ALL
   SELECT 'w' || w.id, w.at::timestamptz, CASE w.uppgift WHEN 'read' THEN 'lasning' ELSE 'wordmark' END, w.modell, 'klart', 1, NULL, NULL,
-         (SELECT d.id FROM designs d WHERE d.company_id = $1 AND d.source->>'template' = w.id ORDER BY d.created_at LIMIT 1), NULL, NULL, w.id, jsonb_build_object('namn', w.namn), NULL, NULL, true
-    FROM w
-   WHERE NOT EXISTS (SELECT 1 FROM ai_anvandning a WHERE a.ref = w.at)
-     AND NOT (w.uppgift = 'read' AND EXISTS (SELECT 1 FROM design_events e WHERE e.handelse = 'ai_lasning' AND e.at BETWEEN w.at::timestamptz - interval '5 seconds' AND w.at::timestamptz + interval '30 seconds'))
+         (SELECT d.id FROM designs d WHERE d.company_id = $1 AND d.source->>'template' IN (SELECT y.id FROM w y WHERE y.at = w.at) ORDER BY d.created_at LIMIT 1), NULL, NULL, w.id, w.at, jsonb_build_object('namn', w.namn), NULL, NULL, true
+    FROM (SELECT DISTINCT ON (at, uppgift) * FROM w ORDER BY at, uppgift, id) w
+   WHERE NOT EXISTS (SELECT 1 FROM ai_anvandning a WHERE a.ref = w.at AND (a.utfall <> 'sparat' OR w.at::timestamptz >= (SELECT min(b.at) FROM ai_anvandning b)))
+     AND NOT (w.uppgift = 'read' AND EXISTS (SELECT 1 FROM design_events e WHERE e.handelse = 'ai_lasning' AND ${SAMMA_LASNING}))
      AND ${I_PERIODEN("w.at::timestamptz")}`;
 
 type Slag = "handelser" | "ai";
@@ -163,11 +170,11 @@ async function aiWordmarks(bolag: string): Promise<{ id: string; namn: string; a
 }
 
 /** Frågan och dess värden. Tabellerna som ägs av andra delar skapas av dem; här ser vi till att de finns. */
-async function fragan(slag: Slag, bolag: string, p: Period): Promise<{ sql: string; varden: unknown[] }> {
+async function fragan(slag: Slag, bolag: string, p: Period, wordmarks?: Awaited<ReturnType<typeof aiWordmarks>>): Promise<{ sql: string; varden: unknown[] }> {
   const varden: unknown[] = [bolag, p.fran ?? null, p.till ?? null];
   if (slag === "ai") {
     await Promise.all([granskningarFinns(), utkastFraga("SELECT 1")]);
-    varden.push(JSON.stringify(await aiWordmarks(bolag)));
+    varden.push(JSON.stringify(wordmarks ?? (await aiWordmarks(bolag))));
   }
   return { sql: `SELECT r.*, ${TID} AS tid FROM (${SQL[slag]}) r`, varden };
 }
@@ -198,21 +205,24 @@ export async function aiAnvandning(bolag: string, v: Sidval = {}): Promise<{ rad
 }
 
 /**
- * AI-raderna som hör till designen: dess egna och versionernas, produkternas, wordmarket den är gjord med, skisserna av
- * samma referensbild och bildgranskarens besked om produkternas ytor (`granskningar`: nycklarna). Nyast först.
+ * AI-raderna som hör till designen: dess egna och versionernas, produkternas, tillfällena då AI läste eller föreslog
+ * wordmarken de är gjorda med, skisserna av samma referensbild och bildgranskarens besked om produkternas ytor
+ * (`granskningar`: nycklarna). Nyast först.
  */
-export async function aiForDesign(bolag: string, d: { ids: string[]; wordmark: string | null; granskningar: string[] }, max = 500): Promise<AiRad[]> {
-  const { sql, varden } = await fragan("ai", bolag, {});
+export async function aiForDesign(bolag: string, d: { ids: string[]; wordmarks: string[]; granskningar: string[] }, max = 500): Promise<AiRad[]> {
+  const alla = await aiWordmarks(bolag);
+  const tillfallen = [...new Set(alla.filter((w) => d.wordmarks.includes(w.id)).map((w) => w.at))];
+  const { sql, varden } = await fragan("ai", bolag, {}, alla);
   const rader = await query(
     `WITH alla AS (${sql}),
       mina AS (SELECT a.* FROM alla a WHERE a.design_id = ANY($5) OR a.club_product_id IN (SELECT id FROM club_products WHERE design_id = ANY($5))
-                 OR ($6::text IS NOT NULL AND a.wordmark = $6) OR (a.harledd AND a.funktion = 'granskning' AND a.id = ANY($7)))
+                 OR a.tillfalle = ANY($6) OR (a.harledd AND a.funktion = 'granskning' AND a.id = ANY($7)))
      SELECT * FROM mina
      UNION
      SELECT a.* FROM alla a WHERE a.funktion = 'wordmark' AND a.detalj ? 'underlag'
-        AND EXISTS (SELECT 1 FROM mina m WHERE m.wordmark = $6 AND m.detalj ? 'underlag' AND (a.detalj->'underlag') <@ (m.detalj->'underlag'))
+        AND EXISTS (SELECT 1 FROM mina m WHERE m.tillfalle = ANY($6) AND m.detalj ? 'underlag' AND (a.detalj->'underlag') <@ (m.detalj->'underlag'))
      ORDER BY at DESC, id DESC LIMIT $8`,
-    [...varden, d.ids, d.wordmark, d.granskningar.map((n) => `g${createHash("md5").update(n).digest("hex")}`), max],
+    [...varden, d.ids, tillfallen, d.granskningar.map((n) => `g${createHash("md5").update(n).digest("hex")}`), max],
   );
   return rader.map(tillAi);
 }

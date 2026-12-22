@@ -7,6 +7,7 @@ info:
 
     - En administratör skapar läsnyckeln under Inställningar → Historik. Den visas en gång. Skicka den i `Authorization: Bearer` (eller `x-api-key`). Återkallas den slutar den gälla direkt.
     - Raderna kommer i tidsordning, äldst först. Skicka `nasta` ur svaret som `efter` i nästa anrop. `nasta` finns också på sista sidan: spara den och fortsätt därifrån nästa gång, så hoppas ingen rad över och ingen kommer två gånger.
+    - `godkand` i AI-användningen är läget när raden hämtas. Godkänner någon senare kommer raden inte igen, men godkännandet står som en egen rad i händelserna (`material_godkant`, `wordmark_sparat`). Hämta perioden på nytt med `fran` för att få AI-raderna med godkännandena ifyllda.
     - En ny rad syns efter några sekunder. Tider är ISO 8601 i UTC.
     - Prompter, svar, kostnader och IP-adresser finns inte i historiken. `vem.namn` är personens namn, eller e-postadressen när namnet saknas.
     - Högst 600 anrop på tio minuter per nyckel. Vid 429 säger `Retry-After` hur många sekunder man väntar.
