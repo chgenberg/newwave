@@ -91,7 +91,7 @@ function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas
           {s.punkter.length ? <Punkterna rader={s.punkter} /> : null}
           <div className="grid grid-cols-2 gap-2">
             {s.bilder.map((b, i) => (
-              <span key={i} className="m-bild aspect-square">
+              <span key={i} className="m-bild aspect-square [&>img]:absolute [&>img]:inset-0">
                 <img src={src(b.kalla, 480)} alt={b.alt} loading="lazy" />
               </span>
             ))}
@@ -202,7 +202,7 @@ function Produkt({ v, s, src, rubrik, text }: { v: Vara; s: Dokumentsida; src: B
   return (
     <article className="m-kort grid gap-4 p-4">
       {v.bild ? (
-        <span className="m-bild aspect-square">
+        <span className="m-bild aspect-square [&>img]:absolute [&>img]:inset-0">
           <img src={src(v.bild, 960)} alt={v.titel} loading="lazy" />
         </span>
       ) : null}

@@ -66,7 +66,7 @@ export default async function ForslagSida({ params }: { params: Promise<{ token:
               <div className="grid gap-[14px] sm:grid-cols-2 lg:grid-cols-3">
                 {(klubb?.varor ?? []).map((v, i) => (
                   <figure key={v.id} className="m-kort m-upp grid content-start gap-4 p-4" style={{ "--i": i } as React.CSSProperties}>
-                    <div className="m-bild aspect-square">
+                    <div className="m-bild aspect-square [&>img]:absolute [&>img]:inset-0">
                       {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
                       {v.bild ? <img src={`${bas}/bild/${v.id}`} alt={v.titel} loading="lazy" /> : null}
                     </div>

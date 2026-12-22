@@ -32,6 +32,8 @@ export function NyttMaterial({ klubbar, butiker, priser, bas, forval }: { klubba
   const slag: Slag = valda.length > 1 && slaget === "blad" ? "katalog" : slaget;
   const kollektioner = [...new Map(klubbar.filter((k) => valda.includes(k.id)).flatMap((k) => k.kollektioner.map((c) => [c.id, c.namn] as const)))];
   const med = koll.filter((id) => kollektioner.some(([k]) => k === id));
+  /** Butiken vars alla klubbar är valda, och inga andra. */
+  const butik = butiker.find((b) => b.klubbar.length === valda.length && b.klubbar.every((k) => valda.includes(k)));
   const traffar = klubbar.filter((k) => k.namn.toLocaleLowerCase("sv-SE").includes(q.trim().toLocaleLowerCase("sv-SE")));
   const syns = [...traffar.filter((k) => valda.includes(k.id)), ...traffar.filter((k) => !valda.includes(k.id))].slice(0, VISAS);
   return (
@@ -51,7 +53,7 @@ export function NyttMaterial({ klubbar, butiker, priser, bas, forval }: { klubba
           <div className="m-falt min-w-0" role="group" aria-label="Klubbar">
             <span className="m-falt-namn">Klubbar{valda.length > 1 ? ` (${valda.length})` : ""}</span>
             {butiker.length ? (
-              <select aria-label="Butik" value={butiker.find((b) => b.klubbar.length === valda.length && b.klubbar.every((k) => valda.includes(k)))?.id ?? ""} onChange={(e) => setValda(butiker.find((b) => b.id === e.target.value)?.klubbar ?? [])}>
+              <select aria-label="Butik" value={butik?.id ?? ""} onChange={(e) => setValda(butiker.find((b) => b.id === e.target.value)?.klubbar ?? [])}>
                 <option value="">Välj butik</option>
                 {butiker.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -109,7 +111,7 @@ export function NyttMaterial({ klubbar, butiker, priser, bas, forval }: { klubba
             onClick={() =>
               start(async () => {
                 setFel("");
-                const r = await skapa({ slag, titel: "", klubbar: valda, kollektioner: med, pris });
+                const r = await skapa({ slag, titel: butik?.namn ?? "", klubbar: valda, kollektioner: med, pris });
                 if ("fel" in r) setFel(r.fel);
                 else router.push(`${bas}/${r.id}`);
               })

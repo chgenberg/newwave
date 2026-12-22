@@ -41,7 +41,7 @@ export async function Forslagen({ s, bas, oga }: { s: Saljare; bas: string; oga?
                         : ["Inte öppnat", "m-gra"];
               return (
                 <li key={f.id}>
-                  <Link href={`${bas}/${f.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
+                  <Link href={`${bas}/${f.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_36px] gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_36px]">
                     <span className="min-w-0">
                       <span className="flex items-center gap-2">
                         <span className="truncate font-semibold">{f.rubrik}</span>
@@ -49,7 +49,7 @@ export async function Forslagen({ s, bas, oga }: { s: Saljare; bas: string; oga?
                       </span>
                       <span className="m-dam block truncate">{[f.clubName, f.saljare, dag(f.createdAt), `${n} ${n === 1 ? "produkt" : "produkter"}`].join(" · ")}</span>
                     </span>
-                    <span className={`m-marke ${ton}`}>{text}</span>
+                    <span className={`m-marke max-sm:col-start-1 max-sm:row-start-2 max-sm:justify-self-start ${ton}`}>{text}</span>
                     <Pil />
                   </Link>
                 </li>

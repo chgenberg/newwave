@@ -72,7 +72,7 @@ export function Hantera({ bas, oga, f, varor, svar, priser, kollektion, saljmate
             const av = bort.has(v.id);
             return (
               <figure key={v.id} className={`m-kort grid content-start gap-3 p-3 ${av ? "opacity-40" : ""}`}>
-                <span className="m-bild aspect-square">
+                <span className="m-bild aspect-square [&>img]:absolute [&>img]:inset-0">
                   {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
                   {v.bild ? <img src={v.bild} alt={v.titel} loading="lazy" /> : null}
                 </span>

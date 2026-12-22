@@ -57,9 +57,9 @@ export async function utanMarginal(bild: Buffer): Promise<Buffer> {
 /** Mockupen med ordet "Förslag". Det står under plagget, aldrig på det; på en bild med egen botten i hörnet. */
 async function somForslag(bild: Buffer, text: string): Promise<Buffer> {
   const { width = 800, height = 800 } = await sharp(bild).metadata();
-  const e = await etikett({ text, ikon: false, placering: "i" }, "komposit", Math.max(30, Math.round(width * 0.062)), width * 0.6);
+  const e = await etikett({ text, ikon: false, placering: "i" }, "komposit", Math.max(30, Math.round(Math.max(width, height) * 0.07)), width * 0.94);
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(e.w)}" height="${Math.ceil(e.h)}">${e.svg}</svg>`)).png().toBuffer();
-  const kant = Math.round(width * 0.028);
+  const kant = Math.min(Math.round(Math.max(width, height) * 0.028), Math.max(0, Math.floor((width - e.w) / 2)));
   const horn = await sharp(bild).extract({ left: 0, top: height - 1, width: 1, height: 1 }).flatten({ background: "#FFFFFF" }).removeAlpha().raw().toBuffer();
   const under = horn.every((v) => v >= 250) ? Math.ceil(e.h) + kant : 0;
   return sharp(bild)
