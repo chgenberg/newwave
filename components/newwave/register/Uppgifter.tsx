@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Kryss } from "@/components/newwave/mall/Ruta";
+import { MAX_TEXT } from "@/components/poc/craft/variants";
 import type { Svar } from "@/app/newwave/craft/register/actions";
 import { LAND_NAMN, LANDER, type RegKlubb, type RegStatus, STATUS_NAMN, TYP_NAMN, TYPER } from "@/lib/register/typer";
 
@@ -23,7 +24,7 @@ export function Besked({ s }: { s: Svar }) {
   );
 }
 
-export function Falt({ namn, etikett, varde, typ = "text", lista, kravs }: { namn: string; etikett: string; varde?: string; typ?: string; kravs?: boolean; lista?: { v: string; t: string }[] }) {
+export function Falt({ namn, etikett, varde, typ = "text", lista, kravs, hogst }: { namn: string; etikett: string; varde?: string; typ?: string; kravs?: boolean; hogst?: number; lista?: { v: string; t: string }[] }) {
   const id = useId();
   return (
     <div className="m-falt">
@@ -37,7 +38,7 @@ export function Falt({ namn, etikett, varde, typ = "text", lista, kravs }: { nam
           ))}
         </select>
       ) : (
-        <input id={id} name={namn} type={typ} defaultValue={varde} autoComplete="off" required={kravs} />
+        <input id={id} name={namn} type={typ} defaultValue={varde} autoComplete="off" required={kravs} maxLength={hogst} />
       )}
     </div>
   );
@@ -83,8 +84,8 @@ export function Uppgifter({ k }: { k?: RegKlubb }) {
     <>
       <Falt namn="namn" etikett="Namn" varde={k?.namn} kravs />
       <div className="grid grid-cols-2 gap-4">
-        <Falt namn="smeknamn" etikett="Smeknamn" varde={k?.smeknamn} />
-        <Falt namn="kortnamn" etikett="Förkortning" varde={k?.kortnamn} />
+        <Falt namn="smeknamn" etikett="Smeknamn" varde={k?.smeknamn} hogst={MAX_TEXT} />
+        <Falt namn="kortnamn" etikett="Förkortning" varde={k?.kortnamn} hogst={MAX_TEXT} />
       </div>
       <div className="grid grid-cols-2 gap-4">
         <Falt namn="typ" etikett="Typ" varde={k?.typ ?? "klubb"} lista={TYPLISTA} />

@@ -1,3 +1,4 @@
+import { MAX_TEXT } from "@/components/poc/craft/variants";
 import { type Db, query, tx } from "@/lib/poc/db";
 import { arWebbadress } from "./hamta";
 import { type Andring, BOLAGETS, klubbSlug, nyttKlubbId, rensa, sparaKlubb } from "./klubbar";
@@ -86,6 +87,8 @@ export function tolkaRader(tabell: string[][]): { rader: Importrad[]; fel: Radfe
       if (!land) return void fel.push({ rad, namn, skal: `okänt land: ${v("land")}` });
       andring.land = land;
     }
+    const lang = (["smeknamn", "kortnamn"] as const).find((k) => v(k).length > MAX_TEXT);
+    if (lang) return void fel.push({ rad, namn, skal: `${lang === "smeknamn" ? "smeknamnet" : "förkortningen"} får ha högst ${MAX_TEXT} tecken` });
     for (const k of ["smeknamn", "kortnamn", "sport", "ort", "webb", "anteckning"] as const) if (v(k)) andring[k] = v(k);
     if (andring.webb && !/^https?:\/\//i.test(andring.webb)) andring.webb = `https://${andring.webb}`;
     const farger = [v("farger"), ...fargkol.map((j) => celler[j] ?? "")].join(" ").split(/[\s,|/;]+/).filter(Boolean);

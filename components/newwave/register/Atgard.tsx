@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { fyllI, type Svar } from "@/app/newwave/craft/register/actions";
 import { Ruta } from "@/components/newwave/mall/Ruta";
+import { MAX_TEXT } from "@/components/poc/craft/variants";
 import { Ratt, skicka } from "./KlubbMarke";
 import { Fargfalt } from "./Uppgifter";
 
@@ -25,7 +26,7 @@ export function SmeknamnFalt({ id, namn, onKlar }: { id: string; namn: string; o
         if (svar && "ok" in svar) onKlar?.();
       }}
     >
-      <input value={v} onChange={(e) => setV(e.target.value)} maxLength={60} placeholder="Smeknamn" aria-label={`Smeknamn för ${namn}`} className="m-in h-9 min-h-9 w-[150px] min-w-0 text-[13.5px]" />
+      <input value={v} onChange={(e) => setV(e.target.value)} maxLength={MAX_TEXT} placeholder="Smeknamn" aria-label={`Smeknamn för ${namn}`} className="m-in h-9 min-h-9 w-[150px] min-w-0 text-[13.5px]" />
       <button type="submit" disabled={busy || !v.trim()} className="m-knapp-tyst m-liten">
         {busy ? "Sparar…" : "Spara"}
       </button>

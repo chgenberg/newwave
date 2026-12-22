@@ -50,7 +50,8 @@ export async function spara(_prev: Svar, form: FormData): Promise<Svar> {
   const a = andring(form);
   if (a.namn !== undefined && !a.namn.trim()) return { fel: "Skriv ett namn." };
   // Bara det som ändrats sparas: en godkänd klubb ska inte granskas om för att någon öppnat och sparat den.
-  const fore: Andring = { ...nu, typsnitt: nu.typsnitt ?? null };
+  // Formuläret visar högst fyra färger; en klubb med fler ändras inte av att den öppnas.
+  const fore: Andring = { ...nu, typsnitt: nu.typsnitt ?? null, farger: nu.farger.slice(0, 4) };
   const lika = (x: unknown, y: unknown) => JSON.stringify(x || null) === JSON.stringify(y || null);
   const andrat = Object.fromEntries(Object.entries(a).filter(([k, v]) => v !== undefined && !lika(v, fore[k as keyof Andring]))) as Andring;
   if (!Object.keys(andrat).length) return { ok: "Inget är ändrat." };
