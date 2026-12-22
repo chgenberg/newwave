@@ -218,13 +218,13 @@ export async function wordmarkPa(templateId: string, u: Underlag, bolag: string,
 
 /** En sparad design på plagget: wordmarket den bygger på med designens ändringar, eller den uppladdade filen. */
 export async function designPa(design: SparadDesign, u: Underlag, bolag: string, plagg: string, o: { hex?: string; utanMarke?: boolean } = {}): Promise<Buffer | null> {
-  const delar = (await designensDelar(design.id))(u.id);
+  const egna = (await designensDelar(design.id))(u.id);
+  const delar = o.utanMarke ? { ...egna, stor: { ...egna?.stor, marke: { ...egna?.stor?.marke, dold: true } } } : egna;
   if (design.source.type === "ordmall") return wordmarkPa(design.source.template, u, bolag, plagg, { delar, hex: o.hex });
   const art = await designArt(design);
   if (!art) return null;
   if (o.hex) return (await tintArt(art, o.hex, null, DUK)).png;
-  const stor = o.utanMarke ? { ...delar?.stor, marke: { ...delar?.stor?.marke, dold: true } } : delar?.stor;
-  return clubArtwork(art, u.poc, plagg, DUK, undefined, stor);
+  return clubArtwork(art, u.poc, plagg, DUK, undefined, delar?.stor);
 }
 
 // ── Duken ───────────────────────────────────────────────────────────────────

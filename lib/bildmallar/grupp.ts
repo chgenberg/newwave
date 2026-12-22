@@ -189,9 +189,13 @@ export async function ritaGrupp(upp: Uppstallningen, underlag: Gruppunderlag[], 
     tack.push(await sharp(t, { raw: { width: W, height: H, channels: 3 } }).png({ compressionLevel: 7 }).toBuffer());
   }
   const ytor: Yta[] = [];
-  // Ytan heter det som skiljer produkten från de andra: färgen när plagget är detsamma.
+  // Ytan heter det som skiljer produkten från de andra: färgen när plagget är detsamma, och den först när den syns bäst.
   const namn = lager.map((l) => l.u.mall.namn.replace(/\s*\((OCS|RCS|OCS-RCS)\)/g, "").split(" · "));
-  const etikett = (i: number) => namn[i].filter((d) => new Set(namn.map((x) => x.join())).size < 2 || !namn.every((x) => x.includes(d))).slice(0, 2).join(" · ");
+  const antal = (d: string) => namn.filter((x) => x.includes(d)).length;
+  const etikett = (i: number) => {
+    const skiljer = namn[i].filter((d) => antal(d) < namn.length || new Set(namn.map((x) => x.join())).size < 2);
+    return (skiljer.length ? skiljer.sort((a, b) => antal(a) - antal(b)).slice(0, 2) : [lager[i].u.mall.ytor[0]?.etikett ?? "Yta"]).join(" · ");
+  };
   for (const [i, l] of lager.entries()) ytor.push(...(await flyttaYtor(l.u, l.f, l.plats, i, W, H, etikett(i))));
   return { foto, bredd: W, hojd: H, ytor, tack };
 }

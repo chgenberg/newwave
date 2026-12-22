@@ -204,7 +204,7 @@ export function Lista({ id, etikett, varde, forst, val, onVal }: { id: string; e
 }
 
 /** Delarna i ytans egna motiv: en uppställning att börja med, delarna, och den valda delens reglage. */
-export function MotivPanel({ yta, onDelar, vald, onVal, val, typsnitt, grafik, onGrafik, klubb, wordmark }: { yta: Redigerad; onDelar: (d: MotivDel[]) => void; vald: string | null; onVal: (id: string | null) => void; val: Bildval[]; typsnitt: Bildval[]; grafik: Grafikval[]; onGrafik: (g: Grafikval) => void; klubb: Klubb | null; wordmark: string }) {
+export function MotivPanel({ yta, onDelar, vald, onVal, val, typsnitt, grafik, onGrafik, klubb, wordmark, plagg }: { yta: Redigerad; onDelar: (d: MotivDel[]) => void; vald: string | null; onVal: (id: string | null) => void; val: Bildval[]; typsnitt: Bildval[]; grafik: Grafikval[]; onGrafik: (g: Grafikval) => void; klubb: Klubb | null; wordmark: string; /** Plaggets färg vid ytan. */ plagg: string }) {
   const delar = yta.delar ?? [];
   const [lagger, setLagger] = useState(false);
   const [laddarUpp, setLaddarUpp] = useState(false);
@@ -282,7 +282,7 @@ export function MotivPanel({ yta, onDelar, vald, onVal, val, typsnitt, grafik, o
         </li>
       </ul>
 
-      {d ? <Delen key={d.id} d={d} andra={andra} val={val} designer={designer} typsnitt={typsnitt} grafik={grafik} klubb={klubb} yta={yta} wordmark={wordmark} onLaddaUpp={() => setLaddarUpp(true)} onOverst={delar.length > 1 && delar.at(-1)!.id !== d.id ? () => onDelar([...delar.filter((x) => x.id !== d.id), d]) : undefined} /> : null}
+      {d ? <Delen key={d.id} d={d} andra={andra} val={val} designer={designer} typsnitt={typsnitt} grafik={grafik} klubb={klubb} plagg={plagg} wordmark={wordmark} onLaddaUpp={() => setLaddarUpp(true)} onOverst={delar.length > 1 && delar.at(-1)!.id !== d.id ? () => onDelar([...delar.filter((x) => x.id !== d.id), d]) : undefined} /> : null}
 
       <GrafikUpp
         oppen={laddarUpp}
@@ -298,7 +298,7 @@ export function MotivPanel({ yta, onDelar, vald, onVal, val, typsnitt, grafik, o
   );
 }
 
-function Delen({ d, andra, val, designer, typsnitt, grafik, klubb, yta, wordmark, onLaddaUpp, onOverst }: { d: MotivDel; andra: (a: Partial<MotivDel>) => void; val: Bildval[]; designer: Bildval[]; typsnitt: Bildval[]; grafik: Grafikval[]; klubb: Klubb | null; yta: Redigerad; wordmark: string; onLaddaUpp: () => void; onOverst?: () => void }) {
+function Delen({ d, andra, val, designer, typsnitt, grafik, klubb, plagg, wordmark, onLaddaUpp, onOverst }: { d: MotivDel; andra: (a: Partial<MotivDel>) => void; val: Bildval[]; designer: Bildval[]; typsnitt: Bildval[]; grafik: Grafikval[]; klubb: Klubb | null; plagg: string; wordmark: string; onLaddaUpp: () => void; onOverst?: () => void }) {
   const id = useId();
   const [mer, setMer] = useState(false);
   const falt = useRef<HTMLTextAreaElement>(null);
@@ -342,7 +342,7 @@ function Delen({ d, andra, val, designer, typsnitt, grafik, klubb, yta, wordmark
       {d.slag === "wordmark" ? (
         <>
           <Lista id={`${id}-wm`} etikett="Wordmark" varde={d.mall ?? ""} forst={[{ id: "", namn: "Det som väljs i körningen" }]} val={val.filter((v) => !v.id.startsWith("ds-"))} onVal={(v) => andra({ mall: v || undefined, andring: undefined })} />
-          {klubb && (d.mall || (wordmark && !wordmark.startsWith("ds-"))) ? <Wordmarkdelar mall={d.mall ?? wordmark} stor={d.andring?.stor} klubb={klubb} plagg={yta.plagg ?? yta.egen?.farg ?? (yta.mork ? "#1A1A1C" : "#F4F4F2")} onVal={(stor) => andra({ mall: d.mall ?? wordmark, andring: stor ? { stor } : undefined })} /> : null}
+          {klubb && (d.mall || (wordmark && !wordmark.startsWith("ds-"))) ? <Wordmarkdelar mall={d.mall ?? wordmark} stor={d.andring?.stor} klubb={klubb} plagg={plagg} onVal={(stor) => andra({ mall: d.mall ?? wordmark, andring: stor ? { stor } : undefined })} /> : null}
         </>
       ) : null}
 

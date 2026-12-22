@@ -36,7 +36,8 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
   /** Bakerst först. */
   const [platser, setPlatser] = useState<Plats[]>([]);
   const [breddCm, setBreddCm] = useState(grupp?.upp.breddCm ?? 100);
-  const [form, setForm] = useState<Uppstallningsform>("rad");
+  /** Null när produkterna är flyttade för hand: då behåller de sina platser när något annat ändras. */
+  const [form, setForm] = useState<Uppstallningsform | null>(grupp ? null : "rad");
   const [o, setO] = useState<{ format: Gruppformat; bakgrund: string; skugga: Skugga }>(() => (grupp ? { format: grupp.upp.format, bakgrund: grupp.upp.bakgrund, skugga: grupp.upp.skugga } : { format: "liggande", bakgrund: "#EFEFEC", skugga: "vagg" }));
   const [vald, setVald] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -56,6 +57,7 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
     setProdukter(p);
     setProv(null);
     if (!p.length) return setPlatser([]);
+    if (!f) return setPlatser((alla) => [...alla.filter((x) => p.some((y) => y.nyckel === x.nyckel)), ...p.filter((y) => !alla.some((x) => x.nyckel === y.nyckel)).map((y) => ({ nyckel: y.nyckel, x: 0.5, y: Math.max(...alla.map((x) => x.y), 0.5) }))]);
     const u = stallUpp(p.map((x) => ({ mall: x.nyckel, cm: x.cm, kvot: x.kvot })), f, val);
     setBreddCm(u.breddCm);
     setPlatser(u.delar.map((d) => ({ nyckel: d.mall, x: d.x, y: d.y })));
@@ -72,7 +74,10 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
         nasta.current = p.length;
         nu.current = [...p].sort((a, b) => r[p.indexOf(a)].d.x - r[p.indexOf(b)].d.x);
         setProdukter(nu.current);
-        setPlatser(r.map(({ d }, i) => ({ nyckel: `p${i}`, x: d.x, y: d.y })));
+        const star = r.map(({ d }, i) => ({ nyckel: `p${i}`, x: d.x, y: d.y }));
+        setPlatser(star);
+        const lika = (f: Uppstallningsform) => stallUpp(nu.current.map((x) => ({ mall: x.nyckel, cm: x.cm, kvot: x.kvot })), f, grupp.upp).delar.every((d) => star.some((s) => s.nyckel === d.mall && Math.abs(s.x - d.x) + Math.abs(s.y - d.y) < 0.01));
+        setForm((Object.keys(UPPSTALLNINGSFORMER) as Uppstallningsform[]).find(lika) ?? null);
       })
       .catch((e: Error) => med && setFel(e.message));
     return () => {
@@ -107,7 +112,7 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
   const flyttaIRaden = (steg: number) => {
     const ny = [...produkter];
     ny.splice(plats + steg, 0, ...ny.splice(plats, 1));
-    stall(ny);
+    stall(ny, form ?? "rad");
   };
   const djup = platser.findIndex((p) => p.nyckel === vald);
   const flyttaIDjupet = (steg: number) => {
@@ -129,6 +134,7 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
     const d = drag.current;
     if (!d) return;
     const p = punkt(e);
+    if (Math.abs(p[0] - d.fran[0]) + Math.abs(p[1] - d.fran[1]) > 0.004) setForm(null);
     const inne = (n: number) => Math.round(Math.max(0, Math.min(1.2, n)) * 10_000) / 10_000;
     setPlatser((alla) => alla.map((x) => (x.nyckel === d.nyckel ? { ...x, x: inne(d.start.x + p[0] - d.fran[0]), y: inne(d.start.y + p[1] - d.fran[1]) } : x)));
   }
@@ -201,6 +207,7 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
                         const d = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
                         if (!d) return;
                         e.preventDefault();
+                        setForm(null);
                         setPlatser((alla) => alla.map((y) => (y.nyckel === p.nyckel ? { ...y, x: y.x + d[0], y: y.y + d[1] } : y)));
                       }}
                       data-gruppdel={p.nyckel}
@@ -297,7 +304,7 @@ export function Grupp({ oga, produkter: valbara, grupp }: { oga: React.ReactNode
   );
 }
 
-function Val<T extends string>({ etikett, val, alt, onVal }: { etikett: string; val: T; alt: Readonly<Record<T, string>>; onVal: (v: T) => void }) {
+function Val<T extends string>({ etikett, val, alt, onVal }: { etikett: string; val: T | null; alt: Readonly<Record<T, string>>; onVal: (v: T) => void }) {
   return (
     <div className="m-falt">
       <span className="m-falt-namn">{etikett}</span>

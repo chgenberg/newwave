@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { klubbarMedProdukter } from "@/lib/bildmallar/korning";
-import { hamtaMall, listaMallar, TYP_NAMN, TYPER, utgangen } from "@/lib/bildmallar/mallar";
+import { hamtaMall, listaMallar, mallFoto, plaggfarg, TYP_NAMN, TYPER, utgangen } from "@/lib/bildmallar/mallar";
 import { listaGrafik } from "@/lib/bildmallar/motiv";
 import { bildvalen, typsnittsvalen } from "@/lib/bildmallar/valen";
 import { behorig, far } from "@/lib/konto/atkomst";
@@ -22,7 +22,8 @@ export default async function Bildmall({ params }: { params: Promise<{ id: strin
   const [medProdukter, val, typsnitt, grafik, mallar] = await Promise.all([klubbarMedProdukter(vem.companyId), bildvalen(vem.companyId), typsnittsvalen(vem.companyId), listaGrafik(vem.companyId), listaMallar(vem.companyId)]);
   // Bilden att arbeta mot: en klubb med produkter, annars bolagets första.
   const klubb = medProdukter[0] ?? (await tillatnaKlubbar(vem.companyId, (await registryClubs(vem.companyId)).map((r) => r[0])))[0];
-  const forsta = klubb ? await pocClub(klubb) : null;
+  const [forsta, foto] = await Promise.all([klubb ? pocClub(klubb) : null, mallFoto(mall.id, vem.companyId)]);
+  const plagg = foto ? Object.fromEntries(await Promise.all(mall.ytor.map(async (y) => [y.id, await plaggfarg(y, foto.data, mall.bredd, mall.hojd).catch(() => "")]))) : {};
   return (
     <Verktyg
       mall={mall}
@@ -32,6 +33,7 @@ export default async function Bildmall({ params }: { params: Promise<{ id: strin
       typsnitt={typsnitt}
       grafik={grafik}
       andraMallar={mallar.filter((m) => m.id !== mall.id && !m.grupp).map((m) => ({ id: m.id, namn: m.namn }))}
+      plagg={plagg}
       medProdukter={medProdukter.length}
       klubb={forsta ? { id: forsta.id, namn: forsta.name, farger: forsta.colors } : null}
       utgangen={utgangen(mall)}

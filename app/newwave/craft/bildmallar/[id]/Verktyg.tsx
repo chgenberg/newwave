@@ -29,6 +29,7 @@ export function Verktyg({
   typsnitt,
   grafik: grafiken,
   andraMallar,
+  plagg,
   medProdukter,
   klubb: forstaKlubb,
   kanGodkanna,
@@ -41,6 +42,8 @@ export function Verktyg({
   typsnitt: Bildval[];
   grafik: Grafikval[];
   andraMallar: Mallval[];
+  /** Plaggets färg vid varje yta. */
+  plagg: Record<string, string>;
   medProdukter: number;
   klubb: Klubb | null;
   kanGodkanna: boolean;
@@ -458,7 +461,7 @@ export function Verktyg({
             ) : (
               <Val etikett="Motiv" val={y.delar ? "eget" : y.motiv} alt={{ wordmark: "Wordmark", marke: "Märket", eget: "Eget" }} onVal={byt} />
             )}
-            {y.delar ? <MotivPanel key={y.id} yta={y} onDelar={sattDelar} vald={del} onVal={(id) => { setDel(id); setVisa("mall"); setLage("motiv"); }} val={wordmarks} typsnitt={typsnitt} grafik={grafik} onGrafik={(g) => setGrafik((a) => [g, ...a.filter((x) => x.id !== g.id)])} klubb={klubb} wordmark={wordmark} /> : null}
+            {y.delar ? <MotivPanel key={y.id} yta={y} onDelar={sattDelar} vald={del} onVal={(id) => { setDel(id); setVisa("mall"); setLage("motiv"); }} val={wordmarks} typsnitt={typsnitt} grafik={grafik} onGrafik={(g) => setGrafik((a) => [g, ...a.filter((x) => x.id !== g.id)])} klubb={klubb} wordmark={wordmark} plagg={plagg[y.id] || y.plagg || y.egen?.farg || (y.mork ? "#1A1A1C" : "#F4F4F2")} /> : null}
             {ytor.some((x) => motivet(x) !== motivet(y)) ? (
               <button type="button" className="m-knapp-tyst m-liten justify-self-start" onClick={() => setYtor((alla) => alla.map(({ delar: _delar, ...x }) => ({ ...x, motiv: y.motiv, ...(y.delar ? { delar: y.delar } : {}) })))} data-samma>
                 Samma på alla ytor
