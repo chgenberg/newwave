@@ -1,7 +1,7 @@
 import { type ContentDraft, listDrafts } from "./content";
 import { query } from "./db";
 import { aiBildFormat, type GodkannFormat } from "./materialFormat";
-import { type Stamplar, stamplar } from "./stampel";
+import { aiStamplar, type Stamplar, stamplar } from "./stampel";
 
 export { delningslank, lasDelning } from "./delning";
 export { AI_BILD_NAMN, type AiBildFormat, aiBildFormat, FORMAT_NAMN, GODKANN_FORMAT, type GodkannFormat, isGodkannFormat, lasAiBildFormat } from "./materialFormat";
@@ -122,6 +122,6 @@ export const aiAttGodkanna = (draft: ContentDraft, s: Stamplar): GodkannFormat[]
 
 /** Det AI-innehåll som ännu inte är godkänt (eller som ändrats efter godkännandet), per utkast. Tomt = mejlet får gå. */
 export async function aiVantar(drafts: ContentDraft[]): Promise<Map<string, GodkannFormat[]>> {
-  const { godkant, stamplar: s } = await godkannandenFor(drafts);
+  const { godkant, stamplar: s } = await godkannandenFor(drafts, await aiStamplar(drafts));
   return new Map(drafts.map((d) => [d.id, aiAttGodkanna(d, s.get(d.id)!).filter((f) => !godkant.get(d.id)?.has(f))]));
 }

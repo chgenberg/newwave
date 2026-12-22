@@ -59,9 +59,12 @@ test("ett format för alla klubbar på en gång: AI-texter och AI-bilder följer
   const annan = await utkast();
   await aiBild(a);
   const granskare = await kaka("granskare");
-  assert.deepEqual(await klump(granskare, { designId: a.designId, alla: "story" }), { s: 200, j: { godkanda: 2, hoppade: 0 } });
+  assert.deepEqual(await klump(granskare, { designId: a.designId, alla: "saljblad" }), { s: 200, j: { godkanda: 2, hoppade: 0 } });
+  assert.deepEqual(await klump(granskare, { designId: a.designId, alla: "story" }), { s: 200, j: { godkanda: 1, hoppade: 1 } }, "storyn med en AI-bild som ingen sett hoppas över");
+  await godkannMaterial(a.id, aiBildFormat("miljo", a.products[0].id), "u1");
+  assert.deepEqual(await klump(granskare, { designId: a.designId, alla: "story" }), { s: 200, j: { godkanda: 2, hoppade: 0 } }, "när AI-bilden är godkänd följer storyn med");
   assert.deepEqual(await klump(granskare, { designId: a.designId, alla: "texter" }), { s: 200, j: { godkanda: 1, hoppade: 1 } }, "texterna som är omskrivna med AI måste läsas");
-  assert.deepEqual([await godkanda(a), await godkanda(b), await godkanda(annan)], [["story", "texter"], ["story"], []]);
+  assert.deepEqual([await godkanda(a), await godkanda(b), await godkanda(annan)], [[aiBildFormat("miljo", a.products[0].id), "saljblad", "story", "texter"], ["saljblad", "story"], []]);
   assert.equal((await klump(granskare, { designId: a.designId, alla: aiBildFormat("miljo", a.products[0].id) })).s, 400, "AI-bilder går inte att godkänna utan att de visats");
   assert.equal((await klump(granskare, { designId: a.designId, alla: "film" })).j.godkanda, 0, "en film som inte är gjord godkänns inte");
 });

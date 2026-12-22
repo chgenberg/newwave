@@ -3,6 +3,7 @@ import { kontoNyckel, KAKA } from "@/lib/konto/kaka";
 import { sattRoll, skapaAnvandare, skapaSession } from "@/lib/konto/repo";
 import type { Roll } from "@/lib/konto/roller";
 import { sessionskaka } from "@/lib/konto/token";
+import { pocClub } from "@/lib/poc/build";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { type ContentDraft, getDraft, modelCosts, type PhotoKind } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
@@ -51,7 +52,7 @@ export async function utkast(o: { bolag?: string; pris?: number; designId?: stri
       id,
       designId,
       klubb,
-      `Provklubben ${n} IF`,
+      (o.klubb && (await pocClub(o.klubb))?.name) || `Provklubben ${n} IF`,
       JSON.stringify(products),
       JSON.stringify({ instagram: "Nu finns kollektionen!", facebook: "Handla här: https://exempel.se/klubb/prov", newsletter: { subject: "Ny kollektion", body: "Hej!\n\nHandla här: https://exempel.se/klubb/prov" } }),
       JSON.stringify({ to: o.till ?? ["info@exempel.se"], subject: "Er kollektion", body: "Hej!\n\nVi har gjort färdigt material som ni gärna får använda.\n\nHälsningar\nCraft" }),

@@ -15,12 +15,14 @@ import { MARKNING_STANDARD, sattMarkning } from "@/lib/ai/lage";
 import { arAiMarkt, filmMarkning, KALLTYP, markeraAi, markeraFilm } from "@/lib/ai/markning";
 import { aiXmp, pngMedXmp } from "@/lib/ai/xmp";
 import { newsletterHtml } from "@/lib/newwave/newsletterHtml";
+import { SITE } from "@/lib/newwave/site";
 import { aiBilderna, draftImage, draftNewsletter, getDraft, setDraftStatus } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { bildlank, delningslank, lasBildlank, lasDelning } from "@/lib/poc/delning";
 import { __sattTransport, byggKlubbmejl, skickaDesign, skickaKlubbmejl, utskickKo } from "@/lib/poc/klubbmejl";
 import { aiBildFormat, aiVantar, godkannMaterial, godkantMaterial } from "@/lib/poc/material";
 import { paketNamn, paketZip } from "@/lib/poc/materialPaket";
+import { stamplar } from "@/lib/poc/stampel";
 import type { Mail } from "@/lib/mail";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 import { aiBild, bildfil, kaka, stadaFiler, tomMaterial, utkast, UTAN_SERVER } from "./aihjalp";
@@ -133,8 +135,11 @@ test("0 kr skrivs aldrig: nyhetsbrevet utelämnar priset, och säljbladet ändra
 test("nyhetsbrevets bilder: öppna med sin egen nyckel, som inte öppnar materialet – och tvärtom", async () => {
   const d = await utkast();
   const html = await draftNewsletter(d);
-  const src = /src="https:\/\/exempel\.se(\/api\/v1\/material\/([^/"]+)\/(produkt-[^"]+\.jpg))"/.exec(html);
+  const src = /src="(https?:\/\/[^/"]+)\/api\/v1\/material\/([^/"]+)\/(produkt-[^"]+\.jpg)"/.exec(html);
   assert.ok(src, "produktens bild har en öppen adress");
+  assert.equal(src![1], SITE, "bilderna ligger hos oss, också när klubbens shop har en egen adress");
+  const egen = await draftNewsletter({ ...d, shopUrl: `https://butiken.exempel.se/intersport/${d.clubId}` });
+  assert.match(egen, /src="https:\/\/butiken\.exempel\.se\/api\/v1\/material\//, "är shopen vår sida används dess egen adress");
   assert.doesNotMatch(html, /\/api\/v1\/craft\//);
   const hamta = (token: string, fil: string) => materialFil(new Request(`http://localhost/api/v1/material/${token}/${fil}`), { params: Promise.resolve({ token, fil }) });
   const svar = await hamta(src![2], src![3]);
@@ -262,11 +267,13 @@ test("delningen: godkända produktbilder och AI-bilder följer med, ogodkända o
 test("rutterna: fel roll och fel bolag nekas", async () => {
   const d = await utkast();
   await aiBild(d);
-  const godkann = async (cookie: string, format = aiBildFormat("miljo", d.products[0].id) as string) =>
-    (await godkannRoute(new Request("http://localhost/x", { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ format, godkand: true }) }), { params: Promise.resolve({ id: d.id }) })).status;
+  const sett = (await stamplar([d])).get(d.id)!.format.get(aiBildFormat("miljo", d.products[0].id));
+  const godkann = async (cookie: string, format = aiBildFormat("miljo", d.products[0].id) as string, med: string | undefined = sett) =>
+    (await godkannRoute(new Request("http://localhost/x", { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: JSON.stringify({ format, godkand: true, ...(med ? { sett: med } : {}) }) }), { params: Promise.resolve({ id: d.id }) })).status;
   assert.equal(await godkann(await kaka("designer")), 401, "designern får inte godkänna");
   assert.equal(await godkann(await kaka("granskare", "merch-mechanics")), 404, "ett annat bolags material finns inte");
   assert.equal(await godkann(await kaka("granskare"), "aibild:miljo:../x"), 400);
+  assert.equal(await godkann(await kaka("granskare"), undefined, ""), 400, "en AI-bild godkänns inte av den som inte sett den");
   assert.equal(await godkann(await kaka("granskare")), 200);
   const fil = async (cookie: string, f: string) => (await crafFil(new Request(`http://localhost/x/${f}`, { headers: { cookie } }), { params: Promise.resolve({ id: d.id, fil: f }) })).status;
   assert.equal(await fil(await kaka("designer", "merch-mechanics"), "paket.zip"), 404);
