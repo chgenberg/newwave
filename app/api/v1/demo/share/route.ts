@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { cleanText, clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { OfferFields, priceLines } from "@/lib/demoOffer";
@@ -22,6 +23,8 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const body = await readJson(req, 16_000);
   if (body === undefined) return Response.json({ error: "Förfrågan är för stor" }, { status: 413 });
   const parsed = Body.safeParse(body);

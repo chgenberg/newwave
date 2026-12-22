@@ -1,4 +1,5 @@
 import { clientIp, createLimiter } from "@/lib/demoLimit";
+import { klubbSparr } from "@/lib/konto/aldreApi";
 import { PHOTO_MAX_BYTES, savePhoto, shopPhoto } from "@/lib/newwave/clubShopContent";
 import { wordmarkClub } from "@/lib/newwave/wordmark/store";
 
@@ -10,6 +11,8 @@ const TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "i
 /** Klubbens eget foto överst i butiken. */
 export async function POST(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
+  const nej = await klubbSparr(req, id, { lank: true });
+  if (nej) return nej;
   if (!(await wordmarkClub(id))) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
   if (!uploads.take(clientIp(req)).ok) return Response.json({ error: "För många uppladdningar. Vänta en stund." }, { status: 429 });
   const length = Number(req.headers.get("content-length"));

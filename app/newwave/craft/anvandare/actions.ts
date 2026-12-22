@@ -1,10 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { egenAiKontakt, klarAnmalan, markningFor, sattAiKontakt, sattBolagsMarkning } from "@/lib/ai/bolag";
-import { isAiFunktion, rensaMarkning, sattAiFunktion, sattAiLage } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
-import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
+import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, stangAvKonto, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isKundTyp, kund, sattKund, sparaKund, taBortKund } from "@/lib/konto/kund";
 import { isRatt, isRoll, type Roll } from "@/lib/konto/roller";
 import { hemFor, kravBehorighet } from "@/lib/konto/session";
@@ -19,7 +17,7 @@ export type Svar = { ok: string; utveckling?: string } | { fel: string } | null;
 /** Får rollen ändras eller användaren tas bort utan att bolaget blir utan administratör? */
 async function sistaAdmin(companyId: string, userId: string, nyRoll: Roll | null) {
   const alla = await bolagetsAnvandare(companyId);
-  const admins = alla.filter((u) => u.role === "admin" && u.status === "aktiv");
+  const admins = alla.filter((u) => u.role === "admin" && u.status === "aktiv" && !u.avstangd);
   return nyRoll !== "admin" && admins.length === 1 && admins[0].id === userId;
 }
 
@@ -32,6 +30,7 @@ export async function bjudIn(_prev: Svar, form: FormData): Promise<Svar> {
   if (!isRoll(roll)) return { fel: "Välj en roll." };
   const user = await skapaAnvandare({ email: epost, name: namn });
   const fore = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === user.id);
+  if (fore?.avstangd) return { fel: `${user.email} är avstängd. Slå på kontot i listan.` };
   if (await sistaAdmin(inne.company.id, user.id, roll)) return { fel: "Bolaget måste ha minst en administratör." };
   await sattRoll(user.id, inne.company.id, roll, "manuell");
   // Företaget för en partner eller klubb: bara en kund av samma slag i bolaget.
@@ -74,6 +73,18 @@ export async function taBort(_prev: Svar, form: FormData): Promise<Svar> {
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "borttagen", target: userId, detail: { email: (await anvandare(userId))?.email ?? null } });
   revalidatePath(SIDA);
   return { ok: `${ar.email} är borttagen ur ${inne.company.name}.` };
+}
+
+/** Stänger av kontot i bolaget, eller slår på det igen. Rollen och rättigheterna finns kvar. */
+export async function sattAvstangd(userId: string, av: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  const ar = (await bolagetsAnvandare(inne.company.id)).find((u) => u.id === String(userId));
+  if (!ar) return { fel: "Användaren finns inte i bolaget." };
+  if (av && ar.id === inne.user.id) return { fel: "Du kan inte stänga av dig själv." };
+  if (av && (await sistaAdmin(inne.company.id, ar.id, null))) return { fel: "Bolaget måste ha minst en administratör." };
+  if (await stangAvKonto(ar.id, inne.company.id, av === true, inne.user.id)) await logga({ userId: inne.user.id, companyId: inne.company.id, action: av ? "avstangd" : "avstangd_slut", target: ar.id });
+  revalidatePath(SIDA);
+  return { ok: av ? "Kontot är avstängt." : "Kontot är på igen." };
 }
 
 export async function sparaEntra(_prev: Svar, form: FormData): Promise<Svar> {
@@ -171,43 +182,4 @@ export async function sattKlubbar(_prev: Svar, form: FormData): Promise<Svar> {
   await logga({ userId: inne.user.id, companyId: inne.company.id, action: "klubbar", target: userId, detail: { antal: klubbar.length } });
   revalidatePath(SIDA);
   return { ok: `${klubbar.length} ${klubbar.length === 1 ? "klubb" : "klubbar"} kopplade.` };
-}
-
-/** AI-omkopplaren (lib/ai/lage.ts): AI på eller av för hela plattformen. */
-export async function sattAi(pa: boolean): Promise<Svar> {
-  const inne = await kravBehorighet("anvandare", SIDA);
-  await sattAiLage(pa, { userId: inne.user.id, companyId: inne.company.id });
-  revalidatePath(SIDA);
-  return { ok: pa ? "AI är påslagen." : "AI är avstängd." };
-}
-
-/** En AI-funktion på eller av (leverantörssvaret 5.1.3). */
-export async function sattAiFunk(funktion: string, pa: boolean): Promise<Svar> {
-  const inne = await kravBehorighet("anvandare", SIDA);
-  if (!isAiFunktion(funktion)) return { fel: "Okänd funktion." };
-  await sattAiFunktion(funktion, pa, { userId: inne.user.id, companyId: inne.company.id });
-  revalidatePath(SIDA);
-  return { ok: "Sparat." };
-}
-
-/** Bolagets märkning av AI-bilder: texten, ikonen och placeringen (leverantörssvaret 5.2.5), och adressen för frågor om AI. */
-export async function sparaMarkning(_prev: Svar, form: FormData): Promise<Svar> {
-  const inne = await kravBehorighet("anvandare", SIDA);
-  const kontakt = String(form.get("kontakt") ?? "").trim();
-  if (kontakt && !giltigEpost(kontakt)) return { fel: "Skriv en e-postadress, eller lämna fältet tomt." };
-  // Bara det som ändrats sparas och loggas: den som byter adressen byter inte märkningen.
-  const ny = rensaMarkning({ text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" });
-  const [nu, nuKontakt] = await Promise.all([markningFor(inne.company.id), egenAiKontakt(inne.company.id)]);
-  if (ny.text !== nu.text || ny.ikon !== nu.ikon || ny.placering !== nu.placering) await sattBolagsMarkning(inne.company.id, ny, inne.user.id);
-  if (kontakt !== (nuKontakt ?? "")) await sattAiKontakt(inne.company.id, kontakt, inne.user.id);
-  revalidatePath(SIDA);
-  return { ok: "Sparat. Bilderna märks om när de hämtas nästa gång." };
-}
-
-/** En anmälan om AI är åtgärdad, eller öppnas igen. */
-export async function sattAnmalanKlar(id: string, klar: boolean): Promise<Svar> {
-  const inne = await kravBehorighet("anvandare", SIDA);
-  if (!(await klarAnmalan(inne.company.id, id, klar, inne.user.id))) return { fel: "Anmälan finns inte." };
-  revalidatePath(SIDA);
-  return { ok: klar ? "Klar." : "Öppen igen." };
 }

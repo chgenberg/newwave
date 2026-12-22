@@ -18,7 +18,7 @@ const day = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", ye
 export async function GET(req: NextRequest, ctx: Ctx) {
   const { producer, jobId } = await ctx.params;
   if (!isProducer(producer)) return new NextResponse("Finns inte.", { status: 404 });
-  if (!(await producerRequestOk(req, producer))) return NextResponse.redirect(new URL(loginPath(producer, req.nextUrl.pathname), req.url), 303);
+  if (!(await producerRequestOk(req, producer))) return new NextResponse(null, { status: 303, headers: { Location: loginPath(producer, req.nextUrl.pathname) } });
   const job = await queueJob(producer, jobId);
   if (!job) return new NextResponse("Jobbet finns inte.", { status: 404 });
 

@@ -1,4 +1,5 @@
 import { readJson } from "@/lib/demoLimit";
+import { klubbSparr } from "@/lib/konto/aldreApi";
 import { sellables } from "@/lib/newwave/clubCollection";
 import { loadClubShop } from "@/lib/newwave/clubShop";
 import { ContentPatch, writeContent } from "@/lib/newwave/clubShopContent";
@@ -8,6 +9,8 @@ type Ctx = { params: Promise<{ id: string }> };
 /** Klubbens texter, foto och dolda varor i butiken. */
 export async function PUT(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
+  const nej = await klubbSparr(req, id, { lank: true });
+  if (nej) return nej;
   const shop = await loadClubShop(id);
   if (!shop) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
   const parsed = ContentPatch.safeParse(await readJson(req, 20_000));

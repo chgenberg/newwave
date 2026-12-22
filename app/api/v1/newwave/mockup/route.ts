@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { farSeAdress } from "@/lib/koppling/bildatkomst";
 import { nwProduct, printOf } from "@/lib/newwave/catalog";
 import { MOCKUP_VERSION } from "@/lib/newwave/printSurface";
 import { mockupJpeg } from "@/lib/newwave/serverMockup";
@@ -31,6 +32,9 @@ export async function GET(req: Request) {
   const size = Number(q.get("s") ?? 800);
   const zone = q.get("z") ?? undefined;
   if (!p || !logo || logo.length > 300 || !SIZES.has(size) || (zone && zone.length > 20)) return new Response("Ogiltig förfrågan", { status: 400 });
+
+  // Loggan är oftast en klubbs wordmark eller märke: ett annat bolags egen klubb visas inte.
+  if (!(await farSeAdress(req, logo))) return new Response("Hittades inte", { status: 404 });
 
   const key = createHash("sha256").update(JSON.stringify([MOCKUP_VERSION, p.photo, printOf(p, zone), p.dark, p.kind, logo, size])).digest("hex").slice(0, 40);
   const file = path.join(DIR, `${key}.jpg`);

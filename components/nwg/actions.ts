@@ -25,7 +25,8 @@ const UTLOGGAD = "Du är utloggad. Ladda om sidan och logga in som Craft igen.";
 
 /** Hämtar New Waves blankplagg på nytt. Bara läsning hos New Wave. */
 export async function synkaAction(): Promise<MerchState> {
-  if (!(await hasRole("craft"))) return { error: UTLOGGAD };
+  const nekad = await atgardSparr("design");
+  if (nekad) return { error: nekad };
   try {
     const r = await somJag("Hämta sortimentet", () => synkaSortiment());
     refresh();

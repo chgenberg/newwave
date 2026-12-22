@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { deliverApproval, deliveryStats } from "@/lib/newwave/hubDelivery";
@@ -12,6 +13,8 @@ const Body = z.object({
 });
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });

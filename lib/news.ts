@@ -135,7 +135,7 @@ const schema = {
 };
 
 export async function articleToSignal(club: Club, article: Article): Promise<Signal> {
-  if (!hasOpenAIKey()) {
+  if (!hasOpenAIKey("koncept")) {
     return {
       id: `news-${Date.now()}`,
       kind: "news",
@@ -147,6 +147,7 @@ export async function articleToSignal(club: Club, article: Article): Promise<Sig
   }
 
   const out = await generateJson<{ aboutClub: boolean; suitable: boolean; reason: string; title: string; detail: string }>({
+    ai: "koncept",
     system: `Du läser en nyhetsartikel och avgör om den kan bli ett merch-motiv för ${club.name} (${club.nicknames.join(", ")}).
 - aboutClub: handlar artikeln om ${club.name} eller något supportrarna bryr sig om kopplat till klubben?
 - suitable: är den positiv eller stolt nog att bära på en tröja? Nej för skador, sjukdom, dödsfall, brott, skandaler, ekonomiska problem, spelare som lämnar och förluster.

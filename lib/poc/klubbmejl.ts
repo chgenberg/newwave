@@ -1,9 +1,9 @@
-import { logga } from "@/lib/handelser/logg";
+import { logga, type Vem } from "@/lib/handelser/logg";
 import { marktBild } from "@/lib/ai/etikettBild";
 import { arAiMarkt } from "@/lib/ai/markning";
 import { type Sprak, sprakFor, texter } from "@/lib/sprak";
 import { createHash } from "node:crypto";
-import type { Bolag } from "./store";
+import { type Bolag, designensBolag } from "./store";
 import sharp from "sharp";
 import { type Mail, type MailResult, sendMail } from "@/lib/mail";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
@@ -304,7 +304,7 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
 
   // AI-bilderna för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
   const lage = (await fotonFor([draft])).get(draft.id);
-  // Bolagets märkning på klubbens språk (sidan Användare): i bilden, under den och i alternativtexten.
+  // Bolagets märkning på klubbens språk (sidan AI): i bilden, under den och i alternativtexten.
   const markning = await klubbensMarkning(draft);
   const sparade = await Promise.all([lage?.miljo, lage?.plagg].map((url) => (url ? photoFile(url) : null)));
   const foton = (
@@ -436,7 +436,7 @@ function nyckel(id: string, fran: string, m: Klubbmejl) {
 }
 
 /** Skriver upp vad som skickats. Ett skarpt mejl markerar utkastet som skickat; ett prov skriver inte över ett skarpt. */
-async function bokfor(id: string, till: string[], prov: boolean) {
+async function bokfor(id: string, till: string[], prov: boolean, vem?: Vem) {
   for (let forsok = 1; ; forsok++) {
     try {
       await query(
@@ -448,7 +448,7 @@ async function bokfor(id: string, till: string[], prov: boolean) {
       // Händelseloggen: antalet mottagare, inte adresserna.
       if (!prov) {
         const [d] = await query<{ design_id: string; club_id: string }>("SELECT design_id, club_id FROM poc_content_drafts WHERE id = $1", [id]).catch(() => []);
-        if (d) await logga({ handelse: "mejl_skickat", designId: d.design_id, clubId: d.club_id, detalj: { mottagare: till.length, utkast: id } });
+        if (d) await logga({ handelse: "mejl_skickat", vem, designId: d.design_id, clubId: d.club_id, detalj: { mottagare: till.length, utkast: id } });
       }
       return;
     } catch (e) {
@@ -462,7 +462,7 @@ async function bokfor(id: string, till: string[], prov: boolean) {
 }
 
 /** Bygger och skickar mejlet för utkastet. Anroparen har redan kontrollerat läget och utkastet. */
-async function sand(draft: ContentDraft, lage: KlubbmejlLage, ctx: FetchCtx): Promise<Utfall> {
+async function sand(draft: ContentDraft, lage: KlubbmejlLage, ctx: FetchCtx, vem?: Vem): Promise<Utfall> {
   const prov = lage.provTill;
   const nej = (skal: Skal): Utfall => ({ skickat: false, till: [], prov: Boolean(prov), skal });
   if (!lage.installt || !lage.fran) return nej("inte inställt");
@@ -508,16 +508,17 @@ async function sand(draft: ContentDraft, lage: KlubbmejlLage, ctx: FetchCtx): Pr
   }
   if (!svar.sent) return fel(svar.reason === "not_configured" ? "mejltjänsten är inte inställd" : `mejltjänsten svarade ${svar.status ?? "inte"}${svar.error ? ` ${svar.error}` : ""}`);
   console.info(`${rad} – skickat`);
-  await bokfor(draft.id, ut.till, Boolean(prov));
+  await bokfor(draft.id, ut.till, Boolean(prov), vem);
   return { skickat: true, till: ut.till, prov: Boolean(prov) };
 }
 
 /**
  * Skickar utkastets mejl: till klubbens adresser när utskicket är på, eller till provadressen när den är satt. Säger
  * nej utan att röra mejltjänsten när den inte är inställd, utskicket är avstängt, klubben saknar adress eller utkastet
- * redan är skickat (ett prov går att skicka ändå). Kastar ContentError med status 404 om utkastet inte finns.
+ * redan är skickat (ett prov går att skicka ändå). `vem` skickade, till händelseloggen. Kastar ContentError med status
+ * 404 om utkastet inte finns.
  */
-export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bolag): Promise<Utfall> {
+export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bolag, vem?: Vem): Promise<Utfall> {
   const lage = klubbmejlLage();
   const prov = Boolean(lage.provTill);
   const nej = (skal: Skal): Utfall => ({ skickat: false, till: [], prov, skal });
@@ -529,12 +530,12 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bol
   if (!draft.mail.to.length) return nej("saknar adress");
   if (!prov && draft.status === "skickat") return nej("redan skickat");
   // Klubbens material har AI-bilder: ett skarpt mejl går inte ut förrän de är gjorda (lib/poc/fotoko.ts).
-  if (!prov && fotonKravs() && !(await fotonFor([draft])).get(draft.id)?.klara) return nej("foton saknas");
+  if (!prov && fotonKravs(bolag ?? (await designensBolag(draft.designId))) && !(await fotonFor([draft])).get(draft.id)?.klara) return nej("foton saknas");
   // En person har sett och godkänt varje AI-bild, och texterna när AI skrivit om dem. Gäller också prov.
   const aiSparr = async (d: ContentDraft) => (await aiVantar([d])).get(d.id)?.length ?? 0;
   const vantar = await aiSparr(draft);
   if (vantar) return { ...nej("ai inte godkänt"), vantar };
-  if (prov) return iTur(() => sand(draft, lage, ctx));
+  if (prov) return iTur(() => sand(draft, lage, ctx, vem));
   // Skarpt: utkastet låses i databasen och läses om, så att två anrop samtidigt inte ger klubben två mejl.
   return iTur(() =>
     tx(async (db) => {
@@ -544,7 +545,7 @@ export async function skickaKlubbmejl(draftId: string, ctx: FetchCtx, bolag: Bol
       if (!nu.mail.to.length) return nej("saknar adress");
       const nya = await aiSparr(nu);
       if (nya) return { ...nej("ai inte godkänt"), vantar: nya };
-      return sand(nu, lage, ctx);
+      return sand(nu, lage, ctx, vem);
     }),
   );
 }
@@ -573,9 +574,10 @@ export async function utskicksHinder(ids: string[], prov = false): Promise<{ fot
   const ut = { foton: new Set<string>(), godkannande: new Set<string>() };
   for (let i = 0; i < ids.length; i += 500) {
     const drafts = await listDrafts({ bolag: null, ids: ids.slice(i, i + 500), limit: 500 });
-    const [vantar, foton] = await Promise.all([aiVantar(drafts), !prov && fotonKravs() ? fotonFor(drafts) : null]);
+    const kravs = new Map(await Promise.all([...new Set(drafts.map((d) => d.designId))].map(async (id) => [id, !prov && fotonKravs(await designensBolag(id))] as const)));
+    const [vantar, foton] = await Promise.all([aiVantar(drafts), fotonFor(drafts.filter((d) => kravs.get(d.designId)))]);
     for (const d of drafts)
-      if (foton && !foton.get(d.id)?.klara) ut.foton.add(d.id);
+      if (kravs.get(d.designId) && !foton.get(d.id)?.klara) ut.foton.add(d.id);
       else if (vantar.get(d.id)?.length) ut.godkannande.add(d.id);
   }
   return ut;
@@ -586,7 +588,7 @@ export async function utskicksHinder(ids: string[], prov = false): Promise<{ fot
  * `kvar` är hur många som återstår, så att sidan kan anropa igen; de som misslyckats provas sist. `hoppade` är läget i
  * designen: utkast utan adress och utkast som redan var skickade. Som prov skickas högst tre, och `kvar` blir 0.
  */
-export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?: number } = {}): Promise<Utskick> {
+export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?: number; vem?: Vem } = {}): Promise<Utskick> {
   const fore = await utskickKo(designId);
   const ut: Utskick = { skickade: 0, hoppade: { saknarAdress: fore.saknarAdress, redanSkickade: fore.redanSkickade }, misslyckade: 0, kvar: fore.kvar };
   const lage = klubbmejlLage();
@@ -604,7 +606,7 @@ export async function skickaDesign(designId: string, ctx: FetchCtx, opts: { max?
   let vantarPaFoton = hinder.foton.size;
   ut.vantarPaGodkannande = hinder.godkannande.size;
   for (const r of rader.filter((x) => !hinder.foton.has(x.id) && !hinder.godkannande.has(x.id)).slice(0, max)) {
-    const svar = await skickaKlubbmejl(r.id, ctx, null).catch((e): Utfall => {
+    const svar = await skickaKlubbmejl(r.id, ctx, null, opts.vem).catch((e): Utfall => {
       console.error(`poc/klubbmejl ${r.id}: ${e instanceof Error ? e.message : e}`);
       return { skickat: false, till: [], prov, skal: "misslyckades" };
     });

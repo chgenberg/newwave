@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { nwgMiljo } from "@/lib/miljo";
 import { lasSessionskaka } from "./token";
 
 /**
@@ -20,6 +21,7 @@ export const giltigKaka = (kaka: string | undefined) => lasSessionskaka(kontoNyc
 
 /**
  * Kräver sajten konton? Med `KONTON=pa` gäller bara personliga konton för personalen: det gemensamma lösenordet för
- * Craft slutar gälla. Utan det fungerar båda, så att kontona kan införas utan att någon blir utelåst.
+ * Craft slutar gälla. Utan det fungerar båda, så att kontona kan införas utan att någon blir utelåst. I New Waves egen
+ * miljö (lib/miljo.ts) krävs alltid konton.
  */
-export const kontonKravs = () => process.env.KONTON === "pa";
+export const kontonKravs = () => process.env.KONTON === "pa" || nwgMiljo();

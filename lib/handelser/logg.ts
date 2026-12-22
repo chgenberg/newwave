@@ -1,3 +1,4 @@
+import { csvHuvud, csvRad } from "@/lib/historik/csv";
 import { query } from "@/lib/poc/db";
 
 /**
@@ -25,10 +26,19 @@ export const HANDELSER = {
   ai_bild_beskuren: "AI-bild beskuren",
   ai_bild_borttagen: "AI-bild borttagen",
   ai_lasning: "Designen läst med AI",
+  ai_text: "Texterna omskrivna med AI",
+  ai_wordmark: "Wordmark föreslaget av AI",
+  ai_skiss: "Wordmark skissat av AI",
+  wordmark_sparat: "Wordmark sparat",
   material_godkant: "Material godkänt",
   material_delat: "Materialet delat med klubben",
   material_gjort_om: "Materialet gjort om",
   texter_andrade: "Texterna ändrade",
+  markt_skickat: "Markerat som skickat",
+  markt_utkast: "Tillbaka till utkast",
+  bildmall_godkand: "Bildmallen godkänd",
+  bilder_begarda: "Bilder beställda",
+  bilder_godkanda: "Bilderna godkända",
   mejl_skickat: "Mejlet till klubben skickat",
   nwg_begard: "Begäran till New Wave",
   nwg_mottagen: "New Wave tog emot produkten",
@@ -105,14 +115,9 @@ export async function bolagetsHandelser(bolag: string | null, f: { fran?: Date; 
   return rows.map(rad);
 }
 
-const cell = (v: unknown) => {
-  const s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
-  return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
 /** Händelserna som CSV (semikolon, som Excel på svenska läser den), med en rad per händelse. */
 export function somCsv(rader: HandelseRad[]): string {
   const huvud = ["tid", "handelse", "text", "vem", "design", "klubb", "produkt", "ai_funktion", "ai_modell", "detalj"];
-  const rows = rader.map((r) => [r.at, r.handelse, r.text, r.vem, r.designId, r.clubId, r.clubProductId, r.ai?.funktion, r.ai?.modell, Object.keys(r.detalj).length ? r.detalj : ""].map(cell).join(";"));
-  return `\uFEFF${[huvud.join(";"), ...rows].join("\r\n")}\r\n`;
+  const rows = rader.map((r) => csvRad([r.at, r.handelse, r.text, r.vem, r.designId, r.clubId, r.clubProductId, r.ai?.funktion, r.ai?.modell, Object.keys(r.detalj).length ? r.detalj : ""]));
+  return csvHuvud(huvud) + rows.join("");
 }

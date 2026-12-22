@@ -102,7 +102,7 @@ export default async function CraftOutbox({ searchParams }: { searchParams: Prom
   const attGodkanna = iListan.filter((d) => d.status === "utkast" && vantar.get(d.id)?.length);
   const gamlaKvar = iListan.filter((d) => gamla.get(d.id)?.skal.length && gamla.get(d.id)?.gar);
   const detGamla = selected ? gamla.get(selected.id) : undefined;
-  const ai = { bilder: hasOpenAIKey("bilder"), texter: hasOpenAIKey("texter") };
+  const ai = { bilder: hasOpenAIKey("bilder", bolag), texter: hasOpenAIKey("texter", bolag) };
   // Mejlen: läget i miljön (utan adresser), designens kö och vad som redan skickats för det valda utkastet.
   const lage = mejlLage();
   const [ko, utskick] = await Promise.all([design ? utskickKo(design.designId).catch(() => null) : null, selected ? mejlUtskick([selected.id]).then((m) => m.get(selected.id)).catch(() => undefined) : undefined]);

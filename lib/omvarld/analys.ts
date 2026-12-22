@@ -46,6 +46,7 @@ export async function bedom(s: Sokord, lista: Underlag[]): Promise<{ bedomningar
   for (let i = 0; i < lista.length; i += PER_ANROP) {
     const del = lista.slice(i, i + PER_ANROP);
     const r = await generateJson<{ traffar: (Bedomning & { nr: number })[] }>({
+      ai: "omvarld",
       system: `Du är omvärldsanalytiker åt ett varumärke och läser texter som nämner sökordet ${vad(s)}. För varje text:
 - relevant: handlar texten om just det sökordet avser, och nämns det på riktigt (inte bara i en meny, en annons eller en lista med länkar)? Annars false.
 - sammanfattning: en till två meningar på svenska om vad som sägs om ${s.sokord} – sakligt, utan värdeord, utan att upprepa rubriken.
@@ -72,6 +73,7 @@ Svara för varje nummer.`,
 export async function samladAnalys(s: Sokord, period: string, traffar: (Bedomning & { kalla: string; rubrik: string })[]): Promise<string> {
   if (!traffar.length) return `Inga nya omnämnanden av ${s.sokord} hittades ${period}.`;
   const r = await generateJson<{ analys: string }>({
+    ai: "omvarld",
     system: `Du är omvärldsanalytiker och skriver veckans analys för ${vad(s)}: tre till fem meningar på svenska om vad som sägs, vilka teman som återkommer, vad som sticker ut och om något bör följas upp. Sakligt och konkret, utan rubrik, punktlistor eller inledande fraser som "Under veckan".`,
     user: `Period: ${period}. ${traffar.length} omnämnanden:\n${traffar.map((t) => `- ${t.kalla}: ${t.rubrik} – ${t.sammanfattning} (${t.ton}, ${t.amne})`).join("\n")}`,
     schemaName: "omvarld_analys",

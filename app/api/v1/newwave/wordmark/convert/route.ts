@@ -1,7 +1,7 @@
 import { clientIp, createLimiter, envInt } from "@/lib/demoLimit";
 import { errorMessage } from "@/lib/openai";
 import { ConvertError, convertDesign } from "@/lib/newwave/wordmark/convert";
-import { roleFromRequest } from "@/lib/poc/auth";
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { RATT_HUVUD, RATT_SAKNAS, rattUr } from "@/lib/ratt";
 
 export const maxDuration = 60;
@@ -11,7 +11,8 @@ const limiter = createLimiter(() => ({ perKey: envInt("NW_WORDMARK_CONVERT_PER_I
 
 /** En AI-, PDF- eller bildfil in som den är, en SVG ut som importen kan dela upp – ingen AI, bara omvandling. Rätten att använda filen är bekräftad (huvudet x-ratt). */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   if (!rattUr(req.headers.get(RATT_HUVUD))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   const tooBig = Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BYTES) return tooBig;

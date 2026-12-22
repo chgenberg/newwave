@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { createConcepts, demoConcepts } from "@/lib/agents";
 import { catalogFor } from "@/lib/catalog";
@@ -14,6 +15,8 @@ export const maxDuration = 120;
 const Body = z.object({ clubId: z.string(), signals: z.array(SignalSchema).min(1).max(12), count: z.number().int().min(1).max(6).optional(), hub: z.boolean().optional() });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Välj minst en signal" }, { status: 400 });
   const sparrad = aiSparr(req, "text");
@@ -22,7 +25,7 @@ export async function POST(req: Request) {
   if (!listed) return Response.json({ error: "Okänd klubb" }, { status: 404 });
   const club = await withBrand(listed);
 
-  const mode = hasOpenAIKey() ? "ai" : "demo";
+  const mode = hasOpenAIKey("koncept") ? "ai" : "demo";
   try {
     const { signals, count, hub } = parsed.data;
     const allowed = hub ? new Set((await readCraftRules()).products) : null;

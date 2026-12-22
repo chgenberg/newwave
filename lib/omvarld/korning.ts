@@ -201,7 +201,7 @@ const loggare = (prefix: string) => (t: string) => console.log(`omvärld/${prefi
  * tre försök). Själva körningen går i bakgrunden, så att timerns övriga köer inte väntar på den.
  */
 export async function omvarldTimer(nu = new Date()): Promise<void> {
-  if (g.omvVecka || !hasOpenAIKey()) return;
+  if (g.omvVecka || !hasOpenAIKey("omvarld")) return;
   if (arMandag(nu) && stockholmTimme(nu) < 3) return;
   const idag = stockholmDag(nu);
   const nyckel = `vecka:${isoVecka(idag)}`;
@@ -226,7 +226,7 @@ export async function omvarldTimer(nu = new Date()): Promise<void> {
 
 /** Söker av ett nytt sökord direkt, två veckor bakåt, i bakgrunden. Returnerar falskt om det redan har sökts av. */
 export async function sokNyttSokord(s: db.Sokord): Promise<boolean> {
-  if (!hasOpenAIKey()) return false;
+  if (!hasOpenAIKey("omvarld")) return false;
   const idag = stockholmDag();
   const fran = plusDagar(idag, -DAGAR_BAKAT);
   const id = await db.taKorning("nytt", `nytt:${s.id}`, fran, s.id);

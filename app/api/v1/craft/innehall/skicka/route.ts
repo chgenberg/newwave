@@ -1,5 +1,6 @@
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
+import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { fetchCtx } from "@/lib/poc/content";
 import { klubbmejlLage, skickaDesign } from "@/lib/poc/klubbmejl";
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   if (!lage.installt) return Response.json({ error: "Mejltjänsten är inte inställd." }, { status: 409 });
   if (!lage.pa && !lage.provTill) return Response.json({ error: "Utskicket är inte påslaget." }, { status: 409 });
   try {
-    return Response.json({ ...(await skickaDesign(parsed.data.designId, fetchCtx(req), { max: parsed.data.max })), prov: Boolean(lage.provTill) });
+    return Response.json({ ...(await skickaDesign(parsed.data.designId, fetchCtx(req), { max: parsed.data.max, vem: await vemFran(req) })), prov: Boolean(lage.provTill) });
   } catch (e) {
     console.error("craft/innehall/skicka", parsed.data.designId, e instanceof Error ? e.message : e);
     return Response.json({ error: "Mejlen gick inte att skicka." }, { status: 500 });

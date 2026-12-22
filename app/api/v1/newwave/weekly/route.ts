@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { createConcepts, demoConcepts } from "@/lib/agents";
 import { catalogFor } from "@/lib/catalog";
@@ -21,6 +22,7 @@ type Score = { brand: number; sales: number; note: string };
 
 async function review(club: Club, concepts: Concept[], signals: string): Promise<Score[]> {
   const out = await generateJson<{ reviews: (Score & { index: number })[] }>({
+    ai: "koncept",
     system: `Du är två granskare för ${club.name}s veckomaterial.
 Varumärkesgranskaren kan klubbens grafiska profil och regelbok, Crafts riktlinjer och Intersports regler:
 ${club.rules.map((r) => `- ${r}`).join("\n")}
@@ -58,6 +60,8 @@ const demoScores = (concepts: Concept[]): Score[] =>
 
 /** Söndagens körning: fyra motiv ur veckans signaler, två granskare, och det med högst sammanlagt betyg vinner. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const sparrad = aiSparr(req, "text");
@@ -67,7 +71,7 @@ export async function POST(req: Request) {
   const club = await withBrand(listed);
   const now = new Date();
   const signals = weeklySignals(now);
-  const mode = hasOpenAIKey() ? "ai" : "demo";
+  const mode = hasOpenAIKey("koncept") ? "ai" : "demo";
 
   try {
     const allowed = new Set((await readCraftRules()).products);

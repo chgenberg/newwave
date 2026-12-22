@@ -1,3 +1,5 @@
+/** Upplysningen om AI, längst ner på sidorna klubbar och kunder ser (AI-riktlinjerna §9). */
+export const AI_UPPLYSNING = "Bilder, texter och mönster kan vara gjorda med AI. AI-bilderna är märkta.";
 /** AI-märkningens texter (lib/ai/markning.ts), utan server: gränssnittet visar dem där AI-bilderna syns. */
 export const AI_ETIKETT = "AI-genererad bild";
 /** Bilder som är satta av oss men innehåller en AI-bild: storyn, inläggen, webbannern, affischen. */

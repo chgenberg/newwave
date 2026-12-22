@@ -250,7 +250,7 @@ async function render(req: BoothRequest, logo: Buffer, key: string, analysis: Si
   const descriptions = refs.map((r) => r.description);
   const base = sc ? scenePrompt(req, sc, color, analysis, descriptions) : analysis ? tailoredPrompt(req, analysis, color, descriptions) : prompt(req, color);
   const generate = async (fixes: string[]) => {
-    const res = await openai().images.edit({
+    const res = await openai("monter").images.edit({
       model: IMAGE_MODEL,
       image: [await toFile(booth, "booth.jpg", { type: "image/jpeg" }), await toFile(logoRef, "logo.png", { type: "image/png" }), ...refFiles],
       prompt: fixes.length ? `${base}\nA previous attempt had these problems – make sure they do not happen this time:\n${fixes.map((f) => `- ${f}`).join("\n")}` : base,
@@ -326,7 +326,7 @@ export async function brandedBooth(req: BoothRequest, ip: string): Promise<Booth
   let job = inFlight.get(key);
   if (!job) {
     const w = req.event === "massa" ? { a: "en neutral monter", the: "den neutrala montern", many: "montrar" } : { a: "en neutral bild", the: "den neutrala bilden", many: "bilder" };
-    if (!hasOpenAIKey()) throw new BoothError(`Bildgenerering är inte aktiverad här, så vi visar ${w.a}. Resten av demon fungerar som vanligt.`, 503);
+    if (!hasOpenAIKey("monter")) throw new BoothError(`Bildgenerering är inte aktiverad här, så vi visar ${w.a}. Resten av demon fungerar som vanligt.`, 503);
     if (inFlight.size >= MAX_CONCURRENT()) throw new BoothError(`Många skapar ${w.many} just nu. Försök igen om en minut – eller fortsätt med ${w.the}.`, 429, 60);
     const verdict = limiter.take(ip);
     if (!verdict.ok) {

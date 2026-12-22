@@ -1,3 +1,4 @@
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { artZone, maxCmIn, type Method, methodsFor } from "@/lib/newwave/marking";
 import { EXPORT_METHODS, wordmarkJob, wordmarkZip } from "@/lib/newwave/wordmark/printJob";
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
   const sizeCm = Math.min(maxCmIn(product, artZone(product, method, isBackTemplate(q.template)), Infinity), Math.max(3, Math.round(Number(params.get("cm")) || 25)));
   const g = params.get("g") ?? "";
   const garment = /^#[0-9a-f]{6}$/i.test(g) ? g.toUpperCase() : product.garmentHex;
-  const w = await wordmarkJob(q, product, method, sizeCm, garment);
+  const w = (await farSeKlubb(req, q.club)) ? await wordmarkJob(q, product, method, sizeCm, garment) : null;
   if (!w) return Response.json({ error: "Kunde inte göra tryckfilerna." }, { status: 404 });
   if (params.get("info") === "1") {
     const { job } = w;

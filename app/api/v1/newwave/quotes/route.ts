@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { ART_URL, type Design } from "@/lib/newwave/marking";
 import { sellableProducts } from "@/lib/newwave/occasions";
@@ -49,6 +50,8 @@ const Patch = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Create.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Fyll i företag, kontaktperson, e-post och minst en produkt med antal." }, { status: 400 });
   const { slug, ...input } = parsed.data;
@@ -71,6 +74,8 @@ const MOVES: Record<Exclude<z.infer<typeof Patch>["action"], "design">, { from: 
 };
 
 export async function PATCH(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Patch.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const d = parsed.data;

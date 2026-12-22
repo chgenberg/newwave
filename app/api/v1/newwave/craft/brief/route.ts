@@ -24,9 +24,10 @@ export async function POST(req: Request) {
   const allowed = NW_CATALOG.filter((p) => rules.products.includes(p.id));
   const calendar = craftCalendar(now, 365);
 
-  if (hasOpenAIKey()) {
+  if (hasOpenAIKey("koncept")) {
     try {
       const draft = await generateJson<Draft>({
+        ai: "koncept",
         schemaName: "craft_campaign",
         system: `Du är Craft-agenten. Craft gör klubbmerch åt idrottsföreningar och skickar kampanjer som varje klubbs egen agent anpassar till klubbens färger och ton.
 Gör om Crafts beskrivning till en färdig kampanj. Regler:

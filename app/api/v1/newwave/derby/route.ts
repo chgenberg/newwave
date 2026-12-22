@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { costSek, DERBY, type Flag, MODELS, moderate, ruleFlag, scoreIdeas, type Stopper, type Theme } from "@/lib/newwave/derby";
@@ -28,11 +29,13 @@ export type DerbyVerdict = {
 
 /** Ett nytt bidrag genom samma filter och samma betygsskala som körningens 5 000; det sparas inte. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const body = await readJson(req, 4000);
   if (body === undefined) return Response.json({ error: "Bidraget är för långt" }, { status: 413 });
   const parsed = Body.safeParse(body);
   if (!parsed.success) return Response.json({ error: `Skriv mellan 3 och ${DERBY.maxChars} tecken` }, { status: 400 });
-  if (!hasOpenAIKey()) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
+  if (!hasOpenAIKey("derby")) return Response.json({ error: "AI är inte påslaget i den här miljön" }, { status: 503 });
   const verdict = limiter.take(clientIp(req));
   if (!verdict.ok) return Response.json({ error: "Juryn har fått många bidrag på kort tid. Försök igen om en stund." }, { status: 429, headers: { "Retry-After": String(verdict.retryAfterSec) } });
 

@@ -1,0 +1,169 @@
+openapi: 3.1.0
+info:
+  title: Next Wave, historiken
+  version: 1.0.0
+  description: |
+    Bolagets händelser och AI-användning, att läsa från det egna loggsystemet eller datalagret. Bara GET, bara det egna bolaget.
+
+    - En administratör skapar läsnyckeln under Inställningar → Historik. Den visas en gång. Skicka den i `Authorization: Bearer` (eller `x-api-key`). Återkallas den slutar den gälla direkt.
+    - Raderna kommer i tidsordning, äldst först. Skicka `nasta` ur svaret som `efter` i nästa anrop. `nasta` finns också på sista sidan: spara den och fortsätt därifrån nästa gång, så hoppas ingen rad över och ingen kommer två gånger.
+    - `godkand` i AI-användningen är läget när raden hämtas. Godkänner någon senare kommer raden inte igen, men godkännandet står som en egen rad i händelserna (`material_godkant`, `wordmark_sparat`). Hämta perioden på nytt med `fran` för att få AI-raderna med godkännandena ifyllda.
+    - En ny rad syns efter några sekunder. Tider är ISO 8601 i UTC.
+    - Prompter, svar, kostnader och IP-adresser finns inte i historiken. `vem.namn` är personens namn, eller e-postadressen när namnet saknas.
+    - Högst 600 anrop på tio minuter per nyckel. Vid 429 säger `Retry-After` hur många sekunder man väntar.
+
+    Exempel, med påhittade uppgifter:
+
+    ```
+    curl -H "Authorization: Bearer nwh_exempel" \
+      "https://nextwave.exempel.se/api/v1/historik/ai?fran=2027-02-01&max=500"
+    ```
+servers:
+  - url: /
+security:
+  - bearer: []
+  - nyckel: []
+paths:
+  /api/v1/historik/handelser:
+    get:
+      summary: Händelserna med designer, material, konton, roller och omkopplare
+      parameters:
+        - { $ref: "#/components/parameters/Fran" }
+        - { $ref: "#/components/parameters/Till" }
+        - { $ref: "#/components/parameters/Efter" }
+        - { $ref: "#/components/parameters/Max" }
+      responses:
+        "200":
+          description: En sida av händelserna
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rader, fler, nasta]
+                properties:
+                  rader: { type: array, items: { $ref: "#/components/schemas/Handelse" } }
+                  fler: { type: boolean, description: Det finns fler rader i perioden just nu }
+                  nasta: { type: [string, "null"], description: Markören till nästa anrop }
+              example:
+                rader:
+                  - id: d1042
+                    tid: "2027-02-03T09:14:22.518Z"
+                    slag: design
+                    handelse: publicerad
+                    text: Publicerad till klubbarna
+                    vem: { id: usr-000000000001, namn: Elin Exempel }
+                    design: dsg-000000000001
+                    klubb: null
+                    produkt: null
+                    galler: null
+                    ai: null
+                    detalj: { produkter: 12, klubbar: 4 }
+                  - id: k311
+                    tid: "2027-02-03T10:02:05.120Z"
+                    slag: konto
+                    handelse: ai_av
+                    text: stängde av AI
+                    vem: { id: usr-000000000001, namn: Elin Exempel }
+                    design: null
+                    klubb: null
+                    produkt: null
+                    galler: ai
+                    ai: null
+                    detalj: { funktion: texter }
+                fler: false
+                nasta: MjAyNy0wMi0wM1QxMDowMjowNS4xMjAwMDBafGszMTE
+        "400": { $ref: "#/components/responses/Fel" }
+        "401": { $ref: "#/components/responses/Nyckel" }
+        "429": { $ref: "#/components/responses/Vanta" }
+  /api/v1/historik/ai:
+    get:
+      summary: Varje gång AI använts
+      parameters:
+        - { $ref: "#/components/parameters/Fran" }
+        - { $ref: "#/components/parameters/Till" }
+        - { $ref: "#/components/parameters/Efter" }
+        - { $ref: "#/components/parameters/Max" }
+      responses:
+        "200":
+          description: En sida av AI-användningen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rader, fler, nasta]
+                properties:
+                  rader: { type: array, items: { $ref: "#/components/schemas/Anvandning" } }
+                  fler: { type: boolean }
+                  nasta: { type: [string, "null"] }
+              example:
+                rader:
+                  - id: a8801
+                    tid: "2027-02-03T09:10:41.004Z"
+                    funktion: bilder
+                    namn: AI-bilder av plaggen
+                    leverantor: OpenAI
+                    modell: gpt-image
+                    utfall: klart
+                    antal: 1
+                    vem: { id: usr-000000000002, namn: Johan Exempel }
+                    design: dsg-000000000001
+                    klubb: exempel-if
+                    produkt: cp-000000000001
+                    wordmark: null
+                    godkand: { av: Elin Exempel, tid: "2027-02-03T09:13:58.000Z" }
+                    harledd: false
+                    detalj: { slag: bild i miljö }
+                fler: false
+                nasta: MjAyNy0wMi0wM1QwOToxMDo0MS4wMDQwMDBafGE4ODAx
+        "400": { $ref: "#/components/responses/Fel" }
+        "401": { $ref: "#/components/responses/Nyckel" }
+        "429": { $ref: "#/components/responses/Vanta" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+    nyckel: { type: apiKey, in: header, name: x-api-key }
+  parameters:
+    Fran: { name: fran, in: query, description: "Från och med: ett datum (svensk tid) eller en tid med tidszon", schema: { type: string, examples: ["2027-02-01", "2027-02-01T08:00:00Z"] } }
+    Till: { name: till, in: query, description: "Till och med ett datum, eller fram till en tid", schema: { type: string } }
+    Efter: { name: efter, in: query, description: "`nasta` ur förra svaret", schema: { type: string } }
+    Max: { name: max, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 100 } }
+  responses:
+    Nyckel: { description: Fel, återkallad eller saknad nyckel }
+    Fel: { description: "`error` säger vad som är fel i adressen" }
+    Vanta: { description: "För många anrop. Vänta så länge som `Retry-After` säger" }
+  schemas:
+    Vem: { type: object, properties: { id: { type: [string, "null"], description: "null när Next Wave gjorde det självt" }, namn: { type: string } } }
+    Handelse:
+      type: object
+      properties:
+        id: { type: string }
+        tid: { type: string, format: date-time }
+        slag: { type: string, enum: [design, konto] }
+        handelse: { type: string, description: "Till exempel skapad, publicerad, material_godkant, mejl_skickat, inloggning, roll, rattighet, ai_pa, ai_av" }
+        text: { type: string }
+        vem: { $ref: "#/components/schemas/Vem" }
+        design: { type: [string, "null"] }
+        klubb: { type: [string, "null"] }
+        produkt: { type: [string, "null"] }
+        galler: { type: [string, "null"], description: Personen eller inställningen som ändrades }
+        ai: { type: [object, "null"], properties: { funktion: { type: string }, modell: { type: string } } }
+        detalj: { type: object, additionalProperties: true }
+    Anvandning:
+      type: object
+      properties:
+        id: { type: string }
+        tid: { type: string, format: date-time }
+        funktion: { type: string }
+        namn: { type: string }
+        leverantor: { type: string }
+        modell: { type: string }
+        utfall: { type: string, enum: [klart, fel, sparat], description: "`sparat`: ett resultat som AI gjort tidigare användes igen" }
+        antal: { type: integer }
+        vem: { $ref: "#/components/schemas/Vem" }
+        design: { type: [string, "null"] }
+        klubb: { type: [string, "null"] }
+        produkt: { type: [string, "null"] }
+        wordmark: { type: [string, "null"] }
+        godkand: { type: [object, "null"], description: Personen som sedan godkände, properties: { av: { type: string }, tid: { type: string, format: date-time } } }
+        harledd: { type: boolean, description: "Raden är äldre än AI-loggen och hämtad ur andra sparade uppgifter" }
+        detalj: { type: object, additionalProperties: true }

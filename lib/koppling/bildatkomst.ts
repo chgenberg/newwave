@@ -9,6 +9,9 @@ import { clubAccess } from "@/lib/newwave/clubLink";
 import { keyOk, roleFromRequest, shopKey } from "@/lib/poc/auth";
 import { query } from "@/lib/poc/db";
 import { kanalensProdukter, kanalMedNyckel, nyckelUr } from "./kanaler";
+import { arServern } from "./servern";
+
+export { arServern, SERVER_RUBRIK, serverNyckel } from "./servern";
 
 /**
  * Vem som får se en klubbprodukts bilder: trycket, mockupen, 3D-vyn och förhandsbilden av en halsduk med namn.
@@ -108,6 +111,69 @@ export async function farSeDesign(req: Request, designId: string, clubId: string
   return (await query("SELECT 1 FROM club_products WHERE design_id = $1 AND club_id = $2 AND status = 'publicerad' LIMIT 1", [designId, clubId])).length > 0;
 }
 
+/** Bolagens egna klubbar ur klubbregistret (`club_registry.company_id`): klubbens id och bolaget. Läses om var femte sekund. */
+let egnaKlubbar: { at: number; svar: Promise<Map<string, string>> } | null = null;
+function bolagensKlubbar(): Promise<Map<string, string>> {
+  if (egnaKlubbar && Date.now() - egnaKlubbar.at < 5000) return egnaKlubbar.svar;
+  const svar = query<{ club_id: string; company_id: string }>("SELECT club_id, company_id FROM club_registry WHERE company_id IS NOT NULL").then((r) => new Map(r.map((k) => [k.club_id, k.company_id])));
+  egnaKlubbar = { at: Date.now(), svar };
+  // Ett fel sparas inte: nästa anrop frågar igen.
+  svar.catch(() => (egnaKlubbar = null));
+  return svar;
+}
+export const glomEgnaKlubbar = () => void (egnaKlubbar = null);
+/** Bolaget som lagt till klubben, eller null för en klubb i det gemensamma registret. */
+export const klubbensAgare = async (clubId: string): Promise<string | null> => (await bolagensKlubbar()).get(clubId) ?? null;
+
+/**
+ * Får anropet se klubbens märke, wordmarks, mockuper och uppgifter? Klubbarna i det gemensamma registret är till för
+ * alla som når sajten. En klubb som ett bolag själv lagt till är bara dess egen: bolagets personal ser den, och säljare,
+ * partner och klubbar när det är deras klubb. Producenterna gör dess produkter. Den som bara har sajtens lösenord ser
+ * den när den har något publicerat i en shop (`publikt`), och klubbens egen länk visar alltid klubben.
+ */
+export async function farSeKlubb(req: Request, clubId: string, publikt = true): Promise<boolean> {
+  const agare = await klubbensAgare(clubId);
+  if (!agare || arServern(req)) return true;
+  const inne = await inloggningFran(req);
+  if (inne) return inne.company?.id === agare && (!arKlubbsparr(inne.role) || (await anvandarensKlubbar(inne.user.id, agare)).includes(clubId));
+  if (await roleFromRequest(req, "craft")) return agare === "craft";
+  if ((await roleFromRequest(req, "tryckeri")) || (await roleFromRequest(req, "stickeri"))) return true;
+  if (nwgMiljo()) return false;
+  if ((await clubAccess(new URL(req.url), req.method, (namn) => kaka(req, namn)))?.id === clubId) return true;
+  return publikt && (await hasAccess(kaka(req, ACCESS_COOKIE))) && (await query("SELECT 1 FROM club_products WHERE club_id = $1 AND status = 'publicerad' LIMIT 1", [clubId])).length > 0;
+}
+
+/**
+ * Får anropet se klubbens sida (proxy.ts)? Butikerna syns när klubben gör det. Förhandsvisningen och klubbens dashboard
+ * visar klubbens personliga länk och statistik, så för ett bolags egen klubb räcker inte sajtens lösenord dit. Kundens
+ * orderstatus har sin egen nyckel i adressen.
+ */
+export async function farSeKlubbsida(req: Request, sokvag: string): Promise<boolean> {
+  const m = /^\/(newwave\/klubbar|intersport)\/([^/]+)(\/[^/]+)?/.exec(sokvag);
+  if (!m || (m[1] === "intersport" && m[3] === "/order")) return true;
+  try {
+    return await farSeKlubb(req, decodeURIComponent(m[2]), m[1] === "intersport" || m[3] === "/butik");
+  } catch (e) {
+    if (e instanceof URIError) return false;
+    throw e;
+  }
+}
+
+/** Klubbarna som en adress till en bild gäller: wordmarket (`c=`), märket i registret, och en mockup med en sådan bild i sig (`l=`). */
+export function klubbarIAdress(adress: string): string[] {
+  const u = URL.canParse(adress, "http://sajten.invalid") ? new URL(adress, "http://sajten.invalid") : null;
+  if (!u) return [];
+  const m = /^\/api\/v1\/(?:register|newwave\/(?:registry|grasrot|clubshop)|brand)\/([a-z0-9-]{1,80})\//.exec(u.pathname);
+  const [c, l] = [u.searchParams.get("c"), u.searchParams.get("l")];
+  return [...(m ? [m[1]] : []), ...(c ? [c] : []), ...(l ? klubbarIAdress(l) : [])];
+}
+
+/** Som `farSeKlubb`, för alla klubbar en bildadress gäller. */
+export async function farSeAdress(req: Request, adress: string): Promise<boolean> {
+  for (const id of new Set(klubbarIAdress(adress))) if (!(await farSeKlubb(req, id))) return false;
+  return true;
+}
+
 /**
  * Klubbprodukterna som en sparad fil är en bild av: miljöbilden, plaggfotot och 3D-bilden. Samma fotografi kan höra
  * till flera. Tomt för alla andra filer (halsduksagentens, loggor, demons), som inte hör till en klubbprodukt.
@@ -122,10 +188,3 @@ export async function filensProdukter(filId: string): Promise<Bildprodukt[]> {
   );
 }
 
-/**
- * Servern hämtar bilderna från sina egna adresser utan inloggning (mejlen, filmerna, PDF:erna i lib/poc). De anropen
- * bär en egen nyckel som bara servern kan göra.
- */
-export const SERVER_RUBRIK = "x-nw-server";
-export const serverNyckel = () => signera(nyckel(), { server: true }, Date.now() + 5 * 60_000);
-export const arServern = (req: Request) => lasSignerad<{ server?: boolean }>(nyckel(), req.headers.get(SERVER_RUBRIK))?.server === true;

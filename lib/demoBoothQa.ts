@@ -61,7 +61,7 @@ export async function reviewBooth(jpg: Buffer, logo: Buffer, opts: { name: strin
       .jpeg({ quality: 85 })
       .toBuffer();
     const logoRef = await sharp(logo, { limitInputPixels: 40_000_000 }).flatten({ background: "#FFFFFF" }).resize(512, 512, { fit: "inside" }).jpeg({ quality: 85 }).toBuffer();
-    const res = await openai().responses.create(
+    const res = await openai("monter").responses.create(
       {
         model: TEXT_MODEL,
         input: [

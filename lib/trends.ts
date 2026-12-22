@@ -83,8 +83,9 @@ export async function clubTrends(club: Club): Promise<{ trends: Signal[]; status
 
   const label = (id: SourceId) => FEEDS.find((f) => f.id === id)!.name.toUpperCase();
   let picked: { title: string; detail: string; index: number }[];
-  if (hasOpenAIKey()) {
+  if (hasOpenAIKey("koncept")) {
     const out = await generateJson<{ trends: typeof picked }>({
+      ai: "koncept",
       system: club.kind === "brand" ? brandPrompt(club) : clubPrompt(club),
       user: items.map((n, i) => `${i}. [${label(n.sourceId)}] [${n.published}] ${n.title} (${n.source})`).join("\n"),
       schemaName: "trends",

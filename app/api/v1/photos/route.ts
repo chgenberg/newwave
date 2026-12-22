@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { errorMessage } from "@/lib/openai";
@@ -17,6 +18,8 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const sparrad = aiSparr(req, "bild");

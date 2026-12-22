@@ -9,6 +9,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ clubId: string
   return Response.json({
     club,
     catalog: catalogFor(club.id),
-    ai: { enabled: hasOpenAIKey(), textModel: TEXT_MODEL, imageModel: IMAGE_MODEL },
+    ai: { enabled: hasOpenAIKey("koncept"), textModel: TEXT_MODEL, imageModel: IMAGE_MODEL },
   });
 }

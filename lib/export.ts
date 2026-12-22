@@ -1,5 +1,7 @@
 import JSZip from "jszip";
 import { designHandelser, somCsv } from "@/lib/handelser/logg";
+import { aiSomCsv } from "@/lib/historik/csv";
+import { designAi } from "@/lib/historik/designAi";
 import { aiBilder, produktfiler, slug } from "@/lib/koppling/exportfiler";
 import type { Made } from "@/lib/newwave/wordmark/schema";
 import { findTemplate } from "@/lib/newwave/wordmark/store";
@@ -26,7 +28,7 @@ export const aiRader = (bilder: string[], mall?: Made["ai"]) => [
 export async function designExport(designId: string, bolag: Bolag): Promise<{ namn: string; zip: Buffer } | null> {
   const design = await getDesign(designId, bolag);
   if (!design) return null;
-  const [produkter, handelser, kedja] = await Promise.all([listClubProducts({ bolag, designId }), designHandelser(designId, bolag), versionskedja(designId, bolag).catch(() => [])]);
+  const [produkter, handelser, kedja, anvandning] = await Promise.all([listClubProducts({ bolag, designId }), designHandelser(designId, bolag), versionskedja(designId, bolag).catch(() => []), bolag ? designAi(designId, bolag) : null]);
   const bilder = await aiBilder(produkter.map((p) => p.id));
   const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
   // Wordmarkets mall bär själv uppgiften om AI läst eller föreslagit den (krav 5.2.4).
@@ -40,7 +42,8 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
   zip.file("produkter.json", JSON.stringify(produkter.map((p) => ({ id: p.id, klubb: p.clubId, artikel: p.sku, typ: p.kind, titel: p.title, prisSek: p.priceSek, status: p.status, spec: p.spec, skapad: p.createdAt })), null, 2));
   zip.file("handelser.json", JSON.stringify(handelser, null, 2));
   zip.file("handelser.csv", somCsv(handelser));
-  innehall.push("design.json – designen, källan och versionerna.", "produkter.json – klubbprodukterna med specifikationen (plagg, färg, tryckets yta, storlek och plats).", "handelser.json, handelser.csv – händelseloggen: vem, vad och när, med AI-funktion och modell.");
+  zip.file("ai-anvandning.csv", aiSomCsv(anvandning?.rader ?? []));
+  innehall.push("design.json – designen, källan och versionerna.", "produkter.json – klubbprodukterna med specifikationen (plagg, färg, tryckets yta, storlek och plats).", "handelser.json, handelser.csv – händelseloggen: vem, vad och när, med AI-funktion och modell.", "ai-anvandning.csv – varje gång AI användes: till vad, vilken modell, vem, utfallet och vem som godkände.");
 
   for (const p of produkter) {
     const mapp = `produkter/${slug(p.clubId)}/${slug(p.title)}-${p.id.slice(-6)}`;

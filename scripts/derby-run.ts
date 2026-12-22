@@ -126,7 +126,7 @@ async function generate(): Promise<{ ideas: Idea[]; usage: Usage }> {
   const batches = Array.from({ length: Math.ceil(TARGET / 46) }, (_, i) => genPrompt(i));
   let usage = NO_USAGE;
   const lists = await pool(batches, 12, async (prompt) => {
-    const res = await openai().responses.create({
+    const res = await openai("derby").responses.create({
       model: MODELS.semi,
       reasoning: { effort: "minimal" },
       input: [
@@ -243,7 +243,7 @@ async function screen(ideas: Idea[]) {
 const norm = (t: string) => t.toLowerCase().replace(/[^a-zåäö0-9]+/g, " ").trim();
 
 async function semi(top: Scored[]) {
-  const res = await openai().responses.create({
+  const res = await openai("derby").responses.create({
     model: MODELS.semi,
     reasoning: { effort: "low" },
     input: [
@@ -285,7 +285,7 @@ const schema = (name: string, properties: Record<string, unknown>) => ({
 
 /** En domare i panelen: rangordnar alla finalister utan att se de andras röster. */
 async function judge(finalists: Scored[]) {
-  const res = await openai().responses.create({
+  const res = await openai("derby").responses.create({
     model: MODELS.final,
     reasoning: { effort: "low" },
     input: [
@@ -304,7 +304,7 @@ type ConceptOut = { title: string; slogan: string; story: string; mode: "standar
 
 /** Panelens vinnare blir ett koncept för affischen och tröjan, troget mot supporterns idé. */
 async function conceptFor(idea: Scored, whys: string[]) {
-  const res = await openai().responses.create({
+  const res = await openai("derby").responses.create({
     model: MODELS.final,
     reasoning: { effort: "low" },
     input: [
@@ -364,6 +364,7 @@ async function images(concept: Concept, poster: string) {
 Palette: deep IFK blue #234B9A, dark navy #1A3770, sky blue #197BC4 and white${concept.mode === "satir" ? ", with at most a small touch of green as a joke" : ""}; no red, no yellow, no gold.
 Bold, modern sports-poster illustration with strong graphic shapes and dramatic light. Keep the lower third calm and darker for text that is added afterwards.
 Absolutely no text, letters, numbers, logos, crests, shields, club badges, jersey numbers or recognisable faces; any people are seen from behind or as silhouettes.`,
+      "derby",
       "1024x1536",
     ),
   ]);

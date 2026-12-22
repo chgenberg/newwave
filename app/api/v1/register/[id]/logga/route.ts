@@ -1,3 +1,4 @@
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { CLUB_ID } from "@/lib/newwave/clubRegistry";
 import { logga } from "@/lib/register/klubbar";
 import { arMarkesHash, markesFiler } from "@/lib/register/marke";
@@ -9,7 +10,7 @@ import { arMarkesHash, markesFiler } from "@/lib/register/marke";
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!CLUB_ID.test(id)) return new Response("Hittades inte", { status: 404 });
+  if (!CLUB_ID.test(id) || !(await farSeKlubb(req, id))) return new Response("Hittades inte", { status: 404 });
   const q = new URL(req.url).searchParams;
   const v = q.get("v");
   let bild: { bytes: Buffer; typ: string } | null;

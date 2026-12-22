@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { OCCASION_IDS } from "@/lib/newwave/occasions";
@@ -23,10 +24,12 @@ const Body = z.object({
 
 /** Tillfällets scen brandad med kundens logga; samma logga och tillfälle ritas bara en gång. */
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await readJson(req, 4_000));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const { cachedOnly, ...scene } = parsed.data;
-  if (!cachedOnly && !hasOpenAIKey()) return Response.json({ error: "Scenerna går inte att skapa just nu." }, { status: 503 });
+  if (!cachedOnly && !hasOpenAIKey("kampanj")) return Response.json({ error: "Scenerna går inte att skapa just nu." }, { status: 503 });
   const ip = clientIp(req);
   try {
     const image = await brandedScene(scene, { cachedOnly, allow: () => limiter.take(ip).ok });

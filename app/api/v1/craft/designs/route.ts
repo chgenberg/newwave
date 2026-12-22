@@ -9,7 +9,7 @@ import { query } from "@/lib/poc/db";
 import { getDesign, insertDesign, listDesigns, setClubProducts } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
 import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
-import { findTemplate, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
+import { bolagetsMall, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
 
 export const maxDuration = 60;
 
@@ -78,7 +78,7 @@ export async function POST(req: Request) {
     }
     const parsed = Wordmark.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Välj ett wordmark och ge designen ett namn." }, { status: 400 });
-    const template = await findTemplate(parsed.data.template);
+    const template = await bolagetsMall(parsed.data.template, bolag);
     if (!template) return Response.json({ error: "Wordmarket finns inte." }, { status: 404 });
     // En mall som Craft själv importerat delas, så att klubbarnas shoppar och tryckeriet kan rita den.
     if (template.source !== "inbyggd") await publishTemplates([template.id]);

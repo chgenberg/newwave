@@ -80,6 +80,12 @@ export async function findTemplate(id: string) {
   return TEMPLATES.find((t) => t.id === id) ?? (await saved()).find((t) => t.id === id) ?? (await published()).find((t) => t.id === id);
 }
 
+/** Mallen om bolaget får se och använda den: en inbyggd, eller en av dess egna. Ett annat bolags mall finns inte för det. */
+export async function bolagetsMall(id: string, bolag: string | null | undefined): Promise<Template | undefined> {
+  const egna = bolag && bolag !== CRAFT ? [...TEMPLATES, ...(await bolagetsWordmarks(bolag))] : await allTemplates();
+  return egna.find((t) => t.id === id);
+}
+
 export class TemplateTaken extends Error {}
 
 /** Gör besökarens egna mallar bland `ids` synliga för alla, inför att de blir favoriter i en klubbs shop. */

@@ -38,7 +38,7 @@ export type ArtworkResult = {
 export async function produceArtwork(club: Club, concept: Concept, feedback?: string): Promise<ArtworkResult> {
   const basePrompt = `${artworkPrompt(club, concept)}${feedback ? `\n\nArt director feedback on an earlier version – improve on this: ${feedback}` : ""}`;
 
-  if (!hasOpenAIKey()) {
+  if (!hasOpenAIKey("koncept")) {
     const file = await saveFile(demoArtworkSvg(club, concept), "svg");
     return {
       mode: "demo",
@@ -60,7 +60,7 @@ export async function produceArtwork(club: Club, concept: Concept, feedback?: st
 
   while (attempts < MAX_ATTEMPTS) {
     attempts++;
-    png = await generateTransparentPng(prompt);
+    png = await generateTransparentPng(prompt, "koncept");
     const [palette, vision] = await Promise.all([
       analyzePalette(png, club, concept.mode).then(paletteChecks),
       visionReview(png, club),

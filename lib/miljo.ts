@@ -23,8 +23,23 @@ const SIDOR = [
 /** Kundens orderstatus, det enda i klubbshopparna som finns i New Waves miljö. */
 const ORDERSTATUS = /^\/intersport\/[a-z0-9-]{1,120}\/order\/(?!hitta$)[^/]+$/;
 
+/**
+ * Stickeriets och tryckeriets inloggning och kö. De har inga personliga konton, så proxyn släpper fram dem till
+ * inloggningen; varje sida, fil och knapp kontrollerar producentens inloggning själv (components/poc/producer/access.ts).
+ */
+export const producentsida = (p: string) => under(p, "/logga-in") || under(p, "/producent");
+
+/** Det som är fel i miljöns inställningar, för serverns logg vid starten. */
+export function miljofel(env: Record<string, string | undefined> = process.env): string[] {
+  const adress = env.SITE_URL?.trim();
+  const fel: string[] = [];
+  if (adress && !/^https?:\/\/[a-z0-9.-]+(?::\d+)?\/*$/i.test(adress)) fel.push("SITE_URL ska vara bara adressen, t.ex. https://klubb.exempel.se");
+  if (env.NWG_MILJO === "1" && env.NODE_ENV === "production" && !adress) fel.push("NWG_MILJO=1 utan SITE_URL: länkarna i inloggningsmejlen leder till fel adress");
+  return fel;
+}
+
 /** Crafts dashboard: klubbflödet och sidorna det leder till, och Crafts egna verktyg. Prov- och konceptsidorna är inte med. */
-const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "produkter", "kanaler", "export"];
+const DASHBOARD = ["oversikt", "klubbkollektion", "bildmallar", "bestallningar", "register", "anvandare", "bolag", "shoppar", "utskick", "integration", "ordrar", "designa", "sasonger", "produkter", "kanaler", "export", "ai", "historik"];
 
 /** API:er för demo, koncept, chattsupport, kameran, halsduksagenten, de äldre AI-tjänsterna och bevakningen. Allt annat API svarar som förut (och kräver inloggning). */
 const STANGDA_API = [

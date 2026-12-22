@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { CLUBS } from "@/lib/club";
 import { NewsError, articleToSignal, readArticle } from "@/lib/news";
@@ -9,6 +10,8 @@ export const maxDuration = 60;
 const Body = z.object({ clubId: z.string(), url: z.string().min(8).max(2000) });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Klistra in en länk till en nyhet." }, { status: 400 });
   const sparrad = aiSparr(req, "text");

@@ -147,7 +147,7 @@ const asInput = async (img: Buffer, background: string) => {
 
 async function reviewPhoto(photo: Buffer, logo: Buffer, ctx: { product: string; scene: string; finish: LogoFinish; darkLogo: boolean }): Promise<LogoReview> {
   const technique = ctx.finish === "engrave" ? "lasergraverad (en tonad silhuett av loggan i materialets gravyrfärg – inte i loggans färger)" : "tryckt i loggans egna färger";
-  const res = await openai().responses.create({
+  const res = await openai("koncept").responses.create({
     model: TEXT_MODEL,
     input: [
       {
@@ -196,7 +196,7 @@ async function engraveArt(logo: Buffer, productId: string) {
 const total = (r: LogoReview | null) => (r ? r.realism + r.logo + r.placement + r.sales : -1);
 
 export async function logoPhotos(productId: string, logo: { light: string; dark: string }, finish: LogoFinish = "print"): Promise<LogoPhoto[]> {
-  if (!hasOpenAIKey()) return [];
+  if (!hasOpenAIKey("koncept")) return [];
   const id = (url: string) => url.split("/").pop()!;
   const [light, dark] = await Promise.all([loadFile(id(logo.light)), loadFile(id(logo.dark))]);
   if (!light || !dark) throw new Error("Loggan hittades inte");
@@ -228,7 +228,7 @@ export async function logoPhotos(productId: string, logo: { light: string; dark:
           const ref = await sharp(print).flatten({ background: bg }).resize(1024, 1024, { fit: "contain", background: bg }).png().toBuffer();
           const how = engrave ? "laser engraved as a subtle tone-on-tone mark into the surface" : "printed crisply and following the surface";
           const base = s.prompt.replace(/one flat, solid, pure bright green[\s\S]*$/, "");
-          jpg = await editWithReference(`${base} the exact logo from the reference image, ${how}.${feedback ? `\nFix: ${feedback}` : ""}`, ref);
+          jpg = await editWithReference(`${base} the exact logo from the reference image, ${how}.${feedback ? `\nFix: ${feedback}` : ""}`, ref, "koncept");
         }
         const review = await reviewPhoto(jpg, original, { product: `${product.name} (${product.blurb})`, scene: s.label.toLowerCase(), finish: engrave ? "engrave" : "print", darkLogo: s.print === "dark" }).catch(() => null);
         if (!best || total(review) > total(best.review)) best = { jpg, review, method };

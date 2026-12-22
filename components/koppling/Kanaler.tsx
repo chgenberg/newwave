@@ -25,7 +25,7 @@ async function anrop<T>(vag: string, metod: string, kropp?: unknown): Promise<T>
 const felText = (e: unknown) => (e instanceof Error ? e.message : "Det gick inte. Försök igen.");
 
 /** Nyckeln visas en gång. Adressen står med, eftersom de alltid behövs ihop. */
-function Nyckel({ nyckel }: { nyckel: string }) {
+export function Nyckel({ nyckel }: { nyckel: string }) {
   const [kopierad, setKopierad] = useState(false);
   return (
     <div className="grid gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-gul-bg)] px-4 py-3.5" role="status">

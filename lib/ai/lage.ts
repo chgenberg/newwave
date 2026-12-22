@@ -1,51 +1,53 @@
-import { query } from "@/lib/poc/db";
+import { query, tx } from "@/lib/poc/db";
 import { type Sprak, texter } from "@/lib/sprak";
+import { AI_FUNKTIONSLISTA, type AiFunktion, type AiRisk, isAiRisk } from "./funktioner";
+
+export { AI_FUNKTIONER, type AiFunktion, isAiFunktion } from "./funktioner";
 
 /**
- * AI-omkopplaren (New Waves riktlinjer för AI): stänger av alla anrop till AI-modellerna på hela plattformen. Allt som
- * använder AI frågar `hasOpenAIKey()` (lib/openai.ts) först; med AI avstängd svarar den nej, precis som utan nyckel,
- * och varje del går sin väg utan AI. Bilderna ur bildmallarna (lib/bildmallar) använder aldrig AI.
+ * AI-omkopplarna (New Waves riktlinjer för AI): en för all AI och en per funktion (lib/ai/funktioner.ts), per bolag.
+ * Allt som använder AI frågar `hasOpenAIKey(funktion)` (lib/openai.ts) först; är funktionen avstängd svarar den nej,
+ * precis som utan nyckel, och varje del går sin väg utan AI. Anropet till modellen frågar en gång till, för bolaget
+ * bakom anropet. Bilderna ur bildmallarna (lib/bildmallar) använder aldrig AI.
  *
- * Läget står i databasen (`ai_lage`) och hålls i minnet; det läses när servern startar (instrumentation.ts) och sedan
- * högst var femtonde sekund. `AI=av` i miljön stänger av AI oavsett vad som står i databasen.
+ * Bolagets val står i `ai_bolag`. Har bolaget inte valt gäller det gemensamma läget (`ai_lage`), och står inget där
+ * heller gäller standarden: på, eller av med `AI_STANDARD=av` (New Waves miljö, där varje funktion slås på först när
+ * New Wave godkänt den). `AI=av` i miljön stänger av AI oavsett vad som står i databasen. Det som går utan bolag –
+ * demon, omvärldsbevakningen, den gemensamma inloggningen – hör till Craft (lib/konto/bolag.ts).
+ *
+ * Läget hålls i minnet; det läses när servern startar (instrumentation.ts) och sedan högst var femtonde sekund.
  */
 
 const TTL = 15_000;
-
-/**
- * AI-funktionerna med en egen omkopplare (leverantörssvaret 5.1.3). Halsduksagenten och övriga verktyg följer den
- * gemensamma omkopplaren. Utan eget val gäller standarden: på, eller av med `AI_STANDARD=av` (New Waves miljö, där
- * varje funktion slås på först när New Wave godkänt den).
- */
-export const AI_FUNKTIONER = {
-  bilder: "AI-bilder av plaggen",
-  granskning: "Bildgranskningen",
-  lasning: "Designläsningen",
-  texter: "Texterna till klubbarna",
-  wordmark: "Wordmark-agenten och skisserna",
-} as const;
-export type AiFunktion = keyof typeof AI_FUNKTIONER;
-export const isAiFunktion = (v: unknown): v is AiFunktion => typeof v === "string" && v in AI_FUNKTIONER;
+/** Bolaget för det som går utan konto, som i lib/konto/bolag.ts (som drar in Next och därför inte läses här). */
+const HEMBOLAG = "craft";
 
 /** Hur AI-bilder märks (leverantörssvaret 5.2.5): texten, ikonen och var märkningen står. Varje bolag kan ha sin egen (lib/ai/bolag.ts). */
 export type Markning = { text: string; ikon: boolean; placering: "i" | "under" };
 export const MARKNING_STANDARD: Markning = { text: "AI-genererad bild", ikon: true, placering: "i" };
 
-type Lage = { av: boolean; funktioner: Partial<Record<AiFunktion, boolean>>; markning: Markning; at: number };
+type Val = Partial<Record<AiFunktion, boolean>>;
+/** Ett bolags val. `av` är null när bolaget inte har valt. */
+type BolagsVal = { av: boolean | null; funktioner: Val };
+type Lage = { av: boolean; funktioner: Val; bolag: Map<string, BolagsVal>; markning: Markning; at: number };
 const g = globalThis as unknown as { nwAi?: Lage; nwAiLaddar?: Promise<void> };
 
 export const aiAvIMiljon = () => process.env.AI === "av";
 const standard = () => process.env.AI_STANDARD !== "av";
 
+/** Är all AI på för bolaget: bolagets eget val, annars det gemensamma. */
+const alltPa = (l: Lage | undefined, bolag: string) => !(l?.bolag.get(bolag)?.av ?? l?.av ?? false);
+const funktionPa = (l: Lage | undefined, bolag: string, f: AiFunktion) => l?.bolag.get(bolag)?.funktioner[f] ?? l?.funktioner[f] ?? standard();
+
 /**
- * Får AI användas just nu – alls, eller för funktionen `f`? Synkron: svarar med det senast lästa läget och läser om
- * det i bakgrunden när det är gammalt.
+ * Får AI användas just nu – alls, eller för funktionen `f` – i bolaget (utan bolag: Craft)? Synkron: svarar med det
+ * senast lästa läget och läser om det i bakgrunden när det är gammalt.
  */
-export function aiPa(f?: AiFunktion): boolean {
+export function aiPa(f?: AiFunktion, bolag?: string | null): boolean {
   if (aiAvIMiljon()) return false;
   if (!g.nwAi || Date.now() - g.nwAi.at > TTL) void laddaAiLage().catch(() => {});
-  if (g.nwAi?.av) return false;
-  return f ? (g.nwAi?.funktioner[f] ?? standard()) : true;
+  const b = bolag || HEMBOLAG;
+  return alltPa(g.nwAi, b) && (!f || funktionPa(g.nwAi, b, f));
 }
 
 /** Märkningens inställningar, som de senast lästes (standard innan de lästs). */
@@ -78,8 +80,11 @@ export async function laddaAiLage(): Promise<void> {
   if (!process.env.DATABASE_URL) return;
   g.nwAiLaddar ??= (async () => {
     try {
-      const [r] = await query<{ av: boolean; funktioner: Lage["funktioner"]; markning: unknown }>("SELECT av, funktioner, markning FROM ai_lage WHERE id = 1");
-      g.nwAi = { av: Boolean(r?.av), funktioner: r?.funktioner ?? {}, markning: rensaMarkning(r?.markning), at: Date.now() };
+      const [[r], egna] = await Promise.all([
+        query<{ av: boolean; funktioner: Val; markning: unknown }>("SELECT av, funktioner, markning FROM ai_lage WHERE id = 1"),
+        query<{ company_id: string; av: boolean | null; funktioner: Val }>("SELECT company_id, av, funktioner FROM ai_bolag"),
+      ]);
+      g.nwAi = { av: Boolean(r?.av), funktioner: r?.funktioner ?? {}, bolag: new Map(egna.map((e) => [e.company_id, { av: e.av, funktioner: e.funktioner ?? {} }])), markning: rensaMarkning(r?.markning), at: Date.now() };
     } finally {
       g.nwAiLaddar = undefined;
     }
@@ -87,46 +92,76 @@ export async function laddaAiLage(): Promise<void> {
   return g.nwAiLaddar;
 }
 
-export type AiLage = { pa: boolean; iMiljon: boolean; funktioner: Record<AiFunktion, boolean>; standard: boolean; markning: Markning; andradAv?: string; andradAt?: string };
+/** Godkännandet av en funktion: vem hos New Wave som sa ja, när det skrevs in, riskklassen och villkoren. */
+export type AiGodkand = { av: string; at: string; risk?: AiRisk; villkor?: string };
+export type AiLage = {
+  pa: boolean;
+  iMiljon: boolean;
+  funktioner: Record<AiFunktion, boolean>;
+  godkanda: Partial<Record<AiFunktion, AiGodkand>>;
+  standard: boolean;
+  markning: Markning;
+  andradAv?: string;
+  andradAt?: string;
+};
 
-export async function aiLage(): Promise<AiLage> {
-  const [r] = await query<{ av: boolean; funktioner: Lage["funktioner"]; markning: unknown; andrad_av: string | null; andrad_at: Date | null; namn: string | null }>(
-    "SELECT a.av, a.funktioner, a.markning, a.andrad_av, a.andrad_at, coalesce(nullif(u.name, ''), u.email) AS namn FROM ai_lage a LEFT JOIN users u ON u.id = a.andrad_av WHERE a.id = 1",
-  );
-  g.nwAi = { av: Boolean(r?.av), funktioner: r?.funktioner ?? {}, markning: rensaMarkning(r?.markning), at: Date.now() };
-  const funktioner = Object.fromEntries((Object.keys(AI_FUNKTIONER) as AiFunktion[]).map((f) => [f, r?.funktioner?.[f] ?? standard()])) as Record<AiFunktion, boolean>;
+const namnet = "coalesce(nullif(u.name, ''), u.email)";
+
+/** Läser om läget efter en ändring: en läsning som började före ändringen räknas inte. */
+async function lasOm(): Promise<void> {
+  await g.nwAiLaddar?.catch(() => {});
+  await laddaAiLage();
+}
+
+/** Läget i bolaget: bolagets val, och det gemensamma där bolaget inte har valt. */
+export async function aiLage(bolag: string = HEMBOLAG): Promise<AiLage> {
+  await lasOm();
+  const l = g.nwAi as Lage | undefined;
+  const [[egen], [gemensam]] = await Promise.all([
+    query<{ godkanda: AiLage["godkanda"]; andrad_av: string | null; andrad_at: Date | null; namn: string | null }>(`SELECT a.godkanda, a.andrad_av, a.andrad_at, ${namnet} AS namn FROM ai_bolag a LEFT JOIN users u ON u.id = a.andrad_av WHERE a.company_id = $1`, [bolag]),
+    query<{ andrad_av: string | null; andrad_at: Date | null; namn: string | null }>(`SELECT a.andrad_av, a.andrad_at, ${namnet} AS namn FROM ai_lage a LEFT JOIN users u ON u.id = a.andrad_av WHERE a.id = 1`),
+  ]);
+  const sist = egen?.andrad_at ? egen : gemensam;
   return {
-    pa: !aiAvIMiljon() && !r?.av,
+    pa: !aiAvIMiljon() && alltPa(l, bolag),
     iMiljon: aiAvIMiljon(),
-    funktioner,
+    funktioner: Object.fromEntries(AI_FUNKTIONSLISTA.map((f) => [f, funktionPa(l, bolag, f)])) as Record<AiFunktion, boolean>,
+    godkanda: egen?.godkanda ?? {},
     standard: standard(),
-    markning: g.nwAi.markning,
-    ...(r?.andrad_at ? { andradAv: r.namn ?? (r.andrad_av === "craft" ? "Craft" : (r.andrad_av ?? undefined)), andradAt: new Date(r.andrad_at).toISOString() } : {}),
+    markning: l?.markning ?? MARKNING_STANDARD,
+    ...(sist?.andrad_at ? { andradAv: sist.namn ?? (sist.andrad_av === "craft" ? "Craft" : undefined), andradAt: new Date(sist.andrad_at).toISOString() } : {}),
   };
 }
 
-/** Slår på eller av AI för hela plattformen och skriver det i händelseloggen. */
-export async function sattAiLage(pa: boolean, vem: { userId: string; companyId: string }): Promise<void> {
-  await query(
-    `INSERT INTO ai_lage (id, av, andrad_av, andrad_at) VALUES (1, $1, $2, now())
-     ON CONFLICT (id) DO UPDATE SET av = EXCLUDED.av, andrad_av = EXCLUDED.andrad_av, andrad_at = EXCLUDED.andrad_at`,
-    [!pa, vem.userId],
-  );
-  await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, $3, 'ai', '{}')", [vem.userId, vem.companyId, pa ? "ai_pa" : "ai_av"]);
-  g.nwAi = undefined;
-  await laddaAiLage();
+type VemAndrar = { userId: string; companyId: string };
+
+/** Sparar bolagets val och skriver det i händelseloggen, båda eller inget, och läser om läget, så att det gäller direkt. */
+async function sattBolagsval(vem: VemAndrar, kolumner: string, varden: unknown[], action: string, detail: Record<string, unknown>) {
+  await tx(async (db) => {
+    await query(
+      `INSERT INTO ai_bolag (company_id, andrad_av, andrad_at) VALUES ($1, $2, now()) ON CONFLICT (company_id) DO UPDATE SET andrad_av = EXCLUDED.andrad_av, andrad_at = EXCLUDED.andrad_at`,
+      [vem.companyId, vem.userId],
+      db,
+    );
+    await query(`UPDATE ai_bolag SET ${kolumner} WHERE company_id = $1`, [vem.companyId, ...varden], db);
+    await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, $3, 'ai', $4::jsonb)", [vem.userId, vem.companyId, action, JSON.stringify(detail)], db);
+  });
+  await lasOm();
 }
 
-/** Slår på eller av en AI-funktion och skriver det i händelseloggen. */
-export async function sattAiFunktion(f: AiFunktion, pa: boolean, vem: { userId: string; companyId: string }): Promise<void> {
-  await query(
-    `INSERT INTO ai_lage (id, funktioner, andrad_av, andrad_at) VALUES (1, jsonb_build_object($1::text, $2::boolean), $3, now())
-     ON CONFLICT (id) DO UPDATE SET funktioner = ai_lage.funktioner || jsonb_build_object($1::text, $2::boolean), andrad_av = EXCLUDED.andrad_av, andrad_at = EXCLUDED.andrad_at`,
-    [f, pa, vem.userId],
-  );
-  await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, $3, 'ai', $4::jsonb)", [vem.userId, vem.companyId, pa ? "ai_pa" : "ai_av", JSON.stringify({ funktion: f })]);
-  g.nwAi = undefined;
-  await laddaAiLage();
+/** Slår på eller av all AI i bolaget. */
+export const sattAiLage = (pa: boolean, vem: VemAndrar) => sattBolagsval(vem, "av = $2", [!pa], pa ? "ai_pa" : "ai_av", {});
+
+/** Slår på eller av en AI-funktion i bolaget. */
+export const sattAiFunktion = (f: AiFunktion, pa: boolean, vem: VemAndrar) => sattBolagsval(vem, "funktioner = funktioner || jsonb_build_object($2::text, $3::boolean)", [f, pa], pa ? "ai_pa" : "ai_av", { funktion: f });
+
+/** Skriver in vem hos New Wave som har godkänt funktionen, eller tar bort det (tom text). */
+export async function sattAiGodkand(f: AiFunktion, g: { av: string; risk?: string; villkor?: string }, vem: VemAndrar): Promise<void> {
+  const namn = g.av.trim().slice(0, 120);
+  const villkor = g.villkor?.trim().slice(0, 500);
+  const ny: AiGodkand = { av: namn, at: new Date().toISOString(), ...(isAiRisk(g.risk) ? { risk: g.risk } : {}), ...(villkor ? { villkor } : {}) };
+  if (namn) await sattBolagsval(vem, "godkanda = godkanda || jsonb_build_object($2::text, $3::jsonb)", [f, JSON.stringify(ny)], "ai_godkand", { funktion: f, godkandAv: namn, ...(ny.risk ? { risk: ny.risk } : {}), ...(villkor ? { villkor } : {}) });
+  else await sattBolagsval(vem, "godkanda = godkanda - $2::text", [f], "ai_godkand", { funktion: f, godkandAv: null });
 }
 
 /** Sparar märkningens inställningar. */
@@ -138,8 +173,7 @@ export async function sattMarkning(m: Partial<Markning>, vem: { userId: string; 
     [JSON.stringify(ny), vem.userId],
   );
   await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, 'ai_markning', 'ai', $3::jsonb)", [vem.userId, vem.companyId, JSON.stringify(ny)]);
-  g.nwAi = undefined;
-  await laddaAiLage();
+  await lasOm();
   nyMarkning();
   return ny;
 }

@@ -1,9 +1,10 @@
-import { logga, NEW_WAVE } from "@/lib/handelser/logg";
+import { medAi } from "@/lib/ai/logg";
+import { logga, NEW_WAVE, SYSTEMET } from "@/lib/handelser/logg";
 import JSZip from "jszip";
 import { pocClub, readSpec, type GarmentSpec } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import { query, tx } from "@/lib/poc/db";
-import { type Bolag, getClubProduct, getDesign, listClubProducts } from "@/lib/poc/store";
+import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
 import { isNwgBase } from "./bas";
 import { iSammanhang } from "./anropslogg";
@@ -256,7 +257,7 @@ async function bygg(p: ClubProduct, spec: GarmentSpec): Promise<Byggd> {
   // Bildgranskaren tittar på ytan i just den här färgens foto. Utan besked gäller ytans grundgranskning.
   // Ett stopp som en person har hävt med en motivering stoppar inte underlaget heller.
   const havd = spec.review?.havd;
-  const gr = await granskaZon(underlag.nr, underlag.farg.kod, underlag.tryck.zon);
+  const gr = await medAi({ companyId: await designensBolag(p.designId), vem: SYSTEMET, designId: p.designId, clubId: p.clubId, clubProductId: p.id }, () => granskaZon(underlag.nr, underlag.farg.kod, underlag.tryck.zon), { sparat: false });
   if (gr && !gr.godkand && !havd) problem.push(`Bildgranskningen stoppar ytan i ${underlag.farg.namn}: ${gr.motivering}`);
   const granskad = havd ? `stoppet hävt av ${havd.av}` : gr ? (gr.godkand ? "godkänd i färgen" : "stoppad i färgen") : underlag.tryck.zon.granskad ? "godkänd på grundfotot" : "inte bildgranskad";
   const namn = (typ: string) => underlag.filer.filter((f) => f.typ === typ).map((f) => f.namn);

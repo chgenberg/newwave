@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { readJson } from "@/lib/demoLimit";
+import { klubbSparr } from "@/lib/konto/aldreApi";
+import { farSeKlubb } from "@/lib/koppling/bildatkomst";
 import { clubDetail } from "@/lib/newwave/clubRegistry";
 import { BILDSTIL_MAX, COLORS_MAX, colorFrom, PROMPT_MAX, readClubProfile, writeClubProfile } from "@/lib/newwave/clubProfile";
 import { analyseradBildstil } from "@/lib/newwave/clubStyle";
@@ -19,9 +21,9 @@ async function svar(id: string, sport: string) {
   return { ...profil, analys, plats: platsNamn(sport || analys?.sport) };
 }
 
-export async function GET(_req: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
-  const d = await clubDetail(id);
+  const d = (await farSeKlubb(req, id)) ? await clubDetail(id) : null;
   if (!d) return Response.json({ error: "Klubben finns inte i registret." }, { status: 404 });
   return Response.json(await svar(id, d.sport), { headers: { "Cache-Control": "no-store" } });
 }
@@ -37,6 +39,8 @@ const Body = z.object({
 
 export async function PUT(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
+  const nej = await klubbSparr(req, id);
+  if (nej) return nej;
   const d = await clubDetail(id);
   if (!d) return Response.json({ error: "Klubben finns inte i registret." }, { status: 404 });
   const body = await readJson(req, 20_000);

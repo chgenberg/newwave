@@ -38,7 +38,7 @@ export async function reviewAsset(
   const satire = concept.mode === "satir";
 
   const b = club.kind === "brand";
-  const res = await openai().responses.create({
+  const res = await openai("koncept").responses.create({
     model: TEXT_MODEL,
     input: [
       {

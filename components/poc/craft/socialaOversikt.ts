@@ -132,7 +132,7 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
   const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? OVERSIKT_SIDA)), OVERSIKT_MAX);
   const valda = opts.klubb ? (KLUBB.test(opts.klubb) && perKlubb.has(opts.klubb) ? [opts.klubb] : []) : alla.slice(offset, offset + limit);
 
-  const kravs = fotonKravs();
+  const kravs = fotonKravs(opts.bolag);
   const sidansUtkast = valda.flatMap((id) => (utkast.get(id) ? [utkast.get(id)!] : []));
   // Fotografierna för alla klubbars utkast, inte bara sidans: köläget gäller hela kollektionen.
   const [klubbar, foton, ko, filmer, filmGar] = await Promise.all([

@@ -1,6 +1,7 @@
 import { redigeringsSparr } from "@/lib/konto/atkomst";
+import { vemFran } from "@/lib/handelser/vem";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { ContentError, rewriteDraft } from "@/lib/poc/content";
+import { ContentError, rewriteDraft, utanKostnad } from "@/lib/poc/content";
 
 export const maxDuration = 120;
 
@@ -15,8 +16,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   try {
-    const { draft } = await rewriteDraft(id, bolag);
-    return Response.json({ draft: { ...draft, ai: draft.ai ? { model: draft.ai.model, at: draft.ai.at } : undefined } });
+    const { draft } = await rewriteDraft(id, bolag, await vemFran(req));
+    return Response.json({ draft: utanKostnad(draft) });
   } catch (e) {
     if (e instanceof ContentError) return Response.json({ error: e.message }, { status: e.status });
     console.error("craft/innehall/ai", id, e instanceof Error ? e.message : e);

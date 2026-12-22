@@ -125,7 +125,7 @@ export async function brandedScene(req: SceneRequest, opts: { cachedOnly?: boole
       .resize(1024, 1024, { fit: "contain", background: "#FFFFFF" })
       .png()
       .toBuffer();
-    const res = await openai().images.edit({
+    const res = await openai("kampanj").images.edit({
       model: IMAGE_MODEL,
       image: [await toFile(scene, "scene.jpg", { type: "image/jpeg" }), await toFile(logoRef, "logo.png", { type: "image/png" })],
       prompt: prompt(o.id, cleanText(req.name, 40) || "the company", color, cleanText(req.about ?? "", 180)),

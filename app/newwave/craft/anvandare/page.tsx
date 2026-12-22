@@ -6,12 +6,10 @@ import { entraFinns } from "@/lib/konto/entra";
 import { klubbarMedSortiment } from "@/lib/b2b/order";
 import { klubbarnasNamn } from "@/lib/konto/klubbsok";
 import { kunder as hamtaKunder, KUNDTYP_NAMN } from "@/lib/konto/kund";
-import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
+import { anvandarensKlubbar, bolagetsAnvandare, entraRoller } from "@/lib/konto/repo";
 import { arKlubbsparr, harRatt, justerbara, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER, rollensRatt } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
-import { anmalningar, ANMALAN_SIDOR, egenAiKontakt, markningFor } from "@/lib/ai/bolag";
-import { AI_FUNKTIONER, type AiFunktion, aiLage } from "@/lib/ai/lage";
-import { AiBrytare, AnmalanKlar, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, KundRuta, Rattigheter, RollVal, TaBort } from "./Delar";
+import { EntraNy, EntraTaBort, Inbjudan, KlubbVal, KundRuta, Rattigheter, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -21,49 +19,12 @@ const SIDA = "/newwave/craft/anvandare";
 const datum = (iso: string | Date | null) =>
   iso ? new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" }) : "–";
 
-const HANDELSE: Record<string, string> = {
-  inloggning: "loggade in",
-  utloggning: "loggade ut",
-  inloggningslank: "bad om en inloggningslänk",
-  inbjudan: "bjöd in en användare",
-  roll: "ändrade en roll",
-  borttagen: "tog bort en användare",
-  bolag: "bytte till",
-  entra: "kopplade en roll från Microsoft",
-  "entra-borttagen": "tog bort en koppling från Microsoft",
-  klubbar: "kopplade klubbar till en användare",
-  forsta_admin: "blev bolagets första administratör",
-  rattighet: "ändrade en rättighet",
-  kund: "sparade en kund",
-  "kund-borttagen": "tog bort en kund",
-  "kund-anvandare": "ändrade en användares företag",
-  prislista: "ändrade prislistan",
-  kundpriser: "sparade en kundprislista",
-  "kundpriser-borttagna": "tog bort en kundprislista",
-  villkor: "ändrade villkoren",
-  "bolagets-klubbar": "ändrade bolagets klubbar",
-  "bolagets-produkter": "ändrade bolagets produkter",
-  "bolagets-publicering": "ändrade vart bolaget publicerar",
-  ai_pa: "slog på AI",
-  ai_av: "stängde av AI",
-  kanal_ny: "lade till en försäljningskanal",
-  kanal_andrad: "ändrade en försäljningskanal",
-  kanal_borttagen: "tog bort en försäljningskanal",
-  kanal_nyckel: "gjorde en ny nyckel till en försäljningskanal",
-  nwg_tillval: "ändrade vad som skickas till New Wave",
-  export: "startade en export",
-  radering: "raderade material",
-  ai_markning: "ändrade AI-märkningen",
-  ai_kontakt: "ändrade adressen för frågor om AI",
-};
-
 const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px] lg:grid-cols-[minmax(0,1fr)_380px_120px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
-  const [alla, kopplingar, handelser, ai, markning, kontakt, anmalda] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage(), markningFor(inne.company.id), egenAiKontakt(inne.company.id), anmalningar(inne.company.id)]);
+  const [alla, kopplingar] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller()]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
-  const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
   // Säljare, partner och klubbanvändare når bara sina klubbar: de egna, eller företagets när de hör till en kund.
   const kunder = await hamtaKunder(inne.company.id);
   const foretag = new Map(kunder.flatMap((k) => k.anvandare.map((u) => [u, k] as const)));
@@ -108,8 +69,9 @@ export default async function Anvandare() {
                   andrade={justerbara(u.role).filter((r) => harRatt(u.behorigheter, r) !== rollensRatt(u.role, r)).length}
                   kunder={kundval}
                   kund={foretag.get(u.id)?.id}
+                  avstangd={u.id === inne.user.id ? undefined : u.avstangd}
                 />
-                {u.status === "avstangd" ? <span className="m-marke m-rod">Avstängd</span> : null}
+                {u.avstangd || u.status === "avstangd" ? <span className="m-marke m-rod">Avstängd</span> : null}
               </div>
               <span className="m-dam hidden sm:col-start-3 sm:row-start-1 sm:block">{datum(u.lastLoginAt)}</span>
               <span className="col-start-2 row-start-1 justify-self-end sm:col-start-4">{u.id === inne.user.id ? <span className="m-dam">Du</span> : <TaBort anvandare={u.id} epost={u.email} />}</span>
@@ -166,81 +128,14 @@ export default async function Anvandare() {
         </Kort>
       </div>
 
-      <Kort rubrik="AI" slut={ai.pa ? <span className="m-marke m-gron">Påslagen</span> : <span className="m-marke m-rod">Avstängd</span>}>
-        <div className="m-rad grid-cols-[minmax(0,1fr)_auto]">
-          <span className="min-w-0">
-            <span className="block font-semibold">AI-modeller på plattformen</span>
-            <span className="m-dam block truncate">{ai.iMiljon ? "Avstängd i serverns inställningar (AI=av)" : ai.andradAt ? `Ändrad ${datum(ai.andradAt)} av ${ai.andradAv ?? "okänd"}` : "Bildmallarna använder aldrig AI"}</span>
-          </span>
-          <AiBrytare pa={ai.pa} last={ai.iMiljon} />
-        </div>
-        <ul>
-          {(Object.keys(AI_FUNKTIONER) as AiFunktion[]).map((f) => (
-            <li key={f} className="m-rad min-h-[52px] grid-cols-[minmax(0,1fr)_auto] pl-10">
-              <span className="truncate">{AI_FUNKTIONER[f]}</span>
-              <AiBrytare pa={ai.funktioner[f]} last={ai.iMiljon || !ai.pa} funktion={f} etikett={AI_FUNKTIONER[f]} />
-            </li>
-          ))}
-        </ul>
-        <Markning text={markning.text} ikon={markning.ikon} placering={markning.placering} kontakt={kontakt ?? ""} standard={process.env.AI_KONTAKT?.trim() ?? ""} />
-      </Kort>
-
-      {anmalda.length ? (
-        <Kort rubrik="Anmält om AI" slut={<span className="m-antal">{anmalda.filter((a) => !a.klar).length}</span>}>
-          <ul>
-            {anmalda.map((a) => (
-              <li key={a.id} className={`m-rad grid-cols-[minmax(0,1fr)_auto] py-3 ${a.klar ? "opacity-60" : ""}`}>
-                <span className="min-w-0">
-                  <span className="block whitespace-pre-wrap break-words">{a.meddelande}</span>
-                  <span className="m-dam block break-words">
-                    {[a.clubName, ANMALAN_SIDOR[a.sida], datum(a.at)].filter(Boolean).join(" · ")}
-                    {a.epost ? (
-                      <>
-                        {" · "}
-                        <a href={`mailto:${a.epost}`} className="m-lank">
-                          {a.epost}
-                        </a>
-                      </>
-                    ) : null}
-                  </span>
-                </span>
-                <AnmalanKlar id={a.id} klar={a.klar} />
-              </li>
-            ))}
-          </ul>
-        </Kort>
-      ) : null}
-
       <Kort rubrik="Export och radering">
         <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 min-[760px]:grid-cols-2 min-[760px]:items-start">
-          <Link className="m-knapp-tyst m-bred" href="/newwave/craft/export">
+          <Link className="m-knapp-tyst m-bred min-[760px]:col-span-2" href="/newwave/craft/export">
             Exportera allt
           </Link>
-          <a className="m-knapp-tyst m-bred" href="/api/v1/craft/handelser?format=csv" download>
-            Ladda ner händelseloggen
-          </a>
           <Radera omfang={{ typ: "material" }} etikett="Radera allt material" />
           <Radera omfang={{ typ: "allt" }} etikett="Radera allt i bolaget" bekrafta={inne.company.name} />
         </div>
-      </Kort>
-
-      <Kort rubrik="Händelser">
-        {handelser.length ? (
-          <ul>
-            {handelser.map((h) => (
-              <li key={h.id} className="m-rad min-h-[52px] grid-cols-[120px_minmax(0,1fr)]">
-                <span className="m-dam">{datum(h.at)}</span>
-                <span className="text-[14px]">
-                  {h.email ?? "Okänd"} {HANDELSE[h.action] ?? h.action}
-                  {h.action === "bolag" ? ` ${inne.company.name}` : ""}
-                  {h.target && namn.has(h.target) && h.target !== h.user_id ? ` (${namn.get(h.target)})` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="m-tomt">Inga än.</p>
-        )}
       </Kort>
     </div>
   );

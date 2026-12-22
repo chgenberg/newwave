@@ -9,7 +9,7 @@ import type { Larm } from "@/lib/koppling/larm";
 const FRAMME = 3;
 const tid = (iso: string) => new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Stockholm" });
 
-export function LarmLista({ larm, antal }: { larm: Larm[]; antal: number }) {
+export function LarmLista({ larm, antal, kvittera }: { larm: Larm[]; antal: number; kvittera: boolean }) {
   const router = useRouter();
   const [borta, setBorta] = useState<string[]>([]);
   const [alla, setAlla] = useState(false);
@@ -45,9 +45,11 @@ export function LarmLista({ larm, antal }: { larm: Larm[]; antal: number }) {
                 {l.antal > 1 ? ` · ${l.antal} gånger` : ""}
               </span>
             </span>
-            <button type="button" className="m-rund" aria-label="Klart" title="Klart" onClick={() => void klar(l.id)}>
-              <Kryss />
-            </button>
+            {kvittera ? (
+              <button type="button" className="m-rund" aria-label="Klart" title="Klart" onClick={() => void klar(l.id)}>
+                <Kryss />
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

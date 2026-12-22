@@ -1,3 +1,4 @@
+import { demoSparr } from "@/lib/konto/aldreApi";
 import { z } from "zod";
 import { produceArtwork } from "@/lib/artwork";
 import { CLUBS } from "@/lib/club";
@@ -12,6 +13,8 @@ export const maxDuration = 300;
 const Body = z.object({ clubId: z.string(), concept: ConceptSchema, feedback: z.string().max(1500).optional() });
 
 export async function POST(req: Request) {
+  const nej = await demoSparr(req);
+  if (nej) return nej;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig förfrågan" }, { status: 400 });
   const sparrad = aiSparr(req, "bild");

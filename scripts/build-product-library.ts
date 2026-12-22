@@ -19,7 +19,7 @@ const MARKER =
 async function build(id: string) {
   const p = [...MERCH, ...EXTRA_MERCH].find((m) => m.id === id)!;
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const raw = await generatePhoto(`${STUDIO}\nProduct: ${p.prompt}.\n${MARKER}`, "1024x1024");
+    const raw = await generatePhoto(`${STUDIO}\nProduct: ${p.prompt}.\n${MARKER}`, "koncept", "1024x1024");
     const marker = await detectMarker(raw);
     if (!marker) {
       console.log(`${id}: ingen markering, försök ${attempt}`);
@@ -29,6 +29,7 @@ async function build(id: string) {
       await sharp(raw).png().toBuffer(),
       marker.maskPng,
       "Replace the masked green rectangle with the plain, unprinted surface of the product, continuing its material, colour, curvature, reflections and shading seamlessly. Keep everything else identical. No print, no graphics, no text.",
+      "koncept",
       "1024x1024",
     );
     if (await detectMarker(blank)) {
