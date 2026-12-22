@@ -169,12 +169,21 @@ test("säljmaterialet går med klubben och bolaget, och förslagen med svaren oc
   await mkdir(path.dirname(salj), { recursive: true });
   await writeFile(salj, "pdf");
 
-  assert.equal((await raderingsplan("craft", { typ: "klubb", clubId: "aik" })).saljmaterial, 1);
+  // Förslag med mockuper till föreningen, också från när den var en ny kund, med sitt material. Ett urval ur sortimentet står kvar.
+  await query("INSERT INTO proposal_customers (id, company_id, typ, namn, skapad_av, klubb_id) VALUES ('nk-3', 'craft', 'klubb', 'AIK som ny', 's1', 'aik')");
+  await query(`INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, rubrik, produkter, customer_id, varor) VALUES
+    ('fs-2', 'craft', 'aik', 'AIK', 's1', 'Sara', 'R', '{}', NULL, '[]'), ('fs-3', 'craft', 'nk-3', 'AIK som ny', 's1', 'Sara', 'R', '{}', 'nk-3', '[]'),
+    ('fs-4', 'craft', 'aik', 'AIK', 's1', 'Sara', 'R', '{cp-r1}', NULL, NULL), ('fs-5', $1, 'aik', 'AIK', 'm1', 'M', 'R', '{}', NULL, '[]')`, [BOLAG]);
+  await query("INSERT INTO sales_docs (id, company_id, slag, titel, club_ids, kalla, pris, proposal_id, skapad_av, skapare) VALUES ('sm-3', 'craft', 'blad', 'T', '{nk-3}', '{\"forslag\":\"fs-3\"}', 'inga', 'fs-3', 's1', 'Sara')");
+  const klubbplan = await raderingsplan("craft", { typ: "klubb", clubId: "aik" });
+  assert.deepEqual([klubbplan.saljmaterial, klubbplan.forslag], [2, 2]);
   await radera("craft", { typ: "klubb", clubId: "aik" }, VEM);
   assert.ok(!existsSync(salj), "de sparade filerna görs om");
   assert.deepEqual((await listaDokument("craft", undefined)).map((x) => x.id), [katalog.id], "katalogen över flera klubbar står kvar");
   assert.deepEqual((await innehallet(katalog)).underlag.klubbar.map((k) => k.id), ["hammarby"], "utan den raderade klubben");
-  assert.equal(await antal("proposals"), 1);
+  assert.deepEqual((await query("SELECT id FROM proposals ORDER BY id")).map((r) => r.id), ["fs-1", "fs-4", "fs-5"]);
+  await query("DELETE FROM proposals WHERE id IN ('fs-4', 'fs-5')");
+  await query("DELETE FROM proposal_customers WHERE id = 'nk-3'");
 
   const plan = await raderingsplan("craft", { typ: "allt" });
   assert.deepEqual([plan.saljmaterial, plan.allt?.forslag, plan.allt?.nyaKunder], [1, 1, 1]);

@@ -17,7 +17,7 @@ import { deleteFile } from "@/lib/store";
  *
  * - **Design:** designens klubbprodukter, materialet (utkast, texter, mejl) och AI-bilderna, och designen själv när
  *   inget står kvar.
- * - **Förening:** föreningens klubbprodukter, material och AI-bilder i bolaget.
+ * - **Förening:** föreningens klubbprodukter, material och AI-bilder i bolaget, och förslagen med mockuper till den.
  * - **Material:** bolagets material och AI-bilder. Designerna och produkterna står kvar.
  * - **Allt:** materialet, AI-bilderna, produkterna, designerna med sina uppladdade filer, bolagets egna wordmarks,
  *   bildmallarna med sina bilder, bolagets egna produkter, förslagen med kundernas svar och de nya kunderna, planerna
@@ -36,7 +36,7 @@ import { deleteFile } from "@/lib/store";
 export type Omfang = { typ: "design"; designId: string } | { typ: "klubb"; clubId: string } | { typ: "material" } | { typ: "allt" };
 /** Det som bara gäller hela bolaget. */
 export type AlltPlan = { designer: number; wordmarks: number; bildmallar: number; forslag: number; planer: number; exporter: number; filer: number; /** Bolagets egna produkter (lib/egna), när det finns några. */ egna?: number; /** Kunder i förslag som inte finns i klubbregistret. */ nyaKunder?: number; kvar: { designer: number; wordmarks: number } };
-export type Plan = { produkter: number; utkast: number; bilder: number; /** Säljblad, kataloger och presentationer, när det finns några. */ saljmaterial?: number; design: boolean; kvar: { iOrder: number; hosNewWave: number }; allt?: AlltPlan };
+export type Plan = { produkter: number; utkast: number; bilder: number; /** Säljblad, kataloger och presentationer, när det finns några. */ saljmaterial?: number; /** Förslagen med mockuper till föreningen, när det finns några. */ forslag?: number; design: boolean; kvar: { iOrder: number; hosNewWave: number }; allt?: AlltPlan };
 
 const FIL = /^\/api\/v1\/files\/([0-9a-f-]{36}\.(?:png|jpg))$/;
 
@@ -69,10 +69,19 @@ async function bilder(bolag: string, o: Omfang) {
   return rader;
 }
 
+/**
+ * Förslagen med mockuper till föreningen: mockuperna finns bara där, och ingen annanstans. Också de som gjordes när den
+ * var en ny kund (lib/forslag/nykund.ts). Ett förslag ur sortimentet är bara ett urval av produkterna, och står kvar.
+ */
+async function forslagen(bolag: string, o: Omfang) {
+  if (o.typ !== "klubb") return [];
+  return (await query<{ id: string }>("SELECT p.id FROM proposals p WHERE p.company_id = $1 AND p.varor IS NOT NULL AND (p.club_id = $2 OR EXISTS (SELECT 1 FROM proposal_customers k WHERE k.id = p.customer_id AND k.klubb_id = $2))", [bolag, o.clubId])).map((r) => r.id);
+}
+
 /** Säljmaterialet i omfånget. En katalog över flera klubbar står kvar när en av dem raderas: produkterna läses när den visas. */
-async function saljmaterial(bolag: string, o: Omfang) {
+async function saljmaterial(bolag: string, o: Omfang, forslag: string[]) {
   if (o.typ === "design") return [];
-  return (await query<{ id: string }>("SELECT id FROM sales_docs WHERE company_id = $1 AND ($2::text IS NULL OR club_ids = ARRAY[$2::text])", [bolag, o.typ === "klubb" ? o.clubId : null])).map((r) => r.id);
+  return (await query<{ id: string }>("SELECT id FROM sales_docs WHERE company_id = $1 AND ($2::text IS NULL OR club_ids = ARRAY[$2::text] OR proposal_id = ANY($3))", [bolag, o.typ === "klubb" ? o.clubId : null, forslag])).map((r) => r.id);
 }
 
 const PAGAENDE = ["poc_season_plans", "nwg_trebilder"] as const;
@@ -118,14 +127,15 @@ async function resten(bolag: string, kvarProdukter: { design_id: string }[], fri
 
 /** Vad radering i omfånget skulle göra, utan att något ändras. */
 export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
-  const [p, u, b, s] = await Promise.all([produkter(bolag, o), utkast(bolag, o), bilder(bolag, o), saljmaterial(bolag, o)]);
+  const f = await forslagen(bolag, o);
+  const [p, u, b, s] = await Promise.all([produkter(bolag, o), utkast(bolag, o), bilder(bolag, o), saljmaterial(bolag, o, f)]);
   const fria = p.filter((x) => !x.i_order && !x.hos_nw);
   const designTom = o.typ === "design" && fria.length === p.length;
   if (o.typ === "design") {
     const [d] = await query("SELECT 1 FROM designs WHERE id = $1 AND company_id = $2", [o.designId, bolag]);
     if (!d) throw new Error("Designen finns inte.");
   }
-  const plan: Plan = { produkter: fria.length, utkast: u.length, bilder: b.length, ...(s.length ? { saljmaterial: s.length } : {}), design: designTom, kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length } };
+  const plan: Plan = { produkter: fria.length, utkast: u.length, bilder: b.length, ...(s.length ? { saljmaterial: s.length } : {}), ...(f.length ? { forslag: f.length } : {}), design: designTom, kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length } };
   if (o.typ !== "allt") return plan;
   const r = await resten(
     bolag,
@@ -146,7 +156,8 @@ async function utkastensFiler(ids: string[], filer: (d: ContentDraft) => Promise
 /** Raderar det som planen säger, och skriver raderingen i händelseloggen. */
 export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> {
   const plan = await raderingsplan(bolag, o);
-  const [p, u, b, s] = await Promise.all([produkter(bolag, o), utkast(bolag, o), bilder(bolag, o), saljmaterial(bolag, o)]);
+  const f = await forslagen(bolag, o);
+  const [p, u, b, s] = await Promise.all([produkter(bolag, o), utkast(bolag, o), bilder(bolag, o), saljmaterial(bolag, o, f)]);
   const fria = p.filter((x) => !x.i_order && !x.hos_nw).map((x) => x.id);
   const filer = new Set<string>();
   // En fel sats i en transaktion avbryter hela: tabellen för 3D-bilderna prövas före.
@@ -175,6 +186,8 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     }
     // Säljmaterialet; länkarna det delats med följer med.
     if (s.length) await query("DELETE FROM sales_docs WHERE id = ANY($1) AND company_id = $2", [s, bolag], db);
+    // Kundens svar följer med förslagen.
+    if (f.length) await query("DELETE FROM proposals WHERE id = ANY($1) AND company_id = $2", [f, bolag], db);
     // Anmälningarna om AI-märkningen (lib/ai/bolag.ts) kan ha en e-postadress: de följer med materialet.
     if (o.typ !== "design") await query("DELETE FROM ai_anmalan WHERE company_id = $1 AND ($2::text IS NULL OR club_id = $2)", [bolag, o.typ === "klubb" ? o.clubId : null], db);
     if (fria.length) {
