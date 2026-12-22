@@ -9,7 +9,9 @@ import { intersportClub, intersportPath } from "@/lib/intersport";
 import { loadCollection } from "@/lib/newwave/clubCollection";
 import { findItem, loadClubShop, mockupUrl, wordmarkSpec } from "@/lib/newwave/clubShop";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
+import { namnfalten } from "@/lib/namn/installning";
 import { kanPersonifieras } from "@/lib/poc/personlig";
+import { designensBolag } from "@/lib/poc/store";
 
 export const dynamic = "force-dynamic";
 
@@ -39,13 +41,14 @@ export default async function ProductPage({ params }: { params: Promise<{ clubId
     if (!craft) notFound();
     const base = catalogProduct(craft.sku);
     const [all, stock] = await Promise.all([publishedClubProducts(clubId), shopStock([craft])]);
+    const namn = craft.kop ? (await namnfalten([craft], (id) => designensBolag(id)).catch(() => null))?.get(craft.id) : undefined;
     const more = all.filter((c) => c.id !== craft.id).slice(0, 4);
     const href = intersportPath(clubId, craft.id);
     const sizes = stock.get(craft.id)?.sizes ?? shopSizes(craft).map((size) => ({ size, state: "obegränsat" as const, available: null }));
     return (
       <ClubProductView product={craft} base={base} more={more} clubName={club.name} home={home}>
         {/* New Waves blankplagg säljs och prissätts av New Wave: demoshoppen visar dem men tar inga ordrar på dem. */}
-        {craft.kop ? <ClubBuyBox clubId={clubId} item={{ id: craft.id, name: craft.title, priceSek: craft.priceSek, image: craft.mockupUrl, href, clubProductId: craft.id }} sizes={sizes} sellable={sellable(craft.sku)} checkout={checkout} personlig={kanPersonifieras(craft)} /> : null}
+        {craft.kop ? <ClubBuyBox clubId={clubId} item={{ id: craft.id, name: craft.title, priceSek: craft.priceSek, image: craft.mockupUrl, href, clubProductId: craft.id }} sizes={sizes} sellable={sellable(craft.sku)} checkout={checkout} personlig={kanPersonifieras(craft)} plagg={namn} /> : null}
       </ClubProductView>
     );
   }

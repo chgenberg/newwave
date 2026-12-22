@@ -312,6 +312,11 @@ export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon:
   const foto = await nwgFotoKvadrat(nr, farg.kod, vy, size);
   if (!foto) return null;
   if (vy !== t.zon.vy) return foto.data;
+  return tryckPaFoto(foto, { ...t, hex: farg.hex, nr, fargkod: farg.kod }, art, size);
+}
+
+/** Trycket på plaggets foto (`foto.data`, `size` × `size`), där det sitter och så stort som det trycks. Också för namn och nummer (lib/namn/tryck.ts). */
+export async function tryckPaFoto(foto: { data: Buffer; ruta: Ruta }, t: Pick<NwgTryck, "zon" | "breddMm" | "ruta"> & { hex: string; nr: string; fargkod: string }, art: Buffer, size: number): Promise<Buffer> {
   const r = iBild(t.ruta, foto.ruta);
   const s = surface({ cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h, bend: t.breddMm > 150 ? 14 : 6 });
   const [photo, logo] = await Promise.all([
@@ -322,8 +327,8 @@ export async function nwgMockup(base: NwProduct, art: Buffer, size: number, zon:
       .raw()
       .toBuffer({ resolveWithObject: true }),
   ]);
-  const out = printOnPhoto(s, { data: photo, width: size, height: size }, { data: logo.data, width: logo.info.width, height: logo.info.height }, { dark: isDark(farg.hex), soft: true });
-  const snoren = t.zon.snorenOvanpa && vy === "fram" ? snorenIBild(nr, farg.kod, foto.ruta, size) : null;
+  const out = printOnPhoto(s, { data: photo, width: size, height: size }, { data: logo.data, width: logo.info.width, height: logo.info.height }, { dark: isDark(t.hex), soft: true });
+  const snoren = t.zon.snorenOvanpa && t.zon.vy === "fram" ? snorenIBild(t.nr, t.fargkod, foto.ruta, size) : null;
   if (snoren) await inFront(new Uint8ClampedArray(out.buffer, out.byteOffset, out.byteLength), new Uint8ClampedArray(photo.buffer, photo.byteOffset, photo.byteLength), size, size, snoren);
   return sharp(Buffer.from(out.buffer, out.byteOffset, out.byteLength), { raw: { width: size, height: size, channels: 4 } })
     .jpeg({ quality: 86 })

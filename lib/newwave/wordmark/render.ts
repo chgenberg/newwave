@@ -67,6 +67,12 @@ async function fontOf(ref: string): Promise<Font> {
   return loadFont(fontFor(ref));
 }
 
+/** Tecknen i texten som typsnittet inte har. De skulle bli tomma rutor i trycket. */
+export async function saknadeTecken(ref: string, text: string): Promise<string[]> {
+  const font = await fontOf(ref);
+  return [...new Set(text.replace(/\s/g, ""))].filter((t) => font.charToGlyphIndex(t) === 0);
+}
+
 // --- Geometri ---------------------------------------------------------------
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

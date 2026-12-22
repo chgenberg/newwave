@@ -1429,7 +1429,7 @@ export function cachedImage(parts: unknown[], make: () => Promise<Buffer | null>
 // ── Produktionsfilerna ──────────────────────────────────────────────────────
 
 /** `fel` står på arbetsordern: produkterna vars filer inte gick att bygga (lib/poc/orders.ts larmar om dem). */
-export type BuiltFile = { name: string; label: string; data: Buffer; fel?: { clubProductId: string; title: string; text: string }[] };
+export type BuiltFile = { name: string; label: string; data: Buffer; /** Orderraderna filen hör till, när den inte gäller hela produkten: namn och nummer (lib/namn/filer.ts). */ lineIds?: string[]; fel?: { clubProductId: string; title: string; text: string }[] };
 type Made = { files: BuiltFile[]; about: string[] };
 
 const SCARF_LABELS: [RegExp, string][] = [
@@ -1570,25 +1570,26 @@ export function jobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "produc
   return hit;
 }
 
+/** En grupp per produkt, och för stick on demand en per namn: varje personifierad halsduk får sin egen stickfil. */
+export const filgrupp = (l: Pick<OrderLine, "clubProductId" | "kind" | "personlig">) => `${l.clubProductId}${l.personlig && l.kind === "halsduk" ? `\n${JSON.stringify(l.personlig)}` : ""}`;
+
 async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "producer" | "createdAt">, lines: OrderLine[], products: ClubProduct[]): Promise<BuiltFile[]> {
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date(job.createdAt));
   const byId = new Map(products.map((p) => [p.id, p]));
-  // En grupp per produkt, och för stick on demand en per namn: varje personifierad halsduk får sin egen stickfil.
-  const gruppAv = (l: OrderLine) => `${l.clubProductId}${l.personlig ? `\n${JSON.stringify(l.personlig)}` : ""}`;
-  const groups = [...new Set(lines.map(gruppAv))];
+  const groups = [...new Set(lines.map(filgrupp))];
   const files: BuiltFile[] = [];
   const sheet: string[] = [];
   const fel: NonNullable<BuiltFile["fel"]> = [];
   for (const [i, grupp] of groups.entries()) {
     const nr = String(i + 1).padStart(2, "0");
-    const mineLines = lines.filter((l) => gruppAv(l) === grupp);
+    const mineLines = lines.filter((l) => filgrupp(l) === grupp);
     const cpId = mineLines[0].clubProductId;
-    const personlig = mineLines[0].personlig;
+    const personlig = mineLines[0].kind === "halsduk" ? mineLines[0].personlig : undefined;
     const product = byId.get(cpId);
     const title = `${product?.title ?? mineLines[0]?.title ?? cpId}${personlig ? ` · ${personlig.namn}${personlig.nummer ? ` ${personlig.nummer}` : ""}` : ""}`;
     const qty = mineLines.reduce((n, l) => n + l.qty, 0);
     sheet.push("", `${nr}  ${title} (${mineLines[0]?.sku ?? product?.sku ?? ""}), ${qty} st`);
-    for (const l of mineLines) sheet.push(`    ${l.qty} × ${l.size ?? "One size"}`);
+    for (const l of mineLines) sheet.push(`    ${l.qty} × ${l.size ?? "One size"}${l.personlig && !personlig ? `, ${[l.personlig.namn, l.personlig.nummer].filter(Boolean).join(" ")}` : ""}`);
     const grund = product ? readSpec(product.spec) : null;
     const spec = grund?.kind === "halsduk" && personlig ? personligSpec(grund, personlig) : grund;
     try {
@@ -1611,6 +1612,14 @@ async function buildJobFiles(job: Pick<ProductionJob, "id" | "orderNumber" | "pr
       sheet.push(`    Filerna kunde inte byggas: ${text}`);
       fel.push({ clubProductId: cpId, title, text });
     }
+  }
+  // Namn och nummer på plaggen: en tryckfil per person, och ett blad för hela ordern med vem som får vad.
+  const medNamn = lines.flatMap((l) => (l.kind === "plagg" && l.personlig ? [{ id: l.id, title: l.title, size: l.size, qty: l.qty, spec: byId.get(l.clubProductId)?.spec, personlig: l.personlig, cp: l.clubProductId }] : []));
+  if (medNamn.length) {
+    const namn = await (await import("@/lib/namn/filer")).namnfiler(medNamn, `Order ${job.orderNumber} · ${date}`);
+    sheet.push("", "Namn och nummer:", ...namn.filer.map((f) => `    ${f.name}`), ...namn.fel.map((f) => `    Filen kunde inte byggas: ${f.text}`));
+    files.push(...namn.filer.map((f) => ({ name: f.name, label: f.label, data: f.data, lineIds: f.rad ? [f.rad] : medNamn.map((l) => l.id) })));
+    for (const f of namn.fel) fel.push({ clubProductId: medNamn.find((l) => l.id === f.rad)!.cp, title: medNamn.find((l) => l.id === f.rad)!.title, text: f.text });
   }
   const head = [`Arbetsorder ${job.orderNumber}`, `${PRODUCER_LABEL[job.producer]} · jobb ${job.id} · ${date}`, "", `${lines.reduce((n, l) => n + l.qty, 0)} st i ${groups.length} ${groups.length === 1 ? "produkt" : "produkter"}:`];
   return [{ name: "arbetsorder.txt", label: "Arbetsorder", data: Buffer.from([...head, ...sheet, ""].join("\r\n")), ...(fel.length ? { fel } : {}) }, ...files];

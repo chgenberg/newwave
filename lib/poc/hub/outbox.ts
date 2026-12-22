@@ -363,7 +363,7 @@ function hubLine(l: OrderLine, p: ClubProduct | undefined, files: HubFile[]): Hu
     producer,
     method,
     design: { id: design?.id ?? p?.designId ?? "", name: design?.name ?? "", ...(p?.variant ? { variant: p.variant } : {}) },
-    ...(l.personlig ? { personalization: { name: l.personlig.namn, ...(l.personlig.nummer ? { number: l.personlig.nummer } : {}) } } : {}),
+    ...(l.personlig ? { personalization: { ...(l.personlig.namn ? { name: l.personlig.namn } : {}), ...(l.personlig.nummer ? { number: l.personlig.nummer } : {}) } } : {}),
     files,
   };
 }

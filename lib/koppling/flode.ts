@@ -3,8 +3,10 @@ import { iKanal, type Kanal, lankUr } from "./kanaler";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import { nwgLage } from "@/lib/nwg/config";
 import { LAGE_SQL, nwgSchemaKlar } from "@/lib/nwg/stil";
+import { type Namnfalt, namnfalten } from "@/lib/namn/installning";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import type { ProductKind } from "@/lib/poc/types";
 
 /**
  * Produktflödet till andra webbshoppar: kanalens publicerade klubbprodukter med bilder, klubb, storlekar, pris och
@@ -33,8 +35,10 @@ export type FlodesProdukt = {
   price: { amount: number; currency: "SEK"; includesVat: true } | null;
   variants: { sku: string; size: string | null; barcode: string | null }[];
   images: string[];
-  /** Halsdukar som går att beställa med namn och nummer (GET /api/v1/halsduk/personlig med samma nyckel). */
+  /** Går att beställa med namn och nummer. Förhandsbilden: halsduken GET /api/v1/halsduk/personlig, plagget GET /api/v1/namn/bild, med samma nyckel. */
   personalizable: boolean;
+  /** Vad som går att fylla i. Bara på produkter där det går. */
+  personalization?: { name: boolean; number: boolean };
   updatedAt: string;
 };
 
@@ -44,10 +48,10 @@ const drygtEttAr = (nu = new Date()) => new Date(Date.UTC(nu.getUTCFullYear() + 
 /** Bildens adress för en webbshop: signerad, utan inloggning. */
 export const flodesBild = (origin: string, clubProductId: string) => `${origin}/api/v1/kanal/bild/${encodeURIComponent(clubProductId)}.jpg?n=${encodeURIComponent(bildSignatur(clubProductId, drygtEttAr()))}`;
 
-const RAD = `c.id, c.sku, c.kind, c.title, c.price_sek, c.mockup_url, c.club_id, c.status, c.updated_at, c.design_id, c.spec->'club'->>'name' AS klubb, c.spec->'color' AS farg,
+const RAD = `c.id, c.sku, c.kind, c.title, c.price_sek, c.mockup_url, c.club_id, c.status, c.updated_at, c.design_id, c.spec, c.spec->'club'->>'name' AS klubb, c.spec->'color' AS farg,
   c.spec->'product'->>'baseId' AS bas, c.spec->'product'->>'garment' AS plaggfarg, d.name AS design, d.version`;
 
-function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string): FlodesProdukt {
+function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?: Namnfalt): FlodesProdukt {
   const sku = String(r.sku);
   const kat = catalogProduct(sku);
   const klubb = String(r.klubb ?? r.club_id);
@@ -81,7 +85,8 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string): Flod
     price: pris > 0 ? { amount: pris, currency: "SEK", includesVat: true } : null,
     variants,
     images: r.mockup_url ? [flodesBild(origin, String(r.id))] : [],
-    personalizable: r.kind === "halsduk",
+    personalizable: r.kind === "halsduk" || Boolean(namn),
+    ...(r.kind === "halsduk" ? { personalization: { name: true, number: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
     updatedAt: new Date(r.updated_at as Date).toISOString(),
   };
 }
@@ -105,7 +110,8 @@ export async function kanalensFlode(k: Kanal, origin: string, o: { sida?: number
       p,
     ),
   ]);
-  return { products: rader.map((r) => tillProdukt(r, k, origin)), total: n, removed: borta.map((r) => r.id) };
+  const namn = await namnfalten(rader.map((r) => ({ id: String(r.id), designId: String(r.design_id), clubId: String(r.club_id), sku: String(r.sku), kind: r.kind as ProductKind, spec: r.spec as Record<string, unknown> })), () => k.companyId);
+  return { products: rader.map((r) => tillProdukt(r, k, origin, namn.get(String(r.id)))), total: n, removed: borta.map((r) => r.id) };
 }
 
 /** Alla produkter i kanalen, för CSV-filen. */

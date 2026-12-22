@@ -41,9 +41,10 @@ const OPEN = [
   // Säljarens förslag till kunden: signerad länk, bara förslagets produkter (lib/forslag).
   "/forslag/",
   "/api/v1/forslag/",
-  // Förhandsbilden av en halsduk med namn, och produktflödet till andra webbshoppar: båda kontrollerar själva nyckel,
+  // Förhandsbilden av en halsduk och ett plagg med namn, och produktflödet till andra webbshoppar: alla kontrollerar själva nyckel,
   // signatur eller inloggning (lib/koppling).
   "/api/v1/halsduk/personlig",
+  "/api/v1/namn/bild",
   "/api/v1/kanal/",
 ];
 

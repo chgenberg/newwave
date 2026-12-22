@@ -71,8 +71,9 @@ async function buildPart(order: Pick<OrderView, "number" | "createdAt" | "lines"
 }
 
 /**
- * Länkarna till varje rads filer: radens klubbprodukts filer (filnamnen börjar med produktens nummer i producentens
- * del, "01-…"). Rader som samma klubbprodukt i två storlekar delar filer. `missing` är raderna utan filer – deras
+ * Länkarna till varje rads filer: radens klubbprodukts filer (filnamnen börjar med gruppens nummer i producentens
+ * del, "01-…", se `filgrupp` i lib/poc/build.ts), och för ett plagg med namn bara den personens tryckfil och bladet.
+ * Rader som samma klubbprodukt i två storlekar delar filer. `missing` är raderna utan filer – deras
  * produkter gick inte att bygga.
  */
 export async function hubOrderFiles(order: OrderView, now = Date.now()): Promise<{ byLine: Map<string, HubFile[]>; missing: OrderLine[] }> {
@@ -83,16 +84,19 @@ export async function hubOrderFiles(order: OrderView, now = Date.now()): Promise
     const { lines } = producerPart(order, producer);
     if (!lines.length) continue;
     const built = await buildPart(order, producer);
-    const products = [...new Set(lines.map((l) => l.clubProductId))];
+    const { filgrupp } = await import("../build");
+    const grupper = [...new Set(lines.map(filgrupp))];
     for (const l of lines) {
-      const nr = String(products.indexOf(l.clubProductId) + 1).padStart(2, "0");
+      const nr = String(grupper.indexOf(filgrupp(l)) + 1).padStart(2, "0");
       byLine.set(
         l.id,
-        built.filter((f) => f.name.startsWith(`${nr}-`)).map((f) => ({ name: f.name, label: f.label, url: hubFileUrl(fileToken({ o: order.id, p: producer, n: f.name, e: exp })), expiresAt })),
+        built.filter((f) => (f.lineIds ? f.lineIds.includes(l.id) : f.name.startsWith(`${nr}-`))).map((f) => ({ name: f.name, label: f.label, url: hubFileUrl(fileToken({ o: order.id, p: producer, n: f.name, e: exp })), expiresAt })),
       );
     }
   }
-  return { byLine, missing: order.lines.filter((l) => !byLine.get(l.id)?.length) };
+  // Ett plagg med namn utan sin egen tryckfil saknar också underlag: det ska inte tillverkas utan namnet.
+  const egen = (l: OrderLine) => !(l.kind === "plagg" && l.personlig) || byLine.get(l.id)!.some((f) => f.name.startsWith("namn-"));
+  return { byLine, missing: order.lines.filter((l) => !byLine.get(l.id)?.length || !egen(l)) };
 }
 
 /** Filen bakom en länk, eller varför den inte går att hämta (med HTTP-koden). */
