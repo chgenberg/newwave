@@ -22,6 +22,9 @@ import { createOrder, PocError } from "@/lib/poc/orders";
 import { purgeCustomer } from "@/lib/poc/privacy";
 import { getOrderView, insertDesign, listClubProducts, setClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import type { ClubProduct, NewOrder } from "@/lib/poc/types";
+import { innehallet, skapaDokument } from "@/lib/salj/dokument";
+import type { Dokumentslag } from "@/lib/salj/sidor";
+import { saljTexter } from "@/lib/salj/texter";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -263,6 +266,37 @@ test("samma ordernummer: samma namn är samma order, ett ändrat namn eller numm
   assert.equal((await getOrderView(forsta.order.id, null))?.lines[0].personlig, undefined);
   const sen = await createOrder(order({ namn: "Andersson-Lindqvist", nummer: "10" }));
   assert.deepEqual([sen.existing, sen.order.id], [true, forsta.order.id]);
+});
+
+test("säljmaterialet säger att plagget går att få med namn och nummer, på klubbens språk, och bara när tillvalet är påslaget", async (t) => {
+  const p = await plagget();
+  if (!p) return t.skip("New Waves sortiment eller klubben finns inte här");
+  await query("TRUNCATE sales_docs, sales_links CASCADE");
+  const AV = { userId: "s1", namn: "Sara Säljare", epost: "sara@exempel.se" };
+  /** Raderna på sidorna som är med i materialet. */
+  const rader = async (slag: Dokumentslag) => {
+    const d = await skapaDokument({ companyId: "craft", slag, klubbar: [{ id: KLUBB, produkter: [p.id] }], pris: "inga", av: AV });
+    const stycken = (await innehallet(d)).ytor.flatMap((y) => y.delar.flatMap((x) => (x.t === "text" ? x.stycken.map((s) => s.t) : [])));
+    return stycken.filter((s) => /^(Med|Mit) (namn|nummer|Name|Nummer)/.test(s));
+  };
+  for (const slag of ["blad", "presentation"] as const) assert.deepEqual(await rader(slag), [], `${slag}: tillvalet är inte påslaget`);
+  await slaPa(p);
+  for (const slag of ["blad", "presentation", "katalog"] as const) assert.deepEqual(await rader(slag), ["Med namn och nummer"], slag);
+  // De åtta första produkterna får egna sidor i presentationen: den nionde har sina uppgifter i tabellen.
+  const [{ mockup_url: bild }] = await query<{ mockup_url: string }>("SELECT mockup_url FROM club_products WHERE id = $1", [p.id]);
+  const fler = Array.from({ length: 8 }, (_, i) => `cp-utan-${i}`);
+  for (const id of fler) await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, mockup_url, spec, status) VALUES ($1, $2, $3, $1, 'plagg', $1, 299, $4, '{}', 'publicerad')", [id, p.designId, KLUBB, bild]);
+  const tabellen = async (produkter: string[]) => {
+    const d = await skapaDokument({ companyId: "craft", slag: "presentation", klubbar: [{ id: KLUBB, produkter }], pris: "inga", av: AV });
+    return (await innehallet(d)).ytor.flatMap((y) => y.delar.flatMap((x) => (x.t === "tabell" ? [x.huvud, ...x.rader] : []))).map((r) => r.slice(5));
+  };
+  assert.deepEqual(await tabellen([...fler, p.id]), [["Tillval"], ...fler.map(() => ["–"]), ["Med namn och nummer"]]);
+  assert.deepEqual(await tabellen(fler), Array.from({ length: 9 }, () => []), "utan tillval finns ingen kolumn");
+  await slaPa(p, { nummer: VAL.nummer });
+  assert.deepEqual(await rader("blad"), ["Med nummer"]);
+  await slaPa(p, null);
+  assert.deepEqual(await rader("blad"), [], "avslaget igen");
+  assert.deepEqual([{ namn: true, nummer: true }, { namn: true, nummer: false }, { namn: false, nummer: true }].map(saljTexter("de").medNamn), ["Mit Name und Nummer", "Mit Name", "Mit Nummer"]);
 });
 
 test("åtkomsten: rätt bolag och roll får ställa in, och bilden visas bara för den som får se produkten", async (t) => {

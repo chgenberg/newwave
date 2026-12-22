@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { etikett } from "@/lib/ai/etikettBild";
-import { bild as mallbild, hamtaKorning } from "@/lib/bildmallar/korning";
+import { bild as mallbild, hamtaKorning, korningenUtgangen } from "@/lib/bildmallar/korning";
 import { nyKlubb, type PocClub, pocClub } from "@/lib/poc/build";
 import { aiBild, aiBilderna, crestOf, fetchImage, getDraft, internCtx } from "@/lib/poc/content";
 import { aiBildFormat, godkannandenFor } from "@/lib/poc/material";
@@ -13,8 +13,9 @@ import type { Bildkalla } from "./yta";
 
 /**
  * Bilderna i säljmaterialet, hämtade med serverns egen åtkomst. En AI-bild och en bild ur bildmallarna lämnas bara så
- * länge den är godkänd: godkännandet kontrolleras här, varje gång, och inte bara när sidan byggs. AI-bilderna bär
- * bolagets märkning, och en mockup i ett förslag till en ny kund är märkt som förslag i själva bilden.
+ * länge den är godkänd, och den ur bildmallarna bara så länge rätten till fotot gäller: det kontrolleras här, varje gång,
+ * och inte bara när sidan byggs. AI-bilderna bär bolagets märkning, och en mockup i ett förslag till en ny kund är märkt
+ * som förslag i själva bilden.
  */
 
 /** Klubben, eller den nya kunden som den sparades med förslaget (den finns inte i klubbregistret). */
@@ -83,7 +84,8 @@ async function las(b: Bildkalla, companyId: string, sprakAv?: string): Promise<B
   }
   if (b.k === "mall") {
     const k = await hamtaKorning(b.run, companyId);
-    if (k?.resultat.find((r) => r.clubId === b.klubb)?.status !== "godkand") return null;
+    // Rätten till fotot prövas före minnet: den går ut av sig själv vid midnatt.
+    if (k?.resultat.find((r) => r.clubId === b.klubb)?.status !== "godkand" || (await korningenUtgangen(b.run, companyId))) return null;
     return minns(JSON.stringify([companyId, b]), async () => {
       const png = await mallbild(b.run, companyId, b.klubb, "presentation");
       return png ? sharp(png).resize({ width: 1920 }).jpeg({ quality: 86, mozjpeg: true }).toBuffer() : null;

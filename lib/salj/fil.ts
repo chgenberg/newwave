@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
+import { giltigaKorningar } from "@/lib/bildmallar/korning";
 import { htmlTillBilder, htmlToPdf } from "@/lib/pdf";
 import { saljbild } from "./bild";
 import { type Filbild, skrivPptx } from "./pptx";
@@ -79,10 +80,22 @@ const iKo = <T>(gor: () => Promise<T>): Promise<T> => {
 
 export type Dokumentfil = { ytor: Yta[]; companyId: string; titel: string; av: string; farger: string[]; land?: string };
 
-/** Filen i ett slag, ur disken när samma innehåll redan är gjort. */
+/** Körningarna i bildmallarna vars bilder står på sidorna men inte får visas i dag: rätten till fotot har gått ut, eller så är de borttagna. */
+async function utgangna(d: Dokumentfil): Promise<string[]> {
+  const korningar = [...new Set(bilderna(d.ytor).flatMap((b) => (b.k === "mall" ? [b.run] : [])))];
+  if (!korningar.length) return [];
+  const giltiga = await giltigaKorningar(d.companyId);
+  return korningar.filter((k) => !giltiga.has(k));
+}
+
+/**
+ * Filen i ett slag, ur disken när samma innehåll redan är gjort. Rätten till fotona prövas varje gång: har den gått ut
+ * sedan sidorna ritades blir nyckeln en annan, så att den färdiga filen inte lämnas ut och den nya görs utan bilden.
+ */
 export async function saljfil(d: Dokumentfil, slag: Filslag): Promise<Buffer> {
   if (!d.ytor.length) throw new Error("Det finns inga sidor.");
-  const nyckel = createHash("sha256").update(JSON.stringify([VERSION, slag, d])).digest("hex").slice(0, 40);
+  const ute = await utgangna(d);
+  const nyckel = createHash("sha256").update(JSON.stringify([VERSION, slag, d, ...(ute.length ? [ute] : [])])).digest("hex").slice(0, 40);
   const fil = path.join(MAPP, `${nyckel}.${slag}`);
   const finns = await readFile(fil).catch(() => null);
   if (finns) return finns;
@@ -96,8 +109,9 @@ export async function saljfil(d: Dokumentfil, slag: Filslag): Promise<Buffer> {
           : slag === "pdf"
             ? await htmlToPdf(await html(d.ytor, bilder, d.titel))
             : await bildzip(await htmlTillBilder(await html(d.ytor, bilder, d.titel), ".sida", FORMAT[d.ytor[0].format]), d.titel);
-      // Saknas en bild som ska vara med sparas inte filen: nästa gång kan den finnas.
-      if (bilder.size === bilderna(d.ytor).length) {
+      // Saknas en bild som ska vara med sparas inte filen: nästa gång kan den finnas. Filen utan ett foto vars rätt gått ut
+      // sparas aldrig: förlängs rätten medan filen väntar på sin tur är fotot med, och då låg det kvar här när den går ut igen.
+      if (!ute.length && bilder.size === bilderna(d.ytor).length) {
         await mkdir(MAPP, { recursive: true });
         await writeFile(`${fil}.tmp`, data);
         await rename(`${fil}.tmp`, fil);

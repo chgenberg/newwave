@@ -201,6 +201,7 @@ function Produkt({ v, s, src, design, rubrik, text }: { v: Vara; s: Dokumentsida
     [t.farg, v.farg],
     [t.storlekar, v.storlekar],
     [t.tryck, v.tryck],
+    [t.tillval, v.tillval],
     [t.minstaAntal, v.minst > 1 ? t.st(v.minst) : undefined],
   ];
   return (

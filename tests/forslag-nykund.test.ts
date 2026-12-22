@@ -2,6 +2,7 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
+import sharp from "sharp";
 import { GET as valbild } from "@/app/api/v1/b2b/forslag/bild/route";
 import { POST as nyKundRoute } from "@/app/api/v1/b2b/forslag/kund/route";
 import { GET as bildRoute } from "@/app/api/v1/forslag/[token]/bild/[nr]/route";
@@ -17,11 +18,13 @@ import { andraForslag, aterkallaForslag, farForslag, type Forslag, forslagetsUnd
 import { farNyKund, flodetsAdress, hamtaNyKund, goraMockuper, klubbTillKollektion, markeraKollektion, MAX_MOCKUPER, nastaSteg, type NyKund, nyaKunder, skapaMockupforslag, skapaNyKund, taBortNyKund } from "@/lib/forslag/nykund";
 import { lasNyttSvar, markeraSedda, MAX_SVAR, olastaSvar, sparaSvar, svarPa } from "@/lib/forslag/svar";
 import { dashboard } from "@/lib/oversikt/dashboard";
-import { scarfPreviewUrl } from "@/lib/poc/build";
+import { pocClub, scarfPreviewUrl } from "@/lib/poc/build";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { purgeExpired } from "@/lib/poc/privacy";
 import { insertDesign } from "@/lib/poc/store";
+import { rensaPaket, sattVal, sparaPaket } from "@/lib/halsduk/paket";
+import { laggMarke } from "@/lib/register/marke";
 import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { glomProfiler } from "@/lib/register/profil";
 import { dokumentUrForslag, innehallet } from "@/lib/salj/dokument";
@@ -124,6 +127,49 @@ test("halsduken stickas med kundens märke: utan märke finns den inte att välj
   assert.equal(await valbara(med), (await productOptions({ bara: "nwg", bolag: "craft" })).some((p) => p.sku === halsduk));
   const [v] = (await goraMockuper("craft", { kund: med }, { ...val(), skus: [halsduk] })).varor;
   assert.deepEqual([await visar(v.mockupUrl), await visar(scarfPreviewUrl(med.id, 480, undefined, undefined, med.profil!))], [200, 200], "mockupen och bilden i valet");
+});
+
+test("halsdukens ruta i plaggvalet visar samma garner och samma klubb som mockupen", async (t) => {
+  await query("TRUNCATE halsduk_val, garnpaket CASCADE");
+  const cookie = await inloggadSom("admin");
+  // Halsduken ritas av sin egen route, som rutan hämtar från servern själv: här svarar routen direkt.
+  const riktig = globalThis.fetch;
+  globalThis.fetch = (async (url: string, o?: RequestInit) => halsduksbild(new Request(url, o))) as typeof fetch;
+  t.after(() => void (globalThis.fetch = riktig));
+  const rutan = async (q: string) => {
+    const r = await valbild(new Request(`http://x/?halsduk=1&${q}`, { headers: { cookie } }));
+    return { status: r.status, bild: Buffer.from(await r.arrayBuffer()), spara: r.headers.get("cache-control") };
+  };
+  /** Andelen av bilden som ligger nära färgen. Halsduken själv fyller en tiondel, resten är bakgrund. */
+  const andel = async (bild: Buffer, hex: string) => {
+    const { data, info } = await sharp(bild).resize(120).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    let nara = 0;
+    for (let i = 0; i < data.length; i += info.channels) if (rgb.every((v, j) => Math.abs(v - data[i + j]) < 40)) nara++;
+    return nara / (data.length / info.channels);
+  };
+  // En klubb som bara finns i registret, med sitt eget märke.
+  const k = await laggTillKlubb({ namn: "Registerlundens IF", land: "SE", farger: ["#7A1230", "#F2C230"] }, "elin", "manuell", undefined, "craft");
+  await laggMarke(k.id, SKOLD, "image/svg+xml", { userId: "u1", ratt: true });
+  await godkannKlubb(k.id, "elin");
+  const med = await kund({ marke: { bytes: SKOLD, typ: "image/svg+xml", ratt: true } });
+  const [VINROTT, GRONT] = ["#7A1230", "#1E8A7A"];
+  for (const q of [`klubb=${k.id}`, `kund=${med.id}`]) {
+    const r = await rutan(q);
+    assert.equal(r.status, 200, q);
+    assert.ok((await andel(r.bild, VINROTT)) > 0.03, `${q}: i klubbens färger utan färgpaket`);
+  }
+  const paket = rensaPaket({ namn: "Provgarner", garner: [{ namn: "Provgrönt", kod: "P-1", hex: GRONT }, { namn: "Provvitt", kod: "P-2", hex: "#E8E4D8" }] });
+  assert.ok(!("fel" in paket));
+  assert.deepEqual(await sattVal("craft", { paket: (await sparaPaket("craft", paket, "u1"))!.id, niva: null }, "u1"), { ok: true });
+  for (const q of [`klubb=${k.id}`, `kund=${med.id}`, ...((await pocClub("aik-friidrott")) ? ["klubb=aik-friidrott"] : [])]) {
+    const r = await rutan(q);
+    assert.equal(r.status, 200, q);
+    assert.ok((await andel(r.bild, GRONT)) > 0.02, `${q}: i paketets garner`);
+    assert.equal(await andel(r.bild, VINROTT), 0, `${q}: inte i klubbens färger`);
+    assert.match(r.spara ?? "", /no-cache/, "byts paketet byts bilden");
+  }
+  await query("TRUNCATE halsduk_val, garnpaket CASCADE");
 });
 
 test("ett utkast går inte att öppna förrän det skickats, och länken går att stänga av", async () => {

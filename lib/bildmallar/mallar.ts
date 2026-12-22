@@ -395,6 +395,13 @@ export async function bolagetsVal(design: Design, companyId: string): Promise<De
   return {};
 }
 
+/** Klubbens halsdukar i bolaget som en stickad yta kan ha fått (`halsduk` nedan), och de som tagits bort sedan dess. */
+export const klubbensHalsdukar = (clubId: string, companyId: string) =>
+  query<{ id: string; updated_at: Date; borttagen: boolean }>(
+    "SELECT id, updated_at, status = 'borttagen' AS borttagen FROM club_products WHERE club_id = $1 AND kind = 'halsduk' AND status IN ('godkand', 'publicerad', 'borttagen') AND design_id IN (SELECT id FROM designs WHERE company_id = $2)",
+    [clubId, companyId],
+  );
+
 /** Klubbens senast godkända eller publicerade halsduk i bolaget, som den stickas (för en stickad yta). */
 async function halsduk(clubId: string, companyId: string, bredd = 2400): Promise<Buffer | null> {
   const [r] = await query<{ spec: Record<string, unknown> }>(

@@ -28,6 +28,17 @@ export function bredd(text: string, storlek: number, o: { fet?: boolean; sparr?:
   return w * storlek * MARGINAL;
 }
 
+/** Så många av ordets tecken som ryms på en rad, minst ett. Räknas framifrån en gång: ett ord kan vara tusentals tecken långt. */
+function ryms(ord: string, w: number, storlek: number, o: { fet?: boolean; sparr?: number }): number {
+  let [n, b] = [0, 0];
+  for (const c of ord) {
+    b += tecken(c, Boolean(o.fet)) / 1000 + (o.sparr ?? 0);
+    if (n && b * storlek * MARGINAL > w) break;
+    n += c.length;
+  }
+  return n;
+}
+
 /** Texten på rader inom bredden. Ett ord som är längre än raden delas; ett hårt mellanslag bryts aldrig. */
 export function radbryt(text: string, w: number, storlek: number, o: { fet?: boolean; sparr?: number } = {}): string[] {
   const ut: string[] = [];
@@ -42,8 +53,7 @@ export function radbryt(text: string, w: number, storlek: number, o: { fet?: boo
       if (rad) ut.push(rad);
       rad = ord;
       while (bredd(rad, storlek, o) > w && rad.length > 1) {
-        let n = rad.length - 1;
-        while (n > 1 && bredd(rad.slice(0, n), storlek, o) > w) n--;
+        const n = ryms(rad, w, storlek, o);
         ut.push(rad.slice(0, n));
         rad = rad.slice(n);
       }
