@@ -92,7 +92,7 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
   };
 
   return (
-    <Ruta oppen onStang={onStang} titel={rubrik(p)} bred last={vantar}>
+    <Ruta oppen onStang={onStang} titel={rubrik(p)} bred extra="md:w-[min(880px,calc(100vw-24px))]" last={vantar}>
       <div className="grid gap-5" data-laglista>
         <p className="m-dam">{p.title}</p>
         <div className="flex flex-wrap gap-2">
@@ -115,9 +115,9 @@ function Listan({ clubId, sida, p, rader: fran, onSpara, onStang }: { clubId: st
         <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_240px]">
           <ul className="grid gap-2">
             {rader.map((r, i) => (
-              <li key={r.id} className="grid gap-1">
-                <div className={`grid gap-2 ${medNamn && medNummer ? "grid-cols-[minmax(0,1fr)_56px_84px_52px_32px]" : "grid-cols-[minmax(0,1fr)_84px_52px_32px]"}`}>
-                  {medNamn ? <input className={`m-in !px-3 ${somSkrivet ? "" : "uppercase"}`} value={r.namn} maxLength={NAMN_MAX_TECKEN * 2} placeholder="Namn" aria-label={`Namn, rad ${i + 1}`} aria-invalid={r.fel ? true : undefined} autoComplete="off" onChange={(e) => andra(r.id, { namn: e.target.value })} onBlur={() => visa(r)} /> : null}
+              <li key={r.id} className="grid gap-1 max-sm:border-b max-sm:border-[var(--m-line)] max-sm:pb-3">
+                <div className={`grid gap-2 ${!medNamn ? "grid-cols-[minmax(0,1fr)_84px_52px_32px]" : medNummer ? "grid-cols-[56px_minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_56px_96px_60px_32px]" : "grid-cols-[minmax(0,1fr)_52px_32px] sm:grid-cols-[minmax(0,1fr)_96px_60px_32px]"}`}>
+                  {medNamn ? <input className={`m-in !px-3 max-sm:col-span-full ${somSkrivet ? "" : "uppercase"}`} value={r.namn} maxLength={NAMN_MAX_TECKEN * 2} placeholder="Namn" aria-label={`Namn, rad ${i + 1}`} aria-invalid={r.fel ? true : undefined} autoComplete="off" onChange={(e) => andra(r.id, { namn: e.target.value })} onBlur={() => visa(r)} /> : null}
                   {medNummer ? <input className="m-in !px-2 text-center" value={r.nummer} inputMode="numeric" maxLength={3} placeholder="Nr" aria-label={`Nummer, rad ${i + 1}`} autoComplete="off" onChange={(e) => andra(r.id, { nummer: e.target.value.replace(/\D/g, "").slice(0, 2) })} onBlur={() => visa(r)} /> : null}
                   <select className="m-in !px-2" value={r.size} aria-label={`Storlek, rad ${i + 1}`} onChange={(e) => andra(r.id, { size: e.target.value })}>
                     <option value="">Storlek</option>
