@@ -1,4 +1,5 @@
 import { namnfil } from "@/lib/namn/filer";
+import { stickpaketet } from "./namn";
 import { query, tx } from "@/lib/poc/db";
 import { mejlaBestallaren } from "./besked";
 import { loggaOrder } from "./handelser";
@@ -85,7 +86,7 @@ export function tillFlodet(o: B2bOrder): FlodeOrder {
         print: tryck
           ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }
           : null,
-        ...(r.personlig ? { personalization: { name: r.personlig.namn || null, number: r.personlig.nummer ?? null, files: (r.personlig.tryck ?? []).filter((t) => t.delar.some((d) => (d.vad === "namn" ? r.personlig!.namn : r.personlig!.nummer))).map((t) => namnfil(namnplats(o, r), { size: r.size, personlig: r.personlig! }, t.yta)) } } : {}),
+        ...(r.personlig ? { personalization: { name: r.personlig.namn || null, number: r.personlig.nummer ?? null, ...(r.personlig.text ? { text: r.personlig.text } : {}), files: tryck?.metod === "Stickat" ? [stickpaketet(namnplats(o, r), r.personlig)] : (r.personlig.tryck ?? []).filter((t) => t.delar.some((d) => (d.vad === "namn" ? r.personlig!.namn : r.personlig!.nummer))).map((t) => namnfil(namnplats(o, r), { size: r.size, personlig: r.personlig! }, t.yta)) } } : {}),
       };
     }),
     totals: { netSek: totals.netSek, currency: "SEK", pricesPending: totals.pricesPending },

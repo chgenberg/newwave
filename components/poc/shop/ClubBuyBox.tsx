@@ -7,7 +7,8 @@ import { kr, MAX_QTY } from "@/components/newwave/clubshop/pricing";
 import type { BuyItem } from "@/components/newwave/clubshop/ShopParts";
 import { track } from "@/components/newwave/clubshop/track";
 import type { Namnfalt } from "@/lib/namn/installning";
-import { NAMN_MAX_TECKEN } from "@/lib/namn/regler";
+import { TEXT_TAK } from "@/lib/halsduk/text";
+import { NAMN_MAX_TECKEN, personligText } from "@/lib/namn/regler";
 import { incomingText, type SizeStock } from "@/lib/poc/hub/stock-rules";
 
 /** Barnstorlekarna är längder (120/130); 3XL och uppåt börjar också med en siffra men är vuxenstorlekar. */
@@ -30,23 +31,27 @@ function sizeNote(s: SizeStock | undefined, oneSize: boolean) {
 const NAMN_MAX = 12;
 const rensaNamn = (s: string) => s.toLocaleUpperCase("sv-SE").replace(/[^A-ZÅÄÖÆØÜÉ -]/g, "").replace(/\s+/g, " ").slice(0, NAMN_MAX);
 
-/** `personlig`: halsduken kan få kundens namn och nummer (stick on demand), och `plagg` är fälten som plagget har (tryckt namn och nummer). */
+/** `personlig`: halsduken kan få kundens namn och nummer, eller en egen text på en eller två rader (stick on demand), och `plagg` är fälten som plagget har (tryckt namn och nummer). */
 export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig: halsduk = false, plagg }: { clubId: string; item: BuyItem; sizes: SizeStock[]; sellable: boolean; checkout: string; personlig?: boolean; plagg?: Namnfalt }) {
   const personlig = halsduk || Boolean(plagg);
   const tak = plagg ? NAMN_MAX_TECKEN : NAMN_MAX;
   const rensa = (s: string) => (plagg ? (plagg.somSkrivet ? s : s.toLocaleUpperCase("sv-SE")).replace(/[^\p{L}\p{M} .'’-]/gu, "").replace(/\s+/g, " ").slice(0, NAMN_MAX_TECKEN) : rensaNamn(s));
   const [namn, setNamn] = useState("");
   const [nummer, setNummer] = useState("");
+  // Halsdukens baksida: ett namn med nummer, eller kundens egna rader. Hur lång texten får vara säger stickeriets kontroll.
+  const [egenText, setEgenText] = useState(false);
+  const [rader, setRader] = useState(["", ""]);
+  const text = halsduk && egenText ? rader.map((r) => r.trim()).filter(Boolean).join("\n") : "";
   const [forhand, setForhand] = useState<{ url?: string; fel?: string; laddar?: boolean } | null>(null);
-  const egen = plagg ? (namn.trim() || nummer ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined) : personlig && namn.trim().length >= 2 ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined;
+  const egen: { namn: string; nummer?: string; text?: string } | undefined = halsduk && egenText ? (text ? { namn: "", text: text.toLocaleUpperCase("sv-SE") } : undefined) : plagg ? (namn.trim() || nummer ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined) : personlig && namn.trim().length >= 2 ? { namn: namn.trim(), ...(nummer ? { nummer } : {}) } : undefined;
   /** Visar förhandsbilden. Falskt när namnet inte går att trycka; att bilden inte går att visa just nu är inget fel på namnet. */
   const visa = async (): Promise<boolean> => {
     if (!egen) {
-      setForhand({ fel: plagg ? (plagg.namn ? "Skriv ett namn." : "Skriv ett nummer.") : "Skriv ett namn på minst två bokstäver." });
+      setForhand({ fel: plagg ? (plagg.namn ? "Skriv ett namn." : "Skriv ett nummer.") : egenText ? "Skriv en text." : "Skriv ett namn på minst två bokstäver." });
       return false;
     }
     setForhand({ laddar: true });
-    const res = await fetch(`${plagg ? "/api/v1/namn/bild" : "/api/v1/halsduk/personlig"}?${new URLSearchParams({ cp: item.clubProductId ?? "", namn: egen.namn, nummer: egen.nummer ?? "" })}`).catch(() => null);
+    const res = await fetch(`${plagg ? "/api/v1/namn/bild" : "/api/v1/halsduk/personlig"}?${new URLSearchParams({ cp: item.clubProductId ?? "", ...(egen.text ? { text: egen.text } : { namn: egen.namn, nummer: egen.nummer ?? "" }) })}`).catch(() => null);
     if (!res?.ok) {
       setForhand({ fel: ((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "Förhandsbilden gick inte att visa." });
       return res?.status !== 400 && res?.status !== 404;
@@ -86,7 +91,8 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
     if (max <= 0) return setError(inCart ? "Du har redan alla som finns kvar i varukorgen." : "Storleken är slut. Välj en annan.");
     // Namnet på plagget prövas innan det läggs i korgen: ett som inte går att trycka syns här och inte först i kassan.
     // Går bilden inte att visa just nu köps plagget ändå; kassan prövar namnet igen när ordern läggs.
-    if (plagg && egen && !forhand?.url && !(await visa())) return;
+    // Den egna texten på halsduken på samma sätt: kunden ser sin halsduk innan den ligger i korgen.
+    if ((plagg || egen?.text) && egen && !forhand?.url && !(await visa())) return;
     const n = Math.min(qty, max);
     setError("");
     update((c) => addLine(c, { item: item.id, name: item.name, image: item.image, href: item.href, priceSek: item.priceSek, size, qty: n, clubProductId: item.clubProductId, ...(egen ? { personlig: egen } : {}) }));
@@ -146,9 +152,29 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
 
       {personlig && !soldOut ? (
         <fieldset className="mt-5">
-          <legend className="text-[14px] font-semibold">{plagg ? (plagg.namn ? (plagg.nummer ? "Namn och nummer" : "Namn") : "Nummer") : "Eget namn"}</legend>
-          <div className="mt-2 flex gap-2">
-            {!plagg || plagg.namn ? <input
+          <legend className="text-[14px] font-semibold">{plagg ? (plagg.namn ? (plagg.nummer ? "Namn och nummer" : "Namn") : "Nummer") : egenText ? "Egen text" : "Eget namn"}</legend>
+          {halsduk ? (
+            <div className="mt-2 flex gap-2">
+              {[false, true].map((t) => (
+                <button key={String(t)} type="button" aria-pressed={egenText === t} onClick={() => (setEgenText(t), setForhand(null))} className={`h-9 rounded-full border px-4 text-[13.5px] font-semibold transition ${egenText === t ? "border-[var(--shop)] bg-[var(--shop)] text-[var(--shop-on)]" : "border-[#DCDAD4] hover:border-[#111]"}`}>
+                  {t ? "Egen text" : "Namn"}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className={`mt-2 flex gap-2 ${egenText ? "flex-wrap" : ""}`}>
+            {halsduk && egenText ? rader.map((r, i) => (
+              <input
+                key={i}
+                value={r}
+                onChange={(e) => (setRader((f) => f.map((x, j) => (j === i ? e.target.value : x))), setForhand(null))}
+                placeholder={i ? "Rad 2" : "Rad 1"}
+                aria-label={i ? "Egen text, rad 2" : "Egen text, rad 1"}
+                maxLength={TEXT_TAK}
+                className="h-11 w-full min-w-0 rounded-xl border border-[#DCDAD4] px-3 text-[15px] font-semibold uppercase tracking-wide outline-none placeholder:normal-case focus:border-[#111]"
+              />
+            )) : null}
+            {!egenText && (!plagg || plagg.namn) ? <input
               value={namn}
               onChange={(e) => (setNamn(rensa(e.target.value)), setForhand(null))}
               placeholder={plagg?.somSkrivet ? "Namn" : "NAMN"}
@@ -156,7 +182,7 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
               maxLength={tak}
               className={`h-11 min-w-0 flex-1 rounded-xl border border-[#DCDAD4] px-3 text-[15px] font-semibold ${plagg?.somSkrivet ? "" : "uppercase"} tracking-wide outline-none focus:border-[#111]`}
             /> : null}
-            {!plagg || plagg.nummer ? <input
+            {!egenText && (!plagg || plagg.nummer) ? <input
               value={nummer}
               onChange={(e) => (setNummer(e.target.value.replace(/\D/g, "").slice(0, 2)), setForhand(null))}
               placeholder="Nr"
@@ -168,10 +194,10 @@ export function ClubBuyBox({ clubId, item, sizes, sellable, checkout, personlig:
               {forhand?.laddar ? (plagg ? "Visar…" : "Stickar…") : "Visa"}
             </button>
           </div>
-          {plagg ? null : <p className="mt-1.5 text-[12.5px] text-[#6F6B63]">Stickas på baksidan. Högst {NAMN_MAX} bokstäver.</p>}
+          {plagg ? null : <p className="mt-1.5 text-[12.5px] text-[#6F6B63]">Stickas på baksidan.{egenText ? "" : ` Högst ${NAMN_MAX} bokstäver.`}</p>}
           {forhand?.fel ? <p className="mt-2 text-[13.5px] text-[#B42318]">{forhand.fel}</p> : null}
           {/* eslint-disable-next-line @next/next/no-img-element -- förhandsbilden stickas av servern */}
-          {forhand?.url ? <img src={forhand.url} alt={`${plagg ? "Plagget" : "Halsduken"} med ${egen?.namn || egen?.nummer || "namnet"}`} className="mt-3 w-full rounded-xl" /> : null}
+          {forhand?.url ? <img src={forhand.url} alt={`${plagg ? "Plagget" : "Halsduken"} med ${personligText(egen) || "namnet"}`} className="mt-3 w-full rounded-xl" /> : null}
         </fieldset>
       ) : null}
 

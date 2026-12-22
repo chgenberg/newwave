@@ -11,6 +11,7 @@ import { catalogProduct, sellable } from "@/lib/poc/catalog";
 import { havStopp, HavStoppSchema } from "@/lib/poc/havStopp";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, upsertClubProducts } from "@/lib/poc/store";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { doldIFlodet } from "@/lib/poc/urval";
 
 export const maxDuration = 120;
@@ -52,9 +53,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   // En produkt som inte säljs längre (hubben har tagit bort den) går inte heller att publicera.
   const unknown = parsed.data.skus.filter((sku) => !sellable(sku));
   if (unknown.length) return Response.json({ error: `Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}. Se /api/v1/catalog.` }, { status: 400 });
-  // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts): bara New Waves blankplagg skapas, också när en
-  // äldre länk eller plan ber om halsduken.
-  const skus = parsed.data.skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
+  // Stickat och broderat är dolt i flödet när bolaget inte slagit på det (lib/poc/urval.ts, lib/halsduk/lage.ts): då
+  // skapas bara New Waves blankplagg, också när en äldre länk eller plan ber om halsduken.
+  const lage = await flodeslage(bolag);
+  const skus = parsed.data.skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }, lage));
   if (!skus.length) return Response.json({ error: "Produkterna finns inte med i flödet just nu. Välj plagg ur New Waves sortiment." }, { status: 400 });
   const valbara = await valbaraProdukter(bolag, skus);
   if (valbara.length < skus.length) return Response.json({ error: `Bolaget har valt bort: ${skus.filter((s) => !valbara.includes(s)).join(", ")}.` }, { status: 403 });

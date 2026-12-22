@@ -9,6 +9,7 @@ import { LAGE_SQL, nwgSchemaKlar } from "@/lib/nwg/stil";
 import { type Namnfalt, namnfalten } from "@/lib/namn/installning";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
+import { kanPersonifieras } from "@/lib/poc/personlig";
 import type { ProductKind } from "@/lib/poc/types";
 
 /**
@@ -42,7 +43,7 @@ export type FlodesProdukt = {
   /** Går att beställa med namn och nummer. Förhandsbilden: halsduken GET /api/v1/halsduk/personlig, plagget GET /api/v1/namn/bild, med samma nyckel. */
   personalizable: boolean;
   /** Vad som går att fylla i. Bara på produkter där det går. */
-  personalization?: { name: boolean; number: boolean };
+  personalization?: { name: boolean; number: boolean; /** Halsduken: kundens egen text på en eller två rader, i stället för namnet. */ text?: boolean };
   updatedAt: string;
 };
 
@@ -76,6 +77,8 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?
     ? storlekar.map((s) => ({ sku: `${String(r.id)}-${s.kod}`, size: s.namn, barcode: s.gtin && /^\d{8,14}$/.test(s.gtin) ? s.gtin : null }))
     : [{ sku: String(r.id), size: null, barcode: null }];
   const typ = r.kind === "halsduk" ? "Halsduk" : (kat?.name ?? "Plagg");
+  // Halsduken får kundens namn eller text på baksidan, om nivån och mönstret har plats för den: samma regel som ordern.
+  const stickas = kanPersonifieras({ kind: r.kind as ProductKind, spec: (r.spec ?? {}) as Record<string, unknown>, status: "publicerad" });
   return {
     id: String(r.id),
     sku,
@@ -90,8 +93,8 @@ function tillProdukt(r: Record<string, unknown>, k: Kanal, origin: string, namn?
     price: pris > 0 ? { amount: pris, currency: "SEK", includesVat: true } : null,
     variants,
     images: r.mockup_url ? [flodesBild(origin, String(r.id))] : [],
-    personalizable: r.kind === "halsduk" || Boolean(namn),
-    ...(r.kind === "halsduk" ? { personalization: { name: true, number: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
+    personalizable: stickas || Boolean(namn),
+    ...(stickas ? { personalization: { name: true, number: true, text: true } } : namn ? { personalization: { name: namn.namn, number: namn.nummer } } : {}),
     // Tillvalet namn och nummer ligger utanför produkten: ändras det ska shoppen också hämta produkten igen.
     updatedAt: new Date((r.andrad_at ?? r.updated_at) as Date).toISOString(),
   };

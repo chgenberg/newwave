@@ -4,6 +4,7 @@
  * här typerna. Se docs/poc-flode.md.
  */
 
+import type { SparadHalsduk } from "@/lib/halsduk/sparad";
 import type { Trycktext } from "@/lib/namn/regler";
 
 /** Vad som tillverkas: plagg trycks hos tryckeriet, halsdukar stickas hos stickeriet. */
@@ -33,7 +34,7 @@ export type Design = {
   name: string;
   /** Uppladdad fil, eller ett av wordmarken där klubbens namn sätts in. */
   /** `demo`: kollektionen är skapad i demoläget, där klubbarnas fotografier återanvänds (lib/poc/demolage.ts). */
-  source: { type: "fil"; artUrl: string; /** När rätten att använda filen bekräftades (leverantörssvaret 5.4). */ rights?: string } | { type: "ordmall"; template: string; demo?: boolean };
+  source: { type: "fil"; artUrl: string; /** När rätten att använda filen bekräftades (leverantörssvaret 5.4). */ rights?: string; /** En halsduk ur halsduksagenten eller generatorn (lib/halsduk/sparad.ts): `artUrl` är bilden av den, och designen blir bara en halsduk. */ halsduk?: SparadHalsduk } | { type: "ordmall"; template: string; demo?: boolean };
   createdAt: string;
 };
 
@@ -78,7 +79,7 @@ export type OrderLine = {
   qty: number;
   unitSek: number;
   /** Namnet och numret: stickas på halsduken (lib/poc/personlig.ts), trycks på plagget (lib/namn) med `tryck` som det var när ordern lades. */
-  personlig?: { namn: string; nummer?: string; tryck?: Trycktext[] };
+  personlig?: { namn: string; nummer?: string; /** Kundens egen text på halsduken i stället för namnet: en eller två rader, med radbrytning emellan. */ text?: string; tryck?: Trycktext[] };
 };
 
 export type Order = {
@@ -132,7 +133,7 @@ export type OrderView = Order & { jobs: ProductionJob[]; events: OrderEvent[] };
  * Kroppen i POST /api/v1/orders. `delivery` är ett av butikens leveranssätt (DeliveryId); priset räknas på servern.
  * `externalRef` är butikens eget ordernummer: samma nummer igen ger den befintliga ordern i stället för en ny.
  */
-export type NewOrder = { clubId: string; customer: Customer; delivery?: string; externalRef?: string; lines: { clubProductId: string; size?: string; qty: number; personlig?: { namn?: string; nummer?: string } }[] };
+export type NewOrder = { clubId: string; customer: Customer; delivery?: string; externalRef?: string; lines: { clubProductId: string; size?: string; qty: number; personlig?: { namn?: string; nummer?: string; text?: string } }[] };
 
 /** Vem som är inloggad i POC-flödet: Craft, eller en av producenterna. */
 export type Role = "craft" | Producer;

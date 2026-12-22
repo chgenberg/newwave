@@ -244,7 +244,7 @@ export const slug = (s: string) =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "halsduk";
 
-export type PackageInput = { club: string; title: string; why?: string; front: string; back: string; consent?: string | null; knit: Knitted; report: ProductionReport; date: string; pdf?: (html: string) => Promise<Buffer>; /** Designens namn och version, när halsduken hör till en design. Utan den är paketet som förut. */ version?: string };
+export type PackageInput = { club: string; title: string; why?: string; front: string; back: string; consent?: string | null; knit: Knitted; report: ProductionReport; date: string; pdf?: (html: string) => Promise<Buffer>; /** Designens namn och version, när halsduken hör till en design. Utan den är paketet som förut. */ version?: string; /** Garnerna ur stickeriets färgpaket, i palettens ordning. Utan dem är paketet som förut. */ garner?: { paket: string; lista: { namn: string; kod: string; hex: string }[] } };
 
 /** Fransens färg i ord: samma garn i båda ändar, eller ett per ände. */
 function fringeText(knit: Knitted) {
@@ -260,7 +260,10 @@ export async function buildPackage(input: PackageInput): Promise<{ files: Packag
   const proof = await sheetPreview(knit, 2400);
   const pct = (share: number) => `${(share * 100).toFixed(1).replace(".", ",")} %`;
 
-  const csv = ["Garn;Hex;RGB;Närmaste Pantone;Maskor;Andel", ...report.yarns.map((y) => `${y.index};${y.hex};${hexToRgb(y.hex).join(",")};${y.pantone};${y.stitches};${pct(y.share)}`)].join("\r\n");
+  const garn = (i: number) => input.garner?.lista[i];
+  const cell = (s: string) => s.replace(/[;\r\n"]/g, " ").replace(/^[=+\-@]/, " $&");
+
+  const csv = [`Garn;Hex;RGB;Närmaste Pantone;Maskor;Andel${input.garner ? ";Garnets namn;Kod" : ""}`, ...report.yarns.map((y, i) => `${y.index};${y.hex};${hexToRgb(y.hex).join(",")};${y.pantone};${y.stitches};${pct(y.share)}${input.garner ? `;${cell(garn(i)?.namn ?? "")};${cell(garn(i)?.kod ?? "")}` : ""}`)].join("\r\n");
 
   const order = {
     version: 3,
@@ -277,7 +280,8 @@ export async function buildPackage(input: PackageInput): Promise<{ files: Packag
       reserved: `rad 1–${SCARF.endRows} och ${ROWS - SCARF.endRows + 1}–${ROWS} är enfärgade (änden som klipps och sömsmånen); startrader och vikmarkeringar ingår inte`,
       clearEdge: `text och märken ligger minst ${SCARF.edgeNeedles} nålar från vikkanterna; ränder går runt hela varvet`,
     },
-    yarns: report.yarns.map((y) => ({ yarn: y.index, hex: y.hex, pantone: y.pantone, stitches: y.stitches, share: Math.round(y.share * 1000) / 1000 })),
+    ...(input.garner ? { yarnPackage: input.garner.paket } : {}),
+    yarns: report.yarns.map((y, i) => ({ yarn: y.index, ...(garn(i) ? { name: garn(i)!.namn, code: garn(i)!.kod } : {}), hex: y.hex, pantone: y.pantone, stitches: y.stitches, share: Math.round(y.share * 1000) / 1000 })),
     fringe: { row1: { yarn: knit.fringe[0] + 1, hex: knit.palette[knit.fringe[0]] }, [`row${ROWS}`]: { yarn: knit.fringe[1] + 1, hex: knit.palette[knit.fringe[1]] } },
     system: report.maxColorsPerRow <= FAST_COLORS ? "dubbel" : "enkel",
     maxColorsPerRow: report.maxColorsPerRow,
@@ -313,8 +317,8 @@ export async function buildPackage(input: PackageInput): Promise<{ files: Packag
     ...bmpLines(knit.backReads).map((l) => (l.startsWith("  ") ? l : `  ${l}`)),
     `  Text och märken ligger minst ${SCARF.edgeNeedles} nålar från vikkanterna (nål 1, ${SCARF.side}, ${SCARF.side + 1} och ${W}). Ränder går runt hela varvet.`,
     "",
-    "Garner (Pantone är närmaste referens – välj garn som matchar)",
-    ...report.yarns.map((y) => `  Garn ${y.index}: ${y.hex}  ≈ ${y.pantone.padEnd(16)}  ${String(y.stitches).padStart(7)} maskor  ${pct(y.share).padStart(7)}`),
+    input.garner ? `Garner ur färgpaketet ${input.garner.paket}` : "Garner (Pantone är närmaste referens – välj garn som matchar)",
+    ...report.yarns.map((y, i) => `  Garn ${y.index}: ${garn(i) ? `${[garn(i)!.namn, garn(i)!.kod].filter(Boolean).join(" ")}  ` : ""}${y.hex}  ≈ ${y.pantone.padEnd(16)}  ${String(y.stitches).padStart(7)} maskor  ${pct(y.share).padStart(7)}`),
     `  Frans: ${fringeText(knit)}.`,
     "",
     "Kontroll",
@@ -366,9 +370,9 @@ th{font-size:6.6pt;letter-spacing:.06em;text-transform:uppercase;color:#6F6B63;f
 <img class="scarf" src="${img(front, "image/jpeg")}"><p class="cap">Framsida · ${html(input.front)}</p>
 <img class="scarf" src="${img(back, "image/jpeg")}"><p class="cap">Baksida · ${html(input.back)}</p>
 <div class="cols"><div>
-<h2>Garner</h2>
-<table><tr><th>Garn</th><th>Närmaste Pantone</th><th>Hex</th><th class="n">Maskor</th><th class="n">Andel</th></tr>
-${report.yarns.map((y) => `<tr><td><span class="sw" style="background:${y.hex}"></span>${y.index}</td><td>${html(y.pantone)}</td><td>${y.hex}</td><td class="n">${y.stitches.toLocaleString("sv-SE")}</td><td class="n">${(y.share * 100).toFixed(1).replace(".", ",")} %</td></tr>`).join("")}</table>
+<h2>Garner${input.garner ? ` · ${html(input.garner.paket)}` : ""}</h2>
+<table><tr><th>Garn</th>${input.garner ? "<th>Namn</th><th>Kod</th>" : ""}<th>Närmaste Pantone</th><th>Hex</th><th class="n">Maskor</th><th class="n">Andel</th></tr>
+${report.yarns.map((y, i) => `<tr><td><span class="sw" style="background:${y.hex}"></span>${y.index}</td>${input.garner ? `<td>${html(input.garner.lista[i]?.namn ?? "")}</td><td>${html(input.garner.lista[i]?.kod ?? "")}</td>` : ""}<td>${html(y.pantone)}</td><td>${y.hex}</td><td class="n">${y.stitches.toLocaleString("sv-SE")}</td><td class="n">${(y.share * 100).toFixed(1).replace(".", ",")} %</td></tr>`).join("")}</table>
 <h2>Maskin</h2>
 <table>
 <tr><td>Maskin och program</td><td>${html(SCARF.machine)}, ${html(SCARF.software)}</td></tr>

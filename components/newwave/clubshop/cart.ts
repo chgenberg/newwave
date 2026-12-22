@@ -11,8 +11,8 @@ export type Flock = { name: string; number: string };
  * Raden bär med sig namn, bild och pris, så att korgen kan visas utan att fråga servern. `clubProductId` finns på Crafts
  * klubbprodukter: de raderna skickas som en riktig order till plattformen, och priset där tas från klubbprodukten.
  */
-/** `personlig`: namnet och numret som stickas på halsduken (stick on demand, lib/poc/personlig.ts). */
-export type ShopLine = { key: string; item: string; name: string; image: string; href: string; priceSek: number; size: string; qty: number; flock?: Flock; clubProductId?: string; personlig?: { namn: string; nummer?: string } };
+/** `personlig`: namnet och numret, eller kundens egen text, som stickas på halsduken (stick on demand, lib/poc/personlig.ts). */
+export type ShopLine = { key: string; item: string; name: string; image: string; href: string; priceSek: number; size: string; qty: number; flock?: Flock; clubProductId?: string; personlig?: { namn: string; nummer?: string; text?: string } };
 export type Contact = { name: string; email: string; phone: string; street: string; zip: string; city: string };
 /**
  * Ordern i plattformen, när korgen hade klubbprodukter från Craft: numret, länken till kundens statussida och summan
@@ -32,7 +32,7 @@ export const useClubCart = store<ClubCart>(
 );
 
 export const unitPrice = (l: Pick<ShopLine, "priceSek" | "flock">) => l.priceSek + (l.flock ? FLOCK_PRICE : 0);
-const lineKey = (item: string, size: string, flock?: Flock, personlig?: ShopLine["personlig"]) => [item, size, flock?.name ?? "", flock?.number ?? "", ...(personlig ? [personlig.namn, personlig.nummer ?? ""] : [])].join("|");
+const lineKey = (item: string, size: string, flock?: Flock, personlig?: ShopLine["personlig"]) => [item, size, flock?.name ?? "", flock?.number ?? "", ...(personlig ? [personlig.namn, personlig.nummer ?? "", ...(personlig.text ? [personlig.text] : [])] : [])].join("|");
 
 export function addLine(cart: ClubCart, line: Omit<ShopLine, "key">): ClubCart {
   const key = lineKey(line.item, line.size, line.flock, line.personlig);

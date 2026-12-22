@@ -34,7 +34,7 @@ export type HubOrderLine = {
   /** Bolagets egen produkt (lib/egna): artikelnumret finns inte i New Waves sortiment. */
   ownProduct?: true;
   /** Namnet och numret som stickas på halsduken eller trycks på plagget (filerna i `files` har dem redan). Ett plagg kan ha bara ett nummer. */
-  personalization?: { name?: string; number?: string };
+  personalization?: { name?: string; number?: string; /** Kundens egen text på halsduken i stället för namnet: en eller två rader, med radbrytning emellan. */ text?: string };
   /** Produktionsfilerna som tidsbegränsade länkar som hubben eller producenten kan hämta. Tom i det simulerade läget. */
   files: HubFile[];
 };

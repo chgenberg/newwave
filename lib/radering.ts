@@ -2,9 +2,11 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { korningensMapp } from "@/lib/bildmallar/korning";
 import { oanvandaEgna, raderaEgna } from "@/lib/egna/lager";
+import { halsdukarAttRadera, raderaHalsduksfiler, raderaHalsdukar } from "@/lib/halsduk/lager";
 import { logga, type Vem } from "@/lib/handelser/logg";
 import { taBortExport } from "@/lib/koppling/export";
 import { bolagetsWordmarks, raderaWordmarks } from "@/lib/newwave/wordmark/store";
+import { nwgSchemaKlar } from "@/lib/nwg/stil";
 import { glomDesigner } from "@/lib/poc/build";
 import { type ContentDraft, listDrafts, mediafiler } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
@@ -16,25 +18,27 @@ import { deleteFile } from "@/lib/store";
  *
  * - **Design:** designens klubbprodukter, materialet (utkast, texter, mejl) och AI-bilderna, och designen själv när
  *   inget står kvar.
- * - **Förening:** föreningens klubbprodukter, material och AI-bilder i bolaget.
+ * - **Förening:** föreningens klubbprodukter, material, AI-bilder och sparade halsdukar i bolaget, med designerna som
+ *   är gjorda av halsdukarna.
  * - **Material:** bolagets material och AI-bilder. Designerna och produkterna står kvar.
  * - **Allt:** materialet, AI-bilderna, produkterna, designerna med sina uppladdade filer, bolagets egna wordmarks,
- *   bildmallarna med sina bilder, bolagets egna produkter, förslagen, planerna och exporterna, och bilderna som ritats
+ *   bildmallarna med sina bilder, bolagets egna produkter, de sparade halsdukarna, förslagen, planerna och exporterna, och bilderna som ritats
  *   och sparats på disk.
  *
+ * Med halsdukarna går fotona, namnteckningarna och motiven som laddats upp till dem, om ingen annan halsduk bär dem.
  * Med materialet går alltid bilderna och filmen som är gjorda av det. Ett annat bolags filer rörs aldrig, utom ritade
  * bilder i den gemensamma cachen, som görs om när de behövs.
  *
  * Det som inte raderas: produkter i en order (ordern och bokföringen behöver dem), produkter som ligger hos New Wave
  * (de stängs av där först), designerna och wordmarken som de produkterna är gjorda med, händelseloggen (den säger att
- * raderingen gjordes) och AI-loggen (vad AI användes till, aldrig innehållet), klubbregistret, användarna, försäljningskanalerna, priserna och den
+ * raderingen gjordes) och AI-loggen (vad AI användes till, aldrig innehållet), klubbregistret, användarna, försäljningskanalerna, priserna, inställningarna för halsduken (färgpaketen, nivåerna och de spärrade orden) och den
  * inlästa försäljningen (utan kunduppgifter; varje inläsning går att ångra för sig).
  */
 
 export type Omfang = { typ: "design"; designId: string } | { typ: "klubb"; clubId: string } | { typ: "material" } | { typ: "allt" };
 /** Det som bara gäller hela bolaget. */
 export type AlltPlan = { designer: number; wordmarks: number; bildmallar: number; forslag: number; planer: number; exporter: number; filer: number; /** Bolagets egna produkter (lib/egna), när det finns några. */ egna?: number; kvar: { designer: number; wordmarks: number } };
-export type Plan = { produkter: number; utkast: number; bilder: number; design: boolean; kvar: { iOrder: number; hosNewWave: number }; allt?: AlltPlan };
+export type Plan = { produkter: number; utkast: number; bilder: number; design: boolean; kvar: { iOrder: number; hosNewWave: number }; /** Klubbens eller bolagets sparade halsdukar, och klubbens designer som är gjorda av dem, när det finns några. */ halsdukar?: number; halsduksdesigner?: number; allt?: AlltPlan };
 
 const FIL = /^\/api\/v1\/files\/([0-9a-f-]{36}\.(?:png|jpg))$/;
 
@@ -108,6 +112,8 @@ async function resten(bolag: string, kvarProdukter: { design_id: string }[], fri
 
 /** Vad radering i omfånget skulle göra, utan att något ändras. */
 export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
+  // New Waves tabeller skapas av sin modul: i en ny miljö är de kanske inte där än.
+  await nwgSchemaKlar();
   const [p, u, b] = await Promise.all([produkter(bolag, o), utkast(bolag, o), bilder(bolag, o)]);
   const fria = p.filter((x) => !x.i_order && !x.hos_nw);
   const designTom = o.typ === "design" && fria.length === p.length;
@@ -115,7 +121,8 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
     const [d] = await query("SELECT 1 FROM designs WHERE id = $1 AND company_id = $2", [o.designId, bolag]);
     if (!d) throw new Error("Designen finns inte.");
   }
-  const plan: Plan = { produkter: fria.length, utkast: u.length, bilder: b.length, design: designTom, kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length } };
+  const sparade = o.typ === "klubb" || o.typ === "allt" ? await halsdukarAttRadera(bolag, o.typ === "klubb" ? o.clubId : null, fria.map((x) => x.id)) : null;
+  const plan: Plan = { produkter: fria.length, utkast: u.length, bilder: b.length, design: designTom, kvar: { iOrder: p.filter((x) => x.i_order).length, hosNewWave: p.filter((x) => !x.i_order && x.hos_nw).length }, ...(sparade?.halsdukar.length ? { halsdukar: sparade.halsdukar.length } : {}), ...(sparade?.designer.length ? { halsduksdesigner: sparade.designer.length } : {}) };
   if (o.typ !== "allt") return plan;
   const r = await resten(
     bolag,
@@ -152,7 +159,11 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
   // Materialets bilder och film innehåller AI-bilderna. Adresserna räknas ut medan raderna finns kvar.
   const { filmfiler } = await import("@/lib/poc/film");
   const ritat = allt ? [] : await utkastensFiler(u.map((x) => x.id), async (d) => [...(await mediafiler(d)), ...(await filmfiler(d))]);
+  let halsduksfiler: string[] = [];
   await tx(async (db) => {
+    // De sparade halsdukarna: de kan bära namn, ett foto och namnteckningar. Filerna läses medan raderna finns kvar.
+    const hd = o.typ === "klubb" || o.typ === "allt" ? await halsdukarAttRadera(bolag, o.typ === "klubb" ? o.clubId : null, fria, db) : { halsdukar: [], designer: [] };
+    halsduksfiler = await raderaHalsdukar({ halsdukar: hd.halsdukar, designer: [...hd.designer, ...(allt?.designer ?? []), ...(o.typ === "design" && plan.design ? [o.designId] : [])], produkter: fria }, db);
     for (const r of b) {
       await query(`DELETE FROM ${r.tabell} WHERE club_product_id = $1`, [r.club_product_id], db);
       filer.add(r.url);
@@ -169,6 +180,10 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query("DELETE FROM nwg_styles WHERE club_product_id = ANY($1) AND sent_at IS NULL", [fria], db);
       await query("DELETE FROM kanal_status WHERE club_product_id = ANY($1)", [fria], db);
       await query("DELETE FROM club_products WHERE id = ANY($1)", [fria], db);
+    }
+    if (hd.designer.length) {
+      await query("DELETE FROM kanal_designer WHERE design_id = ANY($1)", [hd.designer], db);
+      await query("DELETE FROM designs WHERE id = ANY($1) AND company_id = $2", [hd.designer, bolag], db);
     }
     // Klubbens egna inställningar av designerna: namn och nummer, och tryckets delar.
     if (o.typ === "klubb") for (const t of ["namn_nummer_val", "tryckdelar"]) await query(`DELETE FROM ${t} WHERE company_id = $1 AND club_id = $2`, [bolag, o.clubId], db);
@@ -191,6 +206,7 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     const fil = FIL.exec(url);
     if (!anvands.length && fil) await deleteFile(fil[1]).catch(() => false);
   }
+  await raderaHalsduksfiler(halsduksfiler);
   for (const f of ritat) await rm(f, { force: true });
   glomDesigner();
   if (allt) {

@@ -9,12 +9,19 @@
  *
  * `NEXT_PUBLIC_ANDRA_PRODUKTER=1` visar dem igen. Värdet läses både på servern och i webbläsaren, och bakas in när
  * sajten byggs – det ändras alltså med en ny byggning, inte under drift.
+ *
+ * Halsduken går också att visa per bolag, utan ny byggning: en administratör slår på den på sidan Bolaget
+ * (lib/halsduk/lage.ts). Läget läses på servern och skickas in här (`lage`) och till webbläsarens komponenter; utan
+ * läge gäller byggflaggan.
  */
 export const BARA_API_PLAGG = process.env.NEXT_PUBLIC_ANDRA_PRODUKTER !== "1";
 
+/** Bolagets läge i flödet, läst på servern (lib/halsduk/lage.ts). */
+export type Flodeslage = { halsduk: boolean };
+
 /** Är produkten dold i flödet? Stickat hör till stickeriet; allt annat som inte är ett plagg likaså. */
 /** En egen produkt (lib/egna) har en administratör själv lagt in, och den är aldrig dold här – också en stickad halsduk. */
-export const doldIFlodet = (p: { kind: string; source?: string }) => BARA_API_PLAGG && p.kind !== "plagg" && p.source !== "egen";
+export const doldIFlodet = (p: { kind: string; source?: string }, lage?: Flodeslage) => BARA_API_PLAGG && p.kind !== "plagg" && p.source !== "egen" && !(lage?.halsduk && p.kind === "halsduk");
 
 /**
  * Crafts dashboard visar bara klubbflödet: klubbkollektionen i sina sex steg och sidorna flödet själv leder till –

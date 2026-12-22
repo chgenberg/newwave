@@ -17,6 +17,21 @@ type ClubListItem = { id: string; name: string; city: string; nicknames: string[
 type Fonts = { block: string; tall: string; script: string };
 type View = "knit" | "file";
 
+/** Generatorns val för en halsduk som ska gå att öppna igen: sidorna, typsnittet och fotot till porträttet. */
+export type StudioUtkast = { v: 1; font: "block" | "tall"; front: SideSpec; back: SideSpec; portraitColor: boolean; portraitUrl: string };
+/**
+ * Halsduken sparas i stället för att laddas ner (den inloggade dashboarden): klubben är given, och `start` är en sparad
+ * halsduk som öppnas igen. Utan `spara` är generatorn som den alltid varit.
+ */
+export type StudioSpara = {
+  club: Club;
+  crestUrl: string;
+  start?: { palette: string[]; utkast: StudioUtkast };
+  knapp: string;
+  /** `cells` är maskorna som de skickas till stickfilen, `front` och `back` sidornas texter i ord. */
+  onSpara: (h: { palette: string[]; cells: string; front: string; back: string; /** Den minsta textens höjd i mm. */ minTextMm: number | null; utkast: StudioUtkast }) => Promise<void>;
+};
+
 const DEFAULT_CLUB = "asa-if";
 const SAMPLE_PORTRAIT = "/demo/portrait.jpg";
 
@@ -25,11 +40,11 @@ function linesFor(t: Template, club: Club, slogan: string): Pick<SideSpec, "line
   const base = { roster: DEFAULT_ROSTER, strokes: [] as Stroke[], crest: true };
   switch (t) {
     case "klassisk":
-      return { ...base, line1: up(club.name), line2: `SEDAN ${club.founded}`, number: "" };
+      return { ...base, line1: up(club.name), line2: club.founded ? `SEDAN ${club.founded}` : up(club.city), number: "" };
     case "smeknamn":
       return { ...base, line1: up(club.nicknames[0] ?? club.shortName), line2: up(club.city), number: "" };
     case "arena":
-      return { ...base, line1: up(club.arena), line2: `${up(club.city)} · ${club.founded}`, number: "" };
+      return { ...base, line1: up(club.arena), line2: club.founded ? `${up(club.city)} · ${club.founded}` : up(club.city), number: "" };
     case "motiv":
       return { ...base, line1: up(slogan || club.tagline), line2: up(club.name), number: "" };
     case "personlig":
@@ -55,26 +70,41 @@ function crestOnlyCheck(club: Club, palette: string[], sides: SideSpec[]): Scarf
     : { id: "crest", ok: true, title: "Klubbens färger", note: "Sköldens egna färger används bara i skölden." };
 }
 
-export function ScarfStudio({ fonts }: { fonts: Fonts }) {
+/** Klubbens halsduk innan något är ändrat: garnerna och de två sidorna. */
+function forvald(c: Club, slogan: string) {
+  const palette = clubScarfPalette(c);
+  const primary = indexOfNear(palette, c.palette[0]?.hex ?? palette[0]);
+  const white = indexOfNear(palette, "#FFFFFF");
+  const accent = palette.length > 3 ? indexOfNear(palette, c.palette[3]?.hex ?? palette[2]) : primary;
+  const t: Template = slogan ? "motiv" : "klassisk";
+  const front: SideSpec = { template: t, bg: primary, ink: white, accent, ...linesFor(t, c, slogan) };
+  const back: SideSpec = { template: "smeknamn", bg: white, ink: primary, accent, ...linesFor("smeknamn", c, "") };
+  return { palette, front, back };
+}
+
+export function ScarfStudio({ fonts, spara }: { fonts: Fonts; spara?: StudioSpara }) {
+  const [sparas] = useState(() => (spara ? (spara.start ? { palette: spara.start.palette, ...spara.start.utkast } : { ...forvald(spara.club, ""), font: "block" as const, portraitColor: false, portraitUrl: SAMPLE_PORTRAIT }) : null));
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
   const [clubId, setClubId] = useState<string | null>(null);
-  const [club, setClub] = useState<Club | null>(null);
+  const [club, setClub] = useState<Club | null>(spara?.club ?? null);
   const [slogan] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("slogan")?.slice(0, 60) ?? "")));
   const [crest, setCrest] = useState<HTMLImageElement | null>(null);
-  const [portraitUrl, setPortraitUrl] = useState(SAMPLE_PORTRAIT);
+  const [portraitUrl, setPortraitUrl] = useState(sparas?.portraitUrl ?? SAMPLE_PORTRAIT);
   const [portrait, setPortrait] = useState<HTMLImageElement | null>(null);
-  const [portraitColor, setPortraitColor] = useState(false);
-  const [palette, setPalette] = useState<string[]>([]);
-  const paletteRef = useRef<string[]>([]);
-  const clubRef = useRef<Club | null>(null);
-  const portraitColorRef = useRef(false);
-  const [front, setFront] = useState<SideSpec | null>(null);
-  const [back, setBack] = useState<SideSpec | null>(null);
-  const [font, setFont] = useState<"block" | "tall">("block");
+  const [portraitColor, setPortraitColor] = useState(sparas?.portraitColor ?? false);
+  const [palette, setPalette] = useState<string[]>(sparas?.palette ?? []);
+  const paletteRef = useRef<string[]>(sparas?.palette ?? []);
+  const clubRef = useRef<Club | null>(spara?.club ?? null);
+  const portraitColorRef = useRef(sparas?.portraitColor ?? false);
+  /** Fotot i en sparad halsduk har redan sina garner: de väljs inte om när det läses in. */
+  const sparatFoto = useRef(sparas ? sparas.portraitUrl : null);
+  const [front, setFront] = useState<SideSpec | null>(sparas?.front ?? null);
+  const [back, setBack] = useState<SideSpec | null>(sparas?.back ?? null);
+  const [font, setFont] = useState<"block" | "tall">(sparas?.font ?? "block");
   const [loadedFont, setLoadedFont] = useState<string | null>(null);
   const [view, setView] = useState<View>("knit");
   const [zoom, setZoom] = useState(false);
-  const [result, setResult] = useState<{ cells: Uint8Array; checks: ScarfCheck[]; counts: number[] } | null>(null);
+  const [result, setResult] = useState<{ cells: Uint8Array; checks: ScarfCheck[]; counts: number[]; minTextMm: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const loader = useLoader();
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +112,21 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
   const backRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLCanvasElement>(null);
 
+  const egetMarke = spara?.crestUrl;
   useEffect(() => {
+    if (!egetMarke) return;
+    let live = true;
+    loadImage(egetMarke)
+      .catch(() => null)
+      .then((img) => live && setCrest(img));
+    return () => {
+      live = false;
+    };
+  }, [egetMarke]);
+
+  const given = Boolean(spara);
+  useEffect(() => {
+    if (given) return;
     const q = new URLSearchParams(window.location.search);
     fetch("/api/v1/clubs?hub=1")
       .then((r) => r.json())
@@ -92,7 +136,7 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
         setClubId(d.clubs.some((c) => c.id === wanted) ? wanted : (d.clubs.find((c) => c.id === DEFAULT_CLUB) ?? d.clubs[0])?.id ?? null);
       })
       .catch(() => setError("Kunde inte hämta klubbarna."));
-  }, []);
+  }, [given]);
 
   useEffect(() => {
     const family = fonts[font];
@@ -140,6 +184,8 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
       .then((img) => {
         if (!live) return;
         setPortrait(img);
+        if (sparatFoto.current === portraitUrl && img) return;
+        sparatFoto.current = null;
         const c = clubRef.current;
         if (!c || !portraitColorRef.current) return;
         if (!img) {
@@ -162,17 +208,13 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
         const d = (await fetch(`/api/v1/clubs/${clubId}`).then((r) => r.json())) as { club: Club };
         if (!live) return;
         const c = d.club;
-        const pal = clubScarfPalette(c);
+        const start = forvald(c, slogan);
         portraitColorRef.current = false;
         setPortraitColor(false);
-        const primary = indexOfNear(pal, c.palette[0]?.hex ?? pal[0]);
-        const white = indexOfNear(pal, "#FFFFFF");
-        const accent = pal.length > 3 ? indexOfNear(pal, c.palette[3]?.hex ?? pal[2]) : primary;
-        const t: Template = slogan ? "motiv" : "klassisk";
         setClub(c);
-        setPalette(pal);
-        setFront({ template: t, bg: primary, ink: white, accent, ...linesFor(t, c, slogan) });
-        setBack({ template: "smeknamn", bg: white, ink: primary, accent, ...linesFor("smeknamn", c, "") });
+        setPalette(start.palette);
+        setFront(start.front);
+        setBack(start.back);
         const img = await loadImage(`/api/v1/brand/${c.id}/${c.brand.crest.farg}`).catch(() => null);
         if (live) setCrest(img);
       } catch {
@@ -192,7 +234,7 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
       const hasPortrait = Boolean(portrait) && (front.template === "portratt" || back.template === "portratt");
       const { checks, counts } = checkGrid(cells, palette, minTextMm, hasPortrait ? (portraitColor ? "color" : "grey") : null);
       if (club) checks.push(crestOnlyCheck(club, palette, [front, back]));
-      setResult({ cells, checks, counts });
+      setResult({ cells, checks, counts, minTextMm });
     }, 120);
     return () => clearTimeout(t);
   }, [front, back, palette, crest, portrait, portraitColor, font, fonts, fontReady, club]);
@@ -256,8 +298,24 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
 
   const allOk = result?.checks.every((c) => c.ok) ?? false;
 
+  const lamna = async () => {
+    if (!spara || !result || !front || !back) return;
+    setBusy(true);
+    setError(null);
+    const ord = (s: SideSpec) => [s.line1, s.line2].filter(Boolean).join(" / ").slice(0, 160);
+    try {
+      await spara.onSpara({ palette, cells: cellsToBase64(result.cells), front: ord(front), back: ord(back), minTextMm: result.minTextMm, utkast: { v: 1, font, front, back, portraitColor, portraitUrl } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Kunde inte spara halsduken.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const Yta = spara ? "div" : "main";
   return (
-    <main className="flex min-h-screen flex-col bg-white">
+    <Yta className={spara ? "flex flex-col" : "flex min-h-screen flex-col bg-white"}>
+      {spara ? null : (
       <header className="flex h-14 items-center justify-between gap-3 px-4 md:h-16 md:px-8">
         <Link href="/newwave/start" className="flex min-h-9 items-center gap-2.5 text-[15px] font-semibold tracking-tight" aria-label="Next Wave – till ingångarna">
           <LogoMark size={28} />
@@ -286,13 +344,15 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
           )}
         </div>
       </header>
+      )}
 
-      {error && <div className="mx-4 mt-2 max-w-xl rounded-2xl bg-[#FDECEA] px-5 py-3 text-sm text-[#B3261E] sm:mx-auto">{error}</div>}
+      {error && <div role={spara ? "alert" : undefined} className="mx-4 mt-2 max-w-xl rounded-2xl bg-[#FDECEA] px-5 py-3 text-sm text-[#B3261E] sm:mx-auto">{error}</div>}
 
       {!club || !front || !back ? (
         <div className="flex flex-1 items-center justify-center text-[15px] text-[#86868B]">Läser klubbens profil …</div>
       ) : (
-        <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6">
+        <div className={spara ? "w-full" : "mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6"}>
+          {spara ? null : (
           <div className="mt-8 text-center sm:mt-12">
             <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-[#86868B]">Halsduksagenten · {club.name}</p>
             <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Stickad halsduk.</h1>
@@ -300,8 +360,9 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
               Stickas av {SCARF.factory} på {SCARF.machine}. {SCARF.needles} × {SCARF.rows} maskor, cirka {SCARF.finishedMm / 10} × {SCARF.widthMm / 10} cm plus fransar, högst {SCARF.maxColors} färger.
             </p>
           </div>
+          )}
 
-          <section className="mt-10 rounded-3xl bg-[#F5F5F7] p-4 sm:p-7">
+          <section className={`${spara ? "" : "mt-10 "}rounded-3xl bg-[#F5F5F7] p-4 sm:p-7`}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex rounded-full bg-white p-1 text-[13px] font-medium">
                 {(
@@ -434,17 +495,19 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
               <div className="mt-auto pt-6">
                 <button
                   type="button"
-                  onClick={download}
+                  onClick={spara ? lamna : download}
                   disabled={!result || busy}
                   className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#1D1D1F] px-6 text-[15px] font-medium text-white transition hover:bg-black disabled:bg-[#C7C7CC]"
                 >
-                  Ladda ner fil till {SCARF.factory} (.zip)
+                  {spara ? (busy ? "Sparar…" : spara.knapp) : <>Ladda ner fil till {SCARF.factory} (.zip)</>}
                 </button>
-                {!allOk && result && <p className="mt-2 text-center text-[12px] text-[#B3261E]">Det finns saker att rätta – filen går ändå att ladda ner.</p>}
+                {!allOk && result && !spara && <p className="mt-2 text-center text-[12px] text-[#B3261E]">Det finns saker att rätta – filen går ändå att ladda ner.</p>}
               </div>
             </section>
           </div>
 
+          {spara ? null : (
+          <>
           <ScarfPhotoStudio
             club={club}
             cells={result?.cells ?? null}
@@ -463,10 +526,12 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
             back={[back.line1, back.line2].filter(Boolean).join(" / ")}
             composeInput={{ palette, front, back, crest, portrait, portraitColor, font: fonts[font], scriptFont: fonts.script }}
           />
+          </>
+          )}
         </div>
       )}
 
-      {club && (
+      {club && !spara && (
         <IFKLoader
           state={loader.state}
           crestUrl={`/api/v1/brand/${club.id}/${club.brand.crest.farg}`}
@@ -475,7 +540,7 @@ export function ScarfStudio({ fonts }: { fonts: Fonts }) {
           wide={club.kind === "brand"}
         />
       )}
-    </main>
+    </Yta>
   );
 }
 

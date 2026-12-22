@@ -618,10 +618,11 @@ components:
             variant: { type: string, description: Variantens texter, t.ex. smeknamn eller ort. }
         personalization:
           type: object
-          description: Namnet och numret på raden, när kunden har angett det. Tryckfilen med dem finns i `files`.
+          description: Namnet och numret på raden, eller den egna texten på en halsduk, när kunden har angett det. Tryckfilen eller stickfilen med dem finns i `files`.
           properties:
             name: { type: string }
             number: { type: string }
+            text: { type: string, description: "Halsdukens egna text i stället för namnet: en eller två rader, med radbrytning emellan." }
         files:
           type: array
           description: Produktionsfilerna som tidsbegränsade länkar.

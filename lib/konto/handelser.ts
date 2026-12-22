@@ -36,6 +36,16 @@ export const KONTO_HANDELSER: Record<string, string> = {
   teknikregel: "ändrade en tekniks regler",
   "teknikregel-aterstalld": "återställde en tekniks regler",
   "bolagets-publicering": "ändrade vart bolaget publicerar",
+  halsduk_flodet: "ändrade om halsduken går att välja i klubbkollektionen",
+  halsduk_garnval: "ändrade halsdukens färgpaket och nivå",
+  garnpaket: "sparade ett färgpaket",
+  garnpaket_borttaget: "tog bort ett färgpaket",
+  halsduk_niva: "sparade en nivå för halsduken",
+  halsduk_niva_borttagen: "tog bort en nivå för halsduken",
+  halsduk_sparad: "sparade en halsduk",
+  halsduk_andrad: "ändrade en halsduk",
+  halsduk_borttagen: "tog bort en halsduk",
+  sparrade_ord: "ändrade de spärrade orden",
   ai_pa: "slog på AI",
   ai_av: "stängde av AI",
   ai_godkand: "skrev in ett godkännande av en AI-funktion",
@@ -61,4 +71,4 @@ export const KONTO_HANDELSER: Record<string, string> = {
 
 /** Händelserna som ändrar vem som får vad, och de som ändrar en omkopplare. Egna filer i revisionsunderlaget. */
 export const ROLLHANDELSER = ["inbjudan", "roll", "rattighet", "borttagen", "avstangd", "avstangd_slut", "klubbar", "forsta_admin", "entra", "entra-borttagen", "kund-anvandare"];
-export const OMKOPPLARHANDELSER = ["ai_pa", "ai_av", "ai_godkand", "ai_markning", "ai_kontakt", "bolagets-publicering", "bolagets-klubbar", "bolagets-produkter", "nwg_tillval", "kanal_ny", "kanal_andrad", "kanal_borttagen", "kanal_nyckel", "historik_nyckel", "historik_nyckel_bort"];
+export const OMKOPPLARHANDELSER = ["ai_pa", "ai_av", "ai_godkand", "ai_markning", "ai_kontakt", "bolagets-publicering", "bolagets-klubbar", "bolagets-produkter", "halsduk_flodet", "halsduk_garnval", "sparrade_ord", "nwg_tillval", "kanal_ny", "kanal_andrad", "kanal_borttagen", "kanal_nyckel", "historik_nyckel", "historik_nyckel_bort"];

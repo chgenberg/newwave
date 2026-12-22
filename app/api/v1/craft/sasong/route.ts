@@ -2,6 +2,7 @@ import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { ContentError } from "@/lib/poc/content";
 import { createPlan, listPlans, seasonRows } from "@/lib/poc/seasons";
 
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   try {
-    const [seasons, plans] = await Promise.all([seasonRows(), listPlans(bolag)]);
+    const [seasons, plans] = await Promise.all([flodeslage(bolag).then((lage) => seasonRows(undefined, undefined, lage)), listPlans(bolag)]);
     return Response.json({ seasons, plans });
   } catch (e) {
     console.error("craft/sasong", e instanceof Error ? e.message : e);

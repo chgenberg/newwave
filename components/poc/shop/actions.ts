@@ -33,7 +33,7 @@ const Input = z.object({
         size: z.string().trim().max(20).optional(),
         qty: z.number().int().min(1).max(MAX_QTY),
         /** Namnet och numret på halsduken eller plagget. Kärnan kontrollerar att de går att sticka eller trycka. */
-        personlig: z.object({ namn: z.string().max(40).optional(), nummer: z.string().max(4).optional() }).optional(),
+        personlig: z.object({ namn: z.string().max(40).optional(), nummer: z.string().max(4).optional(), text: z.string().max(400).optional() }).optional(),
       }),
     )
     .min(1)

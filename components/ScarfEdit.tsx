@@ -41,8 +41,8 @@ const DEFAULT: Record<Slot, string> = { fm: "Huvudrad", fs: "Underrad", bm: "Huv
 const FIELD = "mt-1 h-11 w-full rounded-xl bg-[#F5F5F7] px-3.5 text-[15px] outline-none placeholder:text-[#86868B] focus:ring-2 focus:ring-[#1D1D1F]";
 const upper = (s: string) => s.toLocaleUpperCase("sv-SE");
 
-async function upload(body: unknown) {
-  const res = await fetch("/api/v1/scarf/agent/upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function upload(body: unknown, till = "/api/v1/scarf/agent/upload") {
+  const res = await fetch(till, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const json = (await res.json().catch(() => ({}))) as { file?: string; error?: string };
   if (!res.ok || !json.file) throw new Error(json.error || "Kunde inte ladda upp.");
   return json.file;
@@ -53,7 +53,7 @@ async function upload(body: unknown) {
  * agenten. En halsduk med ett upplägg (Logopanelen eller en egen skiss) får också bottnen, ränderna och märkets plats;
  * `swatches` är klubbens garnfärger att välja bland.
  */
-export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0, strokes: strokes0, canAsk, swatches = [], onSave, onClose }: { title: string; idea: T; photoFile: string | null; strokes: SignStroke[]; canAsk: boolean; swatches?: string[]; onSave: (next: ScarfEditResult<T>) => void; onClose: () => void }) {
+export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0, strokes: strokes0, canAsk, swatches = [], uppladdning, onSave, onClose }: { title: string; idea: T; photoFile: string | null; strokes: SignStroke[]; canAsk: boolean; swatches?: string[]; /** Vart fotot och namnteckningarna skickas; utan den till halsduksagenten. */ uppladdning?: string; onSave: (next: ScarfEditResult<T>) => void; onClose: () => void }) {
   const slots = SLOTS[idea.recipe] ?? {};
   const [text, setText] = useState<Record<Slot, string>>({ fm: idea.front.main, fs: idea.front.sub, bm: idea.back.main, bs: idea.back.sub });
   const [ground, setGround] = useState(idea.colors.ground);
@@ -89,7 +89,7 @@ export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0,
       let signFile: string | null = null;
       if (autograf && strokes.length) {
         setBusy("Sparar namnteckningarna …");
-        signFile = await upload({ kind: "sign", strokes });
+        signFile = await upload({ kind: "sign", strokes }, uppladdning);
       }
       // En halsduk som heter efter sin botten ("Vit botten") byter namn när bottnen byts, så att stickfilen heter rätt.
       const renamed = layout && ground.toUpperCase() !== idea.colors.ground.toUpperCase() && /botten( \d)?$/i.test(idea.title) ? groundTitle(ground) : null;
@@ -163,7 +163,7 @@ export function EditDialog<T extends Editable>({ title, idea, photoFile: photo0,
                     setError(null);
                     setBusy("Laddar upp fotot …");
                     try {
-                      setPhotoFile(await upload({ kind: "photo", dataUrl: await fileToJpeg(f) }));
+                      setPhotoFile(await upload({ kind: "photo", dataUrl: await fileToJpeg(f) }, uppladdning));
                     } catch (err) {
                       setError(err instanceof Error ? err.message : "Kunde inte läsa fotot.");
                     } finally {

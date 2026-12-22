@@ -104,7 +104,14 @@ function Delivery({ job, producer }: { job: QueueJob; producer: Producer }) {
 function Files({ job, producer }: { job: QueueJob; producer: Producer }) {
   return (
     <div className="min-w-0">
-      <Label>Filer</Label>
+      <div className="flex items-center justify-between gap-3">
+        <Label>Filer</Label>
+        {job.files.length > 2 ? (
+          <a href={`/producent/${producer}/filer/${encodeURIComponent(job.id)}`} download className="m-lank mb-2 text-[14px]">
+            Hämta alla
+          </a>
+        ) : null}
+      </div>
       {job.files.length ? (
         <ul className="m-kort m-lista">
           {job.files.map((f, i) => (
@@ -124,7 +131,7 @@ function Files({ job, producer }: { job: QueueJob; producer: Producer }) {
           ))}
         </ul>
       ) : (
-        <p className="m-dam m-0">Tas fram – uppdatera om en stund.</p>
+        <p className="m-dam m-0">{customerRemoved(job.customer) ? "Borttagna med kundens uppgifter." : "Tas fram – uppdatera om en stund."}</p>
       )}
     </div>
   );

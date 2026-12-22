@@ -44,7 +44,7 @@ export async function sparaBestallning(p: { id?: string; clubId: string; rader: 
   if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
   let sparad: string | undefined;
   if (!Array.isArray(p.rader)) return { fel: "Lägg till minst en produkt." };
-  const rader = p.rader.map((r) => ({ clubProductId: String(r.clubProductId), ...(r.size ? { size: String(r.size) } : {}), qty: Number(r.qty), ...(r.namn ? { namn: String(r.namn).slice(0, 60) } : {}), ...(r.nummer ? { nummer: String(r.nummer).slice(0, 6) } : {}) }));
+  const rader = p.rader.map((r) => ({ clubProductId: String(r.clubProductId), ...(r.size ? { size: String(r.size) } : {}), qty: Number(r.qty), ...(r.namn ? { namn: String(r.namn).slice(0, 60) } : {}), ...(r.nummer ? { nummer: String(r.nummer).slice(0, 6) } : {}), ...(r.text ? { text: String(r.text).slice(0, 400) } : {}) }));
   try {
     const insyn = await insynFor(v);
     const eget = insyn && insyn.roll !== "saljare";
@@ -73,12 +73,12 @@ export async function lasLagfil(form: FormData, sida: string): Promise<{ text: s
   return textUrListfil(fil.name, Buffer.from(await fil.arrayBuffer().catch(() => new ArrayBuffer(0))));
 }
 
-/** Prövar lagets namn och nummer på en av klubbens produkter: felet per rad, eller null. */
-export async function provaLaget(p: { clubId: string; clubProductId: string; rader: { namn: string; nummer: string }[]; sida: string }): Promise<{ rader: (string | null)[] } | { fel: string }> {
+/** Prövar lagets namn och nummer, eller egna texter, på en av klubbens produkter: felet per rad, eller null. */
+export async function provaLaget(p: { clubId: string; clubProductId: string; rader: { namn: string; nummer: string; text?: string }[]; sida: string }): Promise<{ rader: (string | null)[] } | { fel: string }> {
   const v = await behorig("bestalla", p.sida);
   if (!(await klubbOk(v, p.clubId))) return { fel: "Klubben hör inte till dina klubbar." };
   if (!Array.isArray(p.rader) || p.rader.length > 400) return { fel: "Högst 400 rader per order." };
-  const rader = p.rader.map((r) => ({ clubProductId: String(p.clubProductId), namn: String(r.namn ?? "").slice(0, 60), nummer: String(r.nummer ?? "").slice(0, 6) }));
+  const rader = p.rader.map((r) => ({ clubProductId: String(p.clubProductId), namn: String(r.namn ?? "").slice(0, 60), nummer: String(r.nummer ?? "").slice(0, 6), ...(r.text ? { text: String(r.text).slice(0, 400) } : {}) }));
   try {
     const prov = await provaNamnen(v.companyId, p.clubId, rader);
     return { rader: rader.map((r) => { const k = prov.get(namnnyckel(r)); return k?.ok ? null : (k?.fel ?? "Produkten finns inte i klubbens sortiment."); }) };

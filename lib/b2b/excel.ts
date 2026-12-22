@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { personligText } from "@/lib/namn/regler";
 import { excelStrom } from "@/lib/oversikt/bok";
 import { B2B_STATUS_NAMN, type B2bOrder, KANAL_NAMN, MOMS } from "./order";
 
@@ -9,7 +10,7 @@ import { B2B_STATUS_NAMN, type B2bOrder, KANAL_NAMN, MOMS } from "./order";
  */
 const MORK = "FF1D1D1F";
 const KR = '#,##0.00 "kr"';
-type Kolumn<T> = { rubrik: string; bredd: number; format?: string; pris?: boolean; /** Bara när någon rad har namn eller nummer. */ namn?: boolean; varde: (r: T) => ExcelJS.CellValue };
+type Kolumn<T> = { rubrik: string; bredd: number; format?: string; pris?: boolean; /** Bara när någon rad har namn eller nummer. */ namn?: boolean; /** Bara när någon halsduk har en egen text. */ text?: boolean; varde: (r: T) => ExcelJS.CellValue };
 
 function flik<T>(bok: ExcelJS.Workbook, namn: string, kolumner: Kolumn<T>[], rader: T[], priser: boolean) {
   const kol = kolumner.filter((k) => (priser || !k.pris) && (!k.namn || rader.some((r) => k.varde(r) !== null)));
@@ -41,6 +42,7 @@ const RADER: Kolumn<Orderrad>[] = [
   { rubrik: "Antal", bredd: 8, varde: ({ r }) => r.qty },
   { rubrik: "Namn", bredd: 20, namn: true, varde: ({ r }) => r.personlig?.namn || null },
   { rubrik: "Nummer", bredd: 9, namn: true, varde: ({ r }) => r.personlig?.nummer ?? null },
+  { rubrik: "Egen text", bredd: 28, namn: true, text: true, varde: ({ r }) => (r.personlig?.text ? personligText(r.personlig) : null) },
   { rubrik: "Restnoteras", bredd: 12, varde: ({ r }) => r.saknas || null },
   { rubrik: "À-pris exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => r.pris },
   { rubrik: "Summa exkl. moms", bredd: 14, format: KR, pris: true, varde: ({ r }) => (r.pris === null ? null : Math.round(r.pris * r.qty * 100) / 100) },
@@ -89,12 +91,12 @@ export async function orderExcel(ordrar: B2bOrder[], opt: { priser: boolean }): 
 }
 
 /** Hela listan med ordrar, som skrivs medan den skickas: samma blad som `orderExcel`, utan tak på antalet. */
-export function orderStrom(ordrar: () => AsyncIterable<B2bOrder>, opt: { priser: boolean; namn: string; /** Om någon rad har namn eller nummer, eller är en egen produkt: annars finns inte kolumnerna. */ medNamn: boolean; medEgna: boolean }): Response {
+export function orderStrom(ordrar: () => AsyncIterable<B2bOrder>, opt: { priser: boolean; namn: string; /** Om någon rad har namn eller nummer, eller är en egen produkt: annars finns inte kolumnerna. */ medNamn: boolean; medText?: boolean; medEgna: boolean }): Response {
   const rader = async function* () {
     for await (const o of ordrar()) for (const r of o.rader) yield { o, r };
   };
   return excelStrom(opt.namn, opt.priser, async (b) => {
     await b.blad("Ordrar", ORDRAR, ordrar());
-    await b.blad("Rader", [...RADER.filter((k) => opt.medNamn || !k.namn), ...(opt.medEgna ? [EGEN] : [])], rader());
+    await b.blad("Rader", [...RADER.filter((k) => (opt.medNamn || !k.namn) && (opt.medText || !k.text)), ...(opt.medEgna ? [EGEN] : [])], rader());
   });
 }

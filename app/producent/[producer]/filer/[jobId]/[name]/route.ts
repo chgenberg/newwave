@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { loginPath, producerRequestOk } from "@/components/poc/producer/access";
-import { buildJobFiles, isProducer } from "@/lib/poc/orders";
+import { buildJobFiles, filernaBorttagna, isProducer } from "@/lib/poc/orders";
 import { getJob } from "@/lib/poc/store";
 
 type Ctx = { params: Promise<{ producer: string; jobId: string; name: string }> };
@@ -27,6 +27,7 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!(await producerRequestOk(req, producer))) return new NextResponse(`Logga in först: ${loginPath(producer)}`, { status: 401 });
   const job = await getJob(jobId);
   if (!job || job.producer !== producer) return new NextResponse("Jobbet finns inte.", { status: 404 });
+  if (filernaBorttagna(job)) return new NextResponse("Filerna är borttagna med kundens uppgifter.", { status: 410 });
   const file = (await buildJobFiles(job))?.find((f) => f.name === name);
   if (!file) return new NextResponse("Filen finns inte.", { status: 404 });
   const ascii = file.name.replace(/[^\w.-]/g, "_");

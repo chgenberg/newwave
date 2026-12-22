@@ -12,6 +12,7 @@ import { allTemplates } from "@/lib/newwave/wordmark/store";
 import { requireRole } from "@/lib/poc/auth";
 import { pocCatalog } from "@/lib/poc/catalog";
 import { listPlans, type PastDesign, pastDesigns, type PlanStatus, type SeasonPlan, type SeasonRow, seasonRows } from "@/lib/poc/seasons";
+import { flodeslage } from "@/lib/halsduk/lage";
 import { doldIFlodet } from "@/lib/poc/urval";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +71,8 @@ export default async function CraftSeasons() {
   let failed = false;
   let plans: SeasonPlan[] = [];
   let past: PastDesign[] = [];
-  const [rows, templates] = await Promise.all([seasonRows(now), allTemplates()]);
+  const lage = await flodeslage(bolag);
+  const [rows, templates] = await Promise.all([seasonRows(now, undefined, lage), allTemplates()]);
   try {
     [plans, past] = await Promise.all([listPlans(bolag), pastDesigns(bolag)]);
   } catch (e) {
@@ -79,15 +81,16 @@ export default async function CraftSeasons() {
   }
   const names = new Map(pocCatalog().map((p) => [p.sku, p.name.replace(/^Craft\s+/i, "")]));
   // Det som är dolt i flödet (halsduken) skapas inte av en plan och skrivs inte ut i planens rad.
-  const dolda = new Set(pocCatalog().filter(doldIFlodet).map((p) => p.sku));
+  const dolda = new Set(pocCatalog().filter((p) => doldIFlodet(p, lage)).map((p) => p.sku));
   // "Replikera förra säsongen" erbjuder samma produkter som klubbkollektionen: New Waves blankplagg när sortimentet är
   // hämtat (aldrig platshållarna då), och inget som är dolt i flödet just nu (lib/poc/urval.ts).
   const nwgFinns = pocCatalog().some((p) => p.source === "nwg");
   const offered = pocCatalog()
-    .filter((p) => !doldIFlodet(p) && (p.source === "egen" ? p.bolag === bolag : !nwgFinns || p.source === "nwg" || p.kind === "halsduk"))
+    .filter((p) => !doldIFlodet(p, lage) && (p.source === "egen" ? p.bolag === bolag : !nwgFinns || p.source === "nwg" || p.kind === "halsduk"))
     .map((p) => ({ sku: p.sku, name: names.get(p.sku) ?? p.name }));
   const shownTemplates = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name }));
-  const sources = past.map((d) => ({ id: d.id, name: d.name, type: d.type, template: d.template, clubIds: d.clubIds, skus: d.skus, season: d.season }));
+  // En sparad halsduk är en färdig produkt för en klubb: den görs inte om till en ny säsong.
+  const sources = past.filter((d) => !d.halsduk).map((d) => ({ id: d.id, name: d.name, type: d.type, template: d.template, clubIds: d.clubIds, skus: d.skus, season: d.season }));
   const open = plans.filter((p) => p.status !== "publicerad");
   const doneList = plans.filter((p) => p.status === "publicerad").slice(0, 8);
 

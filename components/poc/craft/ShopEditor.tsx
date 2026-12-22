@@ -6,7 +6,6 @@ import { perKollektion, sok } from "@/components/newwave/mall/grupper";
 import { Radera } from "@/components/newwave/Radera";
 import { JusteraTryck } from "./JusteraTryck";
 import { useEffect, useMemo, useState } from "react";
-import { BARA_API_PLAGG } from "@/lib/poc/urval";
 import type { ShopProductView } from "@/app/api/v1/craft/products/view";
 import { Crest, fmtKr, fmtN } from "@/components/newwave/craft/parts";
 import { Pil } from "@/components/newwave/craft/mall";
@@ -32,7 +31,7 @@ type Row = [string, string, string, string, string, string, string, string?, str
 /** Produkterna som skapades med äldre uppgifter om klubben än de godkända, och vad som ändrats. */
 type Andrade = { ids: string[]; vad: string };
 type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; land?: string; text: string };
-type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string } };
+type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string }; kind?: string; note?: string; market?: boolean; review?: { besked: string; skal?: string } };
 
 const fold = (s: string) =>
   s
@@ -68,7 +67,7 @@ const ORDER: Record<ClubProductStatus, number> = { publicerad: 0, utkast: 1, bor
 /** Kolumnerna på datorn: bilden, produkten, läget, priset och knappen. Fasta bredder, eftersom varje rad är ett eget rutnät. */
 const KOLUMNER = "md:grid-cols-[56px_minmax(0,1fr)_140px_180px_124px]";
 
-export function ShopEditor({ initialClub, designs, products, catalogNote }: { initialClub: string; designs: SavedDesign[]; products: ProductOption[]; catalogNote?: string }) {
+export function ShopEditor({ initialClub, designs, products, catalogNote, halsduk }: { initialClub: string; designs: SavedDesign[]; products: ProductOption[]; catalogNote?: string; /** Bolaget har slagit på halsduken i flödet. */ halsduk?: boolean }) {
   const [clubs, setClubs] = useState<Club[] | null>(null);
   const [q, setQ] = useState("");
   const [clubId, setClubId] = useState(initialClub);
@@ -251,11 +250,11 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
+          {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är med när bolaget slagit på den (lib/halsduk/lage.ts). */}
           {!far.hinder.shoppar && !avvisad ? <AddProduct
             clubId={clubId}
             designs={designs}
-            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.egen || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
+            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.egen || (halsduk && p.kind === "halsduk")) : products}
             catalogNote={catalogNote}
             sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
             euro={euro}
@@ -590,7 +589,7 @@ function AddProductForm({
         </div>
       ) : null}
       <div className="grid gap-2">
-        <button type="button" disabled={!body || saving} onClick={add} className="m-knapp m-bred">
+        <button type="button" disabled={!body || saving || (item?.kind === "halsduk" && item.review?.besked === "stoppad")} onClick={add} className="m-knapp m-bred">
           {saving ? "Lägger till…" : "Lägg till i shoppen"}
         </button>
         {item ? (
@@ -599,6 +598,8 @@ function AddProductForm({
             {item.color ? ` · ${item.color.name}` : ""}
           </div>
         ) : null}
+        {item?.kind === "halsduk" && item.review?.besked === "stoppad" ? <p className="m-fel text-center">Går inte att sticka. {item.review.skal}</p> : item?.note ? <p className="m-dam text-center">{item.note}</p> : null}
+        {item?.market ? <p className="text-center text-[13.5px] font-semibold text-[var(--m-orange)]">Märket syns dåligt i klubbens egna garner.</p> : null}
         {error ? <p className="m-fel">{error}</p> : null}
       </div>
       {catalogNote ? <p className="m-dam border-t border-[var(--m-line)] pt-4 text-[12.5px]">Katalogen: {catalogNote}.</p> : null}

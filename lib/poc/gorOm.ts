@@ -141,6 +141,8 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
     const [nytt] = await clubProductDrafts(design, [p.clubId], [p.sku], {
       variants: { [p.clubId]: [variant] },
       ...(plagg ? { ...fargVal(p.sku, plagg, clubColors(da.colors), sammaFarger), zones: { [p.sku]: valetForYta(plagg.print.zone) } } : {}),
+      // Halsduken behåller färgpaketet och nivån den skapades med, också när bolaget har valt andra sedan dess.
+      ...(s.kind === "halsduk" ? { halsduk: { garn: s.garn ?? null } } : {}),
       ...(plagg?.design.type === "ordmall" && plagg.design.typsnitt ? { klubbensTypsnitt: true } : {}),
     });
     // En färg som någon valt och som inte finns kvar byts inte i tysthet.

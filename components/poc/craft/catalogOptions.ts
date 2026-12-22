@@ -7,7 +7,8 @@ import { VALBARA_YTOR, YTANS_ZON } from "@/lib/nwg/val";
 import { garmentOptions, recolorable } from "@/lib/poc/build";
 import { baseProduct, catalogInfo, methodLabelOf, pocCatalog } from "@/lib/poc/catalog";
 import { stockMap } from "@/lib/poc/hub/stock";
-import { BARA_API_PLAGG, doldIFlodet } from "@/lib/poc/urval";
+import { flodeslage } from "@/lib/halsduk/lage";
+import { doldIFlodet } from "@/lib/poc/urval";
 import type { SkuStock } from "@/lib/poc/hub/stock-rules";
 import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
 
@@ -21,11 +22,13 @@ import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
  * ingen bildgranskning. `bolag`: bara produkterna bolaget har valt (lib/bolag/produkter.ts).
  *
  * Bolagets egna produkter (lib/egna) följer med för `bolag`, eller för `egna` när avvalen inte ska gälla; andra bolags
- * egna produkter visas aldrig.
+ * egna produkter visas aldrig. Halsduken följer samma bolag: prislistorna läser med `egna`, och har den när bolaget har
+ * slagit på den.
  */
 export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; bolag?: string; egna?: string } = {}): Promise<ProductOption[]> {
   const bort = opts.bolag ? await avvaldaProdukter(opts.bolag) : new Set<string>();
   const egnas = opts.egna ?? opts.bolag;
+  const lage = await flodeslage(egnas);
   const all = pocCatalog().filter((p) => !bort.has(p.sku) && (p.source !== "egen" || p.bolag === egnas));
   const nwgFinns = all.some((p) => {
     const b = baseProduct(p);
@@ -35,12 +38,12 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; 
     opts.bara === "nwg" && nwgFinns
       ? all.filter((p) => {
           const b = baseProduct(p);
-          // Halsduken hör till stickeriet och är dold i flödet just nu (lib/poc/urval.ts).
-          return p.source === "egen" || (!BARA_API_PLAGG && p.kind === "halsduk") || (b && isNwgBase(b));
+          // Halsduken hör till stickeriet, och är med när bolaget har slagit på den (lib/halsduk/lage.ts).
+          return p.source === "egen" || (lage.halsduk && p.kind === "halsduk") || (b && isNwgBase(b));
         })
       : // Utan New Waves sortiment visas platshållarna – men det som är dolt i flödet väljs inte där heller.
         opts.bara === "nwg"
-        ? all.filter((p) => !doldIFlodet(p))
+        ? all.filter((p) => !doldIFlodet(p, lage))
         : all;
   let stock = new Map<string, SkuStock>();
   try {

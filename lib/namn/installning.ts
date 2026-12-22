@@ -101,7 +101,7 @@ function garPa(nyckel: string, p: Pick<ClubProduct, "spec">, val: NamnNummer, bo
 }
 
 /** Det beställaren kan fylla i på en produkt: namn, nummer eller båda. Produkter där tillvalet inte går är inte med. */
-export type Namnfalt = { namn: boolean; nummer: boolean; somSkrivet?: boolean };
+export type Namnfalt = { namn: boolean; nummer: boolean; somSkrivet?: boolean; /** Klubbens halsduk: namnet stickas på baksidan, och kunden kan skriva en egen text i stället. */ stickas?: true };
 /** Så länge väntar en sida på ett svar som inte finns än. Prövningen går klart ändå, och svaret finns till nästa gång. */
 const VANTA_MS = 3000;
 /** Så många produkter prövas åt gången. */

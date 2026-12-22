@@ -68,7 +68,9 @@ export type PrintZoneOption = {
 };
 type Ytfoto = { url: string; vy: "fram" | "bak" | "vanster" | "hoger" | "sida"; x: number; y: number; w: number; h: number };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean; marke?: boolean }; /** Det ändrade trycket går inte att tillverka på plagget: det rättas i Ändra trycket. */ tryckdel?: boolean };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean; marke?: boolean }; /** Det ändrade trycket går inte att tillverka på plagget: det rättas i Ändra trycket. */ tryckdel?: boolean; /** Stickeriets kontroll av halsduken, i stället för bildgranskaren. */ stickat?: boolean };
+/** Halsdukens garner ur bolagets färgpaket, och klubbens färger som ligger långt från sitt närmaste garn. */
+type Garnval = { paket: string; niva?: string; garner: { hex: string; namn?: string; kod?: string }[]; langt: { farg: string; garn: string }[] };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -83,7 +85,7 @@ export function StockNote({ label, className = "" }: { label: StockLabel | null;
   return <span className={`${label.tone === "slut" ? "text-[var(--m-danger)]" : "text-[var(--m-orange)]"} ${className}`}>{label.text}</span>;
 }
 /** `published` och `clubs`: hur många produkter och klubbshoppar designen finns i nu. */
-export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; art?: string; createdAt: string; published?: number; clubs?: number };
+export type SavedDesign = { id: string; name: string; type: "ordmall" | "fil"; template?: string; art?: string; createdAt: string; published?: number; clubs?: number; /** En sparad halsduk (lib/halsduk/lager.ts): den ändras på sidan Halsdukar. */ halsduk?: boolean };
 /** Säsongen klubbkollektionen öppnades från (lib/poc/seasons.ts): id, namn, datum och budskap. */
 export type PresetSeason = { id: string; label?: string; date?: string; hook?: string };
 /** Förval ur adressen (se docs/poc-flode.md, kontraktet mellan D och E). */
@@ -97,7 +99,7 @@ type Lage = "vantar" | "bild";
 type Klubblista = { clubs: Row[]; vantar?: Row[]; lage?: Record<string, Lage> };
 /** `vector`: klubbens märke är vektoriserat och godkänt. Bara sådana klubbar går att välja än så länge. */
 type Club = { id: string; name: string; county: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; vector: boolean; text: string; nickname?: string; typ: Typ; land: Land; shortName?: string; /** Klubbens typsnitt: finns, saknas hos oss, eller inget angivet. */ typsnitt: "finns" | "saknas" | ""; lage?: Lage };
-type PreviewItem = { clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; tre?: Tre | null };
+type PreviewItem = { /** Halsdukens egna garner skiljer inte märkets färger åt. */ market?: boolean; clubId: string; sku: string; kind: string; title: string; priceSek: number; mockupUrl: string; variant: string; label: string; color?: { name: string; hex: string; how: "auto" | "vald" }; note?: string; review?: Review; garn?: Garnval; /** En sparad halsduk som är gjord för en annan klubb. */ gjordFor?: string; /** Färgpaketet som en sparad halsduk inte följer. */ utanforPaketet?: string; tre?: Tre | null };
 /** En vald design: ett wordmark som sparas när den publiceras (`template`), eller en sparad design (`designId`). */
 type Chosen = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; art?: string };
 type Group = { key: string; name: string; type: "ordmall" | "fil"; template?: string; designId?: string; clubIds: string[]; done: number };
@@ -138,6 +140,8 @@ const VALDA_VISAS = 12;
 const PREVIEW_SAMTIDIGT = 4;
 /** Klubbar per anrop när Craft publicerar: tusentals klubbar går i omgångar, med förlopp. Också högst så många per innehållsanrop. */
 const BATCH = 250;
+/** Med halsduken färre: varje klubbs halsduk stickas för stickeriets kontroll innan den skapas. */
+const BATCH_HALSDUK = 40;
 /** Publiceringen delas i ungefär så här många omgångar, så att förloppet rör sig också för en liten kollektion. */
 const OMGANGAR = 20;
 const PAGE = 40;
@@ -206,11 +210,13 @@ function draftCount(json: unknown): number | null {
 const ORDER = KOLLEKTION_STEG.slice(0, 5).map((s) => s.id) as StegId[];
 const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as Record<StegId, string>;
 const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
+const reviewLabel = (r: Review) => (r.stickat ? (r.besked === "stoppad" ? "Går inte att sticka" : "✓ Går att sticka") : REVIEW_LABEL[r.besked]);
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
 /** Detaljer togs bort ur motivet på en egen produkt för att tekniken ska klara det: någon ska titta på bilden. */
 const forenklad = (r: Review) => reviewOk(r) && Boolean(r.egen?.forenklad);
 /** Bildgranskarens besked som en mening. */
 function reviewText(r: Review, color?: string): string {
+  if (r.stickat) return r.besked === "stoppad" ? `${r.skal ?? "Halsduken går inte att sticka."} Produkten skapas inte.` : "Halsduken klarar stickeriets kontroll.";
   const i = color ? ` i ${color}` : "";
   if (r.besked === "godkänd" && r.snoren) return `${r.yta} är godkänd${i} – trycket ligger fritt från fickor och sömmar. Snörena hänger ovanpå trycket, som på det färdiga plagget.`;
   // Bröstmärkets högre yta gick inte fri i färgen: trycket hålls inom New Waves egen yta på samma sida.
@@ -335,10 +341,14 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
   const far = useFar();
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
-      <Versioner design={design} templates={templates} onBytt={onBytt} />
-      <div className="mb-8">
-        <NamnNummer designId={design.id} />
-      </div>
+      {design.halsduk ? null : (
+        <>
+          <Versioner design={design} templates={templates} onBytt={onBytt} />
+          <div className="mb-8">
+            <NamnNummer designId={design.id} />
+          </div>
+        </>
+      )}
       <Handelser designId={design.id} />
       <dl className="m-uppgifter mb-6">
         <div>
@@ -543,7 +553,7 @@ export function CollectionBuilder({
   /** Kollektionen är godkänd och sidan Sociala medier öppnas. */
   const [leaving, setLeaving] = useState(false);
   /** Steget som visas. Med en förvald design börjar guiden på produkterna – utom i demoläget, där varje steg ska visas. */
-  const [steg, setSteg] = useState<StegId>(() => (chosen.length && !demo ? "produkter" : "design"));
+  const [steg, setSteg] = useState<StegId>(() => (!chosen.length || demo ? "design" : initialDesigns.some((d) => d.halsduk) ? "klubbar" : "produkter"));
   const [seen, setSeen] = useState<StegId[]>([]);
   /** Produkten som visas stor, med foto och 3D. */
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
@@ -778,7 +788,7 @@ export function CollectionBuilder({
         draftsKnown: true,
         contentFailed: false,
         ...(havNu ? { hav: { motivering: havNu.motivering, stopp: havNu.stopp } } : {}),
-        batch: Math.min(BATCH, Math.max(1, Math.ceil(picked.length / OMGANGAR))),
+        batch: Math.min(skus.some((sku) => products.find((p) => p.sku === sku)?.kind === "halsduk") ? BATCH_HALSDUK : BATCH, Math.max(1, Math.ceil(picked.length / OMGANGAR))),
       } satisfies Run);
     setRun(job);
     try {
@@ -863,6 +873,10 @@ export function CollectionBuilder({
   const previewItems = previewNow && previewDone ? previewClubs.flatMap((id) => previewNow.perKlubb[id] ?? []) : null;
   /** Klubbarna i förhandsvisningen vars halsduk inte kan bära wordmarket. */
   const classic = [...new Map((previewItems ?? []).filter((i) => i.note).map((i) => [i.clubId, i])).values()];
+  const annanKlubb = [...new Map((previewItems ?? []).filter((i) => i.gjordFor).map((i) => [i.clubId, i])).values()];
+  const utanforPaketet = (previewItems ?? []).find((i) => i.utanforPaketet)?.utanforPaketet;
+  const langtIfran = [...new Map((previewItems ?? []).filter((i) => i.garn?.langt.length).map((i) => [i.clubId, i])).values()];
+  const markesfel = [...new Map((previewItems ?? []).filter((i) => i.market).map((i) => [i.clubId, i])).values()];
   const ready = Boolean(chosen.length && skus.length && picked.length);
   const at = ORDER.indexOf(steg);
   /** Ett steg går att öppna när stegen före det har det som krävs: en design, en produkt och en klubb. */
@@ -899,11 +913,15 @@ export function CollectionBuilder({
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
   const reviewed = (previewItems ?? []).filter((i) => i.review);
   // Bildgranskaren tittar på New Waves plagg. En egen produkt prövas mot teknikens mått och regler.
-  const godkandText = !reviewed.some((i) => i.review?.egen)
-    ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}`
-    : reviewed.length === 1
+  const tryckta = reviewed.filter((i) => !i.review?.stickat);
+  const stickade = reviewed.length - tryckta.length;
+  const trycktText = !tryckta.some((i) => i.review?.egen)
+    ? `Bildgranskaren har godkänt ${tryckta.length === 1 ? "trycket" : `alla ${fmtN(tryckta.length)} tryck`}`
+    : tryckta.length === 1
       ? "Motivet går att tillverka"
-      : `Alla ${fmtN(reviewed.length)} motiv går att tillverka`;
+      : `Alla ${fmtN(tryckta.length)} motiv går att tillverka`;
+  const stickText = stickade === 1 ? "alsduken går att sticka" : `alla ${fmtN(stickade)} halsdukar går att sticka`;
+  const godkandText = !stickade ? trycktText : tryckta.length ? `${trycktText}, och ${stickade === 1 ? "h" : ""}${stickText}` : stickade === 1 ? `H${stickText}` : `A${stickText.slice(1)}`;
   const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
   const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
   const havda = allaStopp.filter(arHavd);
@@ -937,7 +955,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.stickat && designs.some((d) => d.halsduk) ? "Ändra den på sidan Halsdukar." : stopped[0].review?.stickat ? "Välj ett annat wordmark i steg 1 eller andra texter i steg 4." : stopped[0].review?.tryckdel ? "Öppna plagget och ändra trycket." : stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1189,7 +1207,7 @@ export function CollectionBuilder({
                         <input value={c.name} onChange={(e) => setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} maxLength={60} placeholder="Designens namn" className="m-in h-9 min-h-9 px-3 font-semibold" />
                       </label>
                     )}
-                    <span className="m-dam hidden sm:inline">{c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
+                    <span className="m-dam hidden sm:inline">{saved?.halsduk ? "Sparad halsduk" : c.type === "fil" ? "Egen fil" : "Wordmark"}</span>
                     <span className="flex items-center gap-2">
                       {saved ? (
                         <FlerVal
@@ -1703,10 +1721,12 @@ export function CollectionBuilder({
                                 ) : null}
                                 {i.review ? (
                                   <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) && !forenklad(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" || forenklad(i.review) ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
-                                    {forenklad(i.review) ? "Förenklat motiv" : REVIEW_LABEL[i.review.besked]}
+                                    {forenklad(i.review) ? "Förenklat motiv" : reviewLabel(i.review)}
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
                                   </div>
                                 ) : null}
+                                {i.market ? <div className="truncate px-0.5 text-[11.5px] font-semibold text-[var(--m-orange)]">Märket syns dåligt</div> : null}
+                                {i.garn?.langt.length ? <div className="truncate px-0.5 text-[11.5px] font-semibold text-[var(--m-orange)]">Garnet ligger långt från färgen</div> : null}
                               </figure>
                             ))}
                           </div>
@@ -1720,8 +1740,32 @@ export function CollectionBuilder({
           </ul>
         )}
         {classic.length ? (
-          <p className="m-dam" title={classic[0].note}>
-            Halsduken blir klassisk med mallens texter för {plural(classic.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}.
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" title={classic[0].note} data-klassisk>
+            Halsduken blir klassisk för {list(classic.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {classic.length > 4 ? ` och ${fmtN(classic.length - 4)} till` : ""}: {classic.length === 1 ? classic[0].note : "designen går inte att sticka läsbart där."}
+          </p>
+        ) : null}
+        {annanKlubb.length ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-annan-klubb>
+            Halsduken är gjord för {annanKlubb[0].gjordFor}, inte för {list(annanKlubb.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {annanKlubb.length > 4 ? ` och ${fmtN(annanKlubb.length - 4)} till` : ""}.
+          </p>
+        ) : null}
+        {utanforPaketet ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-utanfor-paketet>
+            Halsduken stickas i sina egna garner, inte i färgpaketet {utanforPaketet}.
+          </p>
+        ) : null}
+        {markesfel.length ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-markesfel>
+            Märket syns dåligt på halsduken i klubbens egna garner för {list(markesfel.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {markesfel.length > 4 ? ` och ${fmtN(markesfel.length - 4)} till` : ""}.
+          </p>
+        ) : null}
+        {langtIfran.length ? (
+          <p className="text-[13.5px] font-semibold text-[var(--m-orange)]" data-garn-langt>
+            Garnet ligger långt från klubbens färg för {plural(langtIfran.length, "klubb", "klubbar")} av {fmtN(previewClubs.length)}: {list(langtIfran.slice(0, 4).map((i) => byId.get(i.clubId)?.name ?? i.clubId))}
+            {langtIfran.length > 4 ? ` och ${fmtN(langtIfran.length - 4)} till` : ""}.
           </p>
         ) : null}
         <div className="m-kort flex items-center justify-between gap-4 px-5 py-3.5">
@@ -1816,8 +1860,29 @@ export function CollectionBuilder({
                 )}
                 {view.review ? (
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
-                    <span className="font-bold text-[var(--m-ink)]">{view.review.tryckdel ? "Trycket:" : view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
+                    <span className="font-bold text-[var(--m-ink)]">{view.review.stickat ? "Stickeriet:" : view.review.tryckdel ? "Trycket:" : view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
+                ) : null}
+                {view.note ? <p className="mt-2 text-[13.5px] leading-snug text-[var(--m-muted)]">{view.note}</p> : null}
+                {view.market ? <p className="mt-2 text-[13.5px] font-semibold leading-snug text-[var(--m-orange)]">Märket syns dåligt i klubbens egna garner.</p> : null}
+                {view.garn ? (
+                  <div className="mt-4 grid gap-2" data-garn>
+                    <p className="m-oga-utan">{[view.garn.paket, view.garn.niva].filter(Boolean).join(" · ")}</p>
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13.5px]">
+                      {view.garn.garner.map((g) => (
+                        <li key={g.hex} className="flex items-center gap-1.5">
+                          <span className="h-3.5 w-3.5 rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: g.hex }} aria-hidden />
+                          {[g.namn, g.kod].filter(Boolean).join(" ") || g.hex}
+                        </li>
+                      ))}
+                    </ul>
+                    {view.garn.langt.map((l) => (
+                      <p key={l.farg} className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--m-orange)]">
+                        <span className="h-3.5 w-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--m-line-2)]" style={{ background: l.farg }} aria-hidden />
+                        Klubbens färg {l.farg} ligger långt från närmaste garn, {l.garn}.
+                      </p>
+                    ))}
+                  </div>
                 ) : null}
                 {view.mockupUrl && view.review?.egen && (forenklad(view.review) || view.review.besked === "stoppad") ? (
                   <figure className="mt-4 grid gap-1.5" data-motivet>
