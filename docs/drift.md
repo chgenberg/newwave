@@ -236,7 +236,7 @@ fotografier är klara; den går också att skapa från steget Sociala medier. Fi
 i mejlet när den väger högst 2,2 MB. Utan ffmpeg (finns i Dockerfilen) görs ingen film, och inget annat påverkas.
 
 **AI-märkningen och godkännandet.** Bilder, film och texter som AI gjort är märkta i filen och synligt i bilden; text,
-ikon och placering väljs per bolag på sidan Användare. Ett mejl går inte ut förrän en person godkänt varje AI-bild och
+ikon och placering väljs per bolag på sidan AI. Ett mejl går inte ut förrän en person godkänt varje AI-bild och
 AI-skriven text i det (`lib/poc/material.ts`), och det som ändras tappar sitt godkännande. En film som är klippt med en
 äldre märkning klipps om av kön, en i minuten.
 
@@ -468,13 +468,27 @@ Hur pris, lager, lägen, avvikelser och godkännanden hänger ihop står i `docs
 
 | Variabel | Vad |
 |---|---|
-| `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`). Demo- och konceptsidorna, demobutikerna (`/intersport`, `/newwave/shop`, `/newwave/s/`, `/newwave/sportshop`, `/newwave/klubbar`), konceptstudion, chattsupporten, kameran, halsduksagenten, de äldre AI-tjänsterna, omvärlds- och prisbevakningen och Circle K svarar 404, omvärldsbevakningens timer går inte, och startsidan leder till inloggningen. Kundens orderstatus finns kvar. Demobutiken finns inte att länka till: ange klubbarnas shop på en kanal. |
-| `SITE_URL` | Miljöns publika adress, t.ex. `https://klubb.exempel.se`, i inloggningsmejlen, delade länkar och Entra ID:s svarsadress. Utan den gäller `https://www.nextwaveproduction.se`. |
-| `AI=av` | Stänger av all AI på plattformen, oavsett omkopplaren på sidan Användare (`lib/ai/lage.ts`). |
-| `AI_STANDARD=av` | Varje AI-funktion (AI-bilder, bildgranskningen, designläsningen, texterna, wordmark-agenten) är av tills den slås på under Användare → AI. Sätts i New Waves miljö. |
+| `NWG_MILJO=1` | New Waves egen miljö: bara plattformen nås (`lib/miljo.ts`). Demo- och konceptsidorna, demobutikerna (`/intersport`, `/newwave/shop`, `/newwave/s/`, `/newwave/sportshop`, `/newwave/klubbar`), konceptstudion, chattsupporten, kameran, halsduksagenten, de äldre AI-tjänsterna, omvärlds- och prisbevakningen och Circle K svarar 404, omvärldsbevakningens timer går inte, och startsidan leder till inloggningen. Personliga konton krävs alltid (som `KONTON=pa`), och varken `DEMO_PASSWORD` eller Crafts gemensamma lösenord släpper in någon. Stickeriet och tryckeriet når sin inloggning på `/logga-in` och sin kö på `/producent`. Kundens orderstatus finns kvar. Demobutiken finns inte att länka till: ange klubbarnas shop på en kanal. |
+| `SITE_URL` | Miljöns publika adress, bara värden, t.ex. `https://klubb.exempel.se`. Alla länkar som lämnar sajten tar den: inloggningsmejlen, inbjudan, delade länkar, orderstatusen, produktflödet och Entra ID:s svarsadress. Anropets egna rubriker (`Host`, `X-Forwarded-Host`) används aldrig i produktion. Utan den gäller `https://www.nextwaveproduction.se`. Saknas den i New Waves miljö, eller står något mer än värden i den, säger serverns logg det vid starten. |
+| `AI=av` | Nödstoppet: stänger av all AI på plattformen, i alla bolag, oavsett omkopplarna på sidan AI (`lib/ai/lage.ts`). |
+| `AI_STANDARD=av` | Varje AI-funktion (AI-bilder, bildgranskningen, designläsningen, texterna, wordmark-agenten) är av tills en administratör slår på den på sidan AI. Sätts i New Waves miljö. |
 | `IP_UPPSLAG=pa` | Besöksloggen slår upp IP-adressernas plats hos ipinfo.io. Utan den lämnar ingen adress plattformen. Loggen sparas i 30 dagar. |
 
-Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att ladda ner per design (Klubbkollektion → Fler val → Händelser) och för hela bolaget (Användare → Radering). Radering med torrkörning: `lib/radering.ts`. Exportpaket per design i öppna format: `lib/export.ts`; allt för bolaget, och stora designer, byggs i bakgrunden på sidan Export (`lib/koppling/export.ts`). Radering av allt i bolaget kräver administratör och bolagets namn; det som ligger i en order eller hos New Wave står kvar och redovisas. Plaggens ytor, hinder och mått administreras under Produkter (`lib/nwg/plaggAdmin.ts`, tabellen `nwg_plagg_admin`) och går före `lib/nwg/plagg.json`.
+Händelseloggen per design (`design_events`, `lib/handelser/logg.ts`) går att ladda ner per design (Klubbkollektion → Fler val → Händelser) och för hela bolaget på sidan Historik. Radering med torrkörning: `lib/radering.ts`. Exportpaket per design i öppna format: `lib/export.ts`; allt för bolaget, och stora designer, byggs i bakgrunden på sidan Export (`lib/koppling/export.ts`). Radering av allt i bolaget kräver administratör och bolagets namn; det som ligger i en order eller hos New Wave står kvar och redovisas. Plaggens ytor, hinder och mått administreras under Produkter (`lib/nwg/plaggAdmin.ts`, tabellen `nwg_plagg_admin`) och går före `lib/nwg/plagg.json`.
+
+**AI per bolag.** Varje funktion som anropar en modell står i registret `lib/ai/funktioner.ts` och har en egen omkopplare på sidan AI. Valet är bolagets (`ai_bolag`); har bolaget inte valt gäller det gemensamma läget (`ai_lage`), som var det enda förut. Ett anrop går alltid genom `openai("<funktion>")` i `lib/openai.ts`; `tests/ai-omkopplare.test.ts` fäller kod som anropar en modell på något annat sätt. På sidan skrivs också in vem hos New Wave som godkänt funktionen, riskklassen och villkoren.
+
+**AI-loggen** (`ai_anvandning`, `lib/ai/logg.ts`): en rad per anrop, och när ett sparat resultat används igen, med funktion, modell, person, bolag, design, klubb, utfall och vem som sedan godkände. Aldrig prompten, svaret eller kostnaden. Det AI gjorde före den 22 december 2026 läses ur det som redan var sparat; i filen och API:et är de raderna märkta (`harledd`), och inget skrivs om. Raderingen lämnar loggen kvar.
+
+**Historik** (sidan Historik, administratörer): händelserna och AI-användningen för en period, och "Ladda ner allt" (`GET /api/v1/craft/revision?fran=&till=`), en ZIP som strömmas utan tak med händelser, AI-användning, användare, AI-funktioner och `las-mig.txt`. Utan period gäller allt. IP-adresser sparas inte i händelseloggen och finns inte i filen.
+
+**Läs-API:t** (`/api/v1/historik/handelser` och `/ai`, beskrivet i `docs/historik-api.yaml` och på `/api/v1/historik/openapi`): bolagets egna system hämtar samma rader med en läsnyckel. Nyckeln skapas och återkallas av en administratör under Historik → API, visas en gång och sparas som avtryck (`historik_nycklar`).
+
+**Avstängt konto**: Användare → personen → Stäng av kontot. Gäller i det bolaget (`medlem_avstangd`), sessionerna där slutar gälla direkt, och en inloggning via Microsoft öppnar det inte igen.
+
+**Säkerhetsrubrikerna** (CSP, `X-Frame-Options`, HSTS m.fl.) sätts för alla svar i `lib/sakerhetsrubriker.ts`. En ny extern källa för skript, anrop eller filmer måste läggas till där. Bilder får komma från andra adresser över https.
+
+**Nya routes**: `tests/routekontroll.test.ts` fäller en route eller serveråtgärd som ändrar något utan att kontrollera rättigheten. Behövs ingen kontroll skrivs den in bland undantagen med skälet.
 
 ### Kanaler, anropslogg, larm och export (22 december 2026)
 

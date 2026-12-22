@@ -25,7 +25,7 @@ import { deleteFile } from "@/lib/store";
  *
  * Det som inte raderas: produkter i en order (ordern och bokföringen behöver dem), produkter som ligger hos New Wave
  * (de stängs av där först), designerna och wordmarken som de produkterna är gjorda med, händelseloggen (den säger att
- * raderingen gjordes), klubbregistret, användarna, försäljningskanalerna och priserna.
+ * raderingen gjordes) och AI-loggen (vad AI användes till, aldrig innehållet), klubbregistret, användarna, försäljningskanalerna och priserna.
  */
 
 export type Omfang = { typ: "design"; designId: string } | { typ: "klubb"; clubId: string } | { typ: "material" } | { typ: "allt" };

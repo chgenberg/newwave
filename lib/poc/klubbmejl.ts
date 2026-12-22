@@ -304,7 +304,7 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
 
   // AI-bilderna för klubbens första plagg, när de finns: miljöbilden först, sedan plagget för sig.
   const lage = (await fotonFor([draft])).get(draft.id);
-  // Bolagets märkning på klubbens språk (sidan Användare): i bilden, under den och i alternativtexten.
+  // Bolagets märkning på klubbens språk (sidan AI): i bilden, under den och i alternativtexten.
   const markning = await klubbensMarkning(draft);
   const sparade = await Promise.all([lage?.miljo, lage?.plagg].map((url) => (url ? photoFile(url) : null)));
   const foton = (
