@@ -425,7 +425,7 @@ Alla variablerna är valfria; utan dem gäller standardvärdet.
 - **Kanaler** (`lib/koppling/kanaler.ts`, sidan Kanaler): en butik hos New Wave per bolag eller kampanj, och produktflöden till andra webbshoppar. Utan en kanal gäller `NWG_SHOP_ID` och demobutikens adress, som förut. Flödet: `GET /api/v1/kanal/produkter` (JSON, eller `?format=csv` i Shopifys importformat) med kanalens nyckel, och `POST /api/v1/kanal/status` med shoppens besked. Samma nyckel lägger, läser och avbryter shoppens egna ordrar (`/api/v1/orders`). Beskrivningen ligger på `/api/v1/kanal/openapi` (`docs/kanal-api.yaml`). Bara nyckelns avtryck sparas.
 - **Klubbens shop i QR-koder och länkar**: kanalens adress med `{klubb}`, eller en egen adress per klubb.
 - **Väntetiden från New Wave** sparas i `koppling_lage` och gäller alla anrop, också efter en omstart. En sändning får högst fyra försök sammanlagt och blir sedan ett larm.
-- **Larm i appen** (`larm`): produktionsfiler och underlag som inte gick att bygga, sändningar och exporter som inte gick. De syns i Översikten och under Integration. ”Klar” gömmer larmet, men en trasig fil går att bygga igen på ordern tills den är lagad. Larmen och går dessutom till `ALERT_WEBHOOK_URL` när den är satt.
+- **Larm i appen** (`larm`): produktionsfiler och underlag som inte gick att bygga, sändningar och exporter som inte gick. De syns i Översikten och under Integration. Krysset gömmer larmet, men en trasig fil går att bygga igen på ordern tills den är lagad. Larmen går dessutom till `ALERT_WEBHOOK_URL` när den är satt.
 - **Tillvalet** att skicka designens version och tryckets färger till New Wave är avstängt tills en administratör slår på det under Integration.
 
 ## Scheman

@@ -71,6 +71,8 @@ export async function stamAvAction(): Promise<MerchState> {
   if (!(await hasRole("craft"))) return { error: UTLOGGAD };
   try {
     const a = await somJag("Stäm av", async () => stamAvKatalogen(await aktivtBolag()));
+    // Det lästa läget är sparat per produkt, och anropen står i loggen på samma sida.
+    refresh();
     const n = (antal: number, en: string, flera: string) => `${antal.toLocaleString("sv-SE")} ${antal === 1 ? en : flera}`;
     const visa = (rader: { referens: string; produktnummer: string }[]) => rader.slice(0, 3).map((r) => `${r.referens}/${r.produktnummer}`).join(", ") + (rader.length > 3 ? " …" : "");
     const avvikelser = [
