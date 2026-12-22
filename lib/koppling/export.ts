@@ -4,14 +4,18 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import JSZip from "jszip";
 import { lasFoto } from "@/lib/egna/foto";
-import { egnaFor, kategorierFor, reglerFor } from "@/lib/egna/lager";
+import { egnaFor, kategorierFor, laddaEgna, reglerFor } from "@/lib/egna/lager";
 import { korningensBild } from "@/lib/bildmallar/korning";
+import { utgangen } from "@/lib/bildmallar/mallar";
+import { hamtaForslag } from "@/lib/forslag/forslag";
+import { hamtaNyKund } from "@/lib/forslag/nykund";
+import { svarPa } from "@/lib/forslag/svar";
 import { sparradeOrd } from "@/lib/halsduk/ord";
 import { bolagetsNivaer, bolagetsPaket, bolagetsVal } from "@/lib/halsduk/paket";
 import { halsduken, halsdukar, halsduksbild, halsdukensStickfiler } from "@/lib/halsduk/lager";
 import { gallande } from "@/lib/delar/lagring";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
-import { aiSomCsv } from "@/lib/historik/csv";
+import { aiSomCsv, csvHuvud, csvRad } from "@/lib/historik/csv";
 import { designAi } from "@/lib/historik/designAi";
 import { designensNamnval } from "@/lib/namn/val";
 import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
@@ -22,14 +26,18 @@ import { newId, query } from "@/lib/poc/db";
 import { getClubProduct, getDesign, listClubProducts } from "@/lib/poc/store";
 import { versionskedja } from "@/lib/poc/versioner";
 import { listaRegister, logga as klubbLogga } from "@/lib/register/klubbar";
+import { markesFiler } from "@/lib/register/marke";
+import { argumenten } from "@/lib/salj/argument";
+import { listaDokument } from "@/lib/salj/dokument";
+import { uppgifter } from "@/lib/salj/uppgifter";
 import { aiBilder, type Exportfil, produktfiler, slug } from "./exportfiler";
 import { kanaler } from "./kanaler";
 import { larma, larmKlart } from "./larm";
 
 /**
  * Exporten av allt i ett bolag, eller av en hel design, utan tak (krav 8.5 och 12.3). Den går i bakgrunden: arbetet är
- * en lista med enheter (översikten, designerna, wordmarken, bildmallarna, klubbmärkena, en enhet per produkt och sist
- * innehållsförteckningen), och filerna läggs i zip-filer på ungefär `DEL_BYTES` var. Efter en omstart fortsätter den
+ * en lista med enheter (översikten, försäljningen, designerna, wordmarken, bildmallarna, klubbmärkena, en enhet per produkt och
+ * sist innehållsförteckningen), och filerna läggs i zip-filer på ungefär `DEL_BYTES` var. Efter en omstart fortsätter den
  * efter den senaste färdiga delen. En produkt vars filer inte går att göra stoppar inget: felet står i mappen, i
  * innehållsförteckningen och på exporten.
  *
@@ -82,9 +90,12 @@ async function arbetet(bolag: string, designId: string | null): Promise<string[]
   ]);
   if (designId && !designer.length) throw new Error("Designen finns inte.");
   const [mallar, korningar] = designId ? [[], []] : await Promise.all([query<{ id: string }>("SELECT id FROM image_templates WHERE company_id = $1 ORDER BY created_at, id", [bolag]), query<{ id: string }>("SELECT id FROM image_runs WHERE company_id = $1 ORDER BY created_at, id", [bolag])]);
+  const [forslag, kunder] = designId ? [[], []] : await Promise.all([query<{ id: string }>("SELECT id FROM proposals WHERE company_id = $1 ORDER BY created_at, id", [bolag]), query<{ id: string }>("SELECT id FROM proposal_customers WHERE company_id = $1 ORDER BY created_at, id", [bolag])]);
   return [
     "oversikt",
-    ...(designId ? [] : ["register", "wordmarks", ...((await egnaFor(bolag)).length ? ["egna"] : [])]),
+    ...(designId ? [] : ["register", "wordmarks", "egna", "saljmaterial"]),
+    ...forslag.map((f) => `forslag:${f.id}`),
+    ...kunder.map((k) => `kund:${k.id}`),
     ...(designId ? [] : (await halsdukar(bolag)).map((h) => `halsduk:${h.id}`)),
     ...designer.map((d) => `design:${d.id}`),
     ...(!designId && (await query("SELECT 1 FROM image_graphics WHERE company_id = $1 LIMIT 1", [bolag])).length ? ["grafik"] : []),
@@ -194,7 +205,7 @@ async function korExporter(ko: Ko): Promise<void> {
   }
 }
 
-type Rad = { del: number; fil: string; klubb: string; produkt: string; ai: boolean; bytes: number };
+type Rad = { del: number; fil: string; klubb: string; produkt: string; ai: boolean; bytes: number; /** Varför filen inte är med. */ utelamnad?: string };
 
 /** Delarna som finns hela på disken, i följd, och deras rader till innehållsförteckningen (sparade bredvid varje del). */
 async function fardigaDelar(mapp: string, sparade: Del[]): Promise<{ delar: Del[]; rader: Rad[] }> {
@@ -229,14 +240,15 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
   let nya: Rad[] = [];
   let bytes = 0;
   let borjad = Date.now();
-  const lagg = (f: Exportfil & Partial<Pick<Rad, "klubb" | "produkt" | "ai">>) => {
-    // Det som redan är packat packas inte en gång till.
-    zip.file(f.namn, f.data, { compression: /\.(png|jpg|zip|pdf)$/.test(f.namn) ? "STORE" : "DEFLATE" });
-    nya.push({ del: delar.length + 1, fil: f.namn, klubb: f.klubb ?? "", produkt: f.produkt ?? "", ai: f.ai ?? false, bytes: f.data.length });
+  const lagg = (f: Fil) => {
+    // Det som redan är packat packas inte en gång till. En utelämnad fil står bara i innehållsförteckningen.
+    if (!f.utelamnad) zip.file(f.namn, f.data, { compression: /\.(png|jpg|zip|pdf)$/.test(f.namn) ? "STORE" : "DEFLATE" });
+    nya.push({ del: delar.length + 1, fil: f.namn, klubb: f.klubb ?? "", produkt: f.produkt ?? "", ai: f.ai ?? false, bytes: f.data.length, ...(f.utelamnad ? { utelamnad: f.utelamnad } : {}) });
     bytes += f.data.length;
   };
   const skrivDel = async (till: number) => {
-    if (!nya.length) return;
+    const antal = nya.filter((r) => !r.utelamnad).length;
+    if (!antal) return;
     const disk = await statfs(mapp).catch(() => null);
     if (disk && disk.bavail * disk.bsize < Math.max(bytes, MINST_LEDIGT)) throw new Error("Disken är nästan full. Ta bort en äldre export.");
     const nr = delar.length + 1;
@@ -244,7 +256,7 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
     await pipeline(zip.generateNodeStream({ type: "nodebuffer", streamFiles: true }), createWriteStream(`${fil}.tmp`));
     await writeFile(path.join(mapp, `del-${nr}.json`), JSON.stringify(nya));
     await rename(`${fil}.tmp`, fil);
-    delar.push({ nr, namn: `export-${vad}-${datum}-del-${nr}.zip`, bytes: (await stat(fil)).size, filer: nya.length, till });
+    delar.push({ nr, namn: `export-${vad}-${datum}-del-${nr}.zip`, bytes: (await stat(fil)).size, filer: antal, till });
     rader.push(...nya);
     [zip, nya, bytes, borjad] = [new JSZip(), [], 0, Date.now()];
   };
@@ -267,14 +279,8 @@ async function bygg(r: { id: string; company_id: string; design_id: string | nul
 
 // ── Innehållet ──────────────────────────────────────────────────────────────
 
-const cell = (v: unknown) => {
-  let s = v === null || v === undefined ? "" : typeof v === "string" ? v : String(v);
-  // Ett kalkylark ska inte läsa en text som en formel.
-  if (/^[=+@\t\r]/.test(s)) s = `'${s}`;
-  return /[;"\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-};
-const csv = (huvud: string[], rader: unknown[][]) => `\uFEFF${[huvud, ...rader].map((r) => r.map(cell).join(";")).join("\r\n")}\r\n`;
-const innehallCsv = (rader: Rad[]) => csv(["del", "fil", "klubb", "produkt", "gjord_med_ai", "bytes"], rader.map((r) => [r.del, r.fil, r.klubb, r.produkt, r.ai ? "ja" : "nej", r.bytes]));
+const csv = (huvud: string[], rader: unknown[][]) => csvHuvud(huvud) + rader.map(csvRad).join("");
+const innehallCsv = (rader: Rad[]) => csv(["del", "fil", "klubb", "produkt", "gjord_med_ai", "bytes", "utelamnad"], rader.map((r) => [r.utelamnad ? "" : r.del, r.fil, r.klubb, r.produkt, r.ai ? "ja" : "nej", r.bytes, r.utelamnad]));
 const json = (namn: string, v: unknown): Exportfil => ({ namn, data: Buffer.from(JSON.stringify(v, null, 2)) });
 const text = (namn: string, v: string): Exportfil => ({ namn, data: Buffer.from(v) });
 
@@ -294,9 +300,10 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
       ? [
           "- klubbregistret/ – hela klubbregistret (CSV och JSON) och märkena som laddats upp där.",
           "- wordmarks/ – bolagets egna wordmarks, med lagren som redigerbar vektor i JSON.",
-          "- bildmallar/ – mallarnas foton och ytor, och de godkända bilderna.",
+          "- bildmallar/ – mallarnas foton och ytor, och de godkända bilderna. Har rätten till ett foto gått ut är fotot och bilderna av det utelämnade: det står i mall.json och i innehall.csv.",
+          "- forsaljning/ – förslagen med kundernas svar, de nya kunderna med sina märken, och säljmaterialet med argumenten och uppgifterna (JSON), när bolaget har några. Länkarna de delats med är inte med.",
           "- halsdukar/ – de sparade halsdukarna: valen (JSON), bilden och stickfilerna, och färgpaketen, nivåerna och de spärrade orden (installningar.json), när bolaget har några.",
-          "- egna-produkter/ – bolagets egna produkter, kategorier och regler för teknikerna (JSON) med fotona, när bolaget har några.",
+          "- egna-produkter/ – bolagets egna produkter med fotona, och bolagets kategorier och regler för teknikerna (JSON), när bolaget har några.",
           "- handelser.csv, ordrar.csv, kanaler.json – händelseloggen, ordrarna (utan kundernas uppgifter) och försäljningskanalerna (utan nycklar).",
         ]
       : []),
@@ -307,7 +314,7 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
     "",
   ].join("\n");
 
-type Fil = Exportfil & Partial<Pick<Rad, "klubb" | "produkt" | "ai">>;
+type Fil = Exportfil & Partial<Pick<Rad, "klubb" | "produkt" | "ai" | "utelamnad">>;
 
 /** Filerna för en enhet i arbetet. En enhet vars rad har tagits bort sedan exporten började ger inga filer. */
 async function enhetensFiler(enhet: string, bolag: string, designId: string | null, datum: string, felet: (f: ExportFel) => void): Promise<Fil[]> {
@@ -316,6 +323,9 @@ async function enhetensFiler(enhet: string, bolag: string, designId: string | nu
   if (slag === "register") return registret(bolag);
   if (slag === "wordmarks") return (await bolagetsWordmarks(bolag)).map((t) => json(`wordmarks/${slug(t.id)}.json`, t));
   if (slag === "egna") return egnaExport(bolag);
+  if (slag === "saljmaterial") return saljmaterialet(bolag);
+  if (slag === "forslag") return forslagsfiler(id, bolag);
+  if (slag === "kund") return kundfiler(id, bolag);
   if (slag === "halsduk") return halsduksfiler(id, bolag, felet);
   if (slag === "design") return designfiler(id, bolag);
   if (slag === "grafik") return mallarnasGrafik(bolag);
@@ -362,21 +372,23 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
   return [
     ...filer,
     text("handelser.csv", somCsv(handelser)),
-    text("ordrar.csv", csv(["nummer", "slag", "kanal", "klubb", "status", "summa_sek", "skapad"], [...ordrar.map((o) => [o.number, "kundorder", o.channel, o.club_id, o.status, o.total_sek, tid(o.created_at)]), ...b2b.map((o) => [o.number, "beställning", o.kanal, o.club_id, o.status, o.netto, tid(o.created_at)])])),
+    text("ordrar.csv", csv(["nummer", "slag", "kanal", "klubb", "status", "summa_sek", "skapad"], [...ordrar.map((o) => [o.number, "kundorder", o.channel, o.club_id, o.status, Number(o.total_sek), tid(o.created_at)]), ...b2b.map((o) => [o.number, "beställning", o.kanal, o.club_id, o.status, Number(o.netto), tid(o.created_at)])])),
     json("kanaler.json", lista.map((k) => ({ id: k.id, namn: k.namn, typ: k.typ, butik: k.butikId, allaKampanjer: k.alla, kampanjer: k.designer, paslagen: k.aktiv, adress: k.lank, egnaAdresser: k.lankar }))),
     ...(garnpaket.length || nivaer.length || sparrade.length ? [json("halsdukar/installningar.json", { fargpaket: garnpaket, nivaer, valt: garnval, sparradeOrd: sparrade })] : []),
   ];
 }
 
-/** Bolagets egna produkter (lib/egna): uppgifterna, ytorna och reglerna i JSON, och fotona. */
+/** Bolagets egna produkter (lib/egna): uppgifterna, ytorna, kategorierna och reglerna i JSON, och fotona. */
 async function egnaExport(bolag: string): Promise<Fil[]> {
-  const produkter = await egnaFor(bolag);
+  await laddaEgna();
+  const [produkter, kategorier, regler] = [await egnaFor(bolag), kategorierFor(bolag).filter((k) => k.egen), reglerFor(bolag)];
+  if (!produkter.length && !kategorier.length && !regler.length) return [];
   const ids = [...new Set(produkter.flatMap((p) => p.data.farger.flatMap((f) => Object.values(f.foton).map((x) => x!.id))))];
   const filer: Fil[] = [
     json("egna-produkter/egna-produkter.json", {
       produkter: produkter.map((p) => ({ artikel: p.sku, version: p.version, dold: p.dold, ...p.data })),
-      kategorier: kategorierFor(bolag).filter((k) => k.egen),
-      regler: reglerFor(bolag).map(({ companyId: _bolag, ...r }) => (void _bolag, r)),
+      kategorier,
+      regler: regler.map(({ companyId: _bolag, ...r }) => (void _bolag, r)),
     }),
   ];
   for (const id of ids) {
@@ -386,7 +398,48 @@ async function egnaExport(bolag: string): Promise<Fil[]> {
   return filer;
 }
 
-const markestyp = (typ: string) => (/svg/.test(typ) ? "svg" : /jpe?g/.test(typ) ? "jpg" : /webp/.test(typ) ? "webp" : "png");
+/** Säljmaterialets dokument, argument och uppgifter (lib/salj). Länkarna de delats med är signerade och är inte med. */
+async function saljmaterialet(bolag: string): Promise<Fil[]> {
+  const [dokument, argument, egna] = await Promise.all([listaDokument(bolag, undefined, 100_000), argumenten(bolag), uppgifter(bolag)]);
+  if (!dokument.length && !argument.size && !Object.values(egna).some(Boolean)) return [];
+  return [
+    json("forsaljning/saljmaterial.json", {
+      uppgifter: egna,
+      argument: Object.fromEntries(argument),
+      dokument: dokument.map((d) => ({ id: d.id, slag: d.slag, titel: d.titel, klubbar: d.klubbar, kalla: d.kalla, sidor: d.sidor, priser: d.pris, saljare: d.skapare, skapad: d.createdAt, andrad: d.updatedAt })),
+    }),
+  ];
+}
+
+/** Ett förslag med kundens svar (lib/forslag). */
+async function forslagsfiler(id: string, bolag: string): Promise<Fil[]> {
+  const f = await hamtaForslag(id);
+  if (f?.companyId !== bolag) return [];
+  const svar = (await svarPa([id], undefined)).get(id) ?? [];
+  return [
+    json(`forsaljning/forslag/${slug(f.rubrik)}-${id.slice(-6)}.json`, {
+      id, rubrik: f.rubrik, meddelande: f.meddelande, kund: f.clubName, ...(f.nyKund ? { nyKund: f.nyKund } : { klubb: f.clubId }), saljare: f.saljare, epost: f.epost, lage: f.lage, aterkallat: f.aterkallad, visaPriser: f.visaPriser,
+      ...(f.varor ? { mockuper: f.varor } : { produkter: f.produkter }), val: f.val, visningar: f.visningar, visat: f.visadAt ?? null, kollektion: f.kollektionAt ?? null, skapat: f.createdAt,
+      svar: svar.map((s) => ({ svar: s.svar, kommentar: s.kommentar, produkter: s.varor, tid: s.at })),
+    }),
+  ];
+}
+
+/** En ny kund i ett förslag (lib/forslag/nykund.ts), med märket som det laddades upp och som vektor. */
+async function kundfiler(id: string, bolag: string): Promise<Fil[]> {
+  const k = await hamtaNyKund(id, bolag);
+  if (!k) return [];
+  const mapp = `forsaljning/nya-kunder/${slug(k.namn)}-${id.slice(-6)}`;
+  const m = k.marke ? await markesFiler(id, k.marke) : null;
+  const typ = m && markestyp(m.typ);
+  return [
+    json(`${mapp}/kund.json`, { id, typ: k.typ, namn: k.namn, land: k.land, farger: k.farger, klubb: k.klubbId }),
+    ...(m ? [{ namn: `${mapp}/marke.${typ}`, data: m.original }] : []),
+    ...(m?.svg && typ !== "svg" ? [{ namn: `${mapp}/marke.svg`, data: Buffer.from(m.svg) }] : []),
+  ];
+}
+
+const markestyp = (typ: string) => (/svg/.test(typ) ? "svg" : /pdf/.test(typ) ? "pdf" : /jpe?g/.test(typ) ? "jpg" : /webp/.test(typ) ? "webp" : "png");
 
 /** Klubbregistret som bolaget ser det: de gemensamma klubbarna och bolagets egna, aldrig ett annat bolags. */
 async function registret(bolag: string): Promise<Fil[]> {
@@ -456,22 +509,27 @@ async function mallarnasGrafik(bolag: string): Promise<Fil[]> {
   return grafik.map((g) => ({ namn: `bildmallar/grafik/${slug(g.namn)}-${g.id.slice(-6)}.png`, data: g.data }));
 }
 
+/** Varför ett foto, och bilderna av det, inte lämnas ut. Tomt när rätten gäller. */
+const utgangenRatt = (till: string | null) => (till && utgangen({ ratt: { till } }) ? `Rätten till fotot gick ut ${till}` : undefined);
+
 async function mallfiler(id: string, bolag: string): Promise<Fil[]> {
   const [m] = await query<{ namn: string; typ: string; foto: Buffer; foto_typ: string; bredd: number; hojd: number; ytor: unknown; status: string; fotograf: string | null; kalla: string | null; till: string | null; grupp: unknown }>("SELECT namn, typ, foto, foto_typ, bredd, hojd, ytor, status, fotograf, ratt_kalla AS kalla, ratt_till::text AS till, grupp FROM image_templates WHERE id = $1 AND company_id = $2", [id, bolag]);
   if (!m) return [];
   const mapp = `bildmallar/${slug(m.namn)}-${id.slice(-6)}`;
-  return [json(`${mapp}/mall.json`, { namn: m.namn, typ: m.typ, bredd: m.bredd, hojd: m.hojd, ytor: m.ytor, status: m.status, ...(m.fotograf || m.kalla || m.till ? { ratt: { fotograf: m.fotograf, kalla: m.kalla, till: m.till } } : {}), ...(m.grupp ? { grupp: m.grupp } : {}) }), { namn: `${mapp}/foto.${FOTO[m.foto_typ] ?? "jpg"}`, data: m.foto }];
+  const utelamnad = utgangenRatt(m.till);
+  return [json(`${mapp}/mall.json`, { namn: m.namn, typ: m.typ, bredd: m.bredd, hojd: m.hojd, ytor: m.ytor, status: m.status, ...(m.fotograf || m.kalla || m.till ? { ratt: { fotograf: m.fotograf, kalla: m.kalla, till: m.till } } : {}), ...(m.grupp ? { grupp: m.grupp } : {}), ...(utelamnad ? { utelamnat: `Fotot och bilderna av det. ${utelamnad}.` } : {}) }), { namn: `${mapp}/foto.${FOTO[m.foto_typ] ?? "jpg"}`, ...(utelamnad ? { data: Buffer.alloc(0), utelamnad } : { data: m.foto }) }];
 }
 
 async function korningsfiler(id: string, bolag: string): Promise<Fil[]> {
-  const rader = await query<{ club_id: string; mall: string; template_id: string }>(
-    "SELECT x.club_id, t.namn AS mall, r.template_id FROM image_runs r JOIN image_results x ON x.run_id = r.id JOIN image_templates t ON t.id = r.template_id WHERE r.id = $1 AND r.company_id = $2 AND x.status = 'godkand' ORDER BY x.club_id",
+  const rader = await query<{ club_id: string; mall: string; template_id: string; till: string | null }>(
+    "SELECT x.club_id, t.namn AS mall, r.template_id, t.ratt_till::text AS till FROM image_runs r JOIN image_results x ON x.run_id = r.id JOIN image_templates t ON t.id = r.template_id WHERE r.id = $1 AND r.company_id = $2 AND x.status = 'godkand' ORDER BY x.club_id",
     [id, bolag],
   );
   const filer: Fil[] = [];
   for (const r of rader) {
-    const png = await korningensBild(id, r.club_id);
-    if (png) filer.push({ namn: `bildmallar/${slug(r.mall)}-${r.template_id.slice(-6)}/${id.slice(-6)}/${r.club_id}.png`, data: png, klubb: r.club_id });
+    const utelamnad = utgangenRatt(r.till);
+    const png = utelamnad ? Buffer.alloc(0) : await korningensBild(id, r.club_id);
+    if (png) filer.push({ namn: `bildmallar/${slug(r.mall)}-${r.template_id.slice(-6)}/${id.slice(-6)}/${r.club_id}.png`, data: png, klubb: r.club_id, utelamnad });
   }
   return filer;
 }

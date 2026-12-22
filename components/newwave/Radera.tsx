@@ -5,8 +5,8 @@ import type { Omfang, Plan } from "@/lib/radering";
 
 const n = (v: number, en: string, flera: string) => `${v.toLocaleString("sv-SE")} ${v === 1 ? en : flera}`;
 
-/** Vad som tas bort och vad som står kvar, i ord. Samma text i torrkörningen och efteråt. */
-function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] } {
+/** Vad som tas bort, och meningarna om vad som står kvar. Samma text i torrkörningen och efteråt. */
+function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string } {
   const a = plan.allt;
   const tas = [
     plan.design ? "designen" : null,
@@ -19,11 +19,16 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] }
     plan.halsduksdesigner ? n(plan.halsduksdesigner, "design av en halsduk", "designer av halsdukar") : null,
     plan.saljmaterial ? n(plan.saljmaterial, "säljmaterial", "säljmaterial") : null,
     plan.forslag ? n(plan.forslag, "förslag", "förslag") : null,
+    plan.nyaKunder ? n(plan.nyaKunder, "ny kund", "nya kunder") : null,
+    plan.mallbilder ? n(plan.mallbilder, "bild ur bildmallarna", "bilder ur bildmallarna") : null,
+    plan.mallkorningar ? n(plan.mallkorningar, "körning av bildmallarna", "körningar av bildmallarna") : null,
     a?.wordmarks ? n(a.wordmarks, "wordmark", "wordmarks") : null,
     a?.bildmallar ? n(a.bildmallar, "bildmall", "bildmallar") : null,
     a?.egna ? n(a.egna, "egen produkt", "egna produkter") : null,
+    a?.kategorier ? n(a.kategorier, "produktkategori", "produktkategorier") : null,
     a?.forslag ? n(a.forslag, "förslag", "förslag") : null,
     a?.nyaKunder ? n(a.nyaKunder, "ny kund", "nya kunder") : null,
+    a?.uppgifter ? "säljmaterialets kontakt och villkor" : null,
     a?.planer ? n(a.planer, "säsongsplan", "säsongsplaner") : null,
     a?.exporter ? n(a.exporter, "export", "exporter") : null,
     a?.filer ? n(a.filer, "fil", "filer") : null,
@@ -33,8 +38,14 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string[] }
     plan.kvar.hosNewWave ? n(plan.kvar.hosNewWave, "produkt hos New Wave", "produkter hos New Wave") : null,
     a?.kvar.designer ? n(a.kvar.designer, "design som de är gjorda med", "designer som de är gjorda med") : null,
     a?.kvar.wordmarks ? n(a.kvar.wordmarks, "wordmark som används", "wordmarks som används") : null,
+    a?.kvar.regler ? n(a.kvar.regler, "teknikregel", "teknikregler") : null,
+    plan.kvar.halsduksdesigner ? n(plan.kvar.halsduksdesigner, "design som används i ett förslag", "designer som används i förslag") : null,
   ];
-  return { tas: tas.filter((x) => x !== null), kvar: kvar.filter((x) => x !== null) };
+  const med = kvar.filter((x) => x !== null);
+  return {
+    tas: tas.filter((x) => x !== null),
+    kvar: `${med.length ? ` Står kvar: ${med.join(", ")}.` : ""}${plan.kvar.forslag ? ` Designen används i ${n(plan.kvar.forslag, "förslag", "förslag")} och står kvar.` : ""}`,
+  };
 }
 
 /**
@@ -58,7 +69,7 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
       else {
         setPlan(null);
         const { tas, kvar } = redovisa(j.plan, omfang);
-        setKlar(`Raderat: ${tas.join(", ")}.${kvar.length ? ` Står kvar: ${kvar.join(", ")}.` : ""}`);
+        setKlar(`Raderat: ${tas.join(", ")}.${kvar}`);
         onKlar?.(j.plan);
       }
     } catch (e) {
@@ -67,8 +78,8 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
       setBusy(false);
     }
   };
-  const { tas, kvar } = plan ? redovisa(plan, omfang) : { tas: [], kvar: [] };
-  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.saljmaterial && !plan.forslag && !plan.design && !plan.halsdukar && !plan.halsduksdesigner && !(plan.allt && tas.length);
+  const { tas, kvar } = plan ? redovisa(plan, omfang) : { tas: [], kvar: "" };
+  const tomt = plan && !plan.produkter && !plan.utkast && !plan.bilder && !plan.saljmaterial && !plan.forslag && !plan.nyaKunder && !plan.mallbilder && !plan.mallkorningar && !plan.design && !plan.halsdukar && !plan.halsduksdesigner && !(plan.allt && tas.length);
   return (
     <div className="grid gap-3" data-radera={omfang.typ}>
       {!plan ? (
@@ -85,7 +96,7 @@ export function Radera({ omfang, etikett, bekrafta, onKlar }: { omfang: Omfang; 
                 Tas bort: {tas.join(", ")}. Det går inte att ångra.
               </>
             )}
-            {kvar.length ? ` Står kvar: ${kvar.join(", ")}.` : ""}
+            {kvar}
           </p>
           {bekrafta && !tomt ? (
             <input className="m-in" value={skrivet} onChange={(e) => setSkrivet(e.target.value)} placeholder={`Skriv ${bekrafta} för att bekräfta`} aria-label={`Skriv ${bekrafta} för att bekräfta`} autoComplete="off" />

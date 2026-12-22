@@ -1507,9 +1507,9 @@ function mediafil(kind: MediaKind, draft: ContentDraft, scenes: string[], inneha
   return path.join(MEDIA_DIR, `${key}.jpg`);
 }
 
-/** Utkastets sparade bilder i alla format, med hela sökvägen. För raderingen. */
+/** Utkastets sparade bilder i alla format, med hela sökvägen. För raderingen: går miljöbilderna inte att läsa är det ett fel, för utan dem blir namnen andra. */
 export async function mediafiler(draft: ContentDraft): Promise<string[]> {
-  const u = await medieunderlag(draft);
+  const u = await medieunderlag(draft, true);
   return MEDIA_KINDS.map((kind) => mediafil(kind, draft, u.scenes, u.innehall(kind)));
 }
 
@@ -1543,14 +1543,17 @@ export const isMediaKind = (v: unknown): v is MediaKind => typeof v === "string"
 export const MED_AI_FOTO: MediaKind[] = ["story", "affisch", "inlagg", "kvadrat", "banner"];
 
 /** Miljöbildernas adresser i utkastets ordning: den första är den som formaten visar. */
-const scenernaFor = async (draft: ContentDraft) => {
-  const alla = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
+const scenernaFor = async (draft: ContentDraft, strikt = false) => {
+  const alla = await scenePhotos(draft.products.map((p) => p.id)).catch((e) => {
+    if (strikt) throw e;
+    return new Map<string, string>();
+  });
   return draft.products.flatMap((p) => alla.get(p.id) ?? []);
 };
 
 /** Det formaten ritas av utöver utkastet: miljöbilderna, klubben som den är nu och bolagets AI-märkning. */
-async function medieunderlag(draft: ContentDraft) {
-  const [scenes, markning, club] = await Promise.all([scenernaFor(draft), klubbensMarkning(draft), materialKlubb(draft)]);
+async function medieunderlag(draft: ContentDraft, strikt = false) {
+  const [scenes, markning, club] = await Promise.all([scenernaFor(draft, strikt), klubbensMarkning(draft), materialKlubb(draft)]);
   const identitet = await identitetAv(club);
   const innehall = (kind: MediaKind) => [identitet, club.land ?? "", kind === "saljblad" ? draft.designName : "", scenes.length > 0 && MED_AI_FOTO.includes(kind) ? markning : null];
   return { scenes, markning, innehall };

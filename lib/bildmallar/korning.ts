@@ -65,11 +65,13 @@ export async function korOmgang(runId: string, companyId: string): Promise<{ rit
   for (const clubId of nasta) {
     const r = await renderaForKlubb(mall, foto.data, clubId, run.design).catch((e) => ({ png: null, undantag: [`Bilden gick inte att rita: ${e instanceof Error ? e.message : e}`], clubName: clubId }));
     if (r.png) await writeFile(fil(runId, clubId), r.png);
-    await query(
-      `INSERT INTO image_results (run_id, club_id, club_name, status, skal, fil) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (run_id, club_id) DO UPDATE SET status = EXCLUDED.status, skal = EXCLUDED.skal, fil = EXCLUDED.fil, updated_at = now()`,
+    // Klubben kan ha raderats (lib/radering.ts) medan bilden ritades: då sparas den inte. Låset väntar in en radering som pågår.
+    const sparad = await query(
+      `INSERT INTO image_results (run_id, club_id, club_name, status, skal, fil) SELECT id, $2::text, $3::text, $4::text, $5::text[], $6::text FROM image_runs WHERE id = $1 AND $2 = ANY(club_ids) FOR SHARE
+       ON CONFLICT (run_id, club_id) DO UPDATE SET status = EXCLUDED.status, skal = EXCLUDED.skal, fil = EXCLUDED.fil, updated_at = now() RETURNING club_id`,
       [runId, clubId, r.clubName, r.png && !r.undantag.length ? "klar" : "undantag", r.undantag, r.png ? `${clubId}.png` : null],
     );
+    if (!sparad.length) await rm(fil(runId, clubId), { force: true });
   }
   return { ritade: nasta.length, kvar: run.club_ids.length - klara.size - nasta.length };
 }
