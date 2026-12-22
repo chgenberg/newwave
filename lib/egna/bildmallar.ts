@@ -8,7 +8,7 @@ import type { Design } from "@/lib/poc/types";
 import { wordmarkSpec } from "@/lib/newwave/clubShop";
 import { egenAvBas, iFotot } from "./bas";
 import { lasFoto } from "./foto";
-import { egenBasId, egnaFor, egnaLage, kategoriAv, lasBasId } from "./lager";
+import { egenBasId, egnaFor, egnaLage, kategoriAv, laddaEgna, lasBasId, regelFor } from "./lager";
 import { gravyrton } from "./mockup";
 import { stickas, VY_NAMN, VYER } from "./typer";
 
@@ -85,6 +85,18 @@ export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: s
   }
   const u = await egetUnderlag(r);
   return { png: yta.teknik === "gravyr" ? await gravyrton(u.png, y.egen.farg) : u.png, ...(u.stopp ? { stopp: u.stopp } : {}) };
+}
+
+/** De egna produkterna är inlästa innan en mall ritas: annars blir motivet ett vanligt tryck i stället för produktens teknik. */
+export const egnaInlasta = async () => {
+  if (!egnaLage().produkter.length) await laddaEgna();
+};
+
+/** Görs ytan i en enda färg, som gravyr och tampongtryck? */
+export function iEnFarg(y: Yta): boolean {
+  const e = y.egen ? egenAvBas(y.egen.bas) : null;
+  const teknik = e?.data.ytor.find((x) => x.id === y.egen!.yta)?.teknik;
+  return Boolean(e && teknik && regelFor(e.companyId, e.data.kategori, teknik).enfargat);
 }
 
 /** Ett sammansatt motiv på en egen produkts yta, i produktens teknik: graverat blir det materialets ton. */

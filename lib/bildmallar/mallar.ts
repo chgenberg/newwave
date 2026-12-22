@@ -335,6 +335,11 @@ async function halsduk(clubId: string, companyId: string, bredd = 2400): Promise
 export async function plaggfarg(y: Yta, foto: Buffer, bredd: number, hojd: number): Promise<string> {
   if (y.plagg) return y.plagg;
   if (y.egen) return y.egen.farg;
+  return fargenIFotot(y, foto, bredd, hojd);
+}
+
+/** Medianen av fotot innanför ytans hörn. */
+async function fargenIFotot(y: Yta, foto: Buffer, bredd: number, hojd: number): Promise<string> {
   const [xs, ys] = "quad" in y.yta ? [y.yta.quad.map((p) => p[0]), y.yta.quad.map((p) => p[1])] : [[y.yta.cx - y.yta.w / 2, y.yta.cx + y.yta.w / 2], [y.yta.cy - y.yta.h / 2, y.yta.cy + y.yta.h / 2]];
   const inne = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.round(v * max)));
   const [l, t] = [inne(Math.min(...xs), bredd), inne(Math.min(...ys), hojd)];
@@ -362,6 +367,8 @@ export const SKARP = 3000;
 export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, design: Design, o: { liten?: number; del?: Ruta } = {}): Promise<{ png: Buffer | null; undantag: string[]; clubName: string }> {
   const club = await pocClub(clubId);
   if (!club) return { png: null, undantag: ["Klubben finns inte i registret."], clubName: clubId };
+  const egna = mall.ytor.some((y) => y.egen) ? await import("@/lib/egna/bildmallar") : null;
+  await egna?.egnaInlasta();
   const undantag: string[] = [];
   const motiv: Record<string, Buffer | null> = {};
   const vektor = await clubVector(clubId).catch(() => undefined);
@@ -383,15 +390,16 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
       }
       const delar: MotivDel[] = y.delar?.length ? y.delar : [{ id: "del-1", slag: "wordmark", x: 0, y: 0, w: 1, h: 1 }];
       const kvot = Math.round(ytansKvot(y.yta, mall.bredd, mall.hojd) * 200) / 200;
-      const nyckel = JSON.stringify([delar, plagg, y.delar ? kvot : 0]);
+      const enTon = egna?.iEnFarg(y) ?? false;
+      const nyckel = JSON.stringify([delar, plagg, y.delar ? kvot : 0, enTon]);
       let k = klara.get(nyckel);
       if (!k) {
         const sparad = !y.delar && design.design ? await getDesign(design.design, mall.companyId) : null;
-        k = sparad ? { png: await designPa(sparad, b, mall.companyId, plagg), undantag: [] } : await komponera(delar, kvot, b, { bolag: mall.companyId, plagg, wordmark: design.wordmark, design: design.design, ...(o.liten ? { skala: Math.min(1, (o.liten * 1.2) / 2400) } : {}) });
+        k = sparad ? { png: await designPa(sparad, b, mall.companyId, plagg), undantag: [] } : await komponera(delar, kvot, b, { bolag: mall.companyId, plagg, enTon, ...(y.plagg ? {} : { iFotot: await fargenIFotot(y, foto, mall.bredd, mall.hojd) }), wordmark: design.wordmark, design: design.design, ...(o.liten ? { skala: Math.min(1, (o.liten * 1.2) / 2400) } : {}) });
         klara.set(nyckel, k);
       }
       if (y.metod === "stick" && k.png) k = { ...k, png: await stickad(k.png, y.cm) };
-      motiv[y.id] = y.egen && k.png ? await (await import("@/lib/egna/bildmallar")).iProduktensTeknik(y, k.png) : k.png;
+      motiv[y.id] = y.egen && egna && k.png ? await egna.iProduktensTeknik(y, k.png) : k.png;
       undantag.push(...k.undantag);
       if (!k.png && !k.undantag.length) undantag.push("Designen gick inte att rita för klubben.");
       if (oritat && delar.some((d) => d.slag === "marke")) undantag.push(otydligt);
@@ -401,7 +409,7 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
     }
     ytor.push(y);
     // En yta på bolagets egen produkt (lib/egna) får motivet som det tillverkas.
-    const eget = y.egen ? await (await import("@/lib/egna/bildmallar")).egetMotiv(mall, y, clubId, design.wordmark, design.design ? await getDesign(design.design, mall.companyId) : null).catch(() => null) : null;
+    const eget = y.egen && egna ? await egna.egetMotiv(mall, y, clubId, design.wordmark, design.design ? await getDesign(design.design, mall.companyId) : null).catch(() => null) : null;
     if (eget) {
       motiv[y.id] = eget.png;
       if (eget.stopp) undantag.push(eget.stopp);

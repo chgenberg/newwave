@@ -50,17 +50,19 @@ export const LASBAR_KONTRAST = 3;
 
 /**
  * Delens färg på plagget. Klubbens färg byts mot nästa av klubbens färger som syns, och till sist mot vitt eller svart;
- * en fast färg ändras aldrig utan kommer tillbaka som `svag` när den inte syns.
+ * en fast färg ändras aldrig utan kommer tillbaka som `svag` när den inte syns. `iFotot` är plagget så ljust eller mörkt
+ * som det är på fotot: en produkts angivna färg kan vara mörkare än den ser ut.
  */
-export function valjFarg(farg: DelFarg | undefined, klubbens: readonly string[], plagg: string): { hex: string; svag: boolean } {
+export function valjFarg(farg: DelFarg | undefined, klubbens: readonly string[], angiven: string, iFotot?: string): { hex: string; svag: boolean } {
+  const syns = (hex: string) => Math.min(kontrast(hex, angiven), iFotot ? kontrast(hex, iFotot) : Infinity);
   const fast = farg === "vit" || farg === "svart" ? FAST_FARG[farg] : farg?.startsWith("#") ? farg : null;
-  if (fast) return { hex: fast, svag: kontrast(fast, plagg) < MINST_KONTRAST };
+  if (fast) return { hex: fast, svag: syns(fast) < MINST_KONTRAST };
   const egna = klubbens.filter((c) => HEX.test(c)).map((c) => c.toUpperCase());
   const i = farg === "klubb2" ? 1 : farg === "klubb3" ? 2 : 0;
   const ordning = [...egna.slice(i, i + 1), ...egna.filter((_, k) => k !== i)];
-  const hex = ordning.find((c) => kontrast(c, plagg) >= LASBAR_KONTRAST);
+  const hex = ordning.find((c) => syns(c) >= LASBAR_KONTRAST);
   if (hex) return { hex, svag: false };
-  return { hex: kontrast("#FFFFFF", plagg) >= kontrast("#111111", plagg) ? "#FFFFFF" : "#111111", svag: false };
+  return { hex: syns("#FFFFFF") >= syns("#111111") ? "#FFFFFF" : "#111111", svag: false };
 }
 
 /** Ett uppmätt plagg som nästan är vitt eller svart räknas som vitt eller svart, som i New Waves egna färgkoder. */
@@ -261,20 +263,43 @@ async function synsMot(png: Buffer, plagg: string): Promise<boolean> {
   return !alla || syns / alla > 0.1;
 }
 
+/**
+ * Märket eller grafiken i en enda färg, för en yta som graveras eller trycks i en färg: de mörka partierna tas med och de
+ * ljusa inte, som när filen till produktionen görs (lib/egna/bild.ts).
+ */
+export async function iEnTon(png: Buffer, hex: string): Promise<Buffer> {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const ljus = (i: number) => (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) / 255;
+  const alla: number[] = [];
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 128) alla.push(ljus(i));
+  if (!alla.length) return png;
+  alla.sort((a, b) => a - b);
+  const [lag, hog] = [alla[Math.floor(alla.length * 0.05)], alla[Math.floor(alla.length * 0.95)]];
+  const grans = hog - lag < 0.2 ? 2 : (lag + hog) / 2;
+  const n = parseInt(hex.slice(1), 16);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i + 3] = Math.round(data[i + 3] * Math.max(0, Math.min(1, (grans + 0.05 - ljus(i)) / 0.1)));
+    [data[i], data[i + 1], data[i + 2]] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png({ compressionLevel: 3 }).toBuffer();
+}
+
 export type Komposition = { png: Buffer | null; undantag: string[] };
 
 /**
  * Delarna på en genomskinlig duk med proportionen `kvot` (bredd genom höjd). `wordmark` och `design` är körningens val,
- * för de delar som inte har ett eget. `skala` gör duken mindre, för den snabba förhandsbilden.
+ * för de delar som inte har ett eget. `skala` gör duken mindre, för den snabba förhandsbilden. `iFotot`: plaggets färg på
+ * fotot. `enTon`: ytan görs i en enda färg (gravyr, tampongtryck), och alla delar får den.
  */
-export async function komponera(delar: readonly MotivDel[], kvot: number, u: Underlag, o: { bolag: string; plagg: string; wordmark?: string; design?: string; skala?: number }): Promise<Komposition> {
+export async function komponera(delar: readonly MotivDel[], kvot: number, u: Underlag, o: { bolag: string; plagg: string; iFotot?: string; enTon?: boolean; wordmark?: string; design?: string; skala?: number }): Promise<Komposition> {
   const lang = Math.round(DUK * (o.skala ?? 1));
   const [W, H] = kvot >= 1 ? [lang, Math.max(8, Math.round(lang / kvot))] : [Math.max(8, Math.round(lang * kvot)), lang];
   const undantag: string[] = [];
   const lager: OverlayOptions[] = [];
+  const tonen = o.enTon ? valjFarg(delar.find((d) => d.farg)?.farg, u.klubb.colors, o.plagg, o.iFotot) : null;
   for (const d of delar) {
     const r = { x: d.x * W, y: d.y * H, w: d.w * W, h: d.h * H };
-    const farg = d.farg ? valjFarg(d.farg, u.klubb.colors, o.plagg) : null;
+    const farg = tonen ?? (d.farg ? valjFarg(d.farg, u.klubb.colors, o.plagg, o.iFotot) : null);
     let png: Buffer | null = null;
     if (d.slag === "text") {
       const { rader, saknas } = fyllFalt(d.text ?? "", u.falt);
@@ -285,7 +310,7 @@ export async function komponera(delar: readonly MotivDel[], kvot: number, u: Und
       const visad = d.versal ? rader.join("").toLocaleUpperCase("sv-SE") : rader.join("");
       const borta = await saknadeTecken(font, visad);
       if (borta.length) undantag.push(`Typsnittet saknar ${borta.slice(0, 4).join(" ")}.`);
-      const hex = (farg ?? valjFarg("klubb1", u.klubb.colors, o.plagg)).hex;
+      const hex = (farg ?? valjFarg("klubb1", u.klubb.colors, o.plagg, o.iFotot)).hex;
       const svg = await textSvg(d, rader, borta.length ? "archivo-black" : font, hex, Math.max(4, Math.round(r.w)), Math.max(4, Math.round(r.h)), d.storlek ? d.storlek * H : undefined);
       png = svg ? await sharp(Buffer.from(svg)).png().toBuffer() : null;
       if (png && farg?.svag) undantag.push("Texten syns dåligt mot plagget.");
@@ -308,7 +333,8 @@ export async function komponera(delar: readonly MotivDel[], kvot: number, u: Und
       const fil = await marke(u.id, u.poc.logo);
       png = fil ? await sharp(fil).ensureAlpha().trim({ threshold: 1 }).png().toBuffer().catch(() => fil) : null;
       if (!png) undantag.push("Klubbens märke saknas.");
-      else if (!(await synsMot(png, o.plagg))) undantag.push("Märket syns dåligt mot plagget.");
+      else if (tonen) png = await iEnTon(png, tonen.hex);
+      else if (!(await synsMot(png, o.iFotot ?? o.plagg))) undantag.push("Märket syns dåligt mot plagget.");
     } else if (d.slag === "design") {
       const design = d.design ? await getDesign(d.design, o.bolag) : null;
       png = design ? await designPa(design, u, o.bolag, o.plagg, { hex: farg?.hex, utanMarke: d.utanMarke }) : null;
@@ -316,7 +342,7 @@ export async function komponera(delar: readonly MotivDel[], kvot: number, u: Und
       else if (farg?.svag) undantag.push("Designen syns dåligt mot plagget.");
     } else {
       const fil = d.grafik ? await grafikFil(d.grafik, o.bolag) : null;
-      png = fil && farg ? (await tintArt(fil, farg.hex, null, DUK)).png : fil;
+      png = fil && tonen ? await iEnTon(fil, tonen.hex) : fil && farg ? (await tintArt(fil, farg.hex, null, DUK)).png : fil;
       if (!png) undantag.push("Grafiken finns inte längre.");
       else if (farg?.svag) undantag.push("Grafiken syns dåligt mot plagget.");
     }
