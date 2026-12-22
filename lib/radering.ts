@@ -292,14 +292,16 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
     // Kundens svar följer med förslagen.
     if (f.length) await query("DELETE FROM proposals WHERE id = ANY($1) AND company_id = $2", [f, bolag], db);
     if (kunder.length) {
-      await query("DELETE FROM club_marks WHERE club_id = ANY($1)", [kunder], db);
+      // Märket, och kunden som mockuperna ritades med (lib/register/ritklubb.ts).
+      for (const t of ["club_marks", "club_profile_versions"]) await query(`DELETE FROM ${t} WHERE club_id = ANY($1)`, [kunder], db);
       await query("DELETE FROM proposal_customers WHERE id = ANY($1) AND company_id = $2", [kunder, bolag], db);
     }
     // Bilderna ur bildmallarna: klubbens ur varje körning, eller alla. En körning utan klubbar går med.
     if (korningar.length) {
       const [ids, klubb] = [korningar.map((k) => k.id), o.typ === "klubb" ? o.clubId : null];
-      await query("DELETE FROM image_results WHERE run_id = ANY($1) AND ($2::text IS NULL OR club_id = $2)", [ids, klubb], db);
+      // Klubben tas ur körningen först: en omgång som ritas just nu väntar på det och sparar inte bilden (korOmgang).
       if (klubb) await query("UPDATE image_runs SET club_ids = array_remove(club_ids, $2) WHERE id = ANY($1)", [ids, klubb], db);
+      await query("DELETE FROM image_results WHERE run_id = ANY($1) AND ($2::text IS NULL OR club_id = $2)", [ids, klubb], db);
       await query("DELETE FROM image_runs WHERE id = ANY($1) AND company_id = $2", [korningar.filter((k) => k.tom).map((k) => k.id), bolag], db);
     }
     // Anmälningarna om AI-märkningen (lib/ai/bolag.ts) kan ha en e-postadress: de följer med materialet.
@@ -329,7 +331,7 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
       await query("DELETE FROM image_graphics WHERE company_id = $1", [bolag], db);
       // Kundernas svar följer med förslagen, och de nya kundernas märken med kunderna.
       await query("DELETE FROM proposals WHERE id = ANY($1) AND company_id = $2", [allt.forslag, bolag], db);
-      await query("DELETE FROM club_marks WHERE club_id = ANY($1)", [allt.kunder], db);
+      for (const t of ["club_marks", "club_profile_versions"]) await query(`DELETE FROM ${t} WHERE club_id = ANY($1)`, [allt.kunder], db);
       await query("DELETE FROM proposal_customers WHERE id = ANY($1) AND company_id = $2", [allt.kunder, bolag], db);
       for (const t of ["sales_arguments", "sales_settings"]) await query(`DELETE FROM ${t} WHERE company_id = $1`, [bolag], db);
       if (allt.planer.length) await query("DELETE FROM poc_season_plans WHERE id = ANY($1)", [allt.planer], db);

@@ -5,9 +5,9 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { godkandaBilder, korningensMapp } from "@/lib/bildmallar/korning";
+import { godkandaBilder, korningensMapp, korOmgang } from "@/lib/bildmallar/korning";
 import { getDraft, mediafiler } from "@/lib/poc/content";
-import { query } from "@/lib/poc/db";
+import { query, tx } from "@/lib/poc/db";
 import { filmfiler, tomMaterial } from "@/lib/poc/film";
 import { insertDesign } from "@/lib/poc/store";
 import { radera, raderingsplan } from "@/lib/radering";
@@ -25,7 +25,7 @@ before(async () => {
   await (await import("@/lib/nwg/stil")).stil("finns-inte");
 });
 beforeEach(async () => {
-  await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, nwg_styles, image_templates, image_graphics, image_runs, image_results, proposals, proposal_customers, sales_docs, sales_arguments, sales_settings, club_marks, egna_produkter, egna_produkt_versioner, produktkategorier, teknikregler, halsdukar CASCADE");
+  await query("TRUNCATE design_events, designs, club_products, orders, order_lines, poc_content_drafts, nwg_styles, image_templates, image_graphics, image_runs, image_results, proposals, proposal_customers, sales_docs, sales_arguments, sales_settings, club_marks, club_profile_versions, egna_produkter, egna_produkt_versioner, produktkategorier, teknikregler, halsdukar CASCADE");
 });
 after(stang);
 
@@ -52,6 +52,8 @@ test("en klubb: bilderna ur bildmallarna går med filerna, och klubben som ny ku
   await query("INSERT INTO proposal_customers (id, company_id, typ, namn, skapad_av, klubb_id) VALUES ('nk-1', 'craft', 'klubb', 'AIK', 's1', 'aik'), ('nk-2', 'craft', 'klubb', 'Bajen', 's1', 'hammarby'), ('nk-3', $1, 'klubb', 'AIK', 'm1', 'aik')", [ANNAT]);
   await query("INSERT INTO club_marks (hash, club_id, original, original_type, rights_by) VALUES ('h1', 'nk-1', 'x', 'image/png', 's1'), ('h2', 'nk-2', 'x', 'image/png', 's1'), ('h3', 'nk-3', 'x', 'image/png', 'm1')");
 
+  await query("INSERT INTO club_profile_versions (hash, club_id, data) VALUES ('p1', 'nk-1', '{}'), ('p2', 'nk-2', '{}'), ('p3', 'nk-3', '{}'), ('p4', 'aik', '{}')");
+
   const plan = await raderingsplan("craft", { typ: "klubb", clubId: "aik" });
   assert.deepEqual(plan, { produkter: 0, utkast: 0, bilder: 0, nyaKunder: 1, mallbilder: 2, mallkorningar: 1, design: false, kvar: { iOrder: 0, hosNewWave: 0 } });
   assert.ok(bilden("bk-flera", "aik"), "torrkörningen ändrar inget");
@@ -66,6 +68,10 @@ test("en klubb: bilderna ur bildmallarna går med filerna, och klubben som ny ku
   assert.deepEqual([bilden("bk-flera", "aik"), existsSync(korningensMapp("bk-ensam")), bilden("bk-flera", "hammarby"), bilden("bk-annat", "aik")], [false, false, true, true]);
   assert.deepEqual(await ids("SELECT id FROM proposal_customers ORDER BY id"), ["nk-2", "nk-3"]);
   assert.deepEqual(await ids("SELECT club_id AS id FROM club_marks ORDER BY club_id"), ["nk-2", "nk-3"]);
+  assert.deepEqual(await ids("SELECT club_id AS id FROM club_profile_versions ORDER BY club_id"), ["aik", "nk-2", "nk-3"]);
+  // Med hela bolaget går alla bolagets nya kunder, aldrig ett annat bolags.
+  await radera("craft", { typ: "allt" }, VEM);
+  assert.deepEqual(await ids("SELECT club_id AS id FROM club_profile_versions ORDER BY club_id"), ["aik", "nk-3"]);
 });
 
 test("materialet: bilderna ur bildmallarna går, men mallarna och grafiken står kvar", async () => {
@@ -174,4 +180,35 @@ test("det som ritas medan städningen räknar rörs inte", async () => {
     return [];
   });
   assert.deepEqual([existsSync(gammal), existsSync(ny)], [false, true]);
+});
+
+test("en omgång som ritas medan klubben raderas sparar inte klubbens bild", async () => {
+  await query("INSERT INTO image_templates (id, company_id, namn, foto, foto_typ, bredd, hojd, skapad_av) VALUES ('bm-1', 'craft', 'Studio', 'x', 'image/jpeg', 1, 1, 'e')");
+  await query("INSERT INTO image_runs (id, company_id, template_id, design, club_ids, skapad_av) VALUES ('bk-1', 'craft', 'bm-1', '{}', '{raderad,kvar}', 'e')");
+  let omgang: Promise<unknown> = Promise.resolve();
+  await tx(async (db) => {
+    // Omgången har valt sina klubbar och väntar på mallen när raderingen görs.
+    await query("LOCK TABLE image_templates IN ACCESS EXCLUSIVE MODE", [], db);
+    omgang = korOmgang("bk-1", "craft");
+    const vantar = async () => (await query("SELECT 1 FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'image_templates' AND NOT l.granted")).length > 0;
+    for (let i = 0; i < 400 && !(await vantar()); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(await vantar());
+    await radera("craft", { typ: "klubb", clubId: "raderad" }, VEM);
+  });
+  await omgang;
+  assert.deepEqual(await ids("SELECT club_id AS id FROM image_results"), ["kvar"]);
+});
+
+test("går fotografierna inte att läsa räknas utkastets bilder och film inte som andra filer", async () => {
+  await utkast("u-1", (await design("A")).id, "aik");
+  const d = (await getDraft("u-1", null))!;
+  const med = { ...d, products: [{ id: "cp-1", sku: "X", title: "T", name: "t", priceSek: 0, mockupUrl: "/x.png" }] };
+  for (const [tabell, filer] of [["poc_scene_photos", mediafiler], ["poc_scene_photos", filmfiler], ["poc_garment_photos", filmfiler]] as const) {
+    await query(`ALTER TABLE ${tabell} RENAME TO undan`);
+    try {
+      await assert.rejects(filer(med), new RegExp(tabell));
+    } finally {
+      await query(`ALTER TABLE undan RENAME TO ${tabell}`);
+    }
+  }
 });

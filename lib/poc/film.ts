@@ -194,9 +194,13 @@ type Underlag = {
 };
 
 /** Adresserna till klubbens två fotografier: det första som finns bland produkterna, i utkastets ordning. */
-async function fotonAv(draft: ContentDraft): Promise<Foton> {
+async function fotonAv(draft: ContentDraft, strikt = false): Promise<Foton> {
   const ids = draft.products.map((p) => p.id);
-  const [miljo, plagg] = await Promise.all([scenePhotos(ids).catch(() => new Map<string, string>()), garmentPhotos(ids).catch(() => new Map<string, string>())]);
+  const utan = (e: unknown) => {
+    if (strikt) throw e;
+    return new Map<string, string>();
+  };
+  const [miljo, plagg] = await Promise.all([scenePhotos(ids).catch(utan), garmentPhotos(ids).catch(utan)]);
   const forst = (m: Map<string, string>) => ids.map((id) => m.get(id)).find(Boolean);
   return { ...(forst(miljo) ? { miljo: forst(miljo) } : {}), ...(forst(plagg) ? { plagg: forst(plagg) } : {}) };
 }
@@ -426,9 +430,12 @@ export async function filmOmslag(draft: ContentDraft): Promise<Buffer | null> {
   return readFile(fil(await nyckel(draft, await fotonAv(draft)), "jpg")).catch(() => null);
 }
 
-/** Filmens filer för utkastets nuvarande underlag, med hela sökvägen. För raderingen. */
+/**
+ * Filmens filer för utkastets nuvarande underlag, med hela sökvägen. För raderingen: går fotografierna inte att läsa är
+ * det ett fel och inte en film utan foton, för då skulle den riktiga filmen räknas som oanvänd.
+ */
 export async function filmfiler(draft: ContentDraft): Promise<string[]> {
-  const key = await nyckel(draft, await fotonAv(draft));
+  const key = await nyckel(draft, await fotonAv(draft, true));
   return [fil(key, "mp4"), fil(key, "jpg")];
 }
 
