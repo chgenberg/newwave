@@ -147,7 +147,7 @@ function Steg({ onLast, onAndrad }: { onLast: (v: boolean) => void; onAndrad: ()
             <p className="m-dam">
               {n(forlopp.klara)} av {n(forlopp.av)} {forlopp.vad}
             </p>
-            {forlopp.fel.length ? <Lista titel={`${n(forlopp.fel.length)} märken gick inte`} rader={forlopp.fel.map((f) => [f.namn, f.skal])} /> : null}
+            {forlopp.fel.length ? <Lista titel={`${n(forlopp.fel.length)} ${forlopp.fel.length === 1 ? "märke" : "märken"} gick inte`} rader={forlopp.fel.map((f) => [f.namn, f.skal])} /> : null}
           </div>
         ) : null}
         {klar.adresser.length && !hamtade && !pagar ? (
@@ -203,8 +203,8 @@ function Steg({ onLast, onAndrad }: { onLast: (v: boolean) => void; onAndrad: ()
                 </div>
               ))}
           </dl>
-          {prov.felAntal ? <Lista titel={`${n(prov.felAntal)} rader följer inte med`} rader={prov.fel.map((f) => [`Rad ${f.rad}${f.namn ? ` · ${f.namn}` : ""}`, f.skal])} /> : null}
-          {prov.overblivnaAntal ? <Lista titel={`${n(prov.overblivnaAntal)} filer hör inte till någon klubb`} rader={prov.overblivna.map((f) => [f, ""])} /> : null}
+          {prov.felAntal ? <Lista titel={`${n(prov.felAntal)} ${prov.felAntal === 1 ? "rad" : "rader"} följer inte med`} rader={prov.fel.map((f) => [`Rad ${f.rad}${f.namn ? ` · ${f.namn}` : ""}`, f.skal])} /> : null}
+          {prov.overblivnaAntal ? <Lista titel={`${n(prov.overblivnaAntal)} ${prov.overblivnaAntal === 1 ? "fil" : "filer"} hör inte till någon klubb`} rader={prov.overblivna.map((f) => [f, ""])} /> : null}
           {prov.marken.length ? (
             <Ratt ja={ratt} onJa={setRatt}>
               Klubbarna har gett oss rätt att använda märkena.

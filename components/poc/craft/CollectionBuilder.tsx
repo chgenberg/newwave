@@ -267,7 +267,7 @@ function Swatches({ colors }: { colors: string[] }) {
 
 function Select({ label, value, onChange, options, all, namn }: { label: string; value: string; onChange: (v: string) => void; options: { name: string; n: number }[]; all: string; /** Valens namn, när värdet är en kod. */ namn?: Record<string, string> }) {
   return (
-    <label className="relative min-w-0 flex-1 sm:w-[190px] sm:flex-none">
+    <label className="relative min-w-[calc(50%-4px)] flex-1 sm:w-[190px] sm:min-w-0 sm:max-w-[240px]">
       <span className="sr-only">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={valjare}>
         <option value="">{all}</option>
@@ -681,6 +681,10 @@ export function CollectionBuilder({
   const sports = facet(slag.filter((c) => byCounty(c) && byTown(c)), "sport");
   const counties = facet(slag.filter((c) => bySport(c) && byTown(c)), "county");
   const towns = facet(slag.filter((c) => bySport(c) && byCounty(c)), "municipality");
+  // Typen och landet visas när registret har mer än en att välja på.
+  const flerTyper = Boolean(typ) || new Set(all.map((c) => c.typ)).size > 1;
+  const flerLander = Boolean(land) || new Set(all.map((c) => c.land)).size > 1;
+  const flerSlag = flerTyper || flerLander;
   const typer = facet(base.filter((c) => byLand(c) && bySport(c) && byCounty(c) && byTown(c)), "typ");
   const lander = facet(base.filter((c) => byTyp(c) && bySport(c) && byCounty(c) && byTown(c)), "land");
   const allFiltered = selectable.length > 0 && selectable.every((c) => pickedSet.has(c.id));
@@ -1396,12 +1400,12 @@ export function CollectionBuilder({
 
       <Step show={steg === "klubbar"} title="Klubbarna">
         <div className="m-verktyg">
-          <div className="w-full sm:w-auto sm:flex-1">
+          {/* Med typen och landet är väljarna så många att sökfältet får en egen rad. */}
+          <div className={flerSlag ? "w-full" : "w-full sm:w-auto sm:flex-1"}>
             <SearchBox mall value={q} onChange={setQ} placeholder="Sök klubb, ort eller sport" />
           </div>
-          {/* Typen och landet visas när registret har mer än en att välja på. */}
-          {new Set(all.map((c) => c.typ)).size > 1 || typ ? <Select label="Typ" value={typ} onChange={setTyp} options={typer} all="Alla typer" namn={TYP_NAMN} /> : null}
-          {new Set(all.map((c) => c.land)).size > 1 || land ? <Select label="Land" value={land} onChange={setLand} options={lander} all="Alla länder" namn={LAND_NAMN} /> : null}
+          {flerTyper ? <Select label="Typ" value={typ} onChange={setTyp} options={typer} all="Alla typer" namn={TYP_NAMN} /> : null}
+          {flerLander ? <Select label="Land" value={land} onChange={setLand} options={lander} all="Alla länder" namn={LAND_NAMN} /> : null}
           <Select label="Sport" value={sport} onChange={setSport} options={sports} all="Alla sporter" />
           <Select
             label="Län"

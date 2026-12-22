@@ -38,9 +38,9 @@ export function Ratt({ ja, onJa, children }: { ja: boolean; onJa: (v: boolean) =
 function Bild({ src, text, mork }: { src: string; text: string; mork?: boolean }) {
   return (
     <figure className="min-w-0">
-      <div className={`m-bild aspect-square p-3 shadow-[inset_0_0_0_1px_var(--m-line)] ${mork ? "!bg-[var(--m-ink)]" : ""}`}>
+      <div className={`m-bild aspect-square shadow-[inset_0_0_0_1px_var(--m-line)] ${mork ? "!bg-[var(--m-ink)]" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- klubbregistrets egen route */}
-        <img src={src} alt="" />
+        <img src={src} alt="" className="absolute inset-0 p-[10%]" />
       </div>
       <figcaption className="m-dam mt-1.5 truncate text-[12.5px]">{text}</figcaption>
     </figure>
@@ -119,7 +119,8 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <Lage status={klubb.status} />
+        {/* Den som inte får godkänna ser att klubben väntar på någon annan. */}
+        {granskas && klubb.status !== "avvisad" && !far.godkanna ? <span className="m-marke m-gul">Väntar på granskning</span> : <Lage status={klubb.status} />}
         {marke?.vektor && marke.metod === "omritad" && marke.avvikelse !== null ? (
           <span className={`m-marke ${marke.avvikelse > 0.06 ? "m-orange" : "m-gra"}`} data-avvikelse={marke.avvikelse}>
             Omritad · {Math.round(marke.avvikelse * 100)} % skiljer
@@ -210,7 +211,6 @@ export function KlubbMarke({ id, version, onAndrad, onGodkand }: { id: string; v
             {busy === "godkann" ? "Godkänner…" : marke?.vektor ? "Godkänn" : "Godkänn uppgifterna"}
           </button>
         ) : null}
-        {granskas && klubb.status !== "avvisad" && !far.godkanna ? <span className="m-marke m-gul">Väntar på granskning</span> : null}
         {klubb.status === "andrad" && far.godkanna ? (
           <button type="button" disabled={Boolean(busy)} onClick={() => granska("angra")} className="m-knapp-tyst">
             Ångra ändringen
