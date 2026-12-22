@@ -8,7 +8,9 @@
  * - `salj_rader`: en såld rad. Bara datum, ordernummer, klubb, artikel, antal och belopp (exklusive moms) sparas –
  *   aldrig vem som köpt. `omgang` är filen eller anropet raden kom i. `nyckel` säger vilken rad det är, och högst en
  *   rad per nyckel är `aktiv`: samma rad kan därför aldrig räknas två gånger (lib/forsaljning/inlasning.ts).
+ *   `artikel_namn` är artikelns namn i Next Wave när den är ihopparad, och `hoppad` en rad som inte ska räknas (frakt).
  * - `salj_par`: vad ett klubbnamn eller en artikel i filerna betyder, när någon har rättat det. Gäller också nästa fil.
+ *   `val`: "par" (det är `mal`), "egen" (artikeln behåller sitt namn) eller "hoppa" (raderna räknas inte).
  */
 export const FORSALJNING_SCHEMA = `
 CREATE TABLE IF NOT EXISTS salj_kallor (
@@ -64,13 +66,15 @@ CREATE TABLE IF NOT EXISTS salj_rader (
   avbruten boolean NOT NULL DEFAULT false,
   club_id text,
   sku text,
+  artikel_namn text,
+  hoppad boolean NOT NULL DEFAULT false,
   nyckel text NOT NULL DEFAULT '',
   aktiv boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS salj_rader_en_gang ON salj_rader (company_id, nyckel) WHERE aktiv;
 CREATE INDEX IF NOT EXISTS salj_rader_nyckel ON salj_rader (company_id, nyckel);
-CREATE INDEX IF NOT EXISTS salj_rader_dag ON salj_rader (company_id, dag) WHERE aktiv AND club_id IS NOT NULL AND NOT avbruten;
+CREATE INDEX IF NOT EXISTS salj_rader_dag ON salj_rader (company_id, dag) WHERE aktiv AND club_id IS NOT NULL AND NOT avbruten AND NOT hoppad;
 CREATE INDEX IF NOT EXISTS salj_rader_inlasning ON salj_rader (inlasning_id);
 CREATE INDEX IF NOT EXISTS salj_rader_klubb ON salj_rader (company_id, klubb_nyckel);
 CREATE INDEX IF NOT EXISTS salj_rader_artikel ON salj_rader (company_id, artikel_nyckel);

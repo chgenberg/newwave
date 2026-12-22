@@ -98,10 +98,10 @@ export function raderSql(u: Urval, period: Period, P: Parametrar): string {
   }
   if (med("inlast"))
     // Utan ordernummer räknas en klubbs rader samma dag som en order.
-    delar.push(`SELECT 'inlast', 'i:' || coalesce(s.ordernr, 'dag:' || s.dag) || ':' || s.club_id, coalesce(s.ordernr, ''), s.club_id, (s.dag + time '12:00') AT TIME ZONE '${TZ}', coalesce(s.sku, s.artikel_text), s.titel,
-        ${kategoriSql("''", "s.titel")}, s.farg, s.storlek, s.antal, s.belopp, 'inläst'
+    delar.push(`SELECT 'inlast', 'i:' || coalesce(s.ordernr, 'dag:' || s.dag) || ':' || s.club_id, coalesce(s.ordernr, ''), s.club_id, (s.dag + time '12:00') AT TIME ZONE '${TZ}', coalesce(s.sku, s.artikel_text), coalesce(s.artikel_namn, s.titel),
+        ${kategoriSql("''", "coalesce(s.artikel_namn, s.titel)")}, s.farg, s.storlek, s.antal, s.belopp, 'inläst'
       FROM salj_rader s
-      WHERE s.company_id = ${bolag} AND s.aktiv AND NOT s.avbruten AND s.club_id IS NOT NULL
+      WHERE s.company_id = ${bolag} AND s.aktiv AND NOT s.avbruten AND NOT s.hoppad AND s.club_id IS NOT NULL
         AND s.dag >= (${fran}::timestamptz AT TIME ZONE '${TZ}')::date AND s.dag < (${till}::timestamptz AT TIME ZONE '${TZ}')::date${iKlubb("s.club_id")}${iSku("coalesce(s.sku, s.artikel_text)")}
         AND ${INTE_REDAN}`);
 

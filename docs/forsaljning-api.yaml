@@ -1,0 +1,89 @@
+openapi: 3.1.0
+info:
+  title: Next Wave, försäljning från andra system
+  version: 1.0.0
+  description: |
+    En extern webbshop eller ett ordersystem skickar sina orderrader, som räknas in i Översikt i Next Wave.
+
+    - Nyckeln kommer från sidan Inläst data och skickas i `x-api-key` (eller `Authorization: Bearer`). Den gäller bara det egna bolaget.
+    - Skicka hela ordern i samma anrop: alla orderns rader, även de som inte har ändrats.
+    - Samma rad räknas aldrig två gånger. Har ordern ändrats eller avbrutits skickas den bara igen med samma ordernummer.
+    - Skicka aldrig kunduppgifter. Andra fält än de nedan läses inte och sparas inte.
+    - Decimaler skrivs med punkt. Belopp utan `vatIncluded: true` räknas som exklusive moms.
+servers:
+  - url: /
+security:
+  - nyckel: []
+paths:
+  /api/v1/forsaljning:
+    post:
+      summary: Skicka orderrader
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows: { type: array, minItems: 1, maxItems: 5000, items: { $ref: "#/components/schemas/Rad" } }
+            example:
+              rows:
+                - { order: "10452", date: "2026-11-03", club: "Exempel IF", article: "1234567-890000", name: "Hoodie", size: M, qty: 2, amount: 958.40, vatIncluded: false }
+      responses:
+        "200":
+          description: Raderna är mottagna. Det som inte gick att para ihop syns på sidan Inläst data.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Svar" } } }
+        "400": { description: Anropet går inte att läsa }
+        "401": { description: Nyckeln saknas eller gäller inte }
+        "413": { description: Anropet är för stort }
+        "422": { description: Ingen av raderna går att läsa, content: { application/json: { schema: { $ref: "#/components/schemas/Svar" } } } }
+        "429": { description: För många anrop. Försök igen om en stund. }
+    get:
+      summary: Senast mottaget och hur stor del av raderna som är ihopparad
+      responses:
+        "200":
+          description: Läget
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  source: { type: string }
+                  lastReceived: { type: [string, "null"], format: date-time }
+                  lastUpdated: { type: [string, "null"], format: date-time }
+                  rows: { type: integer }
+                  matchedPercent: { type: integer }
+        "401": { description: Nyckeln saknas eller gäller inte }
+components:
+  securitySchemes:
+    nyckel: { type: apiKey, in: header, name: x-api-key }
+  schemas:
+    Rad:
+      type: object
+      required: [date, club, qty]
+      description: Antingen `article` eller `name` behövs.
+      properties:
+        order: { type: string, description: Ordernumret. Utan det räknas klubbens rader samma dag som en order. }
+        date: { type: string, format: date, description: Orderns dag }
+        club: { type: string, description: Klubbens namn eller dess id i Next Wave }
+        article: { type: string, description: Artikelnumret }
+        name: { type: string, description: Produktens namn }
+        size: { type: string }
+        color: { type: string }
+        qty: { type: integer, description: Antal. Negativt för en retur. }
+        amount: { type: number, description: Radens belopp }
+        vatIncluded: { type: boolean, default: false }
+        currency: { type: string, enum: [SEK], default: SEK }
+        status: { type: string, description: "`cancelled` eller `avbruten` tar bort raden ur siffrorna" }
+    Svar:
+      type: object
+      properties:
+        received: { type: integer }
+        new: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        alreadyInNextWave: { type: integer, description: Rader vars ordernummer redan finns som order i Next Wave. De räknas inte en gång till. }
+        rejected: { type: array, maxItems: 200, items: { type: object, properties: { row: { type: integer }, error: { type: string } } } }
+        rejectedCount: { type: integer }
+        unmatched: { type: object, properties: { club: { type: integer }, article: { type: integer } } }
