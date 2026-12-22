@@ -1038,7 +1038,7 @@ const rewriteLimit = new Map<string, number[]>();
 
 /** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
 export async function rewriteDraft(id: string, bolag: Bolag, vem?: Vem): Promise<{ draft: ContentDraft; costSek: number }> {
-  if (!hasOpenAIKey("texter", bolag)) throw new ContentError("OpenAI-nyckel saknas på servern.", 503);
+  if (!hasOpenAIKey("texter", bolag)) throw new ContentError("AI-texterna är inte påslagna.", 503);
   const draft = await getDraft(id, bolag);
   if (!draft) throw new ContentError("Utkastet finns inte.", 404);
   const now = Date.now();

@@ -33,6 +33,11 @@ const ALLOWED = [
   "/api/v1/poc/rensa",
   // Bilderna i klubbens nyhetsbrev: e-postprogrammens mellanservrar och nyhetsbrevsverktyg hämtar dem, ofta utan user-agent.
   "/api/v1/material/",
+  // Bolagets loggsystem med sin läsnyckel, webbshoppar och kanaler med sin nyckel, och New Waves besked om beställningar.
+  "/api/v1/historik/",
+  "/api/v1/kanal/",
+  "/api/v1/halsduk/personlig",
+  "/api/v1/b2b/status",
 ];
 
 /** Next bildoptimerare hämtar bilderna från sidan själv, utan user-agent. */
