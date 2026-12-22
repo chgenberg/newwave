@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { stang, testdatabas, tomKonton } from "./hjalp";
-import "next/dist/server/node-environment";
-import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
-import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { iAnrop } from "./begaran";
 import { POST } from "@/app/api/v1/poc/demo/route";
 import { decodeSession, login, SESSION_COOKIE } from "@/lib/poc/auth";
 import { inloggadSom } from "./konton";
@@ -19,20 +17,11 @@ after(async () => {
   await stang();
 });
 
-/** Kör som i ett anrop med kakorna, och ger det som skrevs i den gamla kakan (null när inget skrevs). */
-async function med<T>(kakor: string, gor: () => Promise<T>): Promise<{ svar: T; kaka: string | null }> {
-  const burk = new Map(kakor.split(";").map((k) => [k.slice(0, k.indexOf("=")).trim(), k.slice(k.indexOf("=") + 1).trim()]));
-  let kaka: string | null = null;
-  const jar = {
-    get: (namn: string) => (burk.has(namn) ? { name: namn, value: burk.get(namn) } : undefined),
-    set: (namn: string, varde: string) => {
-      burk.set(namn, varde);
-      if (namn === SESSION_COOKIE) kaka = varde;
-    },
-  };
-  const svar = await workAsyncStorage.run({ route: "/prov" } as never, () => workUnitAsyncStorage.run({ type: "request", phase: "action", cookies: jar, userspaceMutableCookies: jar } as never, gor));
-  return { svar, kaka };
-}
+/** Svaret, och det som skrevs i den gamla kakan (null när inget skrevs). */
+const med = async <T>(kakor: string, gor: () => Promise<T>) => {
+  const { svar, skrivna } = await iAnrop(kakor, gor);
+  return { svar, kaka: skrivna.get(SESSION_COOKIE) ?? null };
+};
 const starta = async (kakor: string, password?: string) => {
   const { svar, kaka } = await med(kakor, () => POST(new Request("http://localhost/api/v1/poc/demo", { method: "POST", headers: { cookie: kakor }, body: JSON.stringify({ action: "start", ...(password === undefined ? {} : { password }) }) })));
   return { status: svar.status, roller: kaka === null ? null : decodeSession(kaka).map((s) => s.role) };

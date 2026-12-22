@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { behorig } from "@/lib/konto/atkomst";
-import { kan } from "@/lib/konto/roller";
+import { behorig, far } from "@/lib/konto/atkomst";
 import { CLUB_ID } from "@/lib/newwave/clubRegistry";
 import { bolagetsKlubb } from "@/lib/register/granskning";
 import { type Andring, godkannKlubb, isLand, isTyp, laggTillKlubb, regKlubb, sparaKlubb, synkaRegister, vantarPaGranskning } from "@/lib/register/klubbar";
@@ -81,7 +80,7 @@ export async function fyllI(id: string, a: { smeknamn?: string; farger?: string[
   if (!smeknamn && !farger.length) return { fel: "Skriv något först." };
   // Registrets klubbar läggs in i databasen när registret synkas: från flödet kan det vara första gången.
   if (!(await regKlubb(id))) await synkaRegister();
-  const godkanns = (!vem.roll || kan(vem.roll, "godkanna")) && !(await vantarPaGranskning(id));
+  const godkanns = far(vem, "godkanna") && !(await vantarPaGranskning(id));
   if (!(await sparaKlubb(id, { ...(smeknamn ? { smeknamn } : {}), ...(farger.length ? { farger } : {}) }, vem.userId))) return { fel: "Klubben finns inte." };
   if (godkanns) await godkannKlubb(id, vem.userId);
   return { ok: godkanns ? "Klart" : "Väntar på granskning" };
