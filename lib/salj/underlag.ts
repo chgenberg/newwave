@@ -179,15 +179,18 @@ async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prissla
 /** Villkoren gäller prislistan. Visas shoppens priser, eller inga, följer meningen om priser utan moms inte med. */
 export const villkorTill = (villkor: string, prisslag: Prisslag) => (prisslag === "lista" ? villkor : villkor.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((m) => !/\b(exkl|exklusive|zzgl|zuzüglich)\b/i.test(m)).join(" ")).trim();
 
-/** Beställningsuppgifterna på båda språken. `avsandare`: den som gjort materialet, när bolaget inte har en egen kontakt. */
-export async function bestallning(companyId: string, prisslag: Prisslag, avsandare: { namn: string; epost: string }): Promise<Record<Sprak, Bestallning>> {
+/** Den som gjort materialet. `egen`: kunden ska höra av sig till just den personen, som i ett förslag. */
+export type Avsandare = { namn: string; epost: string; egen?: boolean };
+
+/** Beställningsuppgifterna på båda språken. `avsandare` är kontakten när bolaget inte har en egen, eller när den är `egen`. */
+export async function bestallning(companyId: string, prisslag: Prisslag, avsandare: Avsandare): Promise<Record<Sprak, Bestallning>> {
   const [u, v] = await Promise.all([uppgifter(companyId), villkor(companyId)]);
-  const kontakt: Kontakt = u.kontakt || u.epost || u.telefon ? { namn: u.kontakt, epost: u.epost, telefon: u.telefon } : { namn: avsandare.namn, epost: avsandare.epost, telefon: "" };
+  const kontakt: Kontakt = !avsandare.egen && (u.kontakt || u.epost || u.telefon) ? { namn: u.kontakt, epost: u.epost, telefon: u.telefon } : { namn: avsandare.namn, epost: avsandare.epost, telefon: "" };
   return { sv: { kontakt, villkor: villkorTill(v.villkor, prisslag), leverans: leveranstiden(u, "sv") }, de: { kontakt, villkor: villkorTill(u.villkorDe, prisslag), leverans: leveranstiden(u, "de") } };
 }
 
 /** Underlaget för klubbarna, i deras ordning. En klubb utan någon av produkterna kvar utelämnas. */
-export async function klubbarnasUnderlag(companyId: string, val: Klubbval[], prisslag: Prisslag, avsandare: { namn: string; epost: string }): Promise<Underlag> {
+export async function klubbarnasUnderlag(companyId: string, val: Klubbval[], prisslag: Prisslag, avsandare: Avsandare): Promise<Underlag> {
   const [arg, shoppar, best] = await Promise.all([argumenten(companyId), kanaler(companyId), bestallning(companyId, prisslag, avsandare)]);
   const klubbar: KlubbUnderlag[] = [];
   // Några klubbar åt gången: en katalog kan ha en butiks alla klubbar.
@@ -213,7 +216,7 @@ function mockupensTryck(spec: Record<string, unknown>, sprak: Sprak): { tryck?: 
 }
 
 /** Underlaget för ett förslag med mockuper: samma uppgifter som för klubbens produkter, med priserna ur prislistan. */
-export async function mockupUnderlag(companyId: string, f: { klubb: string; profil?: string; namn: string; varor: Forslagsvara[]; prisslag: Prisslag }, avsandare: { namn: string; epost: string }): Promise<Underlag> {
+export async function mockupUnderlag(companyId: string, f: { klubb: string; profil?: string; namn: string; varor: Forslagsvara[]; prisslag: Prisslag }, avsandare: Avsandare): Promise<Underlag> {
   const [klubb, marke, arg, best, priser, v] = await Promise.all([klubbenFor(f.klubb, f.profil), finnsMarke(f.klubb, f.profil), argumenten(companyId), bestallning(companyId, f.prisslag, avsandare), allaPriser(companyId), villkor(companyId)]);
   const sprak = sprakFor(klubb?.land);
   const lista = new Map(Object.entries(priser));

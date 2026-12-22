@@ -72,7 +72,7 @@ export async function Nytt({ s, bas, klubb, kund, mockuper }: { s: Saljare; bas:
       <Sidhuvud oga={oga} titel="Nytt förslag">
         <NyKund bas={bas} />
       </Sidhuvud>
-      <Mottagare bas={bas} start={start} kunder={kunder.filter((k) => !k.klubbId).map((k) => ({ id: k.id, namn: k.namn, typ: k.typ }))} sok={!s.insyn} />
+      <Mottagare bas={bas} start={start} kunder={kunder.filter((k) => !k.klubbId).map((k) => ({ id: k.id, namn: k.namn, typ: k.typ, forslag: k.forslag }))} sok={!s.insyn} />
     </div>
   );
 }

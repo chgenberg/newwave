@@ -39,5 +39,6 @@ CREATE TABLE IF NOT EXISTS proposal_replies (
   sedd_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE proposal_replies ADD COLUMN IF NOT EXISTS personal_sedd_at timestamptz;
 CREATE INDEX IF NOT EXISTS proposal_replies_proposal ON proposal_replies (proposal_id, created_at DESC);
 `;

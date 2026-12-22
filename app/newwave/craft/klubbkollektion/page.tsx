@@ -18,20 +18,25 @@ export const metadata: Metadata = { title: "Craft · Klubbkollektion" };
 const SAMPLE = "storvreta-ibk";
 
 /** Förvalen i adressen: kontraktet med säsongerna i docs/poc-flode.md. */
-const PARAMS = ["mall", "design", "produkter", "namn", "klubbar", "sport", "lan", "kommun", "sasong", DEMOLAGE_PARAM] as const;
+const PARAMS = ["mall", "design", "produkter", "farg", "namn", "klubbar", "sport", "lan", "kommun", "sasong", DEMOLAGE_PARAM] as const;
 type Params = Partial<Record<(typeof PARAMS)[number], string | string[]>>;
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
+const one = (v: string | string[] | undefined, max = 120) => (Array.isArray(v) ? v[0] : v)?.trim().slice(0, max) || undefined;
+/** Designerna, produkterna och färgerna i ett förslag (lib/forslag/nykund.ts) kan vara fler än de andra förvalen. */
+const LANGA = ["mall", "design", "produkter", "farg"];
 /** Klubbar som redan är valda (`klubbar=id,id`), högst 300: från ett eget märke som gjorts till en design för dem. */
 const clubIds = (v: string | string[] | undefined) => [...new Set(((Array.isArray(v) ? v[0] : v) ?? "").slice(0, 16_000).split(",").filter((s) => /^[a-z0-9-]{1,80}$/.test(s)))].slice(0, 300);
 const many = (v: string | string[] | undefined) =>
-  [...new Set((one(v) ?? "").split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 12);
+  [...new Set((one(v, 2000) ?? "").split(",").map((s) => s.trim()).filter(Boolean))].slice(0, 24);
+/** Plaggens färger (`farg=SKU:RRGGBB,…`), som i ett förslag kunden sagt ja till. */
+const farger = (v: string | string[] | undefined) =>
+  Object.fromEntries(many(v).flatMap((s) => { const m = /^([A-Za-z0-9._-]{1,60}):([0-9a-fA-F]{6})$/.exec(s); return m ? [[m[1], `#${m[2]}`]] : []; }));
 
 export default async function CraftCollection({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
   const here = new URLSearchParams(
     PARAMS.flatMap((k) => {
-      const v = k === "klubbar" ? clubIds(p.klubbar).join(",") : one(p[k]);
+      const v = k === "klubbar" ? clubIds(p.klubbar).join(",") : one(p[k], LANGA.includes(k) ? 2000 : 120);
       return v ? [[k, v] as [string, string]] : [];
     }),
   );
@@ -60,6 +65,7 @@ export default async function CraftCollection({ searchParams }: { searchParams: 
     designIds: many(p.design).filter((id) => saved.some((d) => d.id === id)),
     name: one(p.namn)?.slice(0, 60),
     skus: many(p.produkter),
+    colors: farger(p.farg),
     clubIds: clubIds(p.klubbar),
     sport: one(p.sport),
     county: one(p.lan),

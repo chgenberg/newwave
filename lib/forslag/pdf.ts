@@ -10,6 +10,6 @@ export async function forslagPdf(f: Forslag): Promise<Buffer> {
   const klubb = u.klubbar[0];
   if (!klubb?.varor.length) throw new Error("Förslaget har inga produkter kvar.");
   const av = bolag?.name ?? "";
-  const sidor = dokumentsidor(sidforslag(u, { slag: "blad", titel: f.rubrik, datum: new Date(f.createdAt), avsandare: av, meddelande: f.meddelande, forslag: true }), []).map((s) => (s.slag === "produkter" ? { ...s, rubrik: f.rubrik } : s));
+  const sidor = dokumentsidor(sidforslag(u, { slag: "blad", titel: f.rubrik, datum: new Date(f.createdAt), avsandare: [f.saljare, av].filter(Boolean).join(", "), meddelande: f.meddelande, forslag: true }), []).map((s) => (s.slag === "produkter" ? { ...s, rubrik: f.rubrik } : s));
   return saljfil({ ytor: rita(sidor.filter((s) => s.med), "blad"), companyId: f.companyId, titel: f.rubrik, av, farger: klubb.farger, ...(klubb.land ? { land: klubb.land } : {}) }, "pdf");
 }

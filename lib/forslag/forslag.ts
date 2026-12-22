@@ -20,7 +20,7 @@ import { type Forslagsvara, klubbarnasUnderlag, mockupUnderlag, type Prisslag, t
  */
 
 /** Det som valdes när mockuperna gjordes: mallarna, de sparade designerna och artiklarna. */
-export type Forslagsval = { mallar: string[]; designer: string[]; skus: string[] };
+export type Forslagsval = { mallar: string[]; designer: string[]; skus: string[]; /** Plaggets färg per artikel, när någon valt den; annars den där trycket syns bäst. */ farger?: Record<string, string> };
 export type Forslag = {
   id: string;
   companyId: string;
@@ -44,6 +44,8 @@ export type Forslag = {
   nyKund: string | null;
   aterkallad: boolean;
   kollektionAt?: string;
+  /** Klubben har publicerade produkter sedan förslaget öppnades i flödet. Innan dess är kollektionen bara påbörjad. */
+  kollektionKlar: boolean;
   visadAt?: string;
   visningar: number;
   createdAt: string;
@@ -68,10 +70,15 @@ const till = (r: Record<string, unknown>): Forslag => ({
   nyKund: (r.customer_id as string | null) ?? null,
   aterkallad: Boolean(r.aterkallad_at),
   ...(r.kollektion_at ? { kollektionAt: new Date(r.kollektion_at as string).toISOString() } : {}),
+  kollektionKlar: r.kollektion_klar === true,
   ...(r.visad_at ? { visadAt: new Date(r.visad_at as string).toISOString() } : {}),
   visningar: Number(r.visningar ?? 0),
   createdAt: new Date(r.created_at as string).toISOString(),
 });
+
+const FALT = `p.*, (p.kollektion_at IS NOT NULL AND EXISTS (SELECT 1 FROM club_products cp JOIN designs d ON d.id = cp.design_id
+  WHERE d.company_id = p.company_id AND cp.status = 'publicerad' AND cp.created_at >= p.kollektion_at
+    AND cp.club_id = coalesce((SELECT k.klubb_id FROM proposal_customers k WHERE k.id = p.customer_id), p.club_id))) AS kollektion_klar`;
 
 /** Ett nytt förslag: bara produkter ur klubbens sortiment i bolaget tas med. */
 export async function skapaForslag(f: { companyId: string; clubId: string; skapadAv: string; saljare: string; rubrik: string; meddelande?: string; produkter: string[]; visaPriser?: boolean; kundId?: string | null; epost?: string }): Promise<Forslag> {
@@ -93,7 +100,7 @@ export async function skapaForslag(f: { companyId: string; clubId: string; skapa
  */
 export async function listaForslag(f: { companyId: string; insyn?: Insyn; limit?: number }): Promise<Forslag[]> {
   const rader = await query(
-    `SELECT * FROM proposals WHERE company_id = $1 AND ($2::text[] IS NULL OR (CASE WHEN customer_id IS NULL THEN club_id = ANY($2) AND ($3::text = 'saljare' OR skapad_av = $4 OR kund_id = $5) ELSE skapad_av = $4 OR kund_id = $5 END))
+    `SELECT ${FALT} FROM proposals p WHERE company_id = $1 AND ($2::text[] IS NULL OR (CASE WHEN customer_id IS NULL THEN club_id = ANY($2) AND ($3::text = 'saljare' OR skapad_av = $4 OR kund_id = $5) ELSE skapad_av = $4 OR kund_id = $5 END))
      ORDER BY created_at DESC LIMIT ${Math.min(Math.max(f.limit ?? 100, 1), 500)}`,
     [f.companyId, f.insyn?.klubbar ?? null, f.insyn?.roll ?? null, f.insyn?.userId ?? null, f.insyn?.kundId ?? null],
   );
@@ -108,7 +115,7 @@ export function farForslag(f: Pick<Forslag, "clubId" | "skapadAv" | "kundId" | "
 }
 
 export async function hamtaForslag(id: string): Promise<Forslag | null> {
-  const [r] = await query("SELECT * FROM proposals WHERE id = $1", [id]);
+  const [r] = await query(`SELECT ${FALT} FROM proposals p WHERE p.id = $1`, [id]);
   return r ? till(r) : null;
 }
 
@@ -122,8 +129,10 @@ export async function forslagetsRader(f: Forslag): Promise<SortimentRad[]> {
 export async function forslagetsUnderlag(f: Forslag, avsandare: { namn: string; epost: string }, pris?: Prisslag): Promise<Underlag> {
   // Priserna som inte visas i förslaget visas inte heller i det som görs av det.
   const prisslag: Prisslag = !f.visaPriser || pris === "inga" ? "inga" : "lista";
-  if (!f.varor) return klubbarnasUnderlag(f.companyId, [{ id: f.clubId, produkter: f.produkter }], prisslag, avsandare);
-  return mockupUnderlag(f.companyId, { klubb: f.clubId, namn: f.clubName, ...(f.nyKund ? { profil: await kundensProfil(f.nyKund) } : {}), varor: f.varor, prisslag }, avsandare);
+  // Kunden pratar med säljaren som gjorde förslaget. Äldre förslag har ingen adress: då gäller bolagets kontakt.
+  const fran = f.epost ? { namn: f.saljare, epost: f.epost, egen: true } : avsandare;
+  if (!f.varor) return klubbarnasUnderlag(f.companyId, [{ id: f.clubId, produkter: f.produkter }], prisslag, fran);
+  return mockupUnderlag(f.companyId, { klubb: f.clubId, namn: f.clubName, ...(f.nyKund ? { profil: await kundensProfil(f.nyKund) } : {}), varor: f.varor, prisslag }, fran);
 }
 const kundensProfil = async (id: string) => (await query<{ profil: string | null }>("SELECT profil FROM proposal_customers WHERE id = $1", [id]))[0]?.profil ?? undefined;
 
@@ -132,7 +141,7 @@ export async function andraForslag(f: Forslag, a: { rubrik?: string; meddelande?
   const varor = f.varor && f.lage === "utkast" && a.varor ? f.varor.filter((v) => a.varor!.includes(v.id)) : null;
   if (varor && !varor.length) throw new Error("Välj minst en produkt.");
   const [r] = await query(
-    `UPDATE proposals SET rubrik = coalesce($2, rubrik), meddelande = coalesce($3, meddelande), visa_priser = coalesce($4, visa_priser), varor = coalesce($5::jsonb, varor), lage = CASE WHEN $6 THEN 'skickat' ELSE lage END WHERE id = $1 RETURNING *`,
+    `UPDATE proposals p SET rubrik = coalesce($2, rubrik), meddelande = coalesce($3, meddelande), visa_priser = coalesce($4, visa_priser), varor = coalesce($5::jsonb, varor), lage = CASE WHEN $6 THEN 'skickat' ELSE lage END WHERE id = $1 RETURNING ${FALT}`,
     [f.id, a.rubrik?.trim().slice(0, 120) || null, a.meddelande === undefined ? null : a.meddelande.trim().slice(0, 4000), a.visaPriser ?? null, varor ? JSON.stringify(varor) : null, a.skicka === true],
   );
   if (!r) throw new Error("Förslaget finns inte längre.");

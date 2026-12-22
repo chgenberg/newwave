@@ -11,7 +11,7 @@ import { gallraForslag } from "@/lib/b2b/gallring";
 import type { Insyn } from "@/lib/b2b/insyn";
 import { sattPris } from "@/lib/b2b/order";
 import { andraForslag, aterkallaForslag, farForslag, type Forslag, forslagetsUnderlag, forslagsvisning, forslagslank, hamtaForslag, listaForslag, oppnaForslag, skapaForslag, taBortForslag } from "@/lib/forslag/forslag";
-import { farNyKund, flodetsAdress, hamtaNyKund, klubbTillKollektion, MAX_MOCKUPER, nastaSteg, type NyKund, nyaKunder, skapaMockupforslag, skapaNyKund } from "@/lib/forslag/nykund";
+import { farNyKund, flodetsAdress, hamtaNyKund, klubbTillKollektion, markeraKollektion, MAX_MOCKUPER, nastaSteg, type NyKund, nyaKunder, skapaMockupforslag, skapaNyKund, taBortNyKund } from "@/lib/forslag/nykund";
 import { lasNyttSvar, markeraSedda, MAX_SVAR, olastaSvar, sparaSvar, svarPa } from "@/lib/forslag/svar";
 import { dashboard } from "@/lib/oversikt/dashboard";
 import { pocCatalog } from "@/lib/poc/catalog";
@@ -21,6 +21,7 @@ import { insertDesign } from "@/lib/poc/store";
 import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { glomProfiler } from "@/lib/register/profil";
 import { dokumentUrForslag, innehallet } from "@/lib/salj/dokument";
+import { sparaUppgifter } from "@/lib/salj/uppgifter";
 import type { Yta } from "@/lib/salj/yta";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
@@ -137,7 +138,7 @@ test("kundens svar: rensas, hör till förslagets produkter, är begränsade och
   assert.equal(await svara("x".repeat(200_000)), 400);
   const vara = f.varor![0];
   assert.equal(await svara({ svar: "andra", kommentar: ` Större \u0007märke ${"x".repeat(3000)}`, varor: [{ id: vara.id, svar: "gillar", kommentar: "Fin" }, { id: "någon-annans", svar: "gillar" }, { id: vara.id }] }), 201);
-  const [s] = (await svarPa([f.id])).get(f.id)!;
+  const [s] = (await svarPa([f.id], undefined)).get(f.id)!;
   assert.deepEqual([s.svar, s.kommentar.slice(0, 13), s.kommentar.length, s.sedd], ["andra", "Större märke ", 1500, false]);
   assert.deepEqual(s.varor.map((v) => [v.id, v.svar, v.kommentar]), [[vara.id, "gillar", "Fin"]]);
   const [rad] = await query("SELECT * FROM proposal_replies");
@@ -146,8 +147,13 @@ test("kundens svar: rensas, hör till förslagets produkter, är begränsade och
   assert.doesNotMatch(JSON.stringify(h), /Större/, "kundens ord finns bara i svaret");
   // Räknaren i menyn följer rätten till förslaget.
   assert.deepEqual([await olastaSvar("craft", undefined), await olastaSvar("craft", insyn("saljare", "s1")), await olastaSvar("craft", insyn("saljare", "s2")), await olastaSvar("merch-mechanics", undefined)], [1, 1, 0, 0]);
-  await markeraSedda(f.id);
-  assert.equal(await olastaSvar("craft", undefined), 0);
+  // Att Craft har öppnat svaret betyder inte att säljaren har läst det, och tvärtom.
+  const saljaren = insyn("saljare", "s1");
+  await markeraSedda(f.id, undefined);
+  assert.deepEqual([await olastaSvar("craft", undefined), await olastaSvar("craft", saljaren)], [0, 1]);
+  assert.deepEqual([(await svarPa([f.id], undefined)).get(f.id)![0].sedd, (await svarPa([f.id], saljaren)).get(f.id)![0].sedd], [true, false]);
+  await markeraSedda(f.id, saljaren);
+  assert.equal(await olastaSvar("craft", saljaren), 0);
   for (let i = 0; i < 5; i++) assert.equal(await svara({ svar: "gillar" }), 201);
   assert.equal(await svara({ svar: "gillar" }), 429, "sex i timmen");
   await query("UPDATE proposal_replies SET created_at = now() - interval '2 hours'");
@@ -157,6 +163,65 @@ test("kundens svar: rensas, hör till förslagets produkter, är begränsade och
     await query("UPDATE proposal_replies SET created_at = now() - interval '2 hours'");
   }
   assert.deepEqual(await sparaSvar(f, nytt, []), { fel: "fler" });
+});
+
+test("många svar på en gång: gränsen håller också när de kommer samtidigt", async () => {
+  const f = await andraForslag(await forslag(await kund()), { skicka: true });
+  const nytt = lasNyttSvar({ svar: "gillar" })!;
+  const svar = await Promise.all(Array.from({ length: 15 }, () => sparaSvar(f, nytt, [])));
+  assert.equal(svar.filter((r) => "ok" in r).length, 6);
+  assert.equal(await antal("proposal_replies"), 6);
+  await taBortForslag(f.id);
+  assert.deepEqual(await sparaSvar(f, nytt, []), { fel: "fler" }, "ett borttaget förslag tar inte emot svar");
+});
+
+test("en ny kund går att ta bort så länge inget förslag gäller den, och märket följer med", async () => {
+  const k = await kund({ marke: { bytes: SKOLD, typ: "image/svg+xml", ratt: true } });
+  const f = await forslag(k);
+  assert.deepEqual([(await hamtaNyKund(k.id, "craft"))?.forslag, await taBortNyKund(k.id, "craft")], [true, false]);
+  await taBortForslag(f.id);
+  assert.equal((await nyaKunder("craft", undefined))[0].forslag, false);
+  assert.equal(await taBortNyKund(k.id, "merch-mechanics"), false, "ett annat bolag");
+  assert.equal(await taBortNyKund(k.id, "craft"), true);
+  assert.deepEqual([await antal("proposal_customers"), await antal("club_marks")], [0, 0]);
+});
+
+test("gick märket inte att lägga in första gången görs det nästa, och kollektionen är klar först när den finns", async () => {
+  const k = await kund({ marke: { bytes: SKOLD, typ: "image/svg+xml", ratt: true } });
+  const f = await forslag(k);
+  const { klubb } = await klubbTillKollektion(f, "d1");
+  // Som om märket aldrig kom med: ett avbrott mellan klubben och märket.
+  await query("DELETE FROM club_marks WHERE club_id = $1", [klubb]);
+  assert.deepEqual(await klubbTillKollektion(f, "d1"), { klubb, ny: false });
+  assert.equal((await query("SELECT 1 FROM club_marks WHERE club_id = $1", [klubb])).length, 1);
+  await markeraKollektion(f.id, "d1");
+  const lage = async () => { const x = (await hamtaForslag(f.id))!; return [Boolean(x.kollektionAt), x.kollektionKlar]; };
+  assert.deepEqual(await lage(), [true, false], "bara påbörjad");
+  const produkt = async (bolag: string, status: string) => {
+    const d = await insertDesign({ name: "Retro", source: { type: "ordmall", template: "kapsel" }, companyId: bolag });
+    await query("INSERT INTO club_products (id, design_id, club_id, sku, kind, title, price_sek, spec, status) VALUES ($1, $2, $3, 'F1', 'plagg', 'T-shirt', 299, '{}', $4)", [`cp-${bolag}-${status}`, d.id, klubb, status]);
+  };
+  await produkt("merch-mechanics", "publicerad");
+  await produkt("craft", "utkast");
+  assert.deepEqual(await lage(), [true, false]);
+  await produkt("craft", "publicerad");
+  assert.deepEqual(await lage(), [true, true]);
+  assert.equal((await listaForslag({ companyId: "craft" }))[0].kollektionKlar, true);
+});
+
+test("plaggens färger följer med till flödet, och kontakten i ett förslag är säljaren", async () => {
+  const [sku, annan] = SKUS();
+  const r = await skapaMockupforslag("craft", { kund: await kund() }, { ...val(), farger: { [sku]: "#1C2A4A", [annan]: "#FFFFFF" } }, AV, false);
+  assert.ok("forslag" in r, JSON.stringify(r));
+  const f = (r as { forslag: Forslag }).forslag;
+  const q = (x: Forslag) => new URL(`http://x${flodetsAdress(x, "provklubben")}`).searchParams.get("farg");
+  assert.equal(q(f), `${sku}:1C2A4A,${annan}:FFFFFF`);
+  assert.equal(q({ ...f, varor: f.varor!.filter((v) => v.sku === sku) }), `${sku}:1C2A4A`, "bara plaggen som är kvar");
+  assert.equal(q({ ...f, val: { mallar: [], designer: [], skus: [] } }), null);
+  await sparaUppgifter("craft", { kontakt: "Crafts kundtjänst", epost: "order@exempel.se", telefon: "", leveranstid: "", leveranstidDe: "", villkorDe: "" }, "u1");
+  assert.equal((await forslagetsUnderlag(f, AV)).bestallning.sv.kontakt.namn, AV.namn);
+  assert.equal((await forslagetsUnderlag({ ...f, epost: "" }, AV)).bestallning.sv.kontakt.namn, "Crafts kundtjänst", "ett äldre förslag har ingen adress");
+  await query("TRUNCATE sales_settings");
 });
 
 test("kunden säger ja: en klubb i registret som väntar på granskning, en enda gång, och sedan flödet med samma val", async () => {
@@ -244,7 +309,7 @@ test("gallringen: kundens ord och bortglömda kunder tas bort efter tiden, svare
   assert.equal((await purgeExpired({ dryRun: true, months: 12 })).forslag, 2);
   assert.equal(await antal("proposal_customers"), 3);
   assert.equal((await purgeExpired({ months: 12 })).forslag, 2);
-  const [s] = (await svarPa([f.id])).get(f.id)!;
+  const [s] = (await svarPa([f.id], undefined)).get(f.id)!;
   assert.deepEqual([s.svar, s.kommentar, s.varor], ["andra", "", [{ id: vara.id, titel: "T-shirt", svar: "gillar", kommentar: "" }]]);
   assert.deepEqual([await hamtaNyKund(gammal.id, "craft"), await antal("club_marks")], [null, 0]);
   assert.ok((await hamtaNyKund(ny.id, "craft")) && (await hamtaNyKund(medForslag.id, "craft")), "en ny kund och en med förslag står kvar");

@@ -11,7 +11,7 @@ const dag = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { day: "n
 /** Förslagen till kunderna (krav 14.3) och vad kunderna svarat, i portalen och i dashboarden. */
 export async function Forslagen({ s, bas, oga }: { s: Saljare; bas: string; oga?: string }) {
   const forslag = await listaForslag({ companyId: s.v.companyId, insyn: s.insyn, limit: 300 });
-  const svar = await svarPa(forslag.map((f) => f.id));
+  const svar = await svarPa(forslag.map((f) => f.id), s.insyn);
   return (
     <div className="m-sida">
       <Sidhuvud oga={oga} titel="Förslag">
@@ -26,8 +26,10 @@ export async function Forslagen({ s, bas, oga }: { s: Saljare; bas: string; oga?
               const alla = svar.get(f.id) ?? [];
               const olast = alla.some((x) => !x.sedd);
               const n = f.varor?.length ?? f.produkter.length;
-              const [text, ton] = f.kollektionAt
+              const [text, ton] = f.kollektionKlar
                 ? ["Klubbkollektion", "m-gron"]
+                : f.kollektionAt
+                  ? ["Kollektionen påbörjad", "m-gul"]
                 : f.aterkallad
                   ? ["Avstängt", "m-gra"]
                   : alla[0]

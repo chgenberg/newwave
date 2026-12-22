@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { andraForslag, aterkallaForslag, type Forslag, farForslag, forslagslank, hamtaForslag, skapaForslag, taBortForslag } from "@/lib/forslag/forslag";
 import { sokMottagare, type Mottagare } from "@/lib/forslag/mottagare";
-import { farNyKund, hamtaNyKund, klubbTillKollektion, markeraKollektion, nastaSteg, skapaMockupforslag } from "@/lib/forslag/nykund";
+import { farNyKund, hamtaNyKund, klubbTillKollektion, markeraKollektion, nastaSteg, skapaMockupforslag, taBortNyKund } from "@/lib/forslag/nykund";
 import { markeraSedda } from "@/lib/forslag/svar";
 import { logga } from "@/lib/handelser/logg";
 import { behorigPersonal, far } from "@/lib/konto/atkomst";
@@ -110,11 +110,22 @@ export async function taBort(id: string): Promise<Svar> {
   return { ok: true };
 }
 
+/** Tar bort en ny kund som inget förslag gäller. */
+export async function taBortKunden(id: string): Promise<Svar> {
+  const s = await saljare(TILL);
+  const k = typeof id === "string" ? await hamtaNyKund(id, s.v.companyId) : null;
+  if (!k || !farNyKund(k, s.insyn)) return { fel: "Kunden finns inte, eller hör inte till dina kunder." };
+  if (!(await taBortNyKund(k.id, s.v.companyId))) return { fel: "Ett förslag gäller kunden. Ta bort det först." };
+  await logga({ handelse: "forslag_kund_borttagen", vem: vem(s), companyId: s.v.companyId, detalj: { id: k.id } });
+  rita();
+  return { ok: true };
+}
+
 /** Kundens svar är lästa. */
 export async function last(id: string): Promise<void> {
-  const { f } = await mitt(id);
+  const { s, f } = await mitt(id);
   if (!f) return;
-  await markeraSedda(f.id);
+  await markeraSedda(f.id, s.insyn);
   rita();
 }
 

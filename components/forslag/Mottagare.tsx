@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
-import { Ruta } from "@/components/newwave/mall/Ruta";
+import { Kryss, Ruta } from "@/components/newwave/mall/Ruta";
 import type { Mottagare as Rad } from "@/lib/forslag/mottagare";
 import { type Kundtyp, KUNDTYP_NAMN, KUNDTYPER } from "@/lib/forslag/typer";
 import { LAND_NAMN, LANDER } from "@/lib/register/typer";
-import { sokKlubb } from "./actions";
+import { sokKlubb, taBortKunden } from "./actions";
 
 const Pil = () => (
   <span className="m-rund" aria-hidden>
@@ -19,7 +19,7 @@ const Pil = () => (
 );
 
 /** Vem förslaget är till: en klubb ur registret, eller en kund som lagts in här. */
-export function Mottagare({ bas, start, kunder, sok }: { bas: string; start: Rad[]; kunder: { id: string; namn: string; typ: Kundtyp }[]; /** Listan är ett utdrag: sökningen går mot hela registret. */ sok: boolean }) {
+export function Mottagare({ bas, start, kunder, sok }: { bas: string; start: Rad[]; kunder: { id: string; namn: string; typ: Kundtyp; /** Ett förslag gäller kunden: då går den inte att ta bort här. */ forslag: boolean }[]; /** Listan är ett utdrag: sökningen går mot hela registret. */ sok: boolean }) {
   const [q, setQ] = useState("");
   const [rader, setRader] = useState(start);
   const [soker, starta] = useTransition();
@@ -52,12 +52,13 @@ export function Mottagare({ bas, start, kunder, sok }: { bas: string; start: Rad
           </div>
           <ul>
             {traffade.map((k) => (
-              <li key={k.id}>
-                <Link href={`${bas}/ny?kund=${k.id}`} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
+              <li key={k.id} className="relative">
+                <Link href={`${bas}/ny?kund=${k.id}`} className={`m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px] ${k.forslag ? "" : "pr-[72px]"}`}>
                   <span className="truncate font-semibold">{k.namn}</span>
                   <span className="m-dam">{KUNDTYP_NAMN[k.typ]}</span>
                   <Pil />
                 </Link>
+                {k.forslag ? null : <TaBort id={k.id} namn={k.namn} />}
               </li>
             ))}
           </ul>
@@ -86,6 +87,45 @@ export function Mottagare({ bas, start, kunder, sok }: { bas: string; start: Rad
           <p className="m-tomt">Ingen klubb matchar.</p>
         )}
       </section>
+    </>
+  );
+}
+
+/** Tar bort en kund som inget förslag gäller, efter en fråga. */
+function TaBort({ id, namn }: { id: string; namn: string }) {
+  const router = useRouter();
+  const [oppen, setOppen] = useState(false);
+  const [fel, setFel] = useState("");
+  const [vantar, start] = useTransition();
+  return (
+    <>
+      <button type="button" className="m-rund m-kryss absolute right-5 top-1/2 -translate-y-1/2" aria-label={`Ta bort ${namn}`} onClick={() => setOppen(true)}>
+        <Kryss />
+      </button>
+      <Ruta titel={namn} oppen={oppen} onStang={() => setOppen(false)} last={vantar}>
+        <div className="grid gap-3">
+          <button
+            type="button"
+            className="m-knapp m-fara m-bred"
+            disabled={vantar}
+            onClick={() =>
+              start(async () => {
+                setFel("");
+                const r = await taBortKunden(id).catch(() => ({ fel: "Det gick inte just nu. Försök igen." }));
+                if ("fel" in r) setFel(r.fel);
+                else router.refresh();
+              })
+            }
+          >
+            {vantar ? "Tar bort…" : "Ta bort kunden"}
+          </button>
+          {fel ? (
+            <p role="alert" className="m-fel">
+              {fel}
+            </p>
+          ) : null}
+        </div>
+      </Ruta>
     </>
   );
 }

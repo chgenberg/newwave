@@ -52,6 +52,10 @@ export default async function Material({ params }: { params: Promise<{ token: st
             <p className="m-oga">{t.material}</p>
             <h1 className="m-rubrik2 text-[22px]">{t.lankSlut}</h1>
             <p className="m-dam">{t.nyLank}</p>
+            {/* Länken säger inte vilket språk den hörde till: beskedet står på båda. */}
+            <p className="m-dam" lang="de">
+              {delatTexter("de").lankSlut} {delatTexter("de").nyLank}
+            </p>
           </div>
         ) : (
           <>

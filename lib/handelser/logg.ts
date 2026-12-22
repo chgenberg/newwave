@@ -59,6 +59,7 @@ export const HANDELSER = {
   forslag_borttaget: "Förslaget borttaget",
   forslag_svar: "Kunden svarade på förslaget",
   forslag_kollektion: "Förslaget gjort till klubbkollektion",
+  forslag_kund_borttagen: "Ny kund borttagen",
   ai_bild_aterstalld: "AI-bildens beskärning ångrad",
   raderad: "Raderad",
 } as const;

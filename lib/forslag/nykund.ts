@@ -23,7 +23,7 @@ import { KUNDTYPER, type Kundtyp } from "./typer";
  * inget publiceras: de ligger i förslaget och ingen annanstans. En ny kund läggs i klubbregistret först när någon gör
  * en klubbkollektion av förslaget, och går då igenom registrets vanliga granskning.
  */
-export type NyKund = { id: string; companyId: string; typ: Kundtyp; namn: string; land: Land; farger: string[]; marke: string | null; profil: string | null; skapadAv: string; kundId: string | null; /** Klubben i registret, när förslaget blivit en klubbkollektion. */ klubbId: string | null };
+export type NyKund = { id: string; companyId: string; typ: Kundtyp; namn: string; land: Land; farger: string[]; marke: string | null; profil: string | null; skapadAv: string; kundId: string | null; /** Klubben i registret, när förslaget blivit en klubbkollektion. */ klubbId: string | null; /** Något förslag gäller kunden. */ forslag: boolean };
 
 const till = (r: Record<string, unknown>): NyKund => ({
   id: String(r.id),
@@ -37,7 +37,9 @@ const till = (r: Record<string, unknown>): NyKund => ({
   skapadAv: String(r.skapad_av),
   kundId: (r.kund_id as string | null) ?? null,
   klubbId: (r.klubb_id as string | null) ?? null,
+  forslag: r.har_forslag === true,
 });
+const FALT = "k.*, EXISTS (SELECT 1 FROM proposals p WHERE p.customer_id = k.id) AS har_forslag";
 
 const HEX = /^#[0-9A-F]{6}$/;
 
@@ -57,20 +59,29 @@ export async function skapaNyKund(k: { companyId: string; typ: Kundtyp; namn: st
 }
 
 export async function hamtaNyKund(id: string, companyId: string): Promise<NyKund | null> {
-  const [r] = await query("SELECT * FROM proposal_customers WHERE id = $1 AND company_id = $2", [id, companyId]);
+  const [r] = await query(`SELECT ${FALT} FROM proposal_customers k WHERE k.id = $1 AND k.company_id = $2`, [id, companyId]);
   return r ? till(r) : null;
 }
 
 /** De nya kunderna som den med `insyn` ser: sina egna och företagets; personalen bolagets. */
 export async function nyaKunder(companyId: string, insyn: Insyn | undefined): Promise<NyKund[]> {
-  const rader = await query("SELECT * FROM proposal_customers WHERE company_id = $1 AND ($2::text IS NULL OR skapad_av = $2 OR kund_id = $3) ORDER BY created_at DESC LIMIT 200", [companyId, insyn?.userId ?? null, insyn?.kundId ?? null]);
+  const rader = await query(`SELECT ${FALT} FROM proposal_customers k WHERE k.company_id = $1 AND ($2::text IS NULL OR k.skapad_av = $2 OR k.kund_id = $3) ORDER BY k.created_at DESC LIMIT 200`, [companyId, insyn?.userId ?? null, insyn?.kundId ?? null]);
   return rader.map(till);
 }
 export const farNyKund = (k: NyKund, insyn: Insyn | undefined) => !insyn || k.skapadAv === insyn.userId || Boolean(k.kundId && k.kundId === insyn.kundId);
 
+/** Tar bort en ny kund med sitt märke. En kund som ett förslag gäller står kvar: då tas förslaget bort först. */
+export async function taBortNyKund(id: string, companyId: string): Promise<boolean> {
+  return tx(async (db) => {
+    const bort = await query("DELETE FROM proposal_customers k WHERE k.id = $1 AND k.company_id = $2 AND NOT EXISTS (SELECT 1 FROM proposals p WHERE p.customer_id = k.id) RETURNING k.id", [id, companyId], db);
+    if (bort.length) await query("DELETE FROM club_marks WHERE club_id = $1", [id], db);
+    return bort.length > 0;
+  });
+}
+
 /** Så många mockuper ryms i ett förslag. */
 export const MAX_MOCKUPER = 24;
-export type Mockupval = Forslagsval & { /** Plaggets färg per artikel; saknas = den där trycket syns bäst. */ farger?: Record<string, string> };
+export type Mockupval = Forslagsval;
 
 /** Designerna som valts: wordmarken ur mallarna, och bolagets sparade designer. */
 async function motiven(companyId: string, val: Forslagsval): Promise<{ design: Design; mall?: string }[]> {
@@ -117,7 +128,7 @@ export async function skapaMockupforslag(companyId: string, mottagare: { klubb: 
   await query(
     `INSERT INTO proposals (id, company_id, club_id, club_name, skapad_av, saljare, epost, rubrik, produkter, visa_priser, kund_id, lage, varor, val, customer_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}', $9, $10, 'utkast', $11::jsonb, $12::jsonb, $13)`,
-    [fid, companyId, id, namn, av.userId, av.namn.slice(0, 120), av.epost.slice(0, 200), saljTexter(sprakFor(land)).forslagRubrik(namn).slice(0, 120), visaPriser, av.kundId ?? null, JSON.stringify(varor), JSON.stringify({ mallar: val.mallar, designer: val.designer, skus: val.skus }), "kund" in mottagare ? id : null],
+    [fid, companyId, id, namn, av.userId, av.namn.slice(0, 120), av.epost.slice(0, 200), saljTexter(sprakFor(land)).forslagRubrik(namn).slice(0, 120), visaPriser, av.kundId ?? null, JSON.stringify(varor), JSON.stringify({ mallar: val.mallar, designer: val.designer, skus: val.skus, ...(val.farger && Object.keys(val.farger).length ? { farger: val.farger } : {}) }), "kund" in mottagare ? id : null],
   );
   return { forslag: (await hamtaForslag(fid))!, stoppade };
 }
@@ -134,19 +145,21 @@ export async function klubbTillKollektion(f: Forslag, userId: string): Promise<{
   if (!f.nyKund) return { klubb: f.clubId, ny: false };
   const kund = await hamtaNyKund(f.nyKund, f.companyId);
   if (!kund) throw new Error("Kunden finns inte längre.");
-  if (kund.klubbId) return { klubb: kund.klubbId, ny: false };
   // En i taget: två klick ska inte ge två klubbar.
   const klubb = await tx(async (db) => {
+    // Är klubben borttagen ur registret läggs kunden in på nytt.
     const [r] = await query<{ klubb_id: string | null }>("SELECT klubb_id FROM proposal_customers WHERE id = $1 FOR UPDATE", [kund.id], db);
-    if (r?.klubb_id) return { id: r.klubb_id, ny: false };
+    if (r?.klubb_id && (await query("SELECT 1 FROM club_registry WHERE club_id = $1", [r.klubb_id], db)).length) return { id: r.klubb_id, ny: false };
     const k = await laggTillKlubb({ namn: kund.namn, typ: REGTYP[kund.typ], land: kund.land, farger: kund.farger, ...(kund.typ === "foretag" ? { anteckning: "Företag, ur ett förslag" } : {}) }, userId, "manuell", db, kund.companyId);
     await query("UPDATE proposal_customers SET klubb_id = $2 WHERE id = $1", [kund.id, k.id], db);
     return { id: k.id, ny: true };
   });
-  if (klubb.ny && kund.marke) {
+  // Märket läggs in efteråt. Gick det inte då, görs det nästa gång: bara när klubben inte har något märke alls.
+  if (kund.marke && !(await query("SELECT 1 FROM club_marks WHERE club_id = $1 LIMIT 1", [klubb.id])).length) {
     const m = await kundmarket(kund.id, kund.marke);
     // Rätten bekräftades av den som laddade upp märket.
-    if (m) await laggMarke(klubb.id, m.bytes, m.typ, { userId: m.rattAv, ratt: true });
+    const r = m ? await laggMarke(klubb.id, m.bytes, m.typ, { userId: m.rattAv, ratt: true }) : null;
+    if (r && "fel" in r) throw new Error(`Kunden finns i klubbregistret, men märket gick inte att lägga in: ${r.fel}`);
   }
   return { klubb: klubb.id, ny: klubb.ny };
 }
@@ -170,6 +183,8 @@ export function flodetsAdress(f: Forslag, klubb: string): string {
   if (mallar.length) q.set("mall", mallar.join(","));
   if (designer.length) q.set("design", designer.join(","));
   q.set("produkter", [...new Set(varor.map((v) => v.sku))].join(","));
+  const farger = Object.entries(f.val?.farger ?? {}).filter(([sku]) => varor.some((v) => v.sku === sku));
+  if (farger.length) q.set("farg", farger.map(([sku, hex]) => `${sku}:${hex.slice(1)}`).join(","));
   q.set("klubbar", klubb);
   q.set("namn", f.clubName.slice(0, 60));
   return `/newwave/craft/klubbkollektion?${q}`;

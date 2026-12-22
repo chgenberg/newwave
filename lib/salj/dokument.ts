@@ -1,6 +1,7 @@
 import type { Insyn } from "@/lib/b2b/insyn";
 import { klubbarMedSortiment, sortiment } from "@/lib/b2b/order";
 import { doldaEgna } from "@/lib/egna/lager";
+import { kunder } from "@/lib/konto/kund";
 import { newId, query } from "@/lib/poc/db";
 import { farForslag, forslagetsUnderlag, hamtaForslag } from "@/lib/forslag/forslag";
 import { rita } from "./rita";
@@ -64,11 +65,11 @@ export async function skapaDokument(d: { companyId: string; slag: Dokumentslag; 
   return spara({ companyId: d.companyId, slag: d.slag, titel, klubbar: klubbar.map((k) => k.id), kalla: { klubbar }, pris: d.pris, av: d.av });
 }
 
-/** En presentation eller ett blad ur ett förslag. Priserna är förslagets: visas de inte där visas de inte här. */
-export async function dokumentUrForslag(companyId: string, forslagId: string, slag: Dokumentslag, av: Skapare): Promise<Dokument> {
+/** En presentation eller ett blad ur ett förslag. Priserna är förslagets: visas de inte där visas de inte här. `priser`: den som gör det får se dem. */
+export async function dokumentUrForslag(companyId: string, forslagId: string, slag: Dokumentslag, av: Skapare, priser = true): Promise<Dokument> {
   const f = await hamtaForslag(forslagId);
   if (!f || f.companyId !== companyId) throw new Error("Förslaget finns inte.");
-  return spara({ companyId, slag, titel: f.rubrik, klubbar: [f.clubId], kalla: { forslag: f.id }, pris: f.visaPriser ? "lista" : "inga", av, forslag: f.id });
+  return spara({ companyId, slag, titel: f.rubrik, klubbar: [f.clubId], kalla: { forslag: f.id }, pris: f.visaPriser && priser ? "lista" : "inga", av, forslag: f.id });
 }
 
 async function spara(d: { companyId: string; slag: Dokumentslag; titel: string; klubbar: string[]; kalla: Kalla; pris: Prisslag; av: Skapare; forslag?: string }): Promise<Dokument> {
@@ -112,6 +113,16 @@ export async function valbaraKlubbar(companyId: string, klubbar?: string[]): Pro
   const per = new Map<string, ValbarKlubb["kollektioner"]>();
   for (const r of rader) per.set(r.club_id, [...(per.get(r.club_id) ?? []), { id: r.id, namn: r.name, antal: Number(r.n) }]);
   return med.map((k) => ({ id: k.id, namn: k.namn, kollektioner: per.get(k.id) ?? [] }));
+}
+
+export type Butik = { id: string; namn: string; klubbar: string[] };
+/** Partnerföretagen med minst två av klubbarna `valbara`: en butiks alla klubbar väljs på en gång. En partner ser bara det egna. */
+export async function butikerna(companyId: string, valbara: string[], insyn: Insyn | undefined): Promise<Butik[]> {
+  const med = new Set(valbara);
+  return (await kunder(companyId))
+    .filter((k) => k.typ === "partner" && (insyn?.roll !== "partner" || k.id === insyn.kundId))
+    .map((k) => ({ id: k.id, namn: k.namn, klubbar: k.klubbar.filter((id) => med.has(id)).slice(0, MAX_KLUBBAR) }))
+    .filter((k) => k.klubbar.length > 1);
 }
 
 export type Dokumentrad = Dokument & { delningar: number; visningar: number };
@@ -158,7 +169,7 @@ export async function innehallet(d: Dokument): Promise<Innehallet> {
     "klubbar" in d.kalla ? klubbarnasUnderlag(d.companyId, d.kalla.klubbar, d.pris, avsandare) : giltigt ? forslagetsUnderlag(giltigt, avsandare, d.pris) : Promise.resolve<Underlag>({ klubbar: [], sprak: "sv", prisslag: "inga", bestallning: { sv: TOM, de: TOM } }),
     query<{ name: string }>("SELECT name FROM companies WHERE id = $1", [d.companyId]).then((r) => r[0]?.name ?? ""),
   ]);
-  const sidor = dokumentsidor(sidforslag(underlag, { slag: d.slag, titel: d.titel, datum: new Date(d.createdAt), avsandare: bolag, ...(giltigt ? { forslag: true, meddelande: giltigt.meddelande } : {}) }), d.sidor);
+  const sidor = dokumentsidor(sidforslag(underlag, { slag: d.slag, titel: d.titel, datum: new Date(d.createdAt), avsandare: giltigt ? [giltigt.saljare, bolag].filter(Boolean).join(", ") : bolag, ...(giltigt ? { forslag: true, meddelande: giltigt.meddelande } : {}) }), d.sidor);
   return { underlag, sidor, ytor: rita(sidor.filter((s) => s.med), d.slag), bolag };
 }
 const TOM = { kontakt: { namn: "", epost: "", telefon: "" }, villkor: "", leverans: "" };
