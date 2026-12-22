@@ -14,6 +14,7 @@ import type { ColorSlot, Made, TemplateInput, TextSlot } from "@/lib/newwave/wor
 import { type WordmarkVariant, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { AgentLoader } from "../shop/AgentLoader";
 import { ClubPicker } from "./ClubPicker";
+import { RATT_HUVUD } from "@/lib/ratt";
 import { kontrollDelar, summera, worthSeeing } from "./kontroll";
 import { Provenance } from "./Provenance";
 import { WordmarkClubs } from "./WordmarkClubs";
@@ -113,8 +114,8 @@ const fileKind = (f: File) =>
   /\.svg$/i.test(f.name) || f.type === "image/svg+xml" ? "svg" : /\.(ai|pdf|eps)$/i.test(f.name) || /^(application\/(pdf|postscript|eps)|image\/x-eps)$/.test(f.type) ? "vector" : /\.(png|jpe?g|webp)$/i.test(f.name) || /^image\/(png|jpeg|webp)$/.test(f.type) ? "image" : null;
 
 /** AI, PDF, EPS och bilder görs om till SVG på servern, utan AI. */
-async function convertFile(file: File): Promise<Converted> {
-  const res = await fetch("/api/v1/newwave/wordmark/convert", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+async function convertFile(file: File, ratt: string): Promise<Converted> {
+  const res = await fetch("/api/v1/newwave/wordmark/convert", { method: "POST", headers: { "Content-Type": "application/octet-stream", [RATT_HUVUD]: ratt }, body: file });
   const json = (await res.json().catch(() => ({}))) as Converted & { error?: string };
   if (!res.ok) throw new Error(json.error ?? "Kunde inte läsa filen.");
   return json;
@@ -455,8 +456,8 @@ export function ImportPanel({
     return () => clearTimeout(t);
   }, [run]);
 
-  const read = async (file: File | undefined) => {
-    if (!file) return;
+  /** `ratt`: när rätten att använda filen bekräftades. Servern kräver den innan filen omvandlas eller läses. */
+  const read = async (file: File, ratt: string) => {
     setError("");
     setLike(null);
     const id = Date.now();
@@ -487,7 +488,7 @@ export function ImportPanel({
         }
       } else {
         phase(kind === "image" ? "Bilden görs om till vektorer…" : "Filen öppnas…", 0);
-        source = await convertFile(file);
+        source = await convertFile(file, ratt);
       }
       phase("Läsagenten tittar på designen…", 1);
       const described = await describeSvg(source.svg, source.words);
@@ -497,6 +498,7 @@ export function ImportPanel({
         image: described.image,
         annotated: described.annotated,
         fonts: source.fonts,
+        ratt,
       });
       const reading = { roles, colors, styles, texts, club };
       const draft = await importSvg(described.svg, file.name, reading);
@@ -591,15 +593,16 @@ export function ImportPanel({
       return;
     }
     setVantar(null);
-    void read(file);
+    void read(file, rights);
   };
   const bekrafta = (ja: boolean) => {
-    setRights(ja ? new Date().toISOString() : null);
+    const nu = new Date().toISOString();
+    setRights(ja ? nu : null);
     if (ja && vantar && step.kind !== "reading" && !busy) {
       const f = vantar;
       setVantar(null);
       setError("");
-      void read(f);
+      void read(f, nu);
     }
   };
 

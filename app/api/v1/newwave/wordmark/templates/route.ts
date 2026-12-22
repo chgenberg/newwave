@@ -5,6 +5,7 @@ import { templateStats } from "@/lib/newwave/wordmark/stats";
 import { allTemplates, findTemplate, removeTemplate, saveTemplate } from "@/lib/newwave/wordmark/store";
 import { NU, ritklubb } from "@/lib/register/ritklubb";
 import { roleFromRequest } from "@/lib/poc/auth";
+import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
 
 /**
  * Wordmarken som går att välja. Med en klubb kommer de som passar namnlängden bäst först och mallar som kräver text
@@ -32,12 +33,16 @@ export async function GET(req: Request) {
   return Response.json({ templates, names });
 }
 
-const Body = z.object({ template: z.unknown(), source: z.enum(["import", "agent"]) });
+/** `kopia`: det sparade wordmarket som ändrats i studion. Rätten till det bekräftades när det laddades upp. */
+const Body = z.object({ template: z.unknown(), source: z.enum(["import", "agent"]), kopia: z.string().regex(/^[a-z0-9-]{2,40}$/).optional() });
+const ur = (template: unknown) => (template as { made?: { rights?: { at?: unknown } } } | null)?.made?.rights?.at;
 
 export async function POST(req: Request) {
   if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Mallen saknas." }, { status: 400 });
+  // En uppladdad design sparas bara när rätten att använda den är bekräftad (leverantörssvaret 5.4.3).
+  if (parsed.data.source === "import" && !rattUr(ur(parsed.data.template)) && !(parsed.data.kopia && (await findTemplate(parsed.data.kopia)))) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   try {
     return Response.json({ template: await saveTemplate(parsed.data.template, parsed.data.source) });
   } catch (e) {

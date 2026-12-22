@@ -111,7 +111,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
   const [tool, setTool] = useState<Tool>("import");
   const [detail, setDetail] = useState<Listed | null>(null);
   const [info, setInfo] = useState<{ id: string; data: ClubInfo | null } | null>(null);
-  const [editing, setEditing] = useState<{ template: TemplateInput; source: "import" | "agent"; from?: FromImport } | null>(null);
+  const [editing, setEditing] = useState<{ template: TemplateInput; source: "import" | "agent"; from?: FromImport; /** Det sparade wordmarket som ändras. */ kopia?: string } | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const closeDetail = useCallback(() => setDetail(null), []);
 
@@ -147,8 +147,8 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
     if (c) window.scrollTo({ top: document.getElementById("nw-wm-gallery")?.offsetTop ?? 0, behavior: "smooth" });
   };
 
-  const save = async (template: TemplateInput, source: "import" | "agent") => {
-    const { template: saved } = await post<{ template: Listed & SavedTemplate }>("/api/v1/newwave/wordmark/templates", { template, source });
+  const save = async (template: TemplateInput, source: "import" | "agent", kopia?: string) => {
+    const { template: saved } = await post<{ template: Listed & SavedTemplate }>("/api/v1/newwave/wordmark/templates", { template, source, kopia });
     await load();
     if (!enkel) setToast(`"${saved.name}" finns nu bland wordmarken i Designa`);
     return saved;
@@ -158,7 +158,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
     const res = await fetch(`/api/v1/newwave/wordmark/templates?id=${encodeURIComponent(t.id)}`);
     const json = (await res.json().catch(() => null)) as { template?: TemplateInput } | null;
     if (!json?.template) return setToast(`Kunde inte öppna "${t.name}"`);
-    setEditing({ template: { ...json.template, name: `${t.name} – kopia`.slice(0, 40) }, source: t.source === "agent" ? "agent" : "import" });
+    setEditing({ template: { ...json.template, name: `${t.name} – kopia`.slice(0, 40) }, source: t.source === "agent" ? "agent" : "import", kopia: t.id });
   };
   const remove = async (t: Listed) => {
     const res = await fetch(`/api/v1/newwave/wordmark/templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
@@ -176,7 +176,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
       initial={editing.template}
       from={editing.from}
       clubs={focus && !clubs.some((c) => c.id === focus.id) ? [focus, ...clubs] : clubs}
-      onSave={(t) => save(t, editing.source)}
+      onSave={(t) => save(t, editing.source, editing.kopia)}
       onClose={() => setEditing(null)}
       onKlar={enkel ? vidare : undefined}
     />
