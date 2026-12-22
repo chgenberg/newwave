@@ -7,7 +7,7 @@ import type { SavedDesign, TemplateOption } from "./CollectionBuilder";
 
 type Version = { id: string; name: string; version: number; createdAt: string; publicerade: number; klubbar: number };
 type Klubb = { id: string; name: string; produkter: number };
-type Ersatt = { omjusteras?: number; publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
+type Ersatt = { omjusteras?: number; material?: number; stoppade: { skal?: string }[]; publicerade: number; klubbar: number; borttagna: number; stoppadeAntal: number };
 type Svar = { design: { id: string; name: string; source: { type: "ordmall" | "fil"; template?: string }; art?: string; createdAt: string }; ersatt?: Ersatt };
 
 /** Det som ändrades: en ny version (eller en som redan fanns, `id`) och hur mycket som bytte plats i shopparna. */
@@ -98,7 +98,7 @@ export function Versioner({ design, templates, onBytt }: { design: SavedDesign; 
       setRatt(null);
       setBesked({
         ok: e
-          ? `${produkter(e.publicerade)} i ${klubbar(e.klubbar)} har ${behall ? "lagts till" : "bytts"}${e.stoppadeAntal ? `; ${fmtN(e.stoppadeAntal)} stoppades av bildgranskaren och står kvar i den förra versionen` : ""}${e.omjusteras ? `; ${fmtN(e.omjusteras)} justerade tryck fick inte plats och ligger på standardplatsen` : ""}.`
+          ? `${produkter(e.publicerade)} i ${klubbar(e.klubbar)} har ${behall ? "lagts till" : "bytts"}${e.stoppadeAntal ? `; ${fmtN(e.stoppadeAntal)} stoppades och står kvar i den förra versionen${e.stoppade[0]?.skal ? ` (${e.stoppade[0].skal.replace(/\.$/, "")})` : ""}` : ""}${e.omjusteras ? `; ${fmtN(e.omjusteras)} justerade tryck fick inte plats och ligger på standardplatsen` : ""}${e.material ? `; nytt material till ${klubbar(e.material)}` : ""}.`
           : "Den nya versionen är sparad.",
       });
     } catch (fel) {

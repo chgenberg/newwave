@@ -2,6 +2,7 @@ import { logga } from "@/lib/handelser/logg";
 import { z } from "zod";
 import { behorigFran, publiceringsSparr } from "@/lib/konto/atkomst";
 import { findTemplate, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
+import { shopOrigin } from "@/lib/poc/content";
 import { designfilUr, MAX_DESIGNFIL } from "@/lib/poc/designfil";
 import { getDesign } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
@@ -79,7 +80,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       ny = await getDesign(till, vem.companyId);
     } else ny = await nyVersion(id, vem.companyId, { name, source });
     if (!ny) return Response.json({ error: "Designen finns inte." }, { status: 404 });
-    const r = ersatt ? await ersattIShopparna(id, ny.id, vem.companyId, { klubbar, behallGamla: gamla === "kvar" }) : null;
+    const r = ersatt ? await ersattIShopparna(id, ny.id, vem.companyId, { klubbar, behallGamla: gamla === "kvar", vem: vem.userId, origin: shopOrigin(req) }) : null;
     await logga({ handelse: "ny_version", vem: { id: vem.userId, namn: vem.namn }, companyId: vem.companyId, designId: ny.id, detalj: { fran: id, ...(source?.type === "fil" ? { fil: true, rattBekraftad: source.rights } : {}), ...(r ? { ersattIShopparna: true, klubbar: r.klubbar, produkter: r.publicerade, gamla: gamla ?? "bort", ...(klubbar ? { valda: klubbar.length } : {}) } : {}) } });
     // Filen själv skickas inte tillbaka: listan visar den som en adress.
     const design = { id: ny.id, name: ny.name, createdAt: ny.createdAt, source: ny.source.type === "fil" ? { type: "fil" as const } : ny.source, ...(ny.source.type === "fil" ? { art: `/api/v1/craft/designs/${ny.id}/art` } : {}) };

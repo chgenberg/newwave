@@ -4,10 +4,11 @@ import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
 import { POST } from "@/app/api/v1/craft/designs/[id]/version/route";
 import { nwgBaser, nwgFarg, nwgMotorId, nwgNr, nwgZoner } from "@/lib/nwg/bas";
-import { designensNamnval, sparaNamnval } from "@/lib/namn/val";
+import { designensNamnval, produkternasNamnval, sparaNamnval } from "@/lib/namn/val";
 import { granskaZon, granskningsnyckel } from "@/lib/nwg/granska";
 import { clubProductDrafts, type GarmentSpec, godkandaUtkast, pocClub, readSpec } from "@/lib/poc/build";
 import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
+import { createDrafts, listDrafts } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { havStopp, medHavning } from "@/lib/poc/havStopp";
 import { sparaJustering } from "@/lib/poc/justering";
@@ -205,6 +206,77 @@ test("tillvalet namn och nummer följer med till den nya versionen, och kan änd
   assert.deepEqual(await designensNamnval(ny.id), [{ sku: "3410010", clubId: null, val }, { sku: "3410010", clubId: A, val: null }]);
   await sparaNamnval({ designId: ny.id, sku: "3410010", val: null, bolag: "craft", vem: "u-1" });
   assert.equal((await designensNamnval(d.id)).length, 2);
+});
+
+test("tillbaka till en version som redan finns: priserna och tillvalet är de som shoppen hade, inte de gamla", async (t) => {
+  const finns = await klubbar();
+  const plagg = plaggMed(["brost", "vanster"]);
+  if (!plagg || finns.length < 2) return t.skip("New Waves sortiment eller två klubbar finns inte här");
+  const v1 = await wordmark();
+  const [a, b] = finns;
+  for (const k of [a, b]) {
+    const p = await iYtan(v1, k, plagg.sku, "brost");
+    assert.ok(p);
+    await setClubProducts({ ids: [p.id], bolag: "craft" }, { priceSek: 111, customPrice: true, priceEur: 11 });
+  }
+  const v2 = (await nyVersion(v1.id, "craft", {}))!;
+  assert.equal((await ersattIShopparna(v1.id, v2.id, "craft"))!.publicerade, 2);
+  const i = async (d: string, k: string) => (await listClubProducts({ bolag: "craft", designId: d, clubId: k }))[0];
+  // I den andra versionen: den ena klubben får tillbaka standardpriset, den andra ett nytt, och namn på plagget.
+  const standard = (await clubProductDrafts(v2, [a], [plagg.sku]))[0].priceSek;
+  await setClubProducts({ ids: [(await i(v2.id, a)).id], bolag: "craft" }, { priceSek: standard, customPrice: false, priceEur: null });
+  await setClubProducts({ ids: [(await i(v2.id, b)).id], bolag: "craft" }, { priceSek: 222, customPrice: true });
+  const val = { namn: { yta: "rygg-hel" as const, typsnitt: "anton", farg: "auto" as const, hojdCm: 5 } };
+  await sparaNamnval({ designId: v2.id, sku: plagg.sku, val, bolag: "craft", vem: "u-1" });
+  await sparaNamnval({ designId: v2.id, sku: plagg.sku, clubId: b, val: null, bolag: "craft", vem: "u-1" });
+  const r = (await ersattIShopparna(v2.id, v1.id, "craft"))!;
+  assert.deepEqual([r.publicerade, r.borttagna], [2, 2]);
+  const [na, nb] = [await i(v1.id, a), await i(v1.id, b)];
+  assert.deepEqual([na.priceSek, na.customPrice, na.priceEur, na.status], [standard, undefined, undefined, "publicerad"]);
+  assert.deepEqual([nb.priceSek, nb.customPrice, nb.priceEur], [222, true, 11]);
+  const tillval = await produkternasNamnval([na, nb]);
+  assert.deepEqual([tillval.get(na.id), tillval.get(nb.id)], [val, undefined]);
+});
+
+test("en produkt som redan ligger i shoppen i den nya versionen rörs inte när den gamla tas bort", async (t) => {
+  const finns = await klubbar();
+  const plagg = plaggMed(["brost"]);
+  if (!plagg || !finns.length) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const v1 = await wordmark();
+  assert.ok(await iYtan(v1, finns[0], plagg.sku, "brost"));
+  const v2 = (await nyVersion(v1.id, "craft", {}))!;
+  await ersattIShopparna(v1.id, v2.id, "craft", { behallGamla: true });
+  const [ny] = await listClubProducts({ bolag: "craft", designId: v2.id });
+  await setClubProducts({ ids: [ny.id], bolag: "craft" }, { priceSek: 333, customPrice: true });
+  // Behåll båda en gång till ändrar inget; sedan tas den gamla bort.
+  assert.equal((await ersattIShopparna(v1.id, v2.id, "craft", { behallGamla: true }))!.publicerade, 0);
+  const r = (await ersattIShopparna(v1.id, v2.id, "craft"))!;
+  assert.deepEqual([r.publicerade, r.klubbar, r.borttagna], [1, 1, 1]);
+  const [nu] = await listClubProducts({ bolag: "craft", designId: v2.id });
+  assert.deepEqual([nu.id, nu.priceSek, nu.status], [ny.id, 333, "publicerad"]);
+  assert.equal((await listClubProducts({ bolag: "craft", designId: v1.id }))[0].status, "borttagen");
+});
+
+test("klubbens material görs om till den nya versionen, bara där det fanns något, och det gamla ligger kvar", async (t) => {
+  const finns = await klubbar();
+  const plagg = plaggMed(["brost"]);
+  if (!plagg || finns.length < 2) return t.skip("New Waves sortiment eller två klubbar finns inte här");
+  const v1 = await wordmark();
+  for (const k of finns.slice(0, 2)) assert.ok(await iYtan(v1, k, plagg.sku, "brost"));
+  await listDrafts({ bolag: "craft" });
+  await query("DELETE FROM poc_content_drafts");
+  const season = { id: "sommar", label: "Sommar", nature: "sommar" as const, hook: "h", line: "l" };
+  assert.equal((await createDrafts(v1.id, [finns[0]], { origin: "https://exempel.se", season })).drafts, 1);
+  const res = await anropa(v1.id, await inloggadSom("granskare"), { name: "Retro 2", ersatt: true });
+  const svar = (await res.json()) as { design: { id: string }; ersatt: { publicerade: number; material?: number } };
+  assert.deepEqual([res.status, svar.ersatt.publicerade, svar.ersatt.material], [200, 2, 1]);
+  const [gammalt, ...inga] = await listDrafts({ bolag: "craft", designId: v1.id });
+  const [nytt, ...fler] = await listDrafts({ bolag: "craft", designId: svar.design.id });
+  assert.deepEqual([inga.length, fler.length, nytt.clubId, nytt.season?.id, nytt.status], [0, 0, finns[0], "sommar", "utkast"]);
+  const [p] = await listClubProducts({ bolag: "craft", designId: svar.design.id, clubId: finns[0] });
+  assert.deepEqual(nytt.products.map((x) => x.id), [p.id]);
+  assert.ok(gammalt && gammalt.products[0].id !== p.id);
+  await query("DELETE FROM poc_content_drafts");
 });
 
 test("versionen: fel bolag och fel roll nekas, och det går bara att byta inom kedjan", async () => {
