@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { ritklubb, type RitKlubb } from "@/lib/register/ritklubb";
 import type { NwProduct } from "@/lib/newwave/catalog";
 import { colorName } from "@/lib/newwave/colors";
 import { artZone, type Design, fitPlacement, markingPrice, METHOD_INFO, type Method } from "@/lib/newwave/marking";
@@ -7,7 +8,6 @@ import { paletteFor } from "./render";
 import { wordmarkFile } from "./serve";
 import type { WordmarkQuery } from "./spec";
 import { isBackTemplate } from "./templates";
-import { wordmarkClub } from "./store";
 
 /**
  * Tryckfärdiga filer för ett wordmark: samma produktionsmotor som hubben använder för godkända kampanjer –
@@ -35,11 +35,11 @@ function inkCount(svg: string, colors: readonly string[], dark: boolean) {
   return fills.size + (svg.includes("<image") ? 1 : 0);
 }
 
-async function make(q: WordmarkQuery, product: NwProduct, method: Method, sizeCm: number, garment: string): Promise<WordmarkJob | null> {
+async function make(q: WordmarkQuery, club: RitKlubb, product: NwProduct, method: Method, sizeCm: number, garment: string): Promise<WordmarkJob | null> {
   const dark = isDarkHex(garment);
   const base = { ...q, variant: dark ? ("dark" as const) : ("light" as const), size: 3543 };
-  const [png, svg, club] = await Promise.all([wordmarkFile({ ...base, format: "png" }), wordmarkFile({ ...base, format: "svg" }), wordmarkClub(q.club)]);
-  if (!png || !svg || !club) return null;
+  const [png, svg] = await Promise.all([wordmarkFile({ ...base, format: "png" }), wordmarkFile({ ...base, format: "svg" })]);
+  if (!png || !svg) return null;
   const info = METHOD_INFO[method];
   const colors = info.fixedColors ?? Math.min(info.maxColors, Math.max(1, inkCount(svg.data.toString("utf8"), club.colors, dark)));
   const box = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg.data.toString("utf8"));
@@ -54,11 +54,15 @@ async function make(q: WordmarkQuery, product: NwProduct, method: Method, sizeCm
   return { job, club: club.name, colors, prices, svg: svg.data, slug };
 }
 
-export function wordmarkJob(q: WordmarkQuery, product: NwProduct, method: Method, sizeCm: number, garment: string) {
-  const key = JSON.stringify([q, product.id, method, sizeCm, garment]);
+/** Tryckfilerna för klubben som wordmarkets adress säger (lib/register/ritklubb.ts), samma som förhandsbilden visar. */
+export async function wordmarkJob(q: WordmarkQuery, product: NwProduct, method: Method, sizeCm: number, garment: string): Promise<WordmarkJob | null> {
+  const club = await ritklubb(q.club, q.profil).catch(() => null);
+  if (!club) return null;
+  // Klubbens uppgifter står i nyckeln: en rättad färg ger nya filer också när adressen är densamma ("nu").
+  const key = JSON.stringify([q, club, product.id, method, sizeCm, garment]);
   let p = memo.get(key);
   if (!p) {
-    p = make(q, product, method, sizeCm, garment).catch(() => null);
+    p = make(q, club, product, method, sizeCm, garment).catch(() => null);
     memo.set(key, p);
     if (memo.size > 24) memo.delete(memo.keys().next().value!);
   }

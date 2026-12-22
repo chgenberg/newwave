@@ -45,7 +45,7 @@ export default async function ProductPage({ params }: { params: Promise<{ clubId
     return (
       <ClubProductView product={craft} base={base} more={more} clubName={club.name} home={home}>
         {/* New Waves blankplagg säljs och prissätts av New Wave: demoshoppen visar dem men tar inga ordrar på dem. */}
-        {craft.priceSek > 0 ? <ClubBuyBox clubId={clubId} item={{ id: craft.id, name: craft.title, priceSek: craft.priceSek, image: craft.mockupUrl, href, clubProductId: craft.id }} sizes={sizes} sellable={sellable(craft.sku)} checkout={checkout} personlig={kanPersonifieras(craft)} /> : null}
+        {craft.kop ? <ClubBuyBox clubId={clubId} item={{ id: craft.id, name: craft.title, priceSek: craft.priceSek, image: craft.mockupUrl, href, clubProductId: craft.id }} sizes={sizes} sellable={sellable(craft.sku)} checkout={checkout} personlig={kanPersonifieras(craft)} /> : null}
       </ClubProductView>
     );
   }

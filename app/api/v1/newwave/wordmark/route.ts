@@ -7,7 +7,7 @@ export async function GET(req: Request) {
   if (!q) return new Response("Ogiltig förfrågan", { status: 400 });
   const file = await wordmarkFile(q);
   if (!file) return new Response("Hittades inte", { status: 404 });
-  const headers: Record<string, string> = { "Content-Type": file.type, "Cache-Control": "private, max-age=86400" };
+  const headers: Record<string, string> = { "Content-Type": file.type, "Cache-Control": q.profil === "nu" ? "private, max-age=60" : "private, max-age=86400" };
   if (q.format === "svg") headers["Content-Security-Policy"] = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
   return new Response(new Uint8Array(file.data), { headers });
 }

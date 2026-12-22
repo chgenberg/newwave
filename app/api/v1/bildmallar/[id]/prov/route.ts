@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { behorigFran } from "@/lib/konto/atkomst";
 import { hamtaMall, mallFoto, renderaForKlubb, YtorSchema } from "@/lib/bildmallar/mallar";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { CLUB_ID } from "@/lib/newwave/clubRegistry";
 
 export const maxDuration = 60;
@@ -17,6 +18,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const ytor = YtorSchema.safeParse(body?.ytor);
   const clubId = typeof body?.clubId === "string" && CLUB_ID.test(body.clubId) ? body.clubId : null;
   if (!ytor.success || !clubId) return Response.json({ fel: "Ytorna eller klubben är fel." }, { status: 400 });
+  if (!(await tillatnaKlubbar(vem.companyId, [clubId])).length) return Response.json({ fel: "Klubben hör inte till bolaget." }, { status: 403 });
   const [mall, foto] = await Promise.all([hamtaMall(id, vem.companyId), mallFoto(id, vem.companyId)]);
   if (!mall || !foto) return Response.json({ fel: "Mallen finns inte." }, { status: 404 });
   const wordmark = typeof body?.wordmark === "string" && /^[a-z0-9-]{1,60}$/.test(body.wordmark) ? body.wordmark : undefined;

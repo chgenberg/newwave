@@ -1,4 +1,5 @@
-import { clubProductDrafts, godkandaUtkast, readSpec, type StoppatUtkast } from "./build";
+import { valetForYta } from "@/lib/nwg/val";
+import { clubProductDrafts, godkandaUtkast, harKlubbensTypsnitt, readSpec, type StoppatUtkast } from "./build";
 import { query, tx } from "./db";
 import { medSparadeJusteringar } from "./justering";
 import { type Bolag, getDesign, setClubProducts, upsertClubProducts } from "./store";
@@ -53,7 +54,7 @@ export async function nyVersion(designId: string, bolag: Bolag, andring: { name?
 function valen(p: ClubProduct) {
   const spec = readSpec(p.spec);
   const farg = spec?.kind === "plagg" && spec.color?.how === "vald" ? spec.color.hex : undefined;
-  const yta = spec?.kind === "plagg" ? spec.print.zone : undefined;
+  const yta = spec?.kind === "plagg" ? valetForYta(spec.print.zone) : undefined;
   const v = spec && "variant" in spec ? spec.variant : spec?.kind === "plagg" && spec.design.type === "ordmall" ? spec.design.variant : undefined;
   // En rad utan egen text är mallens: en tom egen text räknas som oifylld, och varianten skulle falla bort.
   const rad = (text?: string): TextChoice => (text ? { from: "egen", text } : { from: "mall" });
@@ -77,6 +78,7 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
     sku: String(r.sku),
     variant: String(r.variant ?? ""),
     egetPris: r.custom_price ? Number(r.price_sek) : null,
+    euro: r.price_eur != null ? Number(r.price_eur) : null,
     spec: r.spec as Record<string, unknown>,
   }));
   if (!gamla.length) return { publicerade: 0, klubbar: 0, borttagna: 0, stoppade: [] };
@@ -94,13 +96,16 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
   }
   const klubbar = [...new Set(gamla.map((g) => g.clubId))];
   const skus = [...new Set(gamla.map((g) => g.sku))];
-  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants });
+  const utkast = await clubProductDrafts(till, klubbar, skus, { colors, zones: zones as never, variants, klubbensTypsnitt: new Set(gamla.filter((g) => harKlubbensTypsnitt(g.spec)).map((g) => g.clubId)) });
   const { ok: godkanda, stoppade } = godkandaUtkast(utkast);
   const { utkast: ok, tappade } = await medSparadeJusteringar(godkanda, franId);
   const nya = ok.length ? await upsertClubProducts(ok.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
   const priser = new Map(gamla.flatMap((g) => (g.egetPris === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.egetPris] as const])));
+  const euro = new Map(gamla.flatMap((g) => (g.euro === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.euro] as const])));
   for (const n of nya) {
     const pris = priser.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
+    const iEuro = euro.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
+    if (iEuro !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceEur: iEuro });
     if (pris !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceSek: pris, customPrice: true });
   }
   const ersatta = new Set(nya.map((n) => `${n.clubId}\n${n.sku}`));

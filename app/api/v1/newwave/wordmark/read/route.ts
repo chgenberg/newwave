@@ -6,6 +6,8 @@ import { clientIp, createLimiter, envInt, readJson } from "@/lib/demoLimit";
 import { errorMessage, hasOpenAIKey, TEXT_MODEL } from "@/lib/openai";
 import { lessons, readKey, type ReadResult, recall, remember } from "@/lib/newwave/wordmark/memory";
 import { readDesign } from "@/lib/newwave/wordmark/reader";
+import { roleFromRequest } from "@/lib/poc/auth";
+import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
 
 export const maxDuration = 120;
 
@@ -19,16 +21,20 @@ const Candidate = z.object({
   colors: z.array(z.string().regex(/^#[0-9A-F]{6}$/)).max(4),
   shapes: z.number().int().min(0).max(100_000),
 });
-const Body = z.object({ name: z.string().max(80), candidates: z.array(Candidate).min(1).max(60), image: Png, annotated: Png, fonts: z.array(z.string().max(80)).max(20).optional(), fresh: z.boolean().optional() });
+const Body = z.object({ name: z.string().max(80), candidates: z.array(Candidate).min(1).max(60), image: Png, annotated: Png, fonts: z.array(z.string().max(80)).max(20).optional(), fresh: z.boolean().optional(), ratt: z.string().max(30).nullish() });
 
 /**
  * En färdig design in, agentens tolkning ut: vilken del som är namnet, märket och dekoren, och vilka färger som är
  * klubbens. En fil som redan lästs kommer ur minnet, med Crafts rättelser, utan nytt AI-anrop – utom med `fresh`, som
- * testbänken använder för att mäta agenten på nytt.
+ * testbänken använder för att mäta agenten på nytt. Kräver Crafts inloggning och att rätten att använda filen är
+ * bekräftad (`ratt`, leverantörssvaret 5.4.1).
  */
 export async function POST(req: Request) {
+  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
   const parsed = Body.safeParse(await readJson(req, 14_000_000));
   if (!parsed.success) return Response.json({ error: "Kunde inte läsa designen." }, { status: 400 });
+  const ratt = rattUr(parsed.data.ratt);
+  if (!ratt) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
   const key = readKey(parsed.data.candidates, parsed.data.image);
   const saved = await recall(key);
   // Varumärket är agentens bedömning – Craft rättar roller och färger, inte den.
@@ -43,7 +49,7 @@ export async function POST(req: Request) {
     // Crafts rättelser står kvar när agenten läser om filen.
     await remember({ ...saved, key, at, name: parsed.data.name, model: TEXT_MODEL, candidates: parsed.data.candidates, agent: reading });
     // Händelseloggen: AI-funktionen och modellen (leverantörssvaret 5.2.1). Designen finns inte än – filens namn står med.
-    await logga({ handelse: "ai_lasning", vem: await vemFran(req), companyId: await bolagFran(req).catch(() => null), ai: { funktion: "Designläsning", modell: TEXT_MODEL }, detalj: { fil: parsed.data.name, nyckel: key } });
+    await logga({ handelse: "ai_lasning", vem: await vemFran(req), companyId: await bolagFran(req).catch(() => null), ai: { funktion: "Designläsning", modell: TEXT_MODEL }, detalj: { fil: parsed.data.name, nyckel: key, rattBekraftad: ratt } });
     return Response.json({ ...reading, key, memory: "new", at, model: TEXT_MODEL, lessons: learned.length } satisfies ReadResult);
   } catch (err) {
     console.error("newwave/wordmark/read", errorMessage(err));

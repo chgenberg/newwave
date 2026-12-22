@@ -1,10 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- mockuperna ritas per klubb */
 import Link from "next/link";
-import { kr } from "@/components/newwave/clubshop/pricing";
 import { catalogProduct } from "@/lib/poc/catalog";
 import type { ProductStock } from "@/lib/poc/hub/stock-rules";
-import type { ClubProduct } from "@/lib/poc/types";
-import { shopStock } from "./data";
+import { type ShopProdukt, shopStock } from "./data";
 
 /** Lagret på bilden: "Tillfälligt slut" när allt är slut, "Få kvar" när någon storlek har få kvar. */
 export function StockBadge({ stock }: { stock?: ProductStock }) {
@@ -16,7 +14,7 @@ export function StockBadge({ stock }: { stock?: ProductStock }) {
  * Klubbprodukten i shoppen: bara plagget med trycket på vit bakgrund – samma bild som går till New Wave och Intersport –
  * med titel och pris. Inga miljöbilder eller 3D: de är klubbens material, inte butikens.
  */
-export function ClubProductTile({ product, href, stock }: { product: ClubProduct; href: string; stock?: ProductStock }) {
+export function ClubProductTile({ product, href, stock }: { product: ShopProdukt; href: string; stock?: ProductStock }) {
   const base = catalogProduct(product.sku);
   return (
     <Link href={href} className="group block">
@@ -27,14 +25,14 @@ export function ClubProductTile({ product, href, stock }: { product: ClubProduct
       <span className="mt-3 block truncate text-[15px] font-semibold">{product.title}</span>
       <span className="mt-0.5 flex items-baseline justify-between gap-2 text-[13.5px]">
         <span className="truncate text-[#6F6B63]">{base?.name ?? (product.kind === "halsduk" ? "Halsduk" : "Plagg")}</span>
-        {product.priceSek > 0 ? <span className="shrink-0 font-semibold">{kr(product.priceSek)}</span> : null}
+        {product.pris ? <span className="shrink-0 font-semibold">{product.pris}</span> : null}
       </span>
     </Link>
   );
 }
 
 /** Klubbkollektionen överst i klubbshoppen. Plaggen har inget varumärke, så Craft står som den som designat – inte i kollektionens namn. */
-export async function ClubProductsSection({ products, href }: { products: ClubProduct[]; href: (p: ClubProduct) => string }) {
+export async function ClubProductsSection({ products, href }: { products: ShopProdukt[]; href: (p: ShopProdukt) => string }) {
   if (!products.length) return null;
   const stock = await shopStock(products);
   return (

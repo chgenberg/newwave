@@ -22,13 +22,22 @@ export type Texter = {
   skannaKoden: string;
   klubbshoppen: string;
   pastaende: string;
+  /** Filmens rader (lib/poc/film.ts). */
+  film: { nytt: string; rubrik: string; rad: string };
   /** "Trycks på beställning – varje köp stöttar X." */
   stottar: (klubb: string) => string;
   produkter: (n: number) => string;
+  /** Priset i klubbens valuta (prisIValutan). */
   kr: (pris: number) => string;
   nyhetsbrevKnapp: string;
   nyhetsbrevFot: (klubbensLista: string) => string;
   avregistrera: string;
+  /** Raden under knappen i nyhetsbrevet. */
+  nyhetsbrevRad: (klubb: string) => string;
+  /** Raden som syns bredvid ämnet i inkorgen. */
+  nyhetsbrevNytt: (klubbens: string) => string;
+  /** Länkens text i löptexten. */
+  nyhetsbrevLank: (klubbens: string) => string;
   lang: string;
 };
 
@@ -42,12 +51,16 @@ export const TEXTER: Record<Sprak, Texter> = {
     skannaKoden: "Skanna koden",
     klubbshoppen: "Klubbshoppen hos Intersport",
     pastaende: "Klubbens egna kläder – i klubbens färger och med klubbens märke.",
+    film: { nytt: "Nytt i klubbshoppen", rubrik: "Klubbens egna kläder", rad: "Med klubbens namn, färger och märke." },
     stottar: (klubb) => `Trycks på beställning – varje köp stöttar ${klubb}.`,
     produkter: (n) => `${n} ${n === 1 ? "produkt" : "produkter"}`,
     kr: (pris) => `${pris} kr`,
     nyhetsbrevKnapp: "Till klubbens butik",
     nyhetsbrevFot: (lista) => `Du får det här mejlet för att du står på ${lista} utskickslista.`,
     avregistrera: "Avregistrera",
+    nyhetsbrevRad: (klubb) => `Trycks när du beställer – varje köp stöttar ${klubb}.`,
+    nyhetsbrevNytt: (klubbens) => `nytt i ${klubbens} butik`,
+    nyhetsbrevLank: (klubbens) => `${klubbens} butik`,
     lang: "sv",
   },
   de: {
@@ -59,14 +72,27 @@ export const TEXTER: Record<Sprak, Texter> = {
     skannaKoden: "Code scannen",
     klubbshoppen: "Vereinsshop bei Intersport",
     pastaende: "Die eigene Kollektion des Vereins – in Vereinsfarben und mit Vereinswappen.",
+    film: { nytt: "Neu im Vereinsshop", rubrik: "Die eigene Kollektion", rad: "Mit Name, Farben und Wappen des Vereins." },
     stottar: (klubb) => `Auf Bestellung gedruckt – jeder Kauf unterstützt ${klubb}.`,
     produkter: (n) => `${n} ${n === 1 ? "Produkt" : "Produkte"}`,
-    kr: (pris) => `${pris.toLocaleString("de-DE")} SEK`,
+    kr: (pris) => `${new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(pris)} €`,
     nyhetsbrevKnapp: "Zum Vereinsshop",
-    nyhetsbrevFot: (lista) => `Sie erhalten diese E-Mail, weil Sie im Verteiler von ${lista} stehen.`,
+    nyhetsbrevFot: (lista) => `Du erhältst diese E-Mail, weil du im Verteiler von ${lista} stehst.`,
     avregistrera: "Abmelden",
+    nyhetsbrevRad: (klubb) => `Auf Bestellung gedruckt – jeder Kauf unterstützt ${klubb}.`,
+    nyhetsbrevNytt: () => "neu im Vereinsshop",
+    nyhetsbrevLank: () => "Zum Vereinsshop",
     lang: "de",
   },
 };
 
 export const texter = (sprak: Sprak = "sv") => TEXTER[sprak];
+
+/** Valutan där klubben finns: euro i Tyskland, annars kronor. */
+export const valutaFor = (land?: string | null): "SEK" | "EUR" => (land === "DE" ? "EUR" : "SEK");
+
+/**
+ * Produktens pris i klubbens valuta, 0 när det saknas (då visas inget pris). Kronor räknas aldrig om till euro här:
+ * europriset sätts av en person på produkten i klubbshoppen.
+ */
+export const prisIValutan = (p: { priceSek: number; priceEur?: number }, land?: string | null) => (valutaFor(land) === "EUR" ? (p.priceEur ?? 0) : p.priceSek);

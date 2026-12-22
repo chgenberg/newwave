@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { registerIndex } from "@/lib/newwave/clubRegistry";
 import { query } from "@/lib/poc/db";
-import { avvisaKlubb, godkannKlubb, historik, importeraCsv, laggTillKlubb, listaRegister, logga, regKlubb, sparaKlubb, sparaLogga, synkaRegister } from "@/lib/register/klubbar";
+import { avvisaKlubb, godkannKlubb, historik, laggTillKlubb, listaRegister, logga, regKlubb, sparaKlubb, synkaRegister } from "@/lib/register/klubbar";
+import { importera, tolkaRader } from "@/lib/register/importera";
+import { laggMarke } from "@/lib/register/marke";
+import { lasCsv } from "@/lib/register/tabell";
 import { stang, testdatabas } from "./hjalp";
 
 /** Klubbregistret i databasen (krav 2): synken, granskningen, ändringarna, nya klubbar, importen och filtren. */
@@ -52,7 +55,13 @@ test("en ogiltig webbadress, typ eller land sparas inte som den är", async () =
 
 test("importen ur CSV: tyska klubbar med land och färger, rader utan namn hoppas över", async () => {
   const csv = "\uFEFFnamn;typ;smeknamn;land;sport;ort;färger\nFC St. Pauli;klubb;Kiezkicker;de;Fußball;Hamburg;#5C3A21 #FFFFFF\n;klubb;;DE;;;\nBorussia Dortmund;klubb;BVB;DE;Fußball;Dortmund;#FDE100|#000000\n";
-  assert.deepEqual(await importeraCsv(csv, "u1"), { inlagda: 2, hoppade: 1 });
+  const t = tolkaRader(lasCsv(csv));
+  assert.ok("rader" in t);
+  assert.deepEqual(t.fel, [{ rad: 3, namn: "", skal: "saknar namn" }]);
+  const prov = await importera(t.rader, { anvandare: "u1", fel: t.fel, prov: true });
+  assert.deepEqual([prov.nya, (await listaRegister({ land: "DE" })).totalt], [2, 0], "provet sparar inget");
+  const svar = await importera(t.rader, { anvandare: "u1", fel: t.fel });
+  assert.deepEqual([svar.nya, svar.andrade, svar.fel.length], [2, 0, 1]);
   const de = await listaRegister({ land: "DE" });
   assert.equal(de.totalt, 2);
   const pauli = de.klubbar.find((k) => k.namn === "FC St. Pauli");
@@ -76,15 +85,16 @@ test("listan: filter på typ, land, läge och sökning; summorna per läge utan 
   assert.deepEqual((await listaRegister({})).perLand, { SE: 2, DE: 1 });
 });
 
-test("loggan: bara bilder upp till 4 MB, och en godkänd klubb blir ändrad", async () => {
+test("märket: en godkänd klubb som får ett nytt märke behöver granskas igen, och en fil som inte är en bild nekas", async () => {
   const k = await laggTillKlubb({ namn: "Loggklubben" }, "u1");
   await godkannKlubb(k.id, "u2");
-  assert.equal(await sparaLogga(k.id, Buffer.from("<svg/>"), "text/html", "u1"), false);
-  assert.equal(await sparaLogga(k.id, Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"), "image/svg+xml", "u1"), true);
+  const vem = { userId: "u1", ratt: true };
+  assert.ok("fel" in (await laggMarke(k.id, Buffer.from("<html></html>"), "text/html", vem)));
+  assert.equal((await regKlubb(k.id))?.status, "godkand");
+  assert.ok("marke" in (await laggMarke(k.id, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z" fill="#1B4F9C"/></svg>'), "image/svg+xml", vem)));
   assert.equal((await logga(k.id))?.typ, "image/svg+xml");
   const efter = await regKlubb(k.id);
-  assert.equal(efter?.harLogga, true);
-  assert.equal(efter?.status, "andrad");
+  assert.deepEqual([efter?.harLogga, efter?.vektor, efter?.status], [true, true, "andrad"]);
 });
 
 test("synken: registrets index läggs in, och en granskad uppgift skrivs aldrig över", async (t) => {

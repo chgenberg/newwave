@@ -6,8 +6,9 @@ import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { normalizeArt } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
-import { insertDesign, listDesigns, setClubProducts } from "@/lib/poc/store";
+import { getDesign, insertDesign, listDesigns, setClubProducts } from "@/lib/poc/store";
 import type { Design } from "@/lib/poc/types";
+import { RATT_SAKNAS, rattUr } from "@/lib/ratt";
 import { findTemplate, publishTemplates, TemplateTaken } from "@/lib/newwave/wordmark/store";
 
 export const maxDuration = 60;
@@ -41,7 +42,10 @@ export async function GET(req: Request) {
 
 /**
  * Skapar Crafts design. Ett wordmark: JSON `{ name, template }`. En uppladdad fil: formulär med `name` och `file`
- * (PNG, JPG, WEBP eller SVG). Filen sparas som PNG med genomskinlig bakgrund, i databasen tillsammans med designen.
+ * (PNG, JPG, WEBP eller SVG) och `ratt`, tidpunkten då rätten att använda filen bekräftades – utan den nekas filen.
+ * `fran` i stället för `ratt`: en design i bolaget vars fil används igen (förra säsongens). Då är det den sparade filen som
+ * gäller, inte den som skickas: rätten är bekräftad för just den. Filen sparas som PNG med genomskinlig bakgrund, i
+ * databasen tillsammans med designen.
  * Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
@@ -58,12 +62,18 @@ export async function POST(req: Request) {
       if (!(file instanceof File) || !name.success) return Response.json({ error: "Välj en fil och ge designen ett namn." }, { status: 400 });
       if (file.size > MAX_BYTES) return Response.json({ error: "Filen är för stor – max 10 MB." }, { status: 413 });
       if (!IMAGE.test(file.type) && !/\.(png|jpe?g|webp|svg)$/i.test(file.name)) return Response.json({ error: "Välj en PNG-, JPG-, WEBP- eller SVG-fil." }, { status: 400 });
-      const png = await normalizeArt(Buffer.from(await file.arrayBuffer())).catch(() => null);
-      if (!png) return Response.json({ error: "Kunde inte läsa bilden." }, { status: 400 });
-      // Bekräftelsen av rätten att använda filen sparas med designen (leverantörssvaret 5.4).
-      const ratt = String(form?.get("ratt") ?? "").slice(0, 40);
-      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl: `data:image/png;base64,${png.toString("base64")}`, ...(/^\d{4}-\d{2}-\d{2}T/.test(ratt) ? { rights: ratt } : {}) }, companyId: bolag });
-      await logga({ handelse: "skapad", vem: await vemFran(req), companyId: bolag, designId: design.id, detalj: { namn: design.name, typ: "fil", ...(/^\d{4}-\d{2}-\d{2}T/.test(ratt) ? { rattBekraftad: ratt } : {}) } });
+      // Rätten att använda filen (leverantörssvaret 5.4.3) prövas innan filen läses, och sparas med designen.
+      const fran = String(form?.get("fran") ?? "").slice(0, 40);
+      const forra = fran ? (await getDesign(fran, bolag))?.source : undefined;
+      const bekraftad = rattUr(form?.get("ratt"));
+      const igen = !bekraftad && forra?.type === "fil" ? forra : null;
+      if (!bekraftad && !igen) return Response.json({ error: RATT_SAKNAS }, { status: 400 });
+      const ratt = bekraftad ?? igen?.rights;
+      const png = igen ? null : await normalizeArt(Buffer.from(await file.arrayBuffer())).catch(() => null);
+      const artUrl = igen?.artUrl ?? (png ? `data:image/png;base64,${png.toString("base64")}` : null);
+      if (!artUrl) return Response.json({ error: "Kunde inte läsa bilden." }, { status: 400 });
+      const design = await insertDesign({ name: name.data, source: { type: "fil", artUrl, ...(ratt ? { rights: ratt } : {}) }, companyId: bolag });
+      await logga({ handelse: "skapad", vem: await vemFran(req), companyId: bolag, designId: design.id, detalj: { namn: design.name, typ: "fil", ...(ratt ? { rattBekraftad: ratt } : {}) } });
       return Response.json({ design: view(design) });
     }
     const parsed = Wordmark.safeParse(await req.json().catch(() => null));

@@ -53,6 +53,14 @@ const SAKNAS: Partial<Record<Behorighet, string>> = {
 };
 const saknas = (b: Behorighet) => SAKNAS[b] ?? "Du har inte rätt att göra det här.";
 
+/** För routes: den som har en av behörigheterna, annars svaret att lämna (401 utan inloggning, 403 för den som saknar dem). */
+export async function kravFran(req: Request, bs: readonly Behorighet[], nej: string): Promise<Behorig | Response> {
+  const vem = await behorigFran(req, bs);
+  if (vem) return vem;
+  if ((await inloggningFran(req)) || (await roleFromRequest(req, "craft"))) return Response.json({ error: nej }, { status: 403 });
+  return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+}
+
 /**
  * För routes som ändrar något: null när anroparen har behörigheten, annars svaret att lämna. 401 utan inloggning, 403
  * för den i personalen som saknar den – rollens, eller den administratören har slagit av för personen.

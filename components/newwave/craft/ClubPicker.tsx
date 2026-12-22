@@ -14,7 +14,7 @@ export function ClubPicker({ selected, all, onChange, onAll, max }: Props) {
   const extra = selected.filter((c) => !shown.some((x) => x.id === c.id));
   /** Än så länge går bara klubbar med vektoriserat, godkänt märke att välja; redan valda klubbar står kvar. */
   const valbar = (c: { vector?: { k: string } }) => c.vector?.k === "godkand";
-  const row = (c: LabClub & { at?: string; onDark?: boolean; vector?: { k: string } }, kand = false) =>
+  const row = (c: LabClub & { at?: string; onDark?: boolean; logo?: string; vector?: { k: string } }, kand = false) =>
     kand || valbar(c) ? (
       <li key={c.id}>
         <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-1.5 transition-colors hover:bg-[var(--m-hov)]">

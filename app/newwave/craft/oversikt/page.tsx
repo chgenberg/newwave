@@ -48,7 +48,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
   const [d, shoppar, register, ordrar] = await Promise.all([
     dashboard({ bolag: vem.companyId, period: period(val), kategori: kat }),
     shopOversikt({ bolag: vem.companyId, limit: 1 }),
-    listaRegister({ limit: 1 }).catch(() => null),
+    listaRegister({ bolag: vem.companyId, limit: 1 }).catch(() => null),
     far(vem, "godkanna") ? antalPerLage(vem.companyId) : null,
   ]);
   const med = (andra: Record<string, string | undefined>) => {

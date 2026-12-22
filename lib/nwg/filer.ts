@@ -5,7 +5,10 @@ import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { CLUB_ID, CLUBS_DIR, clubVector } from "@/lib/newwave/clubRegistry";
 import { baseById } from "@/lib/poc/catalog";
+import { query } from "@/lib/poc/db";
 import { designVersion, garmentArt, type GarmentSpec } from "@/lib/poc/build";
+import { markesFiler } from "@/lib/register/marke";
+import { frystKlubb } from "@/lib/register/ritklubb";
 import { iBild, isNwgBase, nwgData, nwgFarg, nwgHinder, nwgMockup, nwgNr, nwgTryck, type NwgTryck } from "./bas";
 import { nwgFoto } from "./foto";
 import { harGenomskinligBakgrund, kontrolleraTryckPdf, placeringsPdf, tryckPdf } from "./pdf";
@@ -105,8 +108,14 @@ function beskarSvg(svg: string, r: { x0: number; y0: number; x1: number; y1: num
 const MIN_DPI = 100;
 const MARKE = /<image href="data:image\/png;base64,([A-Za-z0-9+/=]+)"([^>]*)\/>/;
 
-/** Klubbens godkända vektormärke ur registret, beskuret till själva märket – eller null om klubben inte har något. */
-export async function vektormarke(clubId: string): Promise<string | null> {
+/**
+ * Klubbens godkända vektormärke, beskuret till själva märket – eller null om klubben inte har något: märket som sparades
+ * med produkten (klubbregistret, lib/register/marke.ts), annars registrets.
+ */
+export async function vektormarke(clubId: string, profil?: string): Promise<string | null> {
+  const egen = profil ? await frystKlubb(clubId, profil) : null;
+  // Vektorn är redan ramad tätt kring formerna, som bilden av den i wordmarket.
+  if (egen?.marke) return (await markesFiler(clubId, egen.marke))?.svg ?? null;
   if (!CLUB_ID.test(clubId) || (await clubVector(clubId).catch(() => null))?.k !== "godkand") return null;
   const packed = await readFile(path.join(CLUBS_DIR, "vektorer", `${clubId}.svg.gz`)).catch(() => null);
   const raw = packed ? gunzipSync(packed) : await readFile(path.join(process.cwd(), ".data", "newwave", "clubs", "logos-hd", `${clubId}.vektor.svg`)).catch(() => null);
@@ -133,10 +142,10 @@ export async function vektormarke(clubId: string): Promise<string | null> {
  * Wordmarkets SVG med klubbmärket så skarpt som det går: klubbens godkända vektormärke i stället för bilden, när klubben
  * har ett. Annars står bilden kvar, och dess upplösning i tryckstorlek räknas ut (`breddMm` är hela tryckets bredd).
  */
-async function skarptMarke(svg: string, clubId: string, breddMm: number): Promise<{ svg: string; marke: NwgUnderlag["marke"] }> {
+async function skarptMarke(svg: string, clubId: string, breddMm: number, profil?: string): Promise<{ svg: string; marke: NwgUnderlag["marke"] }> {
   const m = MARKE.exec(svg);
   if (!m) return { svg, marke: null };
-  const vektor = await vektormarke(clubId);
+  const vektor = await vektormarke(clubId, profil);
   if (vektor) return { svg: svg.replace(m[0], `<image href="data:image/svg+xml;base64,${Buffer.from(vektor).toString("base64")}"${m[2]}/>`), marke: { typ: "vektor" } };
   // Bildens bredd i tryck: dess andel av SVG:ns bredd gånger tryckets bredd.
   const bildBredd = Number(/\swidth="([\d.]+)"/.exec(m[2])?.[1]);
@@ -230,7 +239,7 @@ export async function nwgUnderlag(spec: GarmentSpec): Promise<NwgUnderlag> {
   let pdf: Buffer;
   let vektor = Boolean(art.svg);
   // Märkets upplösning räknas på hela motivet, innan det beskärs.
-  const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, yta.breddMm) : null;
+  const skarp = art.svg ? await skarptMarke(art.svg, spec.club.id, yta.breddMm, spec.profil) : null;
   let marke = skarp?.marke ?? null;
   try {
     pdf = await tryckPdf({ ...(skarp ? { svg: beskarSvg(skarp.svg, syns) } : { png: motivPng }), breddMm: tryck.breddMm, hojdMm: tryck.hojdMm });

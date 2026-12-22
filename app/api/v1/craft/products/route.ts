@@ -4,8 +4,11 @@ import { valbaraProdukter } from "@/lib/bolag/produkter";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
-import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
+import { AUTO_COLOR, clubProductDrafts, ColorChoices, godkandaUtkast, harKlubbensTypsnitt, pocClub, VariantChoiceSchema } from "@/lib/poc/build";
 import { catalogProduct, sellable } from "@/lib/poc/catalog";
+import { andradeProdukter, faltText } from "@/lib/poc/gorOm";
+import { regKlubb } from "@/lib/register/klubbar";
+import { avvisade } from "@/lib/register/profil";
 import { medSparadeJusteringar } from "@/lib/poc/justering";
 import { getDesign, listClubProducts, listDesigns, orderCounts, upsertClubProducts } from "@/lib/poc/store";
 import { shopProductView } from "./view";
@@ -28,7 +31,11 @@ export async function GET(req: Request) {
     const [products, designs] = await Promise.all([listClubProducts({ clubId: clubId.data, bolag }), listDesigns(bolag)]);
     const byId = new Map(designs.map((d) => [d.id, d]));
     const orders = await orderCounts(products.map((p) => p.id));
-    return Response.json({ products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)) });
+    // Produkter som skapades med äldre uppgifter än de som nu är godkända i klubbregistret (lib/poc/gorOm.ts).
+    const andrade = await andradeProdukter({ bolag, clubId: clubId.data });
+    // En avvisad klubb finns inte i klubbvalet, men det som ligger i dess shop ska gå att ta bort.
+    const avvisad = products.length && (await avvisade()).has(clubId.data) ? ((await regKlubb(clubId.data))?.namn ?? clubId.data) : undefined;
+    return Response.json({ ...(avvisad ? { avvisad } : {}), products: products.map((p) => shopProductView(p, byId.get(p.designId), orders[p.id] ?? 0)), andrade: { ids: andrade.map((a) => a.id), vad: faltText([...new Set(andrade.flatMap((a) => a.falt))]) } });
   } catch (e) {
     console.error("craft/products", e instanceof Error ? e.message : e);
     return Response.json({ error: "Kunde inte läsa klubbens produkter." }, { status: 500 });
@@ -67,7 +74,8 @@ export async function POST(req: Request) {
     if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
     if (!tillaten.length) return Response.json({ error: "Klubben hör inte till bolaget." }, { status: 403 });
     if (!(await valbaraProdukter(bolag, [sku])).length) return Response.json({ error: `Bolaget har valt bort ${sku}.` }, { status: 403 });
-    const [draft] = await clubProductDrafts(design, [clubId], [sku], { colors: colors?.data, variants: variant ? { [clubId]: [variant] } : undefined });
+    const syskon = await listClubProducts({ clubId, designId, bolag });
+    const [draft] = await clubProductDrafts(design, [clubId], [sku], { colors: colors?.data, variants: variant ? { [clubId]: [variant] } : undefined, klubbensTypsnitt: syskon.some((p) => harKlubbensTypsnitt(p.spec ?? {})) });
     if (!draft) return Response.json({ error: "Produkten gick inte att göra för klubben." }, { status: 400 });
     // Bildgranskaren har sista ordet om tryckets yta i plaggets färg: är den stoppad skapas produkten inte.
     const [stopp] = godkandaUtkast([draft]).stoppade;
@@ -76,7 +84,7 @@ export async function POST(req: Request) {
         { error: stopp.besked === "ogranskad" ? "Tryckets yta kunde inte bildgranskas just nu. Försök igen om en stund." : `Trycket får inte plats på plagget i ${stopp.farg || "den färgen"}${stopp.skal ? `: ${stopp.skal}` : "."} Välj en annan färg.` },
         { status: 409 },
       );
-    const before = (await listClubProducts({ clubId, designId, bolag })).find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
+    const before = syskon.find((p) => p.sku === draft.sku && (p.variant ?? "") === (draft.variant ?? ""));
     const [product] = await upsertClubProducts((await medSparadeJusteringar([draft])).utkast.map((d) => ({ ...d, status: "publicerad" as const })));
     return Response.json({ product: shopProductView(product, design), existed: before?.status ?? null });
   } catch (e) {

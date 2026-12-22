@@ -24,6 +24,8 @@ const Body = z.object({
   variants: VariantChoices.optional(),
   /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
   zones: ZoneChoices.optional(),
+  /** Klubbens typsnitt ur klubbregistret i stället för wordmarkets, för klubbarna som har ett. */
+  klubbensTypsnitt: z.boolean().optional(),
   /** Bildgranskarens stopp hävda av en person med behörigheten att godkänna: vilka, och en motivering som loggas. */
   havStopp: HavStoppSchema.optional(),
 });
@@ -61,7 +63,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     // Bolaget arbetar bara med sina klubbar (lib/konto: klubbar per bolag).
     const klubbar = await tillatnaKlubbar(bolag, parsed.data.clubIds);
     if (!klubbar.length) return Response.json({ error: "Klubbarna hör inte till bolaget." }, { status: 403 });
-    const all = await clubProductDrafts(design, klubbar, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones });
+    const all = await clubProductDrafts(design, klubbar, skus, { colors: parsed.data.colors, variants: parsed.data.variants, zones: parsed.data.zones, klubbensTypsnitt: parsed.data.klubbensTypsnitt });
     if (!all.length) return Response.json({ error: "Inga av klubbarna eller produkterna finns." }, { status: 400 });
     // Ett hävt stopp: de namngivna stoppen skapas, med personen, tiden och motiveringen i produktens granskning. Stopp
     // som personen inte har sett (en annan färg eller yta hos en klubb utanför förhandsvisningen) gäller fortfarande.
@@ -78,7 +80,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const clubIds = [...new Set(rows.map((r) => r.clubId))];
     const vem = await vemFran(req);
     if (rows.length) await logga({ handelse: "publicerad", vem, companyId: bolag, designId: id, detalj: { produkter: rows.length, klubbar: clubIds.length, artiklar: [...new Set(rows.map((r) => r.sku))] } });
-    if (stoppade.length) await logga({ handelse: "stoppad", vem, companyId: bolag, designId: id, detalj: { antal: stoppade.length, exempel: stoppade.slice(0, 20) } });
+    if (stoppade.length) await logga({ handelse: "stoppad", vem, companyId: bolag, designId: id, detalj: { antal: stoppade.length, exempel: stoppade.slice(0, 200) } });
     if (havda) await logga({ handelse: "stopp_havt", vem, companyId: bolag, designId: id, detalj: { antal: havda, motivering: parsed.data.havStopp?.motivering } });
     return Response.json({ design, published: rows.length, clubs: clubIds.length, clubIds, skus: [...new Set(rows.map((r) => r.sku))], stoppade: stoppade.slice(0, 200), stoppadeAntal: stoppade.length });
   } catch (e) {

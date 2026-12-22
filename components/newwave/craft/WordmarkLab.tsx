@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Konceptlank } from "@/components/koppling/Shoplank";
 import type { TemplateInput } from "@/lib/newwave/wordmark/schema";
-import { type WordmarkVariant, wordmarkUrl } from "@/lib/newwave/wordmark/spec";
+import { type WordmarkVariant, wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { readLogoFile } from "../studio/readLogoFile";
 import { Draft, type FromImport, IMG, ImportPanel, post, type SavedTemplate, tile } from "./DesignImport";
 import { Kryss } from "@/components/newwave/mall/Ruta";
@@ -112,7 +112,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
   const [tool, setTool] = useState<Tool>("import");
   const [detail, setDetail] = useState<Listed | null>(null);
   const [info, setInfo] = useState<{ id: string; data: ClubInfo | null } | null>(null);
-  const [editing, setEditing] = useState<{ template: TemplateInput; source: "import" | "agent"; from?: FromImport } | null>(null);
+  const [editing, setEditing] = useState<{ template: TemplateInput; source: "import" | "agent"; from?: FromImport; /** Det sparade wordmarket som ändras. */ kopia?: string } | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const closeDetail = useCallback(() => setDetail(null), []);
 
@@ -148,8 +148,8 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
     if (c) window.scrollTo({ top: document.getElementById("nw-wm-gallery")?.offsetTop ?? 0, behavior: "smooth" });
   };
 
-  const save = async (template: TemplateInput, source: "import" | "agent") => {
-    const { template: saved } = await post<{ template: Listed & SavedTemplate }>("/api/v1/newwave/wordmark/templates", { template, source });
+  const save = async (template: TemplateInput, source: "import" | "agent", kopia?: string) => {
+    const { template: saved } = await post<{ template: Listed & SavedTemplate }>("/api/v1/newwave/wordmark/templates", { template, source, kopia });
     await load();
     if (!enkel) setToast(`"${saved.name}" finns nu bland wordmarken i Designa`);
     return saved;
@@ -159,7 +159,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
     const res = await fetch(`/api/v1/newwave/wordmark/templates?id=${encodeURIComponent(t.id)}`);
     const json = (await res.json().catch(() => null)) as { template?: TemplateInput } | null;
     if (!json?.template) return setToast(`Kunde inte öppna "${t.name}"`);
-    setEditing({ template: { ...json.template, name: `${t.name} – kopia`.slice(0, 40) }, source: t.source === "agent" ? "agent" : "import" });
+    setEditing({ template: { ...json.template, name: `${t.name} – kopia`.slice(0, 40) }, source: t.source === "agent" ? "agent" : "import", kopia: t.id });
   };
   const remove = async (t: Listed) => {
     const res = await fetch(`/api/v1/newwave/wordmark/templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
@@ -177,7 +177,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
       initial={editing.template}
       from={editing.from}
       clubs={focus && !clubs.some((c) => c.id === focus.id) ? [focus, ...clubs] : clubs}
-      onSave={(t) => save(t, editing.source)}
+      onSave={(t) => save(t, editing.source, editing.kopia)}
       onClose={() => setEditing(null)}
       onKlar={enkel ? vidare : undefined}
     />
@@ -203,7 +203,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
           <figure key={c.id} className="min-w-0">
             <div className={tile(v)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-              <img src={wordmarkUrl(spec(t.id), c.id, v, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
+              <img src={wordmarkUrlNu(spec(t.id), c.id, v, 480)} alt={`${t.name} med ${c.name}`} loading="lazy" className={IMG} />
             </div>
             <figcaption className="m-dam mt-1.5 truncate px-0.5 text-[12.5px]">{c.name}</figcaption>
           </figure>
@@ -289,7 +289,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
               <li key={t.id} className="m-kort m-upp flex min-w-0 flex-col gap-2 p-3" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <button type="button" onClick={() => setDetail(t)} aria-label={`${t.name}: tryckfiler, pris och digitalt`} className={`${tile(variant)} w-full`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- ritas per klubb */}
-                  <img src={wordmarkUrl(spec(t.id), focus.id, variant, 480)} alt={`${t.name} med ${focus.name}`} loading="lazy" className={IMG} />
+                  <img src={wordmarkUrlNu(spec(t.id), focus.id, variant, 480)} alt={`${t.name} med ${focus.name}`} loading="lazy" className={IMG} />
                   {favs.has(t.id) ? <span className="m-marke m-rosa absolute right-1.5 top-1.5">♥ Klubbens favorit</span> : null}
                 </button>
                 <div className="flex items-center gap-1.5">
@@ -301,7 +301,7 @@ export function WordmarkLab({ clubs, open = false, enkel = false }: { clubs: Lab
                     label={`Fler val för ${t.name}`}
                     val={[
                       { label: "Redigera i studion", onClick: () => void edit(t) },
-                      { label: "Ladda ner PNG", href: wordmarkUrl(spec(t.id), focus.id, variant, 3543), ladda: `${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png` },
+                      { label: "Ladda ner PNG", href: wordmarkUrlNu(spec(t.id), focus.id, variant, 3543), ladda: `${focus.id}-${t.id}-${variant === "dark" ? "morkt" : "ljust"}${worn ? "-slitet" : ""}.png` },
                     ]}
                   />
                 </div>

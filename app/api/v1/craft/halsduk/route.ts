@@ -1,6 +1,7 @@
-import { cachedImage, designById, pocClub, scarfIdea, scarfKey, scarfPreview, scarfSpecFor, type ScarfSpec, variantFromQuery } from "@/lib/poc/build";
 import { farSeDesign } from "@/lib/koppling/bildatkomst";
+import { cachedImage, designById, mockupKlubb, scarfIdea, scarfKey, scarfPreview, scarfSpecFor, type ScarfSpec, variantFromQuery } from "@/lib/poc/build";
 import type { Design } from "@/lib/poc/types";
+import { ritklubb } from "@/lib/register/ritklubb";
 
 export const maxDuration = 60;
 
@@ -16,7 +17,8 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;
   const size = Number(q.get("s") ?? 800);
   const [t, d] = [q.get("t"), q.get("d")];
-  const club = await pocClub(q.get("c") ?? "");
+  const klubb = await mockupKlubb(q, req.url);
+  const club = klubb?.club;
   if (!club || !SIZES.has(size) || (t && !TEMPLATE.test(t))) return new Response("Hittades inte", { status: 404 });
   try {
     const design: Design | null = t
@@ -26,7 +28,7 @@ export async function GET(req: Request) {
         : null;
     if (d && !t && (!design || !(await farSeDesign(req, design.id, club.id)))) return new Response("Hittades inte", { status: 404 });
     const spec: ScarfSpec = design
-      ? await scarfSpecFor(design, club, undefined, t ? variantFromQuery(q) : undefined)
+      ? await scarfSpecFor(design, club, (klubb.profil && (await ritklubb(club.id, klubb.profil))) || undefined, t ? variantFromQuery(q) : undefined, klubb.profil)
       : { v: 1, kind: "halsduk", club, knitRef: club.registry ? `reg:${club.id}` : club.id, yarns: club.colors, idea: scarfIdea(club), design: { id: "", name: "" } };
     const jpg = await cachedImage(["halsduk", ...scarfKey(spec), club.logo, size], () => scarfPreview(spec, size));
     if (!jpg) return new Response("Hittades inte", { status: 404 });

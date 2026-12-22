@@ -315,12 +315,15 @@ export async function bolagetsKlubbar(companyId: string, db?: Db): Promise<strin
   return (await query<{ club_id: string }>("SELECT club_id FROM company_clubs WHERE company_id = $1 ORDER BY club_id", [companyId], db)).map((r) => r.club_id);
 }
 
-/** Klubbarna bolaget får arbeta med ur `clubIds`. Har bolaget ingen lista gäller alla klubbar. */
+/**
+ * Klubbarna bolaget får arbeta med ur `clubIds`. Har bolaget ingen lista gäller alla klubbar – utom dem som ett annat
+ * bolag har lagt till i klubbregistret: de är bara dess egna.
+ */
 export async function tillatnaKlubbar(companyId: string, clubIds: string[], db?: Db): Promise<string[]> {
-  const egna = await bolagetsKlubbar(companyId, db);
-  if (!egna.length) return clubIds;
-  const set = new Set(egna);
-  return clubIds.filter((c) => set.has(c));
+  const set = new Set(await bolagetsKlubbar(companyId, db));
+  const agda = await query<{ club_id: string; company_id: string }>("SELECT club_id, company_id FROM club_registry WHERE company_id IS NOT NULL AND club_id = ANY($1::text[])", [clubIds], db);
+  const agare = new Map(agda.map((r) => [r.club_id, r.company_id]));
+  return clubIds.filter((c) => (agare.has(c) ? agare.get(c) === companyId : !set.size || set.has(c)));
 }
 
 /**

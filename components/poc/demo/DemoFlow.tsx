@@ -99,11 +99,15 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
     }
   }
 
+  // Rätten att använda filen bekräftas innan den laddas upp; servern kräver den.
+  const [vantar, setVantar] = useState<File | null>(null);
   async function upload(file: File) {
+    setVantar(null);
     await run("upload", async () => {
       const form = new FormData();
       form.set("name", `Egen design ${new Date().toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`);
       form.set("file", file);
+      form.set("ratt", new Date().toISOString());
       const res = await fetch("/api/v1/craft/designs", { method: "POST", body: form });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Bilden gick inte att ladda upp.");
@@ -246,12 +250,18 @@ export function DemoFlow({ loggedIn, clubs, templates, skus }: { loggedIn: boole
               className="sr-only"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void upload(f);
+                if (f) setVantar(f);
                 e.target.value = "";
               }}
             />
           </label>
         </div>
+        {vantar ? (
+          <label className="mt-4 flex w-fit cursor-pointer items-start gap-3 text-[13.5px] leading-snug">
+            <input type="checkbox" checked={false} onChange={() => void upload(vantar)} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" data-ratt />
+            <span>Vi har rätt att använda {vantar.name}.</span>
+          </label>
+        ) : null}
       </Step>
 
       <Step n={3} title="Samma design – för varje klubb" text={`Ritad på ${scarf && garments ? "plaggen och halsduken" : scarf ? "halsduken, i klubbens garner" : "plaggen"}.`} disabled={!design}>

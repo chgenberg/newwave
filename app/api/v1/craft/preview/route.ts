@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
+import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { variantLabel } from "@/components/poc/craft/variants";
 import { nwgTreSpec, tryckUrlSpec } from "@/lib/nwg/tre";
 import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, VariantChoices, ZoneChoices } from "@/lib/poc/build";
@@ -20,6 +21,8 @@ const Body = z.object({
   variants: VariantChoices.optional(),
   /** Tryckets plats per artikelnummer på New Waves blankplagg (se ZoneChoices i lib/poc/build.ts). */
   zones: ZoneChoices.optional(),
+  /** Klubbens typsnitt ur klubbregistret i stället för wordmarkets, för klubbarna som har ett. */
+  klubbensTypsnitt: z.boolean().optional(),
 });
 
 /**
@@ -35,14 +38,17 @@ export async function POST(req: Request) {
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || (!parsed.data.designId && !parsed.data.template)) return Response.json({ error: "Välj en design, produkter och klubbar." }, { status: 400 });
-  const { designId, template, clubIds, skus, colors, variants, zones } = parsed.data;
+  const { designId, template, skus, colors, variants, zones, klubbensTypsnitt } = parsed.data;
+  // Bolaget ser bara sina klubbar.
+  const clubIds = await tillatnaKlubbar(bolag, parsed.data.clubIds);
+  if (!clubIds.length) return Response.json({ error: "Klubbarna hör inte till bolaget." }, { status: 403 });
   const design: Design | null = designId
     ? await getDesign(designId, bolag).catch(() => null)
     : { id: "forhandsvisning", name: "Förhandsvisning", source: { type: "ordmall", template: template! }, createdAt: new Date(0).toISOString() };
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts) och visas inte heller i förhandsvisningen.
   const synliga = skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
-  const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones });
+  const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt, bolag });
   return Response.json({
     items: drafts.map((d) => {
       const spec = readSpec(d.spec);

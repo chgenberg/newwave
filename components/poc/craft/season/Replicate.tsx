@@ -79,6 +79,7 @@ function ReplicateForm({ season, sources, templates, products, today }: Props) {
       if (!art.ok) throw new Error("Förra designens fil gick inte att hämta.");
       const form = new FormData();
       form.set("name", title);
+      form.set("fran", source.id);
       form.set("file", new File([await art.blob()], "design.png", { type: "image/png" }));
       const res = await fetch("/api/v1/craft/designs", { method: "POST", body: form });
       const json = (await res.json().catch(() => ({}))) as { design?: { id: string }; error?: string };

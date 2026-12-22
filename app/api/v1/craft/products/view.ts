@@ -19,6 +19,7 @@ export function shopProductView(p: ClubProduct, design: Pick<Design, "name" | "s
     productName: catalogProduct(p.sku)?.name ?? p.sku,
     title: p.title,
     priceSek: p.priceSek,
+    priceEur: p.priceEur ?? null,
     catalogPriceSek: catalogProduct(p.sku)?.priceSek ?? null,
     customPrice: Boolean(p.customPrice),
     mockupUrl: p.mockupUrl,

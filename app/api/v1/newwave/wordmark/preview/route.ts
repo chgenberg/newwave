@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sanitizeArt } from "@/lib/newwave/wordmark/art";
 import { paletteFor, renderWordmark, textFill, type WordmarkClub } from "@/lib/newwave/wordmark/render";
 import { COLOR_SLOTS, TemplateSchema, TEXT_SLOTS } from "@/lib/newwave/wordmark/schema";
-import { wordmarkClub } from "@/lib/newwave/wordmark/store";
+import { NU, ritklubb } from "@/lib/register/ritklubb";
 
 /** Originalets egna texter och färger, i stället för en klubbs – så att en import kan läggas ovanpå filen den kom från. */
 const Original = z.object({
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Mallen följer inte formatet." }, { status: 400 });
   const { template, variant, canvas, original } = parsed.data;
-  const club: WordmarkClub | null = original ? { id: "original", name: original.name || "Originalet", colors: original.colors } : await wordmarkClub(parsed.data.club);
+  const club: WordmarkClub | null = original ? { id: "original", name: original.name || "Originalet", colors: original.colors } : await ritklubb(parsed.data.club, NU);
   if (!club) return Response.json({ error: "Klubben finns inte." }, { status: 404 });
   if (template.layers.some((l) => l.kind === "art" && sanitizeArt(l.svg) === null)) return Response.json({ error: "Grafiken innehåller något som inte är tillåtet." }, { status: 400 });
   const r = await renderWordmark(template, club, { icon: true, ornament: true, variant, canvas, texts: original?.texts });

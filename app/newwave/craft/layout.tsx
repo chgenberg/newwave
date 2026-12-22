@@ -39,15 +39,15 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const redigera = !inne || har(inne, "design");
   const pa = await kanalerPa(inne?.company?.id ?? CRAFT).catch(() => null);
   const hinder = (k: Kanal) => (!publicera ? (k === "mejl" ? "En granskare eller administratör skickar mejlen." : "En granskare eller administratör publicerar.") : pa && !pa[k] ? KANAL_AV[k] : null);
-  const innehall = <BehorighetGivare far={{ redigera, publicera, godkanna: !inne || har(inne, "godkanna"), hinder: { shoppar: hinder("shoppar"), newwave: hinder("newwave"), mejl: hinder("mejl") } }}><ShopadressGivare adress={shoppar}>{children}</ShopadressGivare></BehorighetGivare>;
+  const innehall = <BehorighetGivare far={{ redigera, publicera, godkanna: !inne || har(inne, "godkanna"), register: !inne || har(inne, "register"), hinder: { shoppar: hinder("shoppar"), newwave: hinder("newwave"), mejl: hinder("mejl") } }}><ShopadressGivare adress={shoppar}>{children}</ShopadressGivare></BehorighetGivare>;
   // Läsaren ser översikten; klubbflödet är för personalen (rollerna med behörighet att skapa, godkänna eller publicera).
   const flodet = !inne || personal(inne);
-  // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
   // Bulk- och B2B-beställningarna, för den som får beställa, godkänna eller hantera order (och för Crafts lösenord).
   // Ordrarna som väntar på godkännande står som ett antal, för den som får godkänna dem.
   const attGodkanna = !inne || har(inne, "godkanna") ? await antalPerLage(inne?.company?.id ?? CRAFT).then((a) => a.att_godkanna || undefined, () => undefined) : undefined;
   const bestallningar: MenyVal[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [{ ...v("bestallningar", "Beställningar", "truck"), antal: attGodkanna }] : [];
-  const register: MenyDel[] = !inne || har(inne, "register") ? [v("register", "Klubbregistret", "doc")] : [];
+  // Klubbregistret: för den som ändrar det (designern) och den som godkänner (granskaren), och för Crafts lösenord.
+  const register: MenyDel[] = !inne || har(inne, ["register", "godkanna"]) ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
   const bildmallar: MenyDel[] = !inne || har(inne, "design") ? [v("bildmallar", "Bildmallar", "image")] : [];
   // Produkterna (ytor och hinder per plagg): administratören, och Crafts gemensamma inloggning som når allt.

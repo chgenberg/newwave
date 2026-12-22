@@ -1,84 +1,19 @@
 "use client";
 
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
+import { useFar } from "@/components/newwave/Behorighet";
 import { Ruta } from "@/components/newwave/mall/Ruta";
-import { LAND_NAMN, LANDER, type RegKlubb, STATUS_NAMN, TYP_NAMN, TYPER } from "@/lib/register/typer";
-import { avvisa, godkann, importera, laggTill, spara, type Svar } from "./actions";
+import { Importera } from "@/components/newwave/register/Importera";
+import { KlubbMarke, skicka } from "@/components/newwave/register/KlubbMarke";
+import { NyKlubb } from "@/components/newwave/register/NyKlubb";
+import { Besked, Falt, Lage, Uppgifter } from "@/components/newwave/register/Uppgifter";
+import { LAND_NAMN, type RegKlubb, TYP_NAMN } from "@/lib/register/typer";
+import { spara, type Svar } from "./actions";
 
-const MARKE = { ny: "m-gul", godkand: "m-gron", andrad: "m-orange", avvisad: "m-rod" } as const;
-
-export const loggaUrl = (k: Pick<RegKlubb, "id" | "source" | "harLogga">) => (k.harLogga ? `/api/v1/register/${k.id}/logga` : k.source === "register" ? `/api/v1/newwave/registry/${k.id}/logo.png` : null);
-
-function Besked({ s }: { s: Svar }) {
-  if (!s) return null;
-  return "fel" in s ? (
-    <p role="alert" className="m-fel">
-      {s.fel}
-    </p>
-  ) : (
-    <p role="status" className="m-dam">
-      {s.ok}
-    </p>
-  );
-}
-
-function Falt({ namn, etikett, varde, typ = "text", lista }: { namn: string; etikett: string; varde?: string; typ?: string; lista?: { v: string; t: string }[] }) {
-  const id = `reg-${namn}`;
-  return (
-    <div className="m-falt">
-      <label htmlFor={id}>{etikett}</label>
-      {lista ? (
-        <select id={id} name={namn} defaultValue={varde}>
-          {lista.map((o) => (
-            <option key={o.v} value={o.v}>
-              {o.t}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input id={id} name={namn} type={typ} defaultValue={varde} autoComplete="off" />
-      )}
-    </div>
-  );
-}
-
-const TYPLISTA = TYPER.map((t) => ({ v: t, t: TYP_NAMN[t] }));
-const LANDLISTA = LANDER.map((l) => ({ v: l, t: LAND_NAMN[l] }));
-
-/** Klubbens uppgifter: samma fält för en ny klubb och för en som ändras. */
-function Uppgifter({ k }: { k?: RegKlubb }) {
-  return (
-    <>
-      <Falt namn="namn" etikett="Namn" varde={k?.namn} />
-      <div className="grid grid-cols-2 gap-4">
-        <Falt namn="smeknamn" etikett="Smeknamn" varde={k?.smeknamn} />
-        <Falt namn="kortnamn" etikett="Förkortning" varde={k?.kortnamn} />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Falt namn="typ" etikett="Typ" varde={k?.typ ?? "klubb"} lista={TYPLISTA} />
-        <Falt namn="land" etikett="Land" varde={k?.land ?? "SE"} lista={LANDLISTA} />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Falt namn="sport" etikett="Sport" varde={k?.sport} />
-        <Falt namn="ort" etikett="Ort" varde={k?.ort} />
-      </div>
-      <Falt namn="webb" etikett="Webbplats" varde={k?.webb} typ="url" />
-      <Falt namn="farger" etikett="Färger" varde={k?.farger.join(" ")} />
-      <div className="grid grid-cols-2 gap-4">
-        <Falt namn="typsnitt_rubrik" etikett="Typsnitt, rubriker" varde={k?.typsnitt?.heading} />
-        <Falt namn="typsnitt_brod" etikett="Typsnitt, text" varde={k?.typsnitt?.body} />
-      </div>
-      <div className="m-falt">
-        <label htmlFor="reg-logga">Märke</label>
-        <input id="reg-logga" name="logga" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="text-[13.5px]" />
-        <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug">
-          <input type="checkbox" name="ratt" value="1" className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--m-ink)]" />
-          <span>Klubben har gett oss rätt att använda märket.</span>
-        </label>
-      </div>
-    </>
-  );
-}
+/** Märkets adress: det uppladdade (som vektor när den finns), annars registrets. */
+export const loggaUrl = (k: Pick<RegKlubb, "id" | "source" | "harLogga" | "marke">) =>
+  k.marke ? `/api/v1/register/${k.id}/logga?v=${k.marke}` : k.harLogga ? `/api/v1/register/${k.id}/logga` : k.source === "register" ? `/api/v1/newwave/registry/${k.id}/logo.png` : null;
 
 function Farger({ farger }: { farger: string[] }) {
   return (
@@ -90,7 +25,7 @@ function Farger({ farger }: { farger: string[] }) {
   );
 }
 
-function Marke({ k }: { k: RegKlubb }) {
+export function Marke({ k }: { k: Pick<RegKlubb, "id" | "source" | "harLogga" | "marke" | "namn"> }) {
   const url = loggaUrl(k);
   return (
     <span className="m-bild h-11 w-11 shrink-0 p-1.5 shadow-[inset_0_0_0_1px_var(--m-line)]">
@@ -102,9 +37,10 @@ function Marke({ k }: { k: RegKlubb }) {
 
 const KOLUMNER = "grid-cols-[44px_minmax(0,1fr)_36px] md:grid-cols-[44px_minmax(0,1.6fr)_90px_90px_80px_110px_36px]";
 
-/** En rad i registret; ett klick öppnar klubben i rutan från höger, med uppgifterna, märket och granskningen. */
+/** En rad i registret; ett klick öppnar klubben i rutan från höger, med märket, granskningen och uppgifterna. */
 export function KlubbRad({ k }: { k: RegKlubb }) {
-  const [s, action, pending] = useActionState<Svar, FormData>(spara, null);
+  const router = useRouter();
+  const far = useFar();
   return (
     <Ruta
       titel={k.namn}
@@ -124,7 +60,7 @@ export function KlubbRad({ k }: { k: RegKlubb }) {
               <Farger farger={k.farger} />
             </span>
             <span className="hidden md:block">
-              <span className={`m-marke ${MARKE[k.status]}`}>{STATUS_NAMN[k.status]}</span>
+              <Lage status={k.status} />
             </span>
             <span className="m-rund justify-self-end" aria-hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -135,79 +71,70 @@ export function KlubbRad({ k }: { k: RegKlubb }) {
         ),
       }}
     >
-      <div className="grid gap-6">
-        <div className="flex items-center gap-4">
-          <Marke k={k} />
-          <span className={`m-marke ${MARKE[k.status]}`}>{STATUS_NAMN[k.status]}</span>
-          {k.godkandAt ? <span className="m-dam">{new Date(k.godkandAt).toLocaleDateString("sv-SE")}</span> : null}
-        </div>
-        {k.status !== "godkand" ? (
-          <div className="flex flex-wrap gap-2">
-            <form action={godkann}>
-              <input type="hidden" name="id" value={k.id} />
-              <button type="submit" className="m-knapp">
-                Godkänn
-              </button>
-            </form>
-            {k.status !== "avvisad" ? (
-              <form action={avvisa} className="flex gap-2">
-                <input type="hidden" name="id" value={k.id} />
-                <input name="skal" placeholder="Varför?" aria-label="Varför avvisas klubben?" className="m-in w-40" />
-                <button type="submit" className="m-knapp-tyst">
-                  Avvisa
-                </button>
-              </form>
-            ) : null}
-          </div>
-        ) : null}
-        {k.anteckning ? <p className="m-dam">{k.anteckning}</p> : null}
-        <form action={action} className="grid gap-4">
-          <input type="hidden" name="id" value={k.id} />
-          <Uppgifter k={k} />
-          <Falt namn="anteckning" etikett="Anteckning" varde={k.anteckning} />
-          <button type="submit" disabled={pending} className="m-knapp-tyst m-bred">
-            {pending ? "Sparar…" : "Spara"}
-          </button>
-          <Besked s={s} />
-        </form>
+      <div className="grid gap-7">
+        <KlubbMarke id={k.id} version={k.uppdateradAt} formular={far.register} onAndrad={() => router.refresh()} />
+        {far.register ? <Andra k={k} /> : null}
       </div>
     </Ruta>
   );
 }
 
-export function NyKlubb() {
-  const [s, action, pending] = useActionState<Svar, FormData>(laggTill, null);
+function Andra({ k }: { k: RegKlubb }) {
+  const [s, action, pending] = useActionState<Svar, FormData>(spara, null);
   return (
-    <Ruta knapp={{ label: "Lägg till", className: "m-knapp" }} titel="Lägg till" bred>
-      <form action={action} className="grid gap-4">
-        <Uppgifter />
-        <button type="submit" disabled={pending} className="m-knapp m-bred">
-          {pending ? "Lägger till…" : "Lägg till"}
-        </button>
-        <Besked s={s} />
-      </form>
-    </Ruta>
+    <form action={action} className="grid gap-4 border-t border-[var(--m-line)] pt-6">
+      <input type="hidden" name="id" value={k.id} />
+      {/* Fälten visar alltid det sparade, också sedan ändringen ångrats. */}
+      <div key={k.uppdateradAt} className="grid gap-4">
+        <Uppgifter k={k} />
+        <Falt namn="anteckning" etikett="Anteckning" varde={k.anteckning} />
+      </div>
+      <button type="submit" disabled={pending} className="m-knapp-tyst m-bred">
+        {pending ? "Sparar…" : "Spara"}
+      </button>
+      <Besked s={s} />
+    </form>
   );
 }
 
-export function Importera() {
-  const [s, action, pending] = useActionState<Svar, FormData>(importera, null);
+/** Sidans knappar: importera och lägg till, för den som får ändra registret. */
+export function Knappar() {
+  const router = useRouter();
+  const far = useFar();
+  if (!far.register) return null;
   return (
-    <Ruta knapp={{ label: "Importera", className: "m-knapp-tyst" }} titel="Importera">
-      <form action={action} className="grid gap-4">
-        <div className="m-falt">
-          <label htmlFor="imp-fil">CSV-fil</label>
-          <input id="imp-fil" name="fil" type="file" accept=".csv,text/csv,text/plain" className="text-[13.5px]" />
-        </div>
-        <div className="m-falt">
-          <label htmlFor="imp-text">Eller klistra in</label>
-          <textarea id="imp-text" name="text" rows={6} placeholder={"namn;typ;smeknamn;land;sport;ort;färger\nFC St. Pauli;klubb;Kiezkicker;DE;Fußball;Hamburg;#5C3A21 #FFFFFF"} className="font-mono text-[12.5px]" />
-        </div>
-        <button type="submit" disabled={pending} className="m-knapp m-bred">
-          {pending ? "Importerar…" : "Importera"}
-        </button>
-        <Besked s={s} />
-      </form>
-    </Ruta>
+    <>
+      <Importera onAndrad={() => router.refresh()} />
+      <NyKlubb onAndrad={() => router.refresh()} />
+    </>
+  );
+}
+
+/** Godkänner klubbarna som visas, en och en, precis som de stod när sidan öppnades. */
+export function GodkannVisade({ klubbar }: { klubbar: { id: string; sedd: string }[] }) {
+  const router = useRouter();
+  const far = useFar();
+  const [klara, setKlara] = useState<number | null>(null);
+  const [missade, setMissade] = useState(0);
+  if (!far.godkanna || !klubbar.length) return null;
+  const kor = async () => {
+    if (!window.confirm(`Godkänn de ${klubbar.length} klubbarna som visas?`)) return;
+    let fel = 0;
+    setMissade(0);
+    for (const [i, k] of klubbar.entries()) {
+      setKlara(i);
+      await skicka(`/api/v1/register/${k.id}/granska`, { val: "godkann", sedd: k.sedd }).catch(() => fel++);
+    }
+    setKlara(null);
+    setMissade(fel);
+    router.refresh();
+  };
+  return (
+    <span className="flex items-center gap-3">
+      {missade ? <span className="m-dam">{missade} hade ändrats</span> : null}
+      <button type="button" disabled={klara !== null} onClick={kor} className="m-knapp-tyst m-liten">
+        {klara !== null ? `Godkänner ${klara + 1} av ${klubbar.length}…` : `Godkänn de ${klubbar.length} som visas`}
+      </button>
+    </span>
   );
 }

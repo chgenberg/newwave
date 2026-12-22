@@ -5,7 +5,8 @@ import sharp from "sharp";
 import { paletteFor, type Rendered, renderWordmark, type WordmarkClub, wordmarkPng } from "./render";
 import type { Template } from "./schema";
 import { WORDMARK_VERSION, type WordmarkQuery } from "./spec";
-import { findTemplate, wordmarkClub } from "./store";
+import { ritklubb } from "@/lib/register/ritklubb";
+import { findTemplate } from "./store";
 import { smallFor } from "./templates";
 
 const DIR = path.join(process.cwd(), ".data", "newwave", "wordmarks", "cache");
@@ -25,7 +26,7 @@ async function cached(parts: unknown[], ext: string, make: () => Promise<Buffer>
 
 /** Mallen och klubben för förfrågan; små tryck får mallens lilla version. */
 async function resolve(q: WordmarkQuery): Promise<{ template: Template; club: WordmarkClub } | null> {
-  const [base, club] = [await findTemplate(q.template), await wordmarkClub(q.club)];
+  const [base, club] = [await findTemplate(q.template), await ritklubb(q.club, q.profil)];
   const template = base && q.compact && !base.hidden ? ((await findTemplate(smallFor(base))) ?? base) : base;
   return template && club ? { template, club } : null;
 }

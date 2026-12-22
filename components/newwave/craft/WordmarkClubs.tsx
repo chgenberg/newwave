@@ -32,7 +32,7 @@ export function useRegistryClubs() {
   useEffect(() => {
     let live = true;
     const load = async () => {
-      const p = new URLSearchParams({ sort: q ? "name" : "size", limit: String(limit) });
+      const p = new URLSearchParams({ sort: q ? "name" : "size", limit: String(limit), valbara: "1" });
       if (q) p.set("q", q);
       const res = await fetch(`${API}?${p}`, { cache: "no-store" }).catch(() => null);
       const body = res?.ok ? ((await res.json()) as Page) : null;
@@ -104,16 +104,16 @@ export function WordmarkClubs({ selected, onToggle, onPickAll, title = "Alla klu
   );
 }
 
-export function ClubLogo({ club, className }: { club: Pick<ClubItem, "id"> & Partial<Pick<ClubItem, "at" | "onDark">>; className: string }) {
+export function ClubLogo({ club, className }: { club: Pick<ClubItem, "id"> & Partial<Pick<ClubItem, "at" | "onDark" | "logo">>; className: string }) {
   return (
     <span className={`flex items-center justify-center ${className}`} style={{ background: club.onDark ? "#1C1C1E" : "#F4F3F0" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- skrapat klubbmärke */}
-      <img src={registryAsset(club.id, club.at, "logo.png")} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
+      <img src={club.logo ?? registryAsset(club.id, club.at, "logo.png")} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
     </span>
   );
 }
 
-function Chip({ club, active, onClick }: { club: Pick<ClubItem, "id" | "name"> & Partial<Pick<ClubItem, "at" | "onDark" | "colors">>; active: boolean; onClick: () => void }) {
+function Chip({ club, active, onClick }: { club: Pick<ClubItem, "id" | "name"> & Partial<Pick<ClubItem, "at" | "onDark" | "colors" | "logo">>; active: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active} className={`block w-[112px] rounded-[var(--m-r-sm)] p-1 text-left transition-colors ${active ? "bg-[var(--m-ink)] text-[var(--m-on-ink)]" : "hover:bg-[var(--m-hov)]"}`}>
       <ClubLogo club={club} className="h-[84px] rounded-[9px] p-2.5" />

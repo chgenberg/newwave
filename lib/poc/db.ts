@@ -3,6 +3,7 @@ import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import { KONTO_SCHEMA } from "@/lib/konto/schema";
 import { RATT_SCHEMA } from "@/lib/konto/rattSchema";
 import { REGISTER_SCHEMA } from "@/lib/register/schema";
+import { KLUBBPROFIL_SCHEMA } from "@/lib/register/profilSchema";
 import { MATERIAL_SCHEMA } from "./materialSchema";
 import { B2B_SCHEMA } from "@/lib/b2b/schema";
 import { B2B_TILLAGG_SCHEMA } from "@/lib/b2b/tillaggSchema";
@@ -154,6 +155,7 @@ CREATE TABLE IF NOT EXISTS hub_state (
 ${KONTO_SCHEMA}
 ${RATT_SCHEMA}
 ${REGISTER_SCHEMA}
+${KLUBBPROFIL_SCHEMA}
 ${MATERIAL_SCHEMA}
 ${B2B_SCHEMA}
 ${B2B_TILLAGG_SCHEMA}

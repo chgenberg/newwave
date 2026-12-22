@@ -13,7 +13,9 @@ import { Pil } from "@/components/newwave/craft/mall";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { Shoplank } from "@/components/koppling/Shoplank";
 import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
+import { gorOmKlubben, gorOmText } from "@/components/newwave/register/gorOm";
 import type { ClubProductStatus } from "@/lib/poc/types";
+import { texter, valutaFor } from "@/lib/sprak";
 import { type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
 import { VariantRows } from "./VariantRows";
 import { STANDARD_VARIANT, type VariantChoice } from "./variants";
@@ -25,9 +27,11 @@ import { STANDARD_VARIANT, type VariantChoice } from "./variants";
  * produkt i dess färg ("Slut i M och L"), och en produkt som hubben tagit bort står som "Säljs inte längre".
  */
 
-/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version och grundandeåret. */
-type Row = [string, string, string, string, string, string, string, string?];
-type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; text: string };
+/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret, vektor, smeknamn, ett eget märke, typ och land. */
+type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?, string?, string?];
+/** Produkterna som skapades med äldre uppgifter om klubben än de godkända, och vad som ändrats. */
+type Andrade = { ids: string[]; vad: string };
+type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; land?: string; text: string };
 type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string } };
 
 const fold = (s: string) =>
@@ -37,14 +41,16 @@ const fold = (s: string) =>
     .replace(/ö/g, "o")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
-const toClub = ([id, name, , municipality, sport, colors, v, founded]: Row): Club => ({
+const fmtEuro = (n: number) => texter("de").kr(n);
+const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo, , land]: Row): Club => ({
   id,
   name,
   municipality,
   sport,
   colors: colors.split(","),
-  logo: `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
+  logo: logo || (v ? `/api/v1/newwave/registry/${id}/logo.png?v=${v}` : ""),
   founded: Number(founded) || undefined,
+  land,
   text: fold(`${name} ${municipality} ${sport}`),
 });
 
@@ -67,6 +73,10 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   const [q, setQ] = useState("");
   const [clubId, setClubId] = useState(initialClub);
   const [items, setItems] = useState<ShopProductView[] | null>(null);
+  const [andrade, setAndrade] = useState<Andrade | null>(null);
+  const [omgang, setOmgang] = useState(0);
+  /** Namnet på en klubb som avvisats i registret: den går inte att välja, men dess shop går att tömma. */
+  const [avvisad, setAvvisad] = useState("");
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -92,21 +102,30 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
     let live = true;
     fetch(`/api/v1/craft/products?clubId=${encodeURIComponent(clubId)}`)
       .then(async (r) => {
-        const json = (await r.json().catch(() => ({}))) as { products?: ShopProductView[]; error?: string };
+        const json = (await r.json().catch(() => ({}))) as { products?: ShopProductView[]; andrade?: Andrade; avvisad?: string; error?: string };
         if (!r.ok || !json.products) throw new Error(json.error ?? "Kunde inte läsa klubbens produkter.");
-        return json.products;
+        return json;
       })
-      .then((list) => live && setItems(list))
+      .then((json) => {
+        if (!live) return;
+        setItems(json.products!);
+        setAndrade(json.andrade?.ids.length ? json.andrade : null);
+        setAvvisad(json.avvisad ?? "");
+      })
       .catch((e) => live && setLoadError(e instanceof Error ? e.message : "Kunde inte läsa klubbens produkter."));
     return () => {
       live = false;
     };
-  }, [clubId]);
+  }, [clubId, omgang]);
 
   const club = useMemo(() => clubs?.find((c) => c.id === clubId), [clubs, clubId]);
+  // Klubbar i Tyskland har sitt pris i euro, satt här; kronor räknas aldrig om.
+  const euro = valutaFor(club?.land) === "EUR";
   const pick = (id: string) => {
     setClubId(id);
     setItems(null);
+    setAndrade(null);
+    setAvvisad("");
     setLoadError("");
     setMessage("");
     setPq("");
@@ -119,7 +138,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   // Trycket på en produkt (krav 3.3): storleken och platsen inom New Waves yta.
   const [justera, setJustera] = useState<ShopProductView | null>(null);
 
-  const patch = async (p: ShopProductView, body: { status?: "publicerad" | "borttagen"; priceSek?: number | null }, done: string) => {
+  const patch = async (p: ShopProductView, body: { status?: "publicerad" | "borttagen"; priceSek?: number | null; priceEur?: number | null }, done: string) => {
     setBusy(p.id);
     setMessage("");
     try {
@@ -137,16 +156,36 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
       setBusy(null);
     }
   };
+  /** Produkterna görs om med klubbens nya uppgifter och ligger kvar i shoppen. */
+  const gorOm = async () => {
+    setBusy("gor-om");
+    setMessage("");
+    try {
+      setMessage(gorOmText(await gorOmKlubben(clubId, (klara, av) => setMessage(`${fmtN(klara)} av ${fmtN(av)}`))));
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Produkterna gick inte att göra om.");
+    } finally {
+      // Också efter ett avbrott: det som hann göras om visas.
+      setOmgang((n) => n + 1);
+      setBusy(null);
+    }
+  };
   const savePrice = (p: ShopProductView) => {
     const raw = prices[p.id];
     if (raw === undefined) return;
+    if (euro) {
+      const e = raw.trim() ? Math.round(Number(raw.replace(/[\s€]/g, "").replace(",", ".")) * 100) / 100 : null;
+      if (e !== null && (!Number.isFinite(e) || e <= 0)) return setMessage("Priset ska vara ett belopp i euro.");
+      if (e === p.priceEur) return;
+      return void patch(p, { priceEur: e }, e === null ? `${p.title} visas utan pris.` : `${p.title} kostar nu ${fmtEuro(e)}.`);
+    }
     const n = Math.round(Number(raw.replace(/\s/g, "").replace(",", ".")));
     if (!Number.isFinite(n) || n <= 0) return setMessage("Priset ska vara ett belopp i hela kronor.");
     if (n === p.priceSek) return;
     void patch(p, { priceSek: n }, `${p.title} kostar nu ${fmtKr(n)}.`);
   };
 
-  if (!clubId || (clubs && !club && clubs.length)) {
+  if (!clubId || (clubs?.length && !club && !avvisad && (items || loadError))) {
     const words = fold(q).split(/\s+/).filter(Boolean);
     const hits = (clubs ?? []).filter((c) => words.every((w) => c.text.includes(w))).slice(0, 24);
     return (
@@ -202,24 +241,24 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   return (
     <>
       <section className="m-kort flex flex-wrap items-center gap-4 p-5 sm:px-6">
-        <Crest name={club?.name ?? clubId} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={48} />
+        <Crest name={(club?.name ?? avvisad) || clubId} logo={club?.logo} colors={[club?.colors[0] ?? "#111111", club?.colors[1] ?? "#FFFFFF"]} size={48} />
         <div className="min-w-0 flex-1">
           <h2 className="m-rubrik2 text-[20px]">
-            <span className="block truncate">{club?.name ?? clubId}</span>
+            <span className="block truncate">{(club?.name ?? avvisad) || (clubs ? clubId : "")}</span>
           </h2>
           <div className="m-dam truncate">
-            {[club?.municipality, club?.sport].filter(Boolean).join(" · ")}
-            {items ? ` · ${fmtN(live)} i shoppen${removed ? `, ${fmtN(removed)} borttagna` : ""}` : ""}
+            {[avvisad ? "Avvisad i registret" : "", club?.municipality, club?.sport, items ? `${fmtN(live)} i shoppen${removed ? `, ${fmtN(removed)} borttagna` : ""}` : ""].filter(Boolean).join(" · ")}
           </div>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
-          {!far.hinder.shoppar ? <AddProduct
+          {!far.hinder.shoppar && !avvisad ? <AddProduct
             clubId={clubId}
             designs={designs}
             products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
             catalogNote={catalogNote}
             sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
+            euro={euro}
             onAdded={(p, existed) => {
               replace(p);
               setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
@@ -231,11 +270,24 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <button type="button" onClick={() => pick("")} className="m-knapp-tyst m-liten">
             Byt klubb
           </button>
-          <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: "Fler val för klubben" }} titel={club?.name ?? clubId}>
+          <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: "Fler val för klubben" }} titel={(club?.name ?? avvisad) || clubId}>
             <Radera omfang={{ typ: "klubb", clubId }} etikett="Radera föreningens material" onKlar={() => pick(clubId)} />
           </Ruta>
         </div>
       </section>
+
+      {andrade ? (
+        <section className="m-kort flex flex-wrap items-center justify-between gap-3 px-6 py-4" data-andrade={andrade.ids.length}>
+          <p className="text-[14px]">
+            <b>Klubbens uppgifter har ändrats</b> <span className="m-dam">· {andrade.vad}</span>
+          </p>
+          {far.publicera ? (
+            <button type="button" className="m-knapp m-liten" disabled={busy !== null} onClick={gorOm}>
+              {busy === "gor-om" ? "Gör om…" : `Gör om ${fmtN(andrade.ids.length)} ${andrade.ids.length === 1 ? "produkt" : "produkter"}`}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
 
       {message ? (
         <p className="text-[14px] font-semibold" role="status">
@@ -248,7 +300,9 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
       {items && !items.length ? <p className="m-kort m-tomt border-t-0">Inga produkter än.</p> : null}
       {items?.length ? (
         <div className="m-verktyg">
-          <SearchBox mall value={pq} onChange={setPq} placeholder={`Sök bland ${fmtN(items.length)} produkter`} />
+          <div className="flex min-w-[240px] flex-1">
+            <SearchBox mall value={pq} onChange={setPq} placeholder={`Sök bland ${fmtN(items.length)} ${items.length === 1 ? "produkt" : "produkter"}`} />
+          </div>
           {lagen.length > 1 ? (
             <div className="m-filter" role="group" aria-label="Läge">
               <button type="button" aria-pressed={!lage} onClick={() => setLage(null)}>
@@ -268,7 +322,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <ul>
             {g.rader.map((p) => {
             const gone = p.status !== "publicerad";
-            const price = prices[p.id] ?? String(p.priceSek);
+            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : String(p.priceSek));
             // Produkten i katalogen som säljs nu; saknas den har hubben tagit bort den (eller katalogen bytt källa).
             const option = products.find((o) => o.sku === p.sku);
             const stock = option ? stockLabelOf(option, p.color) : null;
@@ -288,6 +342,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                   <span className="flex flex-wrap gap-1.5 md:col-start-3 md:row-start-1">
                     <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
+                    {!gone && andrade?.ids.includes(p.id) ? <span className="m-marke m-orange">Gamla uppgifter</span> : null}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-4 md:row-start-1">
                     {p.tryck && !gone && far.publicera ? (
@@ -295,21 +350,22 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                         Trycket
                       </button>
                     ) : null}
-                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
-                    <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
-                      <span className="sr-only">Pris för {p.title}</span>
+                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. Ett pris i euro finns bara om det skrivs här. */}
+                    <label className={euro || p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
+                      <span className="sr-only">Pris{euro ? " i euro" : ""} för {p.title}</span>
                       <input
                         value={price}
-                        inputMode="numeric"
+                        inputMode={euro ? "decimal" : "numeric"}
+                        placeholder={euro ? "–" : undefined}
                         onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
                         onBlur={() => savePrice(p)}
                         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
                         disabled={!far.publicera || busy === p.id}
                         className="m-in min-h-9 w-[84px] px-3 text-right tabular-nums"
                       />
-                      <span className="m-dam">kr</span>
+                      <span className="m-dam">{euro ? "€" : "kr"}</span>
                     </label>
-                    {far.publicera && p.customPrice && p.catalogPriceSek ? (
+                    {far.publicera && !euro && p.customPrice && p.catalogPriceSek ? (
                       <button type="button" disabled={busy === p.id} onClick={() => patch(p, { priceSek: null }, `${p.title} kostar nu katalogpriset, ${fmtKr(p.catalogPriceSek!)}.`)} className="m-lank m-dam text-[12.5px] underline underline-offset-4">
                         Katalogpris {fmtKr(p.catalogPriceSek)}
                       </button>
@@ -367,6 +423,7 @@ function AddProduct({
   products,
   catalogNote,
   sample,
+  euro,
   onAdded,
 }: {
   clubId: string;
@@ -374,6 +431,8 @@ function AddProduct({
   products: ProductOption[];
   catalogNote?: string;
   sample?: { name: string; municipality?: string; sport?: string; founded?: number };
+  /** Klubben har sina priser i euro: katalogens kronor visas inte. */
+  euro?: boolean;
   onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
 }) {
   // Utan en design finns inget att lägga till: knappen står kvar, avstängd.
@@ -385,7 +444,7 @@ function AddProduct({
     );
   return (
     <Ruta knapp={{ label: "Lägg till produkt", className: "m-knapp m-liten" }} titel="Lägg till produkt" bred>
-      <AddProductForm clubId={clubId} designs={designs} products={products} catalogNote={catalogNote} sample={sample} onAdded={onAdded} />
+      <AddProductForm clubId={clubId} designs={designs} products={products} catalogNote={catalogNote} sample={sample} euro={euro} onAdded={onAdded} />
     </Ruta>
   );
 }
@@ -397,6 +456,7 @@ function AddProductForm({
   products,
   catalogNote,
   sample,
+  euro,
   onAdded,
 }: {
   clubId: string;
@@ -404,6 +464,8 @@ function AddProductForm({
   products: ProductOption[];
   catalogNote?: string;
   sample?: { name: string; municipality?: string; sport?: string; founded?: number };
+  /** Klubben har sina priser i euro: katalogens kronor visas inte. */
+  euro?: boolean;
   onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
 }) {
   const stang = useStangRuta();
@@ -496,7 +558,7 @@ function AddProductForm({
               const stock = stockLabelOf(p);
               return (
                 <option key={p.sku} value={p.sku}>
-                  {p.name}{p.priceSek > 0 ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
+                  {p.name}{p.priceSek > 0 && !euro ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
                 </option>
               );
             })}
@@ -533,7 +595,7 @@ function AddProductForm({
         </button>
         {item ? (
           <div className="m-dam truncate text-center">
-            {item.title}{item.priceSek > 0 ? ` · ${fmtKr(item.priceSek)}` : ""}
+            {item.title}{item.priceSek > 0 && !euro ? ` · ${fmtKr(item.priceSek)}` : ""}
             {item.color ? ` · ${item.color.name}` : ""}
           </div>
         ) : null}

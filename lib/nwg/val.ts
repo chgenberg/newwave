@@ -28,6 +28,12 @@ export type ValbarYta = (typeof VALBARA_YTOR)[number];
 export const YTANS_ZON: Record<ValbarYta, string> = { mitt: "mitt", vanster: "vanster", rygg: "rygg", arm: "arm-v" };
 
 /**
+ * Valet som en tryckyta hör till (motorns namn, som det står i klubbproduktens specifikation): när en produkt görs om
+ * börjar valet på samma sida av plagget, också när trycket hade flyttats till ytan bredvid.
+ */
+export const valetForYta = (motorId: string): ValbarYta => (/^(?:vanster|hoger)/.test(motorId) ? "vanster" : /^rygg/.test(motorId) ? "rygg" : /^arm/.test(motorId) ? "arm" : "mitt");
+
+/**
  * Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ärmen likaså, ryggen har ingen
  * annan. Bröstmärket provas först i sin högre yta, sedan i New Waves egen lägre yta på samma sida ("-rek", se
  * lib/nwg/bas.ts), och först därefter på andra sidan – så att märket hellre sitter kvar på sin sida än flyttas.
@@ -47,12 +53,16 @@ export type ZonVal = { zon: NwgZon; motorId: string; bytt: boolean; besked: ZonB
 
 const val = new Map<string, Promise<ZonVal | null>>();
 
-export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt"): Promise<ZonVal | null> {
+/** `bara`: ytan (motorns namn) som trycket redan ligger i, när en produkt görs om. Bara den provas, så att trycket inte flyttas. */
+export function nwgValjZon(nr: string, hex: string, onskad: ValbarYta = "mitt", bara?: string): Promise<ZonVal | null> {
   const farg = nwgFarg(nr, hex);
   const ordning = ORDNING[onskad] ?? ORDNING.mitt;
-  const kandidater = nwgZoner(nr)
-    .filter((z) => ordning.includes(z.id))
-    .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
+  const forra = bara ? nwgZoner(nr).filter((z) => nwgMotorId(z) === bara) : [];
+  const kandidater = forra.length
+    ? forra
+    : nwgZoner(nr)
+        .filter((z) => ordning.includes(z.id))
+        .sort((a, b) => ordning.indexOf(a.id) - ordning.indexOf(b.id));
   if (!farg || !kandidater.length) return Promise.resolve(null);
   const key = `${sortimentStamp()}|${nr}|${farg.kod}|${kandidater.map((z) => `${z.id}:${z.x},${z.y},${z.w},${z.h}`).join("|")}`;
   let hit = val.get(key);
