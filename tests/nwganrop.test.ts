@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { anropsCsv, anropslogg, iSammanhang, rensaAnropslogg, vagUr } from "@/lib/nwg/anropslogg";
+import { anropsCsv, anropslogg, iSammanhang, loggaAnrop, loggenSkriven, rensaAnropslogg, vagUr } from "@/lib/nwg/anropslogg";
 import { NwgFel, nwgGet, nwgPutStyle, nwgSetActive } from "@/lib/nwg/client";
 import { glomPaus, pausKvar, pausTill, sattPaus } from "@/lib/nwg/paus";
 import { query } from "@/lib/poc/db";
@@ -42,10 +42,11 @@ beforeEach(async () => {
   svar = [];
   sedda = [];
   glomPaus();
+  await loggenSkriven();
   await query("TRUNCATE nwg_anrop, koppling_lage");
 });
 after(async () => {
-  await new Promise((r) => setTimeout(r, 200));
+  await loggenSkriven();
   server.close();
   server.closeAllConnections();
   await stang();
@@ -58,7 +59,7 @@ const formular = () => {
 };
 const rader = async () => {
   // Raderna skrivs i bakgrunden, så att loggen aldrig håller upp ett anrop.
-  await new Promise((r) => setTimeout(r, 150));
+  await loggenSkriven();
   return (await anropslogg("craft")).rader;
 };
 
@@ -132,6 +133,15 @@ test("loggen: väg, svarskod, korrelations-id och vem, men aldrig nycklar eller 
 
   await query("UPDATE nwg_anrop SET at = now() - interval '91 days' WHERE vag LIKE '/styles%'");
   assert.equal(await rensaAnropslogg(), 1);
+});
+
+test("loggen står i den ordning svaren kom, också när många rader skrivs på en gång", async () => {
+  const vagar = Array.from({ length: 60 }, (_, i) => `/anrop/${i}`);
+  for (const v of vagar) loggaAnrop({ mal: "api", metod: "GET", url: `https://x.exempel.se${v}`, status: 200, ms: 1 });
+  await loggenSkriven();
+  const r = (await anropslogg("craft", { limit: 100 })).rader.reverse();
+  assert.deepEqual(r.map((x) => x.vag), vagar);
+  assert.deepEqual(r.map((x) => x.at), r.map((x) => x.at).sort(), "tiden är när svaret kom");
 });
 
 test("loggens route: bara personalen, och aldrig ett annat bolags rader", async () => {

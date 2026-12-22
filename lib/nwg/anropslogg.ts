@@ -47,13 +47,32 @@ export function vagUr(url: string): string {
   }
 }
 
+/** Raderna skrivs en i taget, så att loggen står i den ordning svaren kom även när databasen är långsam. */
+let skrivs: Promise<unknown> = Promise.resolve();
+/** När raderna som är på väg är skrivna. */
+export const loggenSkriven = async (): Promise<void> => void (await skrivs);
+
 export function loggaAnrop(r: { mal: LoggMal; metod: string; url: string; status?: number; ms: number; korrelation?: string | null; fel?: string }): void {
   if (r.mal === "bild" && !r.fel && r.status !== undefined && r.status < 400) return;
   const s = lager.getStore();
-  void query(
-    "INSERT INTO nwg_anrop (mal, metod, vag, status, ms, korrelation, anledning, vem, company_id, club_product_id, fel) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-    [r.mal, r.metod, vagUr(r.url), r.status ?? null, Math.max(0, Math.round(r.ms)), r.korrelation ?? null, s?.anledning ?? null, s?.vem ?? null, s?.companyId ?? null, s?.clubProductId ?? null, r.fel?.slice(0, 300) ?? null],
-  ).catch((e) => console.error("nwg/anropslogg", e instanceof Error ? e.message : e));
+  const varden = [
+    // Tiden är när svaret kom, inte när raden blev skriven.
+    new Date(),
+    r.mal,
+    r.metod,
+    vagUr(r.url),
+    r.status ?? null,
+    Math.max(0, Math.round(r.ms)),
+    r.korrelation ?? null,
+    s?.anledning ?? null,
+    s?.vem ?? null,
+    s?.companyId ?? null,
+    s?.clubProductId ?? null,
+    r.fel?.slice(0, 300) ?? null,
+  ];
+  skrivs = skrivs
+    .then(() => query("INSERT INTO nwg_anrop (at, mal, metod, vag, status, ms, korrelation, anledning, vem, company_id, club_product_id, fel) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", varden))
+    .catch((e) => console.error("nwg/anropslogg", e instanceof Error ? e.message : e));
 }
 
 /** Gallrar rader som är äldre än lagringstiden. */
