@@ -10,6 +10,7 @@ import { enqueue, later, lockItem, markSubmitDone, processOutboxItem, requeue, s
 import { type Kanal, kanalensProdukter } from "@/lib/koppling/kanaler";
 import { larma, larmKlart } from "@/lib/koppling/larm";
 import { kanPersonifieras, kontrolleraPersonlig, rensaPersonlig } from "./personlig";
+import { customerRemoved } from "./privacy";
 import { personligText, rensaNamnNummer } from "@/lib/namn/regler";
 import { produkternasNamnval, provaNamn } from "@/lib/namn/val";
 import { checkStock, releaseStock, reserveStock, type StockLine } from "./hub/stock";
@@ -152,7 +153,8 @@ async function orderWithRef(ref: string, n: ParsedOrder, kanal: string): Promise
   const finns = { order, token: r.token, existing: true as const };
   // Namnen jämförs mot orderraderna först: en order från innan namnen räknades har samma avtryck som en utan namn.
   const skrivet = (i: number) => Boolean(order.lines[i].personlig?.tryck?.some((t) => t.somSkrivet));
-  const andrade = order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig, skrivet(i)) === namnetPa(order.lines[i].personlig, skrivet(i)) ? [] : [i])) : [];
+  // Är kunduppgifterna borttagna finns inga namn kvar att jämföra med: då gäller avtrycket.
+  const andrade = !customerRemoved(order.customer) && order.lines.length === n.lines.length ? n.lines.flatMap((l, i) => (namnetPa(l.personlig, skrivet(i)) === namnetPa(order.lines[i].personlig, skrivet(i)) ? [] : [i])) : [];
   const sammaUtanNamn = r.request_hash === fingerprint(n, true);
   if ((sammaUtanNamn || r.request_hash === fingerprint(n)) && !andrade.length) return finns;
   if (andrade.length && (sammaUtanNamn || sammaOvrigt(n, order))) {

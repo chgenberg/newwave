@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { kr } from "@/components/newwave/clubshop/pricing";
+import { personligText } from "@/lib/namn/regler";
 import { customerRemoved, REMOVED, REMOVED_NAME } from "@/lib/poc/privacy";
 import type { OrderLine, OrderStatus as Status, OrderView } from "@/lib/poc/types";
 
@@ -153,6 +154,7 @@ export function OrderStatusView({ order, clubName, home }: { order: OrderView; c
             <div className="min-w-0">
               <p className="text-[15px] font-semibold">{l.title}</p>
               <p className="mt-0.5 text-[13px] text-[#6F6B63]">
+                {l.personlig ? `${personligText(l.personlig)} · ` : ""}
                 {l.size ? `Storlek ${l.size} · ` : ""}
                 {l.qty} st{l.qty > 1 && l.unitSek > 0 ? ` à ${kr(l.unitSek)}` : ""}
               </p>

@@ -5,7 +5,7 @@ import type { Customer } from "./types";
 
 /**
  * Kundens personuppgifter i ordrarna tas bort när de inte behövs längre: namn, e-post, telefon och adress i
- * `orders.customer`. Ordern, raderna, beloppen och klubben finns kvar för statistiken (Crafts bokföring sker i deras
+ * `orders.customer`, och namnen på raderna (`order_lines.personlig`). Ordern, raderna, beloppen och klubben finns kvar för statistiken (Crafts bokföring sker i deras
  * eget affärssystem). Samma uppgifter tas bort ur det som kan ha fått en kopia: tidslinjens texter, orsaken till att
  * ordern avbröts, producenternas anteckningar och spårningsnumren (som hos fraktbolaget leder till adressen).
  * Producenternas kö läser kunden ur ordern, så den visar inte heller något efteråt.
@@ -168,6 +168,8 @@ async function removeFromOrder(db: Db, orderId: string, by: RemovalReason, month
   const removed: RemovedCustomer = { name: REMOVED_NAME, email: "", removedAt: new Date().toISOString(), removedBy: by };
   // updated_at lämnas: den visar när ordern senast ändrades i flödet.
   await query("UPDATE orders SET customer = $2, cancel_reason = $3 WHERE id = $1", [o.id, JSON.stringify(removed), o.cancel_reason == null ? null : scrub(o.cancel_reason, re)], db);
+  // Namnet på halsduken eller plagget är också en personuppgift.
+  await query("UPDATE order_lines SET personlig = NULL WHERE order_id = $1 AND personlig IS NOT NULL", [o.id], db);
   await query("INSERT INTO order_events (order_id, actor, text) VALUES ($1, 'plattform', $2)", [o.id, WHY[by](months)], db);
   return true;
 }

@@ -26,6 +26,7 @@ import type { CatalogProduct } from "@/lib/poc/types";
 import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
+import { NamnNummer } from "./NamnNummer";
 import { type VersionBytt, Versioner } from "./Versioner";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
 
@@ -322,6 +323,9 @@ function FlerVal({ name, clubs, published, busy, onTaBort, design, templates, on
   return (
     <Ruta knapp={{ label: <Punkter />, className: "m-rund", aria: `Fler val för ${name}` }} titel={name} bred>
       <Versioner design={design} templates={templates} onBytt={onBytt} />
+      <div className="mb-8">
+        <NamnNummer designId={design.id} />
+      </div>
       <Handelser designId={design.id} />
       <dl className="m-uppgifter mb-6">
         <div>

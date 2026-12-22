@@ -1,3 +1,4 @@
+import { kopieraNamnval } from "@/lib/namn/val";
 import { valetForYta } from "@/lib/nwg/val";
 import { clubProductDrafts, godkandaUtkast, harKlubbensTypsnitt, readSpec, type StoppatUtkast } from "./build";
 import { query, tx } from "./db";
@@ -39,7 +40,7 @@ export async function versionensKlubbar(designId: string, bolag: Bolag): Promise
   return rader.map((r) => ({ id: String(r.club_id), name: String(r.namn), produkter: Number(r.antal) })).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 }
 
-/** En ny version av designen: samma bolag, kedjans nästa nummer, och det nya namnet eller den nya källan. */
+/** En ny version av designen: samma bolag, kedjans nästa nummer, samma tillval av namn och nummer, och det nya namnet eller den nya källan. */
 export async function nyVersion(designId: string, bolag: Bolag, andring: { name?: string; source?: Design["source"] }): Promise<Design | null> {
   return tx(async (db) => {
     const [d] = await query<{ id: string; name: string; source: Design["source"]; company_id: string; parent_id: string | null }>(
@@ -57,6 +58,7 @@ export async function nyVersion(designId: string, bolag: Bolag, andring: { name?
       [andring.name?.trim() || d.name, JSON.stringify(andring.source ?? d.source), d.company_id, rot, nasta],
       db,
     );
+    await kopieraNamnval(designId, r.id, db);
     return { id: r.id, name: andring.name?.trim() || d.name, source: andring.source ?? d.source, createdAt: new Date().toISOString() };
   });
 }

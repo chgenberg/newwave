@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from "node:test";
 import sharp from "sharp";
 import { POST } from "@/app/api/v1/craft/designs/[id]/version/route";
 import { nwgBaser, nwgFarg, nwgMotorId, nwgNr, nwgZoner } from "@/lib/nwg/bas";
+import { designensNamnval, sparaNamnval } from "@/lib/namn/val";
 import { granskaZon, granskningsnyckel } from "@/lib/nwg/granska";
 import { clubProductDrafts, type GarmentSpec, godkandaUtkast, pocClub, readSpec } from "@/lib/poc/build";
 import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
@@ -193,6 +194,17 @@ test("en egen fil får en ny fil som ny version, med samma klubb, plagg, färg o
   assert.equal(rad.version, 2);
   assert.ok(rad.source.rights);
   assert.notEqual(rad.source.artUrl, (v1.source as { artUrl: string }).artUrl);
+});
+
+test("tillvalet namn och nummer följer med till den nya versionen, och kan ändras där utan att den gamla ändras", async () => {
+  const d = await wordmark();
+  const val = { namn: { yta: "rygg-hel" as const, typsnitt: "anton", farg: "auto" as const, hojdCm: 5 } };
+  await sparaNamnval({ designId: d.id, sku: "3410010", val, bolag: "craft", vem: "u-1" });
+  await sparaNamnval({ designId: d.id, sku: "3410010", clubId: A, val: null, bolag: "craft", vem: "u-1" });
+  const ny = (await nyVersion(d.id, "craft", { name: "Retro 2" }))!;
+  assert.deepEqual(await designensNamnval(ny.id), [{ sku: "3410010", clubId: null, val }, { sku: "3410010", clubId: A, val: null }]);
+  await sparaNamnval({ designId: ny.id, sku: "3410010", val: null, bolag: "craft", vem: "u-1" });
+  assert.equal((await designensNamnval(d.id)).length, 2);
 });
 
 test("versionen: fel bolag och fel roll nekas, och det går bara att byta inom kedjan", async () => {

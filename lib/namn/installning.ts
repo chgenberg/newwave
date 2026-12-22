@@ -14,7 +14,7 @@ import { designensNamnval, type NamnVal, plaggnr, produkternasNamnval } from "./
 const MAX_PROVADE = 24;
 
 export type NamnTypsnitt = { id: string; namn: string };
-export type NamnPlagg = { sku: string; namn: string; ytor: { id: string; namn: string; breddCm: number; hojdCm: number }[]; klubbar: { id: string; namn: string; cp: string }[] };
+export type NamnPlagg = { sku: string; namn: string; ytor: { id: string; namn: string; breddCm: number; hojdCm: number }[]; klubbar: { id: string; namn: string; cp: string; /** Produkten som den ser ut utan namn. */ bild: string }[] };
 
 /** Bolagets uppladdade typsnitt, senast bekräftade filen per namn. */
 export const bolagetsTypsnitt = (bolag: string): Promise<NamnTypsnitt[]> =>
@@ -37,7 +37,7 @@ export async function namnLage(designId: string, bolag: string): Promise<{ plagg
     const nr = plaggnr(p.sku);
     if (!nr) continue;
     const rad = plagg.get(p.sku) ?? { sku: p.sku, namn: catalogProduct(p.sku)?.name ?? p.sku, ytor: valbaraYtor(nr), klubbar: [] };
-    if (!rad.klubbar.some((k) => k.id === p.clubId)) rad.klubbar.push({ id: p.clubId, namn: String((p.spec as { club?: { name?: string } }).club?.name ?? p.clubId), cp: p.id });
+    if (!rad.klubbar.some((k) => k.id === p.clubId)) rad.klubbar.push({ id: p.clubId, namn: String((p.spec as { club?: { name?: string } }).club?.name ?? p.clubId), cp: p.id, bild: p.mockupUrl });
     plagg.set(p.sku, rad);
   }
   for (const p of plagg.values()) p.klubbar.sort((a, b) => a.namn.localeCompare(b.namn, "sv"));

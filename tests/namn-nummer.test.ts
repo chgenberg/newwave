@@ -17,7 +17,8 @@ import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { hubOrderFiles } from "@/lib/poc/hub/files";
 import { createOrder, PocError } from "@/lib/poc/orders";
-import { insertDesign, listClubProducts, setClubProducts, upsertClubProducts } from "@/lib/poc/store";
+import { purgeCustomer } from "@/lib/poc/privacy";
+import { getOrderView, insertDesign, listClubProducts, setClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import type { ClubProduct, NewOrder } from "@/lib/poc/types";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
@@ -197,6 +198,12 @@ test("samma ordernummer: samma namn är samma order, ett ändrat namn eller numm
   assert.deepEqual([igen.existing, igen.order.id], [true, forsta.order.id]);
   for (const andrad of [order({ namn: "Andersson", nummer: "10" }), order({ namn: "Andersson-Lindqvist", nummer: "11" }), order({ nummer: "10" }), order()])
     await assert.rejects(createOrder(andrad), (e: PocError) => e.status === 409 && /annat namn eller nummer/.test(e.message) && /Ordern har ANDERSSON-LINDQVIST 10/.test(e.issues?.[0].message ?? ""));
+  // Tas kundens uppgifter bort försvinner också namnet, och samma beställning är ändå samma order.
+  await query("UPDATE orders SET status = 'skickad' WHERE id = $1", [forsta.order.id]);
+  assert.equal((await purgeCustomer(KUND.email)).orders, 1);
+  assert.equal((await getOrderView(forsta.order.id, null))?.lines[0].personlig, undefined);
+  const sen = await createOrder(order({ namn: "Andersson-Lindqvist", nummer: "10" }));
+  assert.deepEqual([sen.existing, sen.order.id], [true, forsta.order.id]);
 });
 
 test("åtkomsten: rätt bolag och roll får ställa in, och bilden visas bara för den som får se produkten", async (t) => {

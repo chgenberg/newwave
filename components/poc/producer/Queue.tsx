@@ -1,6 +1,7 @@
 import { HubRam } from "@/components/newwave/HubFooter";
 import { Ruta } from "@/components/newwave/mall/Ruta";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
+import { personligText } from "@/lib/namn/regler";
 import { customerRemoved } from "@/lib/poc/privacy";
 import type { JobStatus, Producer } from "@/lib/poc/types";
 import { leaveQueue } from "./actions";
@@ -164,6 +165,7 @@ function JobDetail({ job, producer, now }: { job: QueueJob; producer: Producer; 
                 <td className="m-num h-auto! py-3! font-bold">{l.qty}</td>
                 <td className="h-auto! py-3!">
                   {l.title}
+                  {l.personlig ? <span className="block font-bold">{personligText(l.personlig)}</span> : null}
                   <span className="block font-[family-name:var(--m-mono)] text-[12px] text-[var(--m-muted)]">{l.sku}</span>
                 </td>
                 <td className="h-auto! py-3!">{l.size ?? "–"}</td>
