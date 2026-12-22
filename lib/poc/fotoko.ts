@@ -1,3 +1,4 @@
+import { markningVersion } from "@/lib/ai/lage";
 import { hasOpenAIKey } from "@/lib/openai";
 import { designById, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
@@ -198,14 +199,15 @@ const FILM_LETA_MS = 15_000;
 /** Så länge väntar filmerna på fotografier som går att göra men inte blir gjorda (bildmodellen svarar inte) innan de klipps ändå. */
 const FILM_VANTAR_MS = 4 * 60_000;
 
-/** Filmens underlag som en stämpel: ändras utkastet eller dess fotografier ska filmen klippas om. */
-const filmStampel = (updatedAt: string, l?: FotoLage | null) => `${Date.parse(updatedAt)}|${l?.miljo ?? ""}|${l?.plagg ?? ""}`;
+/** Filmens underlag som en stämpel: ändras utkastet, dess AI-bilder eller AI-märkningen som är inklippt i filmen ska den klippas om. */
+const filmStampel = (updatedAt: string, l?: FotoLage | null) => `${Date.parse(updatedAt)}|${l?.miljo ?? ""}|${l?.plagg ?? ""}|${markningVersion()}`;
 /** Utkastets fotografier saknas och går att göra: de vilar inte efter ett misslyckat försök. */
 const fotonPaVag = (l: FotoLage | undefined, nu: number) =>
   Boolean(l?.produktId && !l.klara && !(["plagg", "miljo"] as const).filter((slag) => !l[slag]).every((slag) => (g.pocFotoFel?.get(`${slag}:${l.produktId}`) ?? 0) > nu));
 
 /**
- * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade. Den görs när utkastets fotografier
+ * Filmen till Stories och TikTok (lib/poc/film.ts) för utkast som inte är skickade, och för skickade vars film är
+ * godkänd och visas på delningssidan. Den görs när utkastets fotografier
  * är klara, så att den klipps en gång och med dem i. Kostar inga pengar. Null när kön redan går eller ffmpeg saknas;
  * annars antalet filmer som gjordes.
  *
@@ -227,16 +229,18 @@ export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Pr
   const gorTill = nu + (opts.maxMs ?? 0);
   let gjorda = 0;
   try {
-    const utkast = await koUtkast(FOTON_FRAN);
-    const foton = fotonKravs() ? await fotonFor(utkast) : null;
-    if (foton && utkast.some((d) => fotonPaVag(foton.get(d.id), nu)) && (await scenesLeft()) > 0) {
+    const utkast = await koUtkast(FOTON_FRAN, { medDeladFilm: true });
+    // AI-bilderna är med i filmen också när inga nya görs här: tas en bort ska filmen klippas om.
+    const foton = await fotonFor(utkast);
+    const kravs = fotonKravs();
+    if (kravs && utkast.some((d) => fotonPaVag(foton.get(d.id), nu)) && (await scenesLeft()) > 0) {
       g.pocFilmVantat ??= nu;
       if (nu - g.pocFilmVantat < FILM_VANTAR_MS) return 0;
     } else g.pocFilmVantat = undefined;
-    const stampel = (d: KoUtkast) => filmStampel(d.updatedAt, foton?.get(d.id));
+    const stampel = (d: KoUtkast) => filmStampel(d.updatedAt, foton.get(d.id));
     const kvar = utkast.filter((d) => {
-      const l = foton?.get(d.id);
-      return !(l?.produktId && !l.klara) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
+      const l = foton.get(d.id);
+      return !(kravs && l?.produktId && !l.klara) && klar.get(d.id) !== stampel(d) && (fel.get(d.id) ?? 0) < Date.now();
     });
     // Minnet ska inte växa med utkast som inte längre finns i kön.
     if (klar.size > utkast.length + 500) {
@@ -245,7 +249,7 @@ export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Pr
     }
     for (let i = 0; i < kvar.length && (gjorda ? Date.now() < gorTill : Date.now() < slut); i += FILM_OMGANG) {
       const omgang = kvar.slice(i, i + FILM_OMGANG);
-      const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), status: "utkast", limit: FILM_OMGANG, bolag: null })).map((d) => [d.id, d]));
+      const hela = new Map((await listDrafts({ ids: omgang.map((d) => d.id), limit: FILM_OMGANG, bolag: null })).map((d) => [d.id, d]));
       for (const k of omgang) {
         const d = hela.get(k.id);
         if (!d) continue;
@@ -273,20 +277,20 @@ export async function korFilmKo(opts: { max?: number; maxMs?: number } = {}): Pr
 /**
  * Hur många av utkasten som ska ha en film (`klubbar`) och hur många som har den (`klara`), till förloppet på sidan
  * Sociala medier. Räknar utkasten som kön gör filmer för. Filmer kön redan känner till kostar inget att räkna;
- * filsystemet frågas bara för några åt gången, så att tusentals utkast inte bromsar sidan. `foton` är null när
- * fotografier inte görs här.
+ * filsystemet frågas bara för några åt gången, så att tusentals utkast inte bromsar sidan. `kravs`: filmen väntar på
+ * utkastets fotografier (`fotonKravs`).
  */
-export async function filmKoLage(drafts: Pick<ContentDraft, "id" | "status" | "updatedAt" | "clubId" | "designId" | "products">[], foton: Map<string, FotoLage> | null): Promise<{ klubbar: number; klara: number }> {
+export async function filmKoLage(drafts: Pick<ContentDraft, "id" | "status" | "updatedAt" | "clubId" | "designId" | "products">[], foton: Map<string, FotoLage>, kravs = fotonKravs()): Promise<{ klubbar: number; klara: number }> {
   const klar = (g.pocFilmKlar ??= new Map());
   const mina = drafts.filter((d) => d.status === "utkast" && Date.parse(d.updatedAt) >= FOTON_FRAN);
   let klara = 0;
   let fragade = 0;
   for (const d of mina) {
-    const l = foton?.get(d.id);
+    const l = foton.get(d.id);
     const st = filmStampel(d.updatedAt, l);
     if (klar.get(d.id) === st) klara++;
     // En film räknas först när utkastets fotografier är med i den.
-    else if (!(l?.produktId && !l.klara) && fragade++ < 40 && (await filmLage(d as ContentDraft).catch(() => ({ finns: false }))).finns) {
+    else if (!(kravs && l?.produktId && !l.klara) && fragade++ < 40 && (await filmLage(d as ContentDraft).catch(() => ({ finns: false }))).finns) {
       klar.set(d.id, st);
       klara++;
     }

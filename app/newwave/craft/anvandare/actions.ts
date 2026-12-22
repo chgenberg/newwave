@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isAiFunktion, sattAiFunktion, sattAiLage, sattMarkning } from "@/lib/ai/lage";
+import { egenAiKontakt, klarAnmalan, markningFor, sattAiKontakt, sattBolagsMarkning } from "@/lib/ai/bolag";
+import { isAiFunktion, rensaMarkning, sattAiFunktion, sattAiLage } from "@/lib/ai/lage";
 import { inbjudan, skicka } from "@/lib/konto/epost";
 import { anvandare, bolagetsAnvandare, giltigEpost, logga, sattAnvandarensKlubbar, sattEntraRoll, sattRatt, sattRoll, skapaAnvandare, skapaLank, taBortEntraRoll, taBortUrBolag } from "@/lib/konto/repo";
 import { isKundTyp, kund, sattKund, sparaKund, taBortKund } from "@/lib/konto/kund";
@@ -189,10 +190,24 @@ export async function sattAiFunk(funktion: string, pa: boolean): Promise<Svar> {
   return { ok: "Sparat." };
 }
 
-/** Märkningen av AI-bilder: texten, ikonen och placeringen (leverantörssvaret 5.2.5). */
+/** Bolagets märkning av AI-bilder: texten, ikonen och placeringen (leverantörssvaret 5.2.5), och adressen för frågor om AI. */
 export async function sparaMarkning(_prev: Svar, form: FormData): Promise<Svar> {
   const inne = await kravBehorighet("anvandare", SIDA);
-  await sattMarkning({ text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" }, { userId: inne.user.id, companyId: inne.company.id });
+  const kontakt = String(form.get("kontakt") ?? "").trim();
+  if (kontakt && !giltigEpost(kontakt)) return { fel: "Skriv en e-postadress, eller lämna fältet tomt." };
+  // Bara det som ändrats sparas och loggas: den som byter adressen byter inte märkningen.
+  const ny = rensaMarkning({ text: String(form.get("text") ?? ""), ikon: form.get("ikon") === "1", placering: form.get("placering") === "under" ? "under" : "i" });
+  const [nu, nuKontakt] = await Promise.all([markningFor(inne.company.id), egenAiKontakt(inne.company.id)]);
+  if (ny.text !== nu.text || ny.ikon !== nu.ikon || ny.placering !== nu.placering) await sattBolagsMarkning(inne.company.id, ny, inne.user.id);
+  if (kontakt !== (nuKontakt ?? "")) await sattAiKontakt(inne.company.id, kontakt, inne.user.id);
   revalidatePath(SIDA);
-  return { ok: "Märkningen är sparad." };
+  return { ok: "Sparat. Bilderna märks om när de hämtas nästa gång." };
+}
+
+/** En anmälan om AI är åtgärdad, eller öppnas igen. */
+export async function sattAnmalanKlar(id: string, klar: boolean): Promise<Svar> {
+  const inne = await kravBehorighet("anvandare", SIDA);
+  if (!(await klarAnmalan(inne.company.id, id, klar, inne.user.id))) return { fel: "Anmälan finns inte." };
+  revalidatePath(SIDA);
+  return { ok: klar ? "Klar." : "Öppen igen." };
 }

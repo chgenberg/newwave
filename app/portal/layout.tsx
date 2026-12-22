@@ -1,3 +1,4 @@
+import { Upplysning } from "@/components/newwave/ai/Upplysning";
 import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel } from "@/components/newwave/mall/meny";
 import { insynFor, iPortalen } from "@/lib/b2b/insyn";
@@ -28,6 +29,7 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
     <div className="nw-club" style={STIL}>
       <DashShell portal="craft" base={BASE} items={[]} meny={meny} label="Portalen" title={inne.company?.name ?? ""} cta={far(v, "bestalla") ? { href: `${BASE}/bestall`, label: "Ny beställning" } : undefined} konto={konto} enkel>
         {children}
+        <Upplysning sida="portal" bolag={v.companyId} epost={inne.user.email} />
       </DashShell>
     </div>
   );

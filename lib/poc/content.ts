@@ -2,7 +2,6 @@ import { logga, type Vem } from "@/lib/handelser/logg";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import JSZip from "jszip";
 import { toFile } from "openai";
 import type { Font, PathCommand } from "opentype.js";
 import QRCode from "qrcode";
@@ -16,7 +15,11 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { costSek, usageOf } from "@/lib/newwave/derby";
 import { IMAGE_USAGE_TYPICAL, imageCostSek, type ImageUsage } from "@/lib/newwave/derbyData";
 import { genitive, newsletterHtml } from "@/lib/newwave/newsletterHtml";
-import { aiXmp, arAiMarkt, markeraAi } from "@/lib/ai/markning";
+import { markningForDesign } from "@/lib/ai/bolag";
+import { paSpraket } from "@/lib/ai/lage";
+import { etikett, marktBild, pa } from "@/lib/ai/etikettBild";
+import type { Markning } from "@/lib/ai/lage";
+import { aiXmp, markeraAi } from "@/lib/ai/markning";
 import { errorMessage, hasOpenAIKey, IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { SITE } from "@/lib/newwave/site";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
@@ -32,6 +35,8 @@ import { catalogProduct, pocCatalog } from "./catalog";
 import { SERVER_RUBRIK, serverNyckel } from "@/lib/koppling/bildatkomst";
 import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
+import { bildlank } from "./delning";
+import { type Identitet, identitetAv } from "./identitet";
 import { type Bolag, designensBolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
 import { prisIValutan, type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
@@ -112,6 +117,9 @@ CREATE TABLE IF NOT EXISTS poc_content_drafts (
   UNIQUE (design_id, club_id)
 );
 CREATE INDEX IF NOT EXISTS poc_content_drafts_updated ON poc_content_drafts (updated_at DESC);
+-- Klubbens namn, färger och märke när materialet gjordes (lib/poc/gammalt.ts), och vad som ändrats för hand (lib/poc/texter.ts).
+ALTER TABLE poc_content_drafts ADD COLUMN IF NOT EXISTS identitet jsonb;
+ALTER TABLE poc_content_drafts ADD COLUMN IF NOT EXISTS for_hand jsonb;
 
 CREATE TABLE IF NOT EXISTS poc_model_calls (
   id bigserial PRIMARY KEY,
@@ -156,6 +164,8 @@ async function q(sql: string, params: unknown[] = []): Promise<Row[]> {
   await ready();
   return query(sql, params);
 }
+/** Frågor mot utkastens tabell från filerna bredvid: tabellen finns och har sina kolumner. */
+export const utkastFraga = q;
 
 /** Ett fel med svaret som routen ska ge. */
 export class ContentError extends Error {
@@ -461,7 +471,7 @@ export type PhotoOpts = { ctx?: FetchCtx; season?: ContentSeason | null; mockup?
  * wordmarket, plaggets färg, tryckets plats och ritningens version. Två produkter med samma nyckel ser likadana ut.
  * Samma uträkning görs i databasen för äldre rader (SCHEMA ovan).
  */
-const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mockupUrl">) => createHash("sha256").update(`${kind}|${p.clubId}|${p.sku}|${p.mockupUrl}`).digest("hex");
+export const fotoNyckel = (kind: PhotoKind, p: Pick<ClubProduct, "clubId" | "sku" | "mockupUrl">) => createHash("sha256").update(`${kind}|${p.clubId}|${p.sku}|${p.mockupUrl}`).digest("hex");
 
 /**
  * Demoläget (lib/poc/demolage.ts): har samma klubb fått samma plagg med samma tryck fotograferat förut används det
@@ -506,7 +516,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
   if (!hasOpenAIKey("bilder")) throw new ContentError("AI-bilderna är inte påslagna.", 503);
   const product = await getClubProduct(clubProductId, null);
   if (!product) throw new ContentError("Produkten finns inte.", 404);
-  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} foton i timmen är nådd. Försök igen om en stund.`, 429);
+  if ((await scenesLeft()) <= 0) throw new ContentError(`Gränsen på ${scenesPerHour()} AI-bilder i timmen är nådd. Försök igen om en stund.`, 429);
 
   const job = (async () => {
     const club = await pocClub(product.clubId);
@@ -531,7 +541,7 @@ async function photoOf(kind: PhotoKind, clubProductId: string, opts: PhotoOpts):
     } catch (e) {
       // Ett svar utan bild kan ändå ha kostat: då finns tokens i svaret.
       await logCall({ what: "miljobild", model: IMAGE_MODEL, ref: clubProductId, ok: false, costSek: imageCostSek(usage as ImageUsage) ?? 0, usage, error: errorMessage(e) });
-      throw new ContentError("Bildmodellen kunde inte göra fotot just nu.", 502);
+      throw new ContentError("Bildmodellen kunde inte göra bilden just nu.", 502);
     }
     // Kostnaden ur svarets tokens; saknas de används uppskattningen.
     const cost = imageCostSek(usage as ImageUsage) ?? sceneSek(product.kind);
@@ -580,6 +590,12 @@ export type ContentTexts = { instagram: string; facebook: string; newsletter: { 
 export type ContentMail = { to: string[]; subject: string; body: string };
 export type DraftStatus = "utkast" | "skickat";
 
+/** Det som ändrats för hand: texterna, mejlet eller båda, av vem och när. `varor`: produkterna och priserna som texterna då skrevs för. */
+export type ForHand = { texter?: boolean; mejl?: boolean; namn: string; at: string; varor?: string };
+const forHandUr = (f: ForHand | null) => (f?.texter || f?.mejl ? f : undefined);
+/** Det i texterna som kan bli gammalt: klubbens namn, produkterna och priserna. */
+export const varorAvtryck = (d: Pick<ContentDraft, "clubName" | "products">) => JSON.stringify([d.clubName, ...d.products.map((p) => `${p.name} ${p.priceSek}`).sort()]);
+
 export type ContentDraft = {
   id: string;
   designId: string;
@@ -594,7 +610,11 @@ export type ContentDraft = {
   status: DraftStatus;
   sentAt?: string;
   /** Satt när texterna skrivits om av språkmodellen. */
-  ai?: { model: string; costSek: number; at: string };
+  ai?: { model: string; costSek: number; at: string; varor?: string };
+  /** Satt när en person ändrat texterna eller mejlet för hand (lib/poc/texter.ts). */
+  forHand?: ForHand;
+  /** Klubbens namn, färger och märke när materialet gjordes. Saknas på utkast från innan det sparades. */
+  identitet?: Identitet;
   createdAt: string;
   updatedAt: string;
 };
@@ -722,6 +742,11 @@ const VARDAGSNAMN_DE: [RegExp, string][] = [
 export const inTextDe = (title: string) => VARDAGSNAMN_DE.find(([re]) => re.test(title))?.[1] ?? title.replace(/^Craft\s+/i, "").trim();
 /** Produktens titel på tyska: "SV Beispielstadt Strickschal". Ett plagg utan vardagsnamn behåller sin titel. */
 const titelDe = (klubb: string, title: string) => (VARDAGSNAMN_DE.some(([re]) => re.test(title)) ? `${klubb} ${inTextDe(title)}` : title);
+/** En klubbprodukt som den står i utkastet: på klubbens språk och i dess valuta (lib/sprak.ts). Samma för nya utkast och när gammalt material letas upp (./gammalt.ts). */
+export const utkastVara = (p: Pick<ClubProduct, "id" | "sku" | "title" | "priceSek" | "priceEur" | "mockupUrl">, club: Pick<PocClub, "name" | "land">): DraftProduct => {
+  const de = sprakFor(club.land) === "de";
+  return { id: p.id, sku: p.sku, title: de ? titelDe(club.name, p.title) : p.title, name: de ? inTextDe(p.title) : inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: prisIValutan(p, club.land), mockupUrl: p.mockupUrl };
+};
 const undDe = (items: string[]) => {
   const list = [...new Set(items)];
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} und ${list.at(-1)}`;
@@ -801,6 +826,8 @@ const toDraft = (r: Row): ContentDraft => ({
   status: r.status as DraftStatus,
   sentAt: iso(r.sent_at as Date | null),
   ai: (r.ai as ContentDraft["ai"] | null) ?? undefined,
+  forHand: forHandUr(r.for_hand as ForHand | null),
+  identitet: (r.identitet as Identitet | null) ?? undefined,
   createdAt: iso(r.created_at as Date)!,
   updatedAt: iso(r.updated_at as Date)!,
 });
@@ -811,7 +838,8 @@ export const DRAFTS_MAX_CLUBS = 250;
 /**
  * Ett innehållspaket med mejlutkast per klubb, för designens publicerade produkter. `origin` är sajtens publika adress
  * (länken till klubbshoppen). Finns utkastet redan uppdateras det: produkterna och länken alltid, mejlet bara om det
- * inte är skickat, texterna bara om de inte skrivits om med AI. Klubbar utan publicerade produkter hoppas över.
+ * inte är skickat, texterna bara om de inte skrivits om med AI. Det som är ändrat för hand (lib/poc/texter.ts) står
+ * kvar; av ett ändrat mejl uppdateras bara mottagarna. Klubbar utan publicerade produkter hoppas över.
  */
 export async function createDrafts(designId: string, clubIds: string[], opts: { origin: string; season?: ContentSeason | null }) {
   const ids = [...new Set(clubIds)].slice(0, DRAFTS_MAX_CLUBS);
@@ -825,7 +853,7 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
   }
   const season = opts.season ?? null;
   const shoppar = await kanaler((await designensBolag(design.id)) ?? "");
-  const rows: { club: PocClub; products: DraftProduct[]; texts: ContentTexts; mail: ContentMail; shopUrl: string }[] = [];
+  const rows: { club: PocClub; products: DraftProduct[]; texts: ContentTexts; mail: ContentMail; shopUrl: string; identitet: Identitet }[] = [];
   for (let i = 0; i < ids.length; i += 25) {
     const part = await Promise.all(
       ids.slice(i, i + 25).map(async (clubId) => {
@@ -838,26 +866,29 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
         const sprak = sprakFor(club.land);
         const products: DraftProduct[] = [...list]
           .sort((a, b) => order(a.sku) - order(b.sku) || a.title.localeCompare(b.title, "sv"))
-          .map((p) => ({ id: p.id, sku: p.sku, title: sprak === "de" ? titelDe(club.name, p.title) : p.title, name: sprak === "de" ? inTextDe(p.title) : inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: prisIValutan(p, club.land), mockupUrl: p.mockupUrl }));
+          .map((p) => utkastVara(p, club));
         // Adressen till klubbens shop: kanalens (lib/koppling/kanaler.ts) när en är inställd, annars sajtens egen.
         const shopUrl = lankUr(shoppar, design.id, clubId) ?? `${opts.origin}${intersportPath(clubId)}`;
         const to = await clubEmails(club);
         const { texts, mail } = textsFor(sprak, { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
-        return { club, products, shopUrl, texts, mail };
+        return { club, products, shopUrl, texts, mail, identitet: await identitetAv(club) };
       }),
     );
     rows.push(...part.filter((r): r is NonNullable<typeof r> => !!r));
   }
   if (!rows.length) return { drafts: 0, clubIds: [] as string[], skipped: ids, missingEmail: 0 };
   await q(
-    `INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, season, shop_url, products, texts, mail)
-     SELECT id, $2, $3, club_id, club_name, $4::jsonb, shop_url, products::jsonb, texts::jsonb, mail::jsonb
-     FROM unnest($1::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[]) AS t(id, club_id, club_name, shop_url, products, texts, mail)
+    `INSERT INTO poc_content_drafts (id, design_id, design_name, club_id, club_name, season, shop_url, products, texts, mail, identitet)
+     SELECT id, $2, $3, club_id, club_name, $4::jsonb, shop_url, products::jsonb, texts::jsonb, mail::jsonb, identitet::jsonb
+     FROM unnest($1::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[]) AS t(id, club_id, club_name, shop_url, products, texts, mail, identitet)
      ON CONFLICT (design_id, club_id) DO UPDATE SET
        design_name = EXCLUDED.design_name, club_name = EXCLUDED.club_name, season = EXCLUDED.season, shop_url = EXCLUDED.shop_url,
        products = EXCLUDED.products,
-       texts = CASE WHEN poc_content_drafts.ai IS NULL THEN EXCLUDED.texts ELSE poc_content_drafts.texts END,
-       mail = CASE WHEN poc_content_drafts.status = 'utkast' THEN EXCLUDED.mail ELSE poc_content_drafts.mail END,
+       texts = CASE WHEN poc_content_drafts.ai IS NULL AND (poc_content_drafts.for_hand->>'texter') IS DISTINCT FROM 'true' THEN EXCLUDED.texts ELSE poc_content_drafts.texts END,
+       mail = CASE WHEN poc_content_drafts.status <> 'utkast' THEN poc_content_drafts.mail
+         WHEN poc_content_drafts.for_hand->>'mejl' = 'true' THEN jsonb_set(poc_content_drafts.mail, '{to}', EXCLUDED.mail->'to')
+         ELSE EXCLUDED.mail END,
+       identitet = EXCLUDED.identitet,
        updated_at = now()`,
     [
       rows.map(() => newId("ut")),
@@ -870,11 +901,15 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
       rows.map((r) => JSON.stringify(r.products)),
       rows.map((r) => JSON.stringify(r.texts)),
       rows.map((r) => JSON.stringify(r.mail)),
+      rows.map((r) => JSON.stringify(r.identitet)),
     ],
   );
   const done = new Set(rows.map((r) => r.club.id));
   return { drafts: rows.length, clubIds: [...done], skipped: ids.filter((id) => !done.has(id)), missingEmail: rows.filter((r) => !r.mail.to.length).length };
 }
+
+/** Vår egen adress ur utkastets länk till shoppen. Har klubbens shop en egen adress (lib/koppling/kanaler.ts) är det sajtens. */
+const egenOrigin = (shopUrl: string, clubId: string) => (shopUrl.endsWith(intersportPath(clubId)) ? new URL(shopUrl).origin : SITE);
 
 /**
  * Materialet följer med när en klubbs produkter görs om med nya uppgifter (./gorOm.ts): fotografierna av de förra
@@ -886,12 +921,12 @@ export async function foljMedMaterialet(clubId: string, produkter: { id: string;
   const utkast = await q("SELECT design_id, club_name, season, shop_url, ai, status FROM poc_content_drafts WHERE club_id = $1 AND design_id = ANY($2)", [clubId, designer]);
   const skickade = new Set(utkast.filter((u) => u.status === "skickat").map((u) => u.design_id));
   const gamla = produkter.filter((p) => !skickade.has(p.designId)).map((p) => p.id);
-  for (const tabell of Object.values(PHOTO_TABLE)) await q(`DELETE FROM ${tabell} WHERE club_product_id = ANY($1)`, [gamla]);
+  for (const id of gamla) for (const kind of ["miljo", "plagg"] as const) await taBortFoto(kind, id);
   const namn = (await pocClub(clubId))?.name;
   for (const u of utkast.filter((x) => x.status === "utkast")) {
     // Texter som AI har skrivit om bär klubbens förra namn: har det ändrats skrivs de från början.
     if (u.ai && u.club_name !== namn) await q("UPDATE poc_content_drafts SET ai = NULL WHERE club_id = $1 AND design_id = $2", [clubId, u.design_id]);
-    await createDrafts(u.design_id as string, [clubId], { origin: new URL(u.shop_url as string).origin, season: u.season as ContentSeason | null });
+    await createDrafts(u.design_id as string, [clubId], { origin: egenOrigin(u.shop_url as string, clubId), season: u.season as ContentSeason | null });
   }
 }
 
@@ -920,16 +955,18 @@ const KO_MAX = 20_000;
  * Utkasten som serverns köer arbetar med (fotografierna, 3D-bilderna och filmen): de som inte är skickade och som
  * ändrats efter `fran`, i köernas ordning – nyaste först. Alla, inte bara de senaste: i en kollektion för tusen klubbar
  * ska den sista klubben också få sitt material. Därför läses bara id:n och produkternas artikelnummer här; hela
- * utkastet hämtas först när kön ska göra något med det (`listDrafts({ ids })`).
+ * utkastet hämtas först när kön ska göra något med det (`listDrafts({ ids })`). `medDeladFilm` tar också med de skickade
+ * vars film är godkänd: delningssidan visar den efter att mejlet gått.
  */
-export async function koUtkast(fran: number): Promise<KoUtkast[]> {
+export async function koUtkast(fran: number, opts: { medDeladFilm?: boolean } = {}): Promise<KoUtkast[]> {
   const rows = await q(
     `SELECT d.id, d.design_id, d.club_id, d.updated_at,
        (SELECT coalesce(jsonb_agg(jsonb_build_array(e->>'id', e->>'sku') ORDER BY n), '[]'::jsonb)
           FROM jsonb_array_elements(d.products) WITH ORDINALITY AS t(e, n)) AS p
-     FROM poc_content_drafts d WHERE d.status = 'utkast' AND d.updated_at >= $1
+     FROM poc_content_drafts d
+     WHERE d.updated_at >= $1 AND (d.status = 'utkast' OR ($3 AND EXISTS (SELECT 1 FROM poc_material_godkant g WHERE g.draft_id = d.id AND g.format = 'film')))
      ORDER BY d.updated_at DESC, d.club_name LIMIT $2`,
-    [new Date(fran), KO_MAX],
+    [new Date(fran), KO_MAX, Boolean(opts.medDeladFilm)],
   );
   return rows.map((r) => ({
     id: r.id as string,
@@ -958,6 +995,8 @@ export async function getDraft(id: string, bolag: Bolag): Promise<ContentDraft |
 
 /** Markerar utkastet som skickat (Craft har skickat mejlet själv), eller som utkast igen. */
 export async function setDraftStatus(id: string, status: DraftStatus, bolag: Bolag): Promise<ContentDraft | null> {
+  // Den nya tiden ska inte få godkännanden från innan stämpeln att se inaktuella ut (lib/poc/material.ts, som läser den här filen).
+  await (await import("./material")).stamplaAldre(id).catch((e) => console.error("poc/content stämpla", id, e instanceof Error ? e.message : e));
   const [r] = await q(`UPDATE poc_content_drafts SET status = $2, sent_at = CASE WHEN $2 = 'skickat' THEN now() ELSE NULL END, updated_at = now() WHERE id = $1 AND ${utkastIBolag(3)} RETURNING *`, [id, status, bolag]);
   return r ? toDraft(r) : null;
 }
@@ -1035,8 +1074,9 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
     facebook: withLink(out.facebook || draft.texts.facebook),
     newsletter: { subject: out.newsletterSubject.trim().slice(0, 120) || draft.texts.newsletter.subject, body: withLink(out.newsletterBody || draft.texts.newsletter.body) },
   };
-  const ai = { model: REWRITE_MODEL, costSek: Math.round(cost * 10000) / 10000, at: new Date().toISOString() };
-  const [r] = await q("UPDATE poc_content_drafts SET texts = $2, ai = $3, updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(texts), JSON.stringify(ai)]);
+  const ai = { model: REWRITE_MODEL, costSek: Math.round(cost * 10000) / 10000, at: new Date().toISOString(), varor: varorAvtryck(draft) };
+  await (await import("./material")).stamplaAldre(id).catch(() => {});
+  const [r] = await q("UPDATE poc_content_drafts SET texts = $2, ai = $3, for_hand = for_hand - 'texter' - 'varor', updated_at = now() WHERE id = $1 RETURNING *", [id, JSON.stringify(texts), JSON.stringify(ai)]);
   return { draft: toDraft(r), costSek: cost };
 }
 
@@ -1195,10 +1235,30 @@ const toJpg = (svg: string) => sharp(Buffer.from(svg), { unlimited: true }).flat
 /** Adressen som den skrivs ut: utan protokoll och www. */
 const linkLabel = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
-type MediaAssets = { club: PocClub; crest: Buffer | null; mockups: Buffer[]; scenes: Buffer[]; head: Font; label: Font; t: Texter };
+type MediaAssets = { club: PocClub; crest: Buffer | null; mockups: Buffer[]; scenes: Buffer[]; head: Font; label: Font; t: Texter; markning: Markning };
 
-async function mediaAssets(draft: ContentDraft, ctx: FetchCtx): Promise<MediaAssets> {
-  const club = (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
+/** AI-märkningen i formatets AI-bild, när bolagets inställning är "i bilden". `h` är märkningens höjd i formatets mått. */
+const aiEtikett = (a: MediaAssets, h: number, maxW: number) => (a.markning.placering === "i" && a.scenes.length ? etikett(a.markning, "komposit", h, maxW) : null);
+
+/** Texterna och mejlet som plattformen själv skriver dem för utkastet, utan AI och ändringar för hand. */
+export async function standardTexter(draft: ContentDraft): Promise<{ texts: ContentTexts; mail: ContentMail }> {
+  const club = await materialKlubb(draft);
+  return textsFor(sprakFor(club.land), { club: draft.clubName, sport: club.sport, to: draft.mail.to, products: draft.products, shopUrl: draft.shopUrl, season: draft.season, design: draft.designName });
+}
+
+/** Klubben som materialet ritas för: ur registret, eller bara namnet när klubben inte finns kvar där. */
+export const materialKlubb = async (draft: Pick<ContentDraft, "clubId" | "clubName">): Promise<PocClub> =>
+  (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
+
+/** Bolagets AI-märkning som den står i klubbens bilder och film, på klubbens språk. `tre`: för bilderna av plaggen i 3D, som är modeller och har sin egen text. */
+export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, slag: "bild" | "tre" = "bild"): Promise<Markning> {
+  const [m, club] = await Promise.all([markningForDesign(draft.designId), materialKlubb(draft)]);
+  const sprak = sprakFor(club.land);
+  return slag === "tre" ? { ...m, text: texter(sprak).aiMarkningTre } : paSpraket(m, sprak);
+}
+
+async function mediaAssets(draft: ContentDraft, ctx: FetchCtx, markning: Markning): Promise<MediaAssets> {
+  const club = await materialKlubb(draft);
   const scenes = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
   const [crest, mockups, photos, head, label] = await Promise.all([
     crestOf(club).catch(() => null),
@@ -1207,7 +1267,7 @@ async function mediaAssets(draft: ContentDraft, ctx: FetchCtx): Promise<MediaAss
     loadFontFile(HEAD_FONT),
     loadFontFile(LABEL_FONT),
   ]);
-  return { club, crest, mockups: mockups.filter((m): m is Buffer => !!m), scenes: photos.filter((m): m is Buffer => !!m), head, label, t: texter(sprakFor(club.land)) };
+  return { club, crest, mockups: mockups.filter((m): m is Buffer => !!m), scenes: photos.filter((m): m is Buffer => !!m), head, label, t: texter(sprakFor(club.land)), markning };
 }
 
 // Kollektionens namn och de andra fasta texterna i bilderna står i lib/sprak.ts, på klubbens språk.
@@ -1231,6 +1291,8 @@ async function storyImage(draft: ContentDraft, a: MediaAssets) {
     svg += `<defs><linearGradient id="ner" x1="0" y1="0" x2="0" y2="1"><stop offset="${n1(Math.max(0.3, (headY - 360) / H))}" stop-color="${look.stage}" stop-opacity="0"/><stop offset="${n1((headY - 30) / H)}" stop-color="${look.stage}" stop-opacity="0.92"/><stop offset="1" stop-color="${look.stage}"/></linearGradient><linearGradient id="upp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0.5"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></linearGradient></defs>`;
     svg += `<rect width="${W}" height="520" fill="url(#upp)"/><rect width="${W}" height="${H}" fill="url(#ner)"/>`;
     svg += await mark(a.crest, draft.clubName, a.label, P, top, 104, "#FFFFFF");
+    const ai = await aiEtikett(a, 58, W - P * 2);
+    if (ai) svg += pa(ai, P, headY - 34 - ai.h);
     svg += draw(head, P, headY, look.onStage) + draw(sub, P, subY, look.onStage, "left", 0.9);
   } else {
     svg += await mark(a.crest, draft.clubName, a.label, P, top, 104, look.onStage);
@@ -1287,6 +1349,8 @@ async function posterImage(draft: ContentDraft, a: MediaAssets) {
     const photoW = Math.round(area.w * 0.56);
     svg += `<clipPath id="foto"><rect x="${area.x}" y="${area.y}" width="${photoW}" height="${area.h}" rx="28"/></clipPath>`;
     svg += `<image xlink:href="${await cover(a.scenes[0], photoW * 2, area.h * 2, 0.3)}" x="${area.x}" y="${area.y}" width="${photoW}" height="${area.h}" clip-path="url(#foto)"/>`;
+    const ai = await aiEtikett(a, 44, photoW - 40);
+    if (ai) svg += pa(ai, area.x + 20, area.y + area.h - 20 - ai.h);
     const rest = { x: area.x + photoW + 28, y: area.y, w: area.w - photoW - 28, h: area.h };
     const list = a.mockups.slice(0, 2);
     const size = Math.min(rest.w, (rest.h - 28 * (list.length - 1)) / Math.max(1, list.length));
@@ -1318,6 +1382,8 @@ async function feedImage(draft: ContentDraft, a: MediaAssets, W: number, H: numb
     svg += `<defs><linearGradient id="fner" x1="0" y1="0" x2="0" y2="1"><stop offset="${n1(Math.max(0.2, (headY - 260) / H))}" stop-color="${look.stage}" stop-opacity="0"/><stop offset="${n1((headY - 20) / H)}" stop-color="${look.stage}" stop-opacity="0.9"/><stop offset="1" stop-color="${look.stage}"/></linearGradient><linearGradient id="fupp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000" stop-opacity="0.45"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></linearGradient></defs>`;
     svg += `<rect width="${W}" height="300" fill="url(#fupp)"/><rect width="${W}" height="${H}" fill="url(#fner)"/>`;
     svg += await mark(a.crest, draft.clubName, a.label, P, P, 84, "#FFFFFF");
+    const ai = await aiEtikett(a, 50, W - P * 2);
+    if (ai) svg += pa(ai, P, headY - 28 - ai.h);
     svg += draw(head, P, headY, look.onStage) + draw(sub, P, subY, look.onStage, "left", 0.9);
   } else {
     svg += await mark(a.crest, draft.clubName, a.label, P, P, 84, look.onStage);
@@ -1345,6 +1411,8 @@ async function bannerImage(draft: ContentDraft, a: MediaAssets) {
     const x = W - Math.round(W * 0.5);
     svg += `<image xlink:href="${await cover(a.scenes[0], W * 0.5, H, 0.35)}" x="${x}" y="0" width="${Math.round(W * 0.5)}" height="${H}"/>`;
     svg += `<defs><linearGradient id="bsida" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${look.stage}"/><stop offset="1" stop-color="${look.stage}" stop-opacity="0"/></linearGradient></defs><rect x="${x}" y="0" width="260" height="${H}" fill="url(#bsida)"/>`;
+    const ai = await aiEtikett(a, 42, W * 0.5 - 280);
+    if (ai) svg += pa(ai, W - 28 - ai.w, H - 28 - ai.h);
   } else {
     svg += await cards(a.mockups, right, 28, 1.5, "b");
   }
@@ -1413,14 +1481,14 @@ async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
   return toJpg(`${svg}</svg>`);
 }
 
-/** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". */
-const MEDIA_VERSION = 4;
+/** Höjs när storyn eller affischen ritas annorlunda, så att sparade bilder görs om. 3: rubriken är "Klubbkollektionen", inte "Craft × klubben". 5: AI-märkningen i bilden, och inget pris när det saknas. */
+const MEDIA_VERSION = 6;
 const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 
-/** Filen som en ritad bild sparas i: namnet följer av allt den ritas av. */
-function mediafil(kind: string, draft: ContentDraft, scenes: string[]) {
+/** Filen som en ritad bild sparas i: namnet följer av allt som syns i den, utkastets innehåll och `innehall`. */
+function mediafil(kind: MediaKind, draft: ContentDraft, scenes: string[], innehall: unknown) {
   const key = createHash("sha256")
-    .update(JSON.stringify([MEDIA_VERSION, kind, draft.clubId, draft.clubName, draft.season?.id ?? "", draft.shopUrl, draft.products.map((p) => [p.mockupUrl, p.title, p.priceSek]), scenes]))
+    .update(JSON.stringify([MEDIA_VERSION, kind, draft.clubId, draft.clubName, draft.season ?? null, draft.shopUrl, draft.products.map((p) => [p.mockupUrl, p.title, p.priceSek]), scenes, innehall]))
     .digest("hex")
     .slice(0, 40);
   return path.join(MEDIA_DIR, `${key}.jpg`);
@@ -1428,13 +1496,12 @@ function mediafil(kind: string, draft: ContentDraft, scenes: string[]) {
 
 /** Utkastets sparade bilder i alla format, med hela sökvägen. För raderingen. */
 export async function mediafiler(draft: ContentDraft): Promise<string[]> {
-  const scenes = [...(await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>())).values()];
-  return MEDIA_KINDS.map((kind) => mediafil(kind, draft, scenes));
+  const u = await medieunderlag(draft);
+  return MEDIA_KINDS.map((kind) => mediafil(kind, draft, u.scenes, u.innehall(kind)));
 }
 
 /** Ritar en bild en gång per innehåll och sparar den på disk. */
-async function cached(kind: string, draft: ContentDraft, scenes: string[], make: () => Promise<Buffer>) {
-  const file = mediafil(kind, draft, scenes);
+async function cached(file: string, make: () => Promise<Buffer>) {
   const hit = await readFile(file).catch(() => null);
   if (hit) return hit;
   const made = await make();
@@ -1459,14 +1526,28 @@ export const MEDIA_FORMAT: Record<MediaKind, { namn: string; matt: string; fil: 
 export const MEDIA_KINDS = Object.keys(MEDIA_FORMAT) as MediaKind[];
 export const isMediaKind = (v: unknown): v is MediaKind => typeof v === "string" && v in MEDIA_FORMAT;
 
-/** Storyn eller affischen för utkastet, som JPG. */
-/** Formaten som visar miljöbilden (ett AI-foto) när klubben har en; säljbladet visar bara produkterna. */
+/** Formaten som visar miljöbilden (en AI-bild) när klubben har en; säljbladet visar bara produkterna. */
 export const MED_AI_FOTO: MediaKind[] = ["story", "affisch", "inlagg", "kvadrat", "banner"];
 
+/** Miljöbildernas adresser i utkastets ordning: den första är den som formaten visar. */
+const scenernaFor = async (draft: ContentDraft) => {
+  const alla = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
+  return draft.products.flatMap((p) => alla.get(p.id) ?? []);
+};
+
+/** Det formaten ritas av utöver utkastet: miljöbilderna, klubben som den är nu och bolagets AI-märkning. */
+async function medieunderlag(draft: ContentDraft) {
+  const [scenes, markning, club] = await Promise.all([scenernaFor(draft), klubbensMarkning(draft), materialKlubb(draft)]);
+  const identitet = await identitetAv(club);
+  const innehall = (kind: MediaKind) => [identitet, club.land ?? "", kind === "saljblad" ? draft.designName : "", scenes.length > 0 && MED_AI_FOTO.includes(kind) ? markning : null];
+  return { scenes, markning, innehall };
+}
+
+/** Ett bildformat för utkastet, som JPG. */
 export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: FetchCtx): Promise<Buffer> {
-  const scenes = [...(await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>())).values()];
-  return cached(kind, draft, scenes, async () => {
-    const a = await mediaAssets(draft, ctx);
+  const { scenes, markning, innehall } = await medieunderlag(draft);
+  return cached(mediafil(kind, draft, scenes, innehall(kind)), async () => {
+    const a = await mediaAssets(draft, ctx, markning);
     const bild = await (async () => {
       if (kind === "story") return storyImage(draft, a);
       if (kind === "affisch") return posterImage(draft, a);
@@ -1475,9 +1556,33 @@ export async function draftImage(draft: ContentDraft, kind: MediaKind, ctx: Fetc
       if (kind === "banner") return bannerImage(draft, a);
       return saljbladImage(draft, a);
     })();
-    // AI-märkningen (lib/ai/markning.ts): formaten med klubbens miljöbild innehåller ett AI-foto.
+    // AI-märkningen (lib/ai/markning.ts) i filens uppgifter: formaten med klubbens miljöbild innehåller en AI-bild.
     return a.scenes.length && MED_AI_FOTO.includes(kind) ? markeraAi(bild, "komposit") : bild;
   });
+}
+
+/** En AI-bild som den lämnar plattformen: märkt i filens uppgifter, och synligt med bolagets inställning. */
+export async function aiBild(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, url: string): Promise<Buffer | null> {
+  const bild = await photoFile(url);
+  return bild ? marktBild(bild, await klubbensMarkning(draft)) : null;
+}
+
+/** AI-bilderna i utkastet: varje produkts miljöbild och bild av plagget, med adress och när de gjordes. */
+export type AiBildRad = { kind: PhotoKind; produkt: DraftProduct; url: string; at: string; nyckel: string | null };
+export async function aiBilderna(drafts: ContentDraft[]): Promise<Map<string, AiBildRad[]>> {
+  const ids = [...new Set(drafts.flatMap((d) => d.products.map((p) => p.id)))];
+  const ut = new Map<string, AiBildRad[]>(drafts.map((d) => [d.id, []]));
+  if (!ids.length) return ut;
+  const [miljo, plagg] = await Promise.all(
+    (["miljo", "plagg"] as const).map(async (kind) => new Map((await q(`SELECT club_product_id, url, created_at, nyckel FROM ${PHOTO_TABLE[kind]} WHERE club_product_id = ANY($1)`, [ids])).map((r) => [r.club_product_id as string, r]))),
+  );
+  for (const d of drafts)
+    for (const produkt of d.products)
+      for (const [kind, m] of [["miljo", miljo], ["plagg", plagg]] as const) {
+        const r = m.get(produkt.id);
+        if (r) ut.get(d.id)!.push({ kind, produkt, url: r.url as string, at: iso(r.created_at as Date)!, nyckel: (r.nyckel as string | null) ?? null });
+      }
+  return ut;
 }
 
 /** Nyhetsbrevet som e-postmall (lib/newwave/newsletterHtml.ts). */
@@ -1486,25 +1591,43 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
   const look = lookOf(club?.colors ?? ["#111111", "#FFFFFF"]);
   // Brevet är vitt: en vit eller nästan vit klubbfärg syns inte i knappen, då tas den mörka.
   const knapp = lum(look.accent) > 230 ? { accent: look.stage, onAccent: look.onStage } : { accent: look.accent, onAccent: look.onAccent };
+  // Bilderna via en signerad adress (lib/poc/delning.ts): mottagarna av nyhetsbrevet är aldrig inloggade.
+  const bilder = `/api/v1/material/${bildlank(draft.id)}`;
   return newsletterHtml({
     // Bilderna ligger hos oss även när klubbens shop har en egen adress.
-    origin: draft.shopUrl.endsWith(intersportPath(draft.clubId)) ? new URL(draft.shopUrl).origin : SITE,
-    club: { name: draft.clubName, logo: club?.logo ?? "", website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
+    origin: egenOrigin(draft.shopUrl, draft.clubId),
+    club: { name: draft.clubName, logo: `${bilder}/marke.png`, website: (await clubWebsite(draft.clubId)) || draft.shopUrl },
     colors: { primary: look.stage, ...knapp },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,
     // Säsongernas ord är svenska: på tyska bär kollektionens namn rubriken.
     slogan: sprakFor(club?.land) === "de" ? texter("de").kollektion : (draft.season?.hook ?? `${genitive(draft.clubName)} klubbkollektion`),
-    products: draft.products.map((p) => ({ name: p.title, priceSek: p.priceSek, mockupUrl: p.mockupUrl })),
+    products: draft.products.map((p) => ({ name: p.title, priceSek: p.priceSek, mockupUrl: `${bilder}/produkt-${p.id}.jpg` })),
     shopUrl: draft.shopUrl,
     sprak: sprakFor(club?.land),
+    ai: Boolean(draft.ai),
   });
+}
+
+/** Bilderna i nyhetsbrevet, öppna för mottagarna: klubbens märke och utkastets produkter. Null för allt annat. */
+export async function nyhetsbrevBild(draft: ContentDraft, fil: string, ctx: FetchCtx): Promise<{ data: Buffer; typ: string } | null> {
+  if (fil === "marke.png") {
+    const crest = await crestOf(await materialKlubb(draft)).catch(() => null);
+    return crest ? { data: await sharp(crest).resize({ height: 208, width: 640, fit: "inside", withoutEnlargement: true }).png().toBuffer(), typ: "image/png" } : null;
+  }
+  const id = /^produkt-([\w-]{1,60})\.jpg$/.exec(fil)?.[1];
+  if (!id) return null;
+  // Också en produkt som bytts ut i utkastet efter att brevet skickats, så länge den är klubbens i samma design.
+  const nu = draft.products.find((p) => p.id === id)?.mockupUrl ?? (await getClubProduct(id, null).then((p) => (p?.designId === draft.designId && p.clubId === draft.clubId ? p.mockupUrl : null), () => null));
+  const bild = nu ? await fetchImage(nu, ctx) : null;
+  return bild ? { data: await sharp(bild).resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true }).flatten({ background: "#FFFFFF" }).jpeg({ quality: 84, mozjpeg: true }).toBuffer(), typ: "image/jpeg" } : null;
 }
 
 /** Mejlet som text att klistra in i e-postprogrammet. */
 export const mailText = (m: ContentMail) => `Till: ${m.to.join(", ") || "(e-post saknas i klubbregistret)"}\nÄmne: ${m.subject}\n\n${m.body}\n`;
 
-const slug = (s: string) =>
+/** Filnamn utan å, ä och ö: alla zipprogram packar inte upp dem rätt. */
+export const slug = (s: string) =>
   s
     .toLocaleLowerCase("sv-SE")
     .replace(/[åä]/g, "a")
@@ -1516,79 +1639,13 @@ const slug = (s: string) =>
 
 export const zipName = (draft: ContentDraft) => `${slug(draft.clubName)}-klubbkollektion-${slug(draft.designName)}.zip`;
 
-/** Innehållspaketet som zip: texterna, mejlet, nyhetsbrevet, bildformaten (MEDIA_FORMAT) och produkternas bilder. */
-export async function draftZip(draft: ContentDraft, ctx: FetchCtx): Promise<Buffer> {
-  const zip = new JSZip();
-  const scenes = await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map<string, string>());
-  const [story, poster, inlagg, kvadrat, banner, saljblad, newsletter, mockups, photos] = await Promise.all([
-    draftImage(draft, "story", ctx),
-    draftImage(draft, "affisch", ctx),
-    draftImage(draft, "inlagg", ctx),
-    draftImage(draft, "kvadrat", ctx),
-    draftImage(draft, "banner", ctx),
-    draftImage(draft, "saljblad", ctx),
-    draftNewsletter(draft),
-    Promise.all(draft.products.map((p) => fetchImage(p.mockupUrl, ctx))),
-    Promise.all(draft.products.map((p) => (scenes.get(p.id) ? fetchImage(scenes.get(p.id)!, ctx) : null))),
-  ]);
-  const names = draft.products.map((p) => slug(p.title));
-  // Filmen till Stories och TikTok, när den är gjord (lib/poc/film.ts – läses in här, eftersom den filen bygger på den här).
-  const { sparadFilm, filmNamn } = await import("./film");
-  const film = await sparadFilm(draft).catch(() => null);
-  // Plaggen i 3D, de som är ritade (lib/nwg/trebild.ts). De är till för klubben – New Wave får dem aldrig.
-  const { treProdukter, treBilder, treBildFil } = await import("@/lib/nwg/trebild");
-  const trePlagg = treProdukter(draft);
-  const treUrl = await treBilder(trePlagg.map((p) => p.id)).catch(() => new Map<string, string>());
-  const tre = (await Promise.all(trePlagg.map(async (p) => ({ p, data: treUrl.get(p.id) ? await treBildFil(treUrl.get(p.id)!).catch(() => null) : null })))).filter((x) => x.data);
-  // Filnamnen utan å, ä och ö: alla zipprogram packar inte upp dem rätt.
-  zip.file(
-    "las-mig.txt",
-    [
-      `Innehållspaket: ${genitive(draft.clubName)} klubbkollektion`,
-      "",
-      "Texter och bilder att använda när ni berättar om klubbens egna kläder. Ändra gärna texterna så att de låter som er.",
-      "",
-      "instagram.txt – inlägget, med hashtaggar. Lägg upp med bilderna i mappen bilder.",
-      "facebook.txt – inlägget, med länken till klubbshoppen.",
-      "nyhetsbrev.txt och nyhetsbrev.html – ämnesrad och text, och samma brev som e-postmall.",
-      "bilder/story-1080x1920.jpg – till Instagram och Facebook som story. Lägg till en länk till klubbshoppen.",
-      "bilder/inlagg-1080x1350.jpg och bilder/inlagg-1080x1080.jpg – inlägg i flödet på Instagram och Facebook.",
-      "bilder/webbanner-1920x640.jpg – överst på klubbens webbplats, med en länk till klubbshoppen.",
-      "bilder/affisch-A4.jpg – skriv ut i A4 och sätt upp i klubbstugan. QR-koden går till klubbshoppen.",
-      "bilder/saljblad-A4.jpg – produkterna med priser, till klubbsäljarna och klubbens försäljning.",
-      "bilder/produkter – produkterna i klubbens färger.",
-      ...(photos.some(Boolean) ? ["bilder/miljobilder – produkterna på en person i klubbens miljö. AI-genererade bilder, märkta i filen (IPTC)."] : []),
-      ...(tre.length ? ["bilder/3d – plaggen i 3D, lätt vridna."] : []),
-      ...(film ? [`film/${filmNamn(draft)} – en stående film på tio sekunder till Instagram Stories, Reels och TikTok.`] : []),
-      ...(photos.some(Boolean) ? ["", `AI: miljöbilderna${film ? ", filmen" : ""} och de format som visar en miljöbild (story, inlägg, webbanner, affisch) innehåller bilder gjorda med AI (${IMAGE_MODEL}). De är märkta i filerna och ska märkas som AI där de publiceras.`] : []),
-      "",
-      `Klubbshoppen: ${draft.shopUrl}`,
-    ].join("\n"),
-  );
-  zip.file("instagram.txt", `${draft.texts.instagram}\n`);
-  zip.file("facebook.txt", `${draft.texts.facebook}\n`);
-  zip.file("nyhetsbrev.txt", `ÄMNESRAD:\n${draft.texts.newsletter.subject}\n\nTEXT:\n${draft.texts.newsletter.body}\n`);
-  zip.file("nyhetsbrev.html", newsletter);
-  zip.file("mejl-till-klubben.txt", mailText(draft.mail));
-  zip.file("bilder/story-1080x1920.jpg", story);
-  zip.file("bilder/affisch-A4.jpg", poster);
-  zip.file(`bilder/${MEDIA_FORMAT.inlagg.fil}`, inlagg);
-  zip.file(`bilder/${MEDIA_FORMAT.kvadrat.fil}`, kvadrat);
-  zip.file(`bilder/${MEDIA_FORMAT.banner.fil}`, banner);
-  zip.file(`bilder/${MEDIA_FORMAT.saljblad.fil}`, saljblad);
-  mockups.forEach((m, i) => m && zip.file(`bilder/produkter/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, m));
-  // AI-märkningen följer med i filen, också för bilder som gjordes innan märkningen fanns.
-  for (const [i, m] of photos.entries()) if (m) zip.file(`bilder/miljobilder/${String(i + 1).padStart(2, "0")}-${names[i]}.jpg`, (await arAiMarkt(m)) ? m : await markeraAi(m));
-  tre.forEach((x, i) => zip.file(`bilder/3d/${String(i + 1).padStart(2, "0")}-${slug(x.p.title)}.jpg`, x.data!));
-  if (film) zip.file(`film/${filmNamn(draft)}`, film);
-  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
-}
-
 /** Ett utkast som sidan visar det: med bildernas adresser. */
 export const draftUrls = (id: string) => ({
   story: `/api/v1/craft/innehall/${id}/filer/story.jpg`,
   poster: `/api/v1/craft/innehall/${id}/filer/affisch.jpg`,
   zip: `/api/v1/craft/innehall/${id}/filer/paket.zip`,
+  /** Allt i paketet, också det som inte är godkänt: bara för internt bruk. */
+  zipAllt: `/api/v1/craft/innehall/${id}/filer/paket.zip?allt=1`,
   newsletter: `/api/v1/craft/innehall/${id}/filer/nyhetsbrev.html`,
 });
 

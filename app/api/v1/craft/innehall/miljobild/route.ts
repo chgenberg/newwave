@@ -19,7 +19,7 @@ const Body = z.object({ clubProductId: z.string().regex(/^[a-z0-9-]{1,40}$/), sl
  * Kräver Crafts inloggning. Svar: `{ url, cached, left }`.
  */
 export async function POST(req: Request) {
-  const sparr = await redigeringsSparr(req, "Logga in som Craft för att skapa miljöbilder.");
+  const sparr = await redigeringsSparr(req, "Logga in som Craft för att skapa AI-bilder.");
   if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   } catch (e) {
     if (e instanceof ContentError) return Response.json({ error: e.message }, { status: e.status, headers: e.status === 429 ? { "Retry-After": "600" } : undefined });
     console.error("craft/innehall/miljobild", e instanceof Error ? e.message : e);
-    return Response.json({ error: "Kunde inte skapa miljöbilden." }, { status: 500 });
+    return Response.json({ error: "Kunde inte skapa AI-bilden." }, { status: 500 });
   }
 }
 

@@ -10,7 +10,9 @@ import { pocCatalog, SCARF_SKU } from "@/lib/poc/catalog";
 import { type ContentDraft, createDrafts, draftNewsletter, listDrafts, omskrivning } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import { byggKlubbmejl } from "@/lib/poc/klubbmejl";
+import { MARKNING_STANDARD, paSpraket } from "@/lib/ai/lage";
 import { MEJLTEXTER } from "@/lib/poc/klubbmejlTexter";
+import { gammalt } from "@/lib/poc/gammalt";
 import { insertDesign, setClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import { godkannKlubb, laggTillKlubb } from "@/lib/register/klubbar";
 import { laggMarke } from "@/lib/register/marke";
@@ -104,6 +106,20 @@ test("en tysk klubb får texter, nyhetsbrev och mejl på tyska, med pris i euro"
   }
 });
 
+test("en tysk klubbs material är inte gammalt förrän något ändrats, och blir det när europriset ändras", async (t) => {
+  const { k, design, halsduk } = await klubbMedProdukter("DE", "SV Beispielstadt");
+  if (!halsduk) return t.skip("katalogen saknar halsduken");
+  await setClubProducts({ ids: [halsduk.id], bolag: "craft" }, { priceEur: 24.9 });
+  await createDrafts(design.id, [k.id], { origin: "https://exempel.se" });
+  const lage = async () => {
+    const [d] = await listDrafts({ bolag: "craft", designId: design.id });
+    return (await gammalt([d])).get(d.id)!.skal;
+  };
+  assert.deepEqual(await lage(), []);
+  await setClubProducts({ ids: [halsduk.id], bolag: "craft" }, { priceEur: 29.9 });
+  assert.deepEqual(await lage(), ["Priset är ändrat"]);
+});
+
 test("samma väg för en svensk klubb är som förut: svenska och kronor", async (t) => {
   const { k, design, halsduk } = await klubbMedProdukter("SE", "Provköpings IF");
   if (!halsduk) return t.skip("katalogen saknar halsduken");
@@ -134,5 +150,5 @@ test("mejlets svenska ram är ordagrant som förut", () => {
   assert.match(de.bilagorna({ ai: true, tre: false, film: true }), /^Die KI-generierten Bilder, den Film, die Story /);
   assert.match(de.bilagorna({ ai: false, tre: false, film: false }), /^Die Story /);
   assert.equal(t.material({ ai: true, tre: false, film: false }, "jul"), "Vi har gjort färdigt material som ni gärna får använda nu inför jul: AI-genererade bilder (märkta som AI), bilder på produkterna, texter till Instagram och Facebook, en story och en affisch med QR-kod till klubbshoppen.");
-  assert.equal(MEJLTEXTER.de.aiMarkning("AI-genererad bild"), "KI-generiertes Bild");
+  assert.equal(paSpraket(MARKNING_STANDARD, "de").text, "KI-generiertes Bild");
 });

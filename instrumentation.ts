@@ -32,6 +32,7 @@ export async function register() {
   let lastNwg = "";
   let lastB2b = "";
   let lastFoto = "";
+  let lastGammalt = "";
   let lastTre = "";
   let lastFilm = "";
   let lastOmv = "";
@@ -72,6 +73,16 @@ export async function register() {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg !== lastB2b) console.error("b2b/flöde timern:", msg);
       lastB2b = msg;
+    }
+    // Material som blivit gammalt görs om (lib/poc/gammalt.ts). Bara med MATERIAL_AUTO=1.
+    try {
+      const { korGammaltKo } = await import("./lib/poc/gammalt");
+      await korGammaltKo();
+      lastGammalt = "";
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== lastGammalt) console.error("poc/gammalt timern:", msg);
+      lastGammalt = msg;
     }
     // Fotografierna till klubbarnas material (lib/poc/fotoko.ts): de som saknas för utkast som inte är skickade.
     try {

@@ -11,6 +11,7 @@ import { BOLAG_SCHEMA } from "@/lib/bolag/schema";
 import { FORSLAG_SCHEMA } from "@/lib/forslag/schema";
 import { BILDMALL_SCHEMA } from "@/lib/bildmallar/schema";
 import { AI_SCHEMA } from "@/lib/ai/schema";
+import { AI_MARKNING_SCHEMA } from "@/lib/ai/markningSchema";
 import { HANDELSE_SCHEMA } from "@/lib/handelser/schema";
 import { PLAGG_SCHEMA } from "@/lib/nwg/plaggSchema";
 import { KOPPLING_SCHEMA } from "@/lib/koppling/schema";
@@ -163,6 +164,7 @@ ${BOLAG_SCHEMA}
 ${FORSLAG_SCHEMA}
 ${BILDMALL_SCHEMA}
 ${AI_SCHEMA}
+${AI_MARKNING_SCHEMA}
 ${HANDELSE_SCHEMA}
 ${PLAGG_SCHEMA}
 ${KOPPLING_SCHEMA}

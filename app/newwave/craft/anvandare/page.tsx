@@ -9,8 +9,9 @@ import { kunder as hamtaKunder, KUNDTYP_NAMN } from "@/lib/konto/kund";
 import { anvandarensKlubbar, bolagetsAnvandare, entraRoller, senasteHandelser } from "@/lib/konto/repo";
 import { arKlubbsparr, harRatt, justerbara, ROLL_BESKRIVNING, ROLL_NAMN, ROLLER, rollensRatt } from "@/lib/konto/roller";
 import { kravBehorighet } from "@/lib/konto/session";
+import { anmalningar, ANMALAN_SIDOR, egenAiKontakt, markningFor } from "@/lib/ai/bolag";
 import { AI_FUNKTIONER, type AiFunktion, aiLage } from "@/lib/ai/lage";
-import { AiBrytare, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, KundRuta, Rattigheter, RollVal, TaBort } from "./Delar";
+import { AiBrytare, AnmalanKlar, EntraNy, Markning, EntraTaBort, Inbjudan, KlubbVal, KundRuta, Rattigheter, RollVal, TaBort } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Användare · Next Wave" };
@@ -52,13 +53,15 @@ const HANDELSE: Record<string, string> = {
   nwg_tillval: "ändrade vad som skickas till New Wave",
   export: "startade en export",
   radering: "raderade material",
+  ai_markning: "ändrade AI-märkningen",
+  ai_kontakt: "ändrade adressen för frågor om AI",
 };
 
 const KOLUMNER = "sm:grid-cols-[minmax(0,1fr)_180px_130px_36px] lg:grid-cols-[minmax(0,1fr)_380px_120px_36px]";
 
 export default async function Anvandare() {
   const inne = await kravBehorighet("anvandare", SIDA);
-  const [alla, kopplingar, handelser, ai] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage()]);
+  const [alla, kopplingar, handelser, ai, markning, kontakt, anmalda] = await Promise.all([bolagetsAnvandare(inne.company.id), entraRoller(), senasteHandelser(inne.company.id, 20), aiLage(), markningFor(inne.company.id), egenAiKontakt(inne.company.id), anmalningar(inne.company.id)]);
   const egna = kopplingar.filter((k) => k.companyId === inne.company.id);
   const namn = new Map(alla.map((u) => [u.id, u.name || u.email]));
   // Säljare, partner och klubbanvändare når bara sina klubbar: de egna, eller företagets när de hör till en kund.
@@ -179,8 +182,34 @@ export default async function Anvandare() {
             </li>
           ))}
         </ul>
-        <Markning text={ai.markning.text} ikon={ai.markning.ikon} placering={ai.markning.placering} />
+        <Markning text={markning.text} ikon={markning.ikon} placering={markning.placering} kontakt={kontakt ?? ""} standard={process.env.AI_KONTAKT?.trim() ?? ""} />
       </Kort>
+
+      {anmalda.length ? (
+        <Kort rubrik="Anmält om AI" slut={<span className="m-antal">{anmalda.filter((a) => !a.klar).length}</span>}>
+          <ul>
+            {anmalda.map((a) => (
+              <li key={a.id} className={`m-rad grid-cols-[minmax(0,1fr)_auto] py-3 ${a.klar ? "opacity-60" : ""}`}>
+                <span className="min-w-0">
+                  <span className="block whitespace-pre-wrap break-words">{a.meddelande}</span>
+                  <span className="m-dam block break-words">
+                    {[a.clubName, ANMALAN_SIDOR[a.sida], datum(a.at)].filter(Boolean).join(" · ")}
+                    {a.epost ? (
+                      <>
+                        {" · "}
+                        <a href={`mailto:${a.epost}`} className="m-lank">
+                          {a.epost}
+                        </a>
+                      </>
+                    ) : null}
+                  </span>
+                </span>
+                <AnmalanKlar id={a.id} klar={a.klar} />
+              </li>
+            ))}
+          </ul>
+        </Kort>
+      ) : null}
 
       <Kort rubrik="Export och radering">
         <div className="grid gap-3 border-t border-[var(--m-line)] px-6 py-5 min-[760px]:grid-cols-2 min-[760px]:items-start">

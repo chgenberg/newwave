@@ -19,7 +19,7 @@ export function MejlRad({ lage }: { lage: MejlLage }) {
   );
 }
 
-type Svar = { skickade?: number; misslyckade?: number; kvar?: number; error?: string };
+type Svar = { skickade?: number; misslyckade?: number; kvar?: number; vantarPaGodkannande?: number; error?: string };
 
 /** Så många mejl per anrop, så att sidan kan visa hur långt det har gått. */
 const PER_ANROP = 5;
@@ -29,9 +29,9 @@ const klubbar = (n: number) => `${n} ${n === 1 ? "klubb" : "klubbar"}`;
 /**
  * "Skicka till alla klubbar" för en design: en bekräftelse med antalet, sedan några mejl per anrop tills inga är kvar.
  * `antal` är utkasten som får mejl nu (de som väntar och har en adress; som prov bara några), `saknarAdress` de som
- * hoppas över.
+ * hoppas över och `vantar` de vars AI-innehåll ingen har godkänt än.
  */
-export function SendMail({ designId, antal, saknarAdress, lage }: { designId: string; antal: number; saknarAdress: number; lage: MejlLage }) {
+export function SendMail({ designId, antal, saknarAdress, vantar, lage }: { designId: string; antal: number; saknarAdress: number; vantar: number; lage: MejlLage }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -77,6 +77,7 @@ export function SendMail({ designId, antal, saknarAdress, lage }: { designId: st
         <div className="grid max-w-[560px] gap-3 rounded-[var(--m-r-sm)] bg-[var(--m-surface)] p-4 shadow-[inset_0_0_0_1px_var(--m-line)]">
           <p className="text-[14.5px] font-semibold">{lage.prov ? `Skicka prov för ${klubbar(antal)} till provadressen?` : `Skicka till ${klubbar(antal)}?`}</p>
           {saknarAdress ? <p className="m-dam">{saknarAdress} saknar adress och hoppas över.</p> : null}
+          {vantar ? <p className="m-dam">{vantar} väntar på att AI-innehållet godkänns och hoppas över.</p> : null}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={run} className="m-knapp m-liten">
               {lage.prov ? "Skicka prov" : "Skicka"}

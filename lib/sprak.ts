@@ -38,6 +38,16 @@ export type Texter = {
   nyhetsbrevNytt: (klubbens: string) => string;
   /** Länkens text i löptexten. */
   nyhetsbrevLank: (klubbens: string) => string;
+  /** Upplysningarna om AI (New Waves riktlinjer för AI): texterna, bilderna och 3D-plaggen. */
+  aiTexter: string;
+  aiBilder: string;
+  aiTre: string;
+  /** Uppmaningen att märkningen ska följa med när klubben publicerar. */
+  aiFolja: string;
+  /** Märkningen i och under AI-bilderna, när bolaget inte skrivit en egen (lib/ai/lage.ts). */
+  aiMarkning: string;
+  /** Märkningen i bilderna av plaggen i 3D. */
+  aiMarkningTre: string;
   lang: string;
 };
 
@@ -61,6 +71,12 @@ export const TEXTER: Record<Sprak, Texter> = {
     nyhetsbrevRad: (klubb) => `Trycks när du beställer – varje köp stöttar ${klubb}.`,
     nyhetsbrevNytt: (klubbens) => `nytt i ${klubbens} butik`,
     nyhetsbrevLank: (klubbens) => `${klubbens} butik`,
+    aiTexter: "Texterna är omskrivna med AI.",
+    aiBilder: "Bilderna av plagget på en person och på galge är gjorda med AI.",
+    aiTre: "Plaggen i 3D är modeller gjorda med AI.",
+    aiFolja: "Låt AI-märkningen följa med när ni publicerar.",
+    aiMarkning: "AI-genererad bild",
+    aiMarkningTre: "AI-gjord 3D-modell",
     lang: "sv",
   },
   de: {
@@ -82,6 +98,12 @@ export const TEXTER: Record<Sprak, Texter> = {
     nyhetsbrevRad: (klubb) => `Auf Bestellung gedruckt – jeder Kauf unterstützt ${klubb}.`,
     nyhetsbrevNytt: () => "neu im Vereinsshop",
     nyhetsbrevLank: () => "Zum Vereinsshop",
+    aiTexter: "Die Texte wurden mit KI überarbeitet.",
+    aiBilder: "Die Bilder des Kleidungsstücks an einer Person und auf dem Bügel wurden mit KI erstellt.",
+    aiTre: "Die Kleidungsstücke in 3D sind mit KI erstellte Modelle.",
+    aiFolja: "Bitte übernehmen Sie die KI-Kennzeichnung, wenn Sie veröffentlichen.",
+    aiMarkning: "KI-generiertes Bild",
+    aiMarkningTre: "KI-generiertes 3D-Modell",
     lang: "de",
   },
 };

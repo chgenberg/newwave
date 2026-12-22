@@ -3,8 +3,11 @@ import type { Browser } from "playwright-core";
 import sharp from "sharp";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { bildSignatur } from "@/lib/koppling/bildatkomst";
+import { AI_ETIKETT_3D } from "@/lib/ai/etikett";
+import { marktBild } from "@/lib/ai/etikettBild";
+import { aiXmp, arAiMarkt } from "@/lib/ai/markning";
 import { catalogProduct } from "@/lib/poc/catalog";
-import { type DraftProduct, koUtkast } from "@/lib/poc/content";
+import { type ContentDraft, type DraftProduct, klubbensMarkning, koUtkast } from "@/lib/poc/content";
 import { query, tx } from "@/lib/poc/db";
 import { getClubProduct, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
@@ -91,10 +94,21 @@ export const trebilderPa = () => process.env.TREBILDER !== "0" && Date.now() >= 
 
 const FIL = /^\/api\/v1\/files\/([0-9a-f-]{36}\.jpg)$/;
 
-/** En sparad 3D-bilds fil, eller null om den inte finns kvar. */
+/** AI-uppgiften i 3D-bilderna: plagget är en modell gjord med AI, trycket är klubbens eget. */
+const TRE_UPPGIFT = `${AI_ETIKETT_3D}. Trycket är klubbens eget.`;
+const TRE_XMP = aiXmp("komposit", TRE_UPPGIFT);
+
+/** En sparad 3D-bilds fil, eller null om den inte finns kvar. Bilder från innan AI-uppgiften skrevs i filen får den här. */
 export async function treBildFil(url: string): Promise<Buffer | null> {
   const fil = FIL.exec(url);
-  return fil ? ((await loadFile(fil[1]))?.data ?? null) : null;
+  const data = fil ? ((await loadFile(fil[1]))?.data ?? null) : null;
+  return data && !(await arAiMarkt(data)) ? sharp(data).withXmp(TRE_XMP).jpeg({ quality: 92, chromaSubsampling: "4:4:4" }).toBuffer() : data;
+}
+
+/** 3D-bilden som den lämnar plattformen: märkt i filens uppgifter, och synligt med bolagets inställning. */
+export async function treBildMarkt(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, url: string): Promise<Buffer | null> {
+  const bild = await treBildFil(url);
+  return bild ? marktBild(bild, await klubbensMarkning(draft, "tre"), "komposit", TRE_UPPGIFT) : null;
 }
 
 /** 3D-bilderna som redan finns för klubbprodukterna: id → adress. Ritar ingenting. */
@@ -234,6 +248,7 @@ async function fardig(png: Buffer): Promise<Buffer | null> {
   const [vx, vy] = [Math.floor((SIDA - plagg.info.width) / 2), Math.floor((SIDA - plagg.info.height) / 2)];
   return sharp(plagg.data)
     .extend({ left: vx, right: SIDA - plagg.info.width - vx, top: vy, bottom: SIDA - plagg.info.height - vy, background: BOTTEN })
+    .withXmp(TRE_XMP)
     .jpeg({ quality: 88, mozjpeg: true })
     .toBuffer();
 }

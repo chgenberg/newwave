@@ -4,6 +4,7 @@ import path from "node:path";
 import { toFile } from "openai";
 import sharp from "sharp";
 import { cleanText } from "@/lib/demoLimit";
+import { aiXmp } from "@/lib/ai/markning";
 import { IMAGE_MODEL, IMAGE_QUALITY, openai } from "@/lib/openai";
 import { loadFile, saveFile } from "@/lib/store";
 import { type OccasionId, occasion } from "./occasions";
@@ -134,7 +135,7 @@ export async function brandedScene(req: SceneRequest, opts: { cachedOnly?: boole
     });
     const b64 = res.data?.[0]?.b64_json;
     if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-    const jpg = await sharp(Buffer.from(b64, "base64")).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+    const jpg = await sharp(Buffer.from(b64, "base64")).withXmp(aiXmp("ai")).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
     const { url } = await saveFile(jpg, "jpg");
     await mkdir(CACHE, { recursive: true });
     await writeFile(path.join(CACHE, `${key}.json`), JSON.stringify({ url, occasion: o.id, at: new Date().toISOString() }));

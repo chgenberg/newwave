@@ -1,9 +1,8 @@
-import { arAiMarkt, markeraAi } from "@/lib/ai/markning";
 import { isNwgBase } from "@/lib/nwg/bas";
 import { nwgUnderlag } from "@/lib/nwg/filer";
 import { garmentArt, produktionsfiler, readSpec, scarfPreview } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
-import { garmentPhotos, photoFile, scenePhotos } from "@/lib/poc/content";
+import { aiBild, garmentPhotos, scenePhotos } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
 import type { ClubProduct } from "@/lib/poc/types";
 
@@ -66,9 +65,10 @@ export async function produktfiler(p: ClubProduct, bilder: AiBilder, datum: stri
     [bilder.scener.get(p.id), "ai-bild-i-miljo.jpg", "AI-bild i miljö", "miljo"],
     [bilder.plagg.get(p.id), "ai-bild-plagget.jpg", "AI-bild av plagget", "plagg"],
   ] as const) {
-    const bild = url ? await photoFile(url).catch(() => null) : null;
+    // Märkt som när den laddas ner: i filens uppgifter, och synligt med bolagets inställning.
+    const bild = url ? await aiBild({ designId: p.designId, clubId: p.clubId, clubName: p.clubId }, url).catch(() => null) : null;
     if (!bild) continue;
-    filer.push({ namn, data: (await arAiMarkt(bild)) ? bild : await markeraAi(bild) });
+    filer.push({ namn, data: bild });
     const modell = bilder.modeller.get(`${slag}:${p.id}`);
     ai.push(`${namn} – ${funktion}${modell ? `, ${modell}` : ""}`);
   }

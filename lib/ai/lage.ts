@@ -1,4 +1,5 @@
 import { query } from "@/lib/poc/db";
+import { type Sprak, texter } from "@/lib/sprak";
 
 /**
  * AI-omkopplaren (New Waves riktlinjer för AI): stänger av alla anrop till AI-modellerna på hela plattformen. Allt som
@@ -26,7 +27,7 @@ export const AI_FUNKTIONER = {
 export type AiFunktion = keyof typeof AI_FUNKTIONER;
 export const isAiFunktion = (v: unknown): v is AiFunktion => typeof v === "string" && v in AI_FUNKTIONER;
 
-/** Hur AI-bilder märks (leverantörssvaret 5.2.5): texten, ikonen och var märkningen står. */
+/** Hur AI-bilder märks (leverantörssvaret 5.2.5): texten, ikonen och var märkningen står. Varje bolag kan ha sin egen (lib/ai/bolag.ts). */
 export type Markning = { text: string; ikon: boolean; placering: "i" | "under" };
 export const MARKNING_STANDARD: Markning = { text: "AI-genererad bild", ikon: true, placering: "i" };
 
@@ -50,13 +51,26 @@ export function aiPa(f?: AiFunktion): boolean {
 /** Märkningens inställningar, som de senast lästes (standard innan de lästs). */
 export const markning = (): Markning => g.nwAi?.markning ?? MARKNING_STANDARD;
 
-const rensaMarkning = (m: unknown): Markning => {
+/** Märkningen på klubbens språk: standardtexten översätts, en text som bolaget skrivit själv står kvar. */
+export const paSpraket = (m: Markning, sprak: Sprak): Markning => (m.text === MARKNING_STANDARD.text ? { ...m, text: texter(sprak).aiMarkning } : m);
+
+export const rensaMarkning = (m: unknown): Markning => {
   const x = (m ?? {}) as Partial<Markning>;
   return {
     text: typeof x.text === "string" && x.text.trim() ? x.text.trim().slice(0, 40) : MARKNING_STANDARD.text,
     ikon: typeof x.ikon === "boolean" ? x.ikon : MARKNING_STANDARD.ikon,
     placering: x.placering === "under" ? "under" : "i",
   };
+};
+
+/**
+ * Hur många gånger någon märkning har ändrats sedan servern startade. Filmkön jämför med den: märkningen är inklippt i
+ * filmen, så en ny märkning betyder nya filmer (lib/poc/fotoko.ts).
+ */
+const m = globalThis as unknown as { nwMarkningVersion?: number };
+export const markningVersion = () => m.nwMarkningVersion ?? 0;
+export const nyMarkning = () => {
+  m.nwMarkningVersion = markningVersion() + 1;
 };
 
 /** Läser läget ur databasen. Går det inte att läsa behålls det förra. */
@@ -126,5 +140,6 @@ export async function sattMarkning(m: Partial<Markning>, vem: { userId: string; 
   await query("INSERT INTO audit_events (user_id, company_id, action, target, detail) VALUES ($1, $2, 'ai_markning', 'ai', $3::jsonb)", [vem.userId, vem.companyId, JSON.stringify(ny)]);
   g.nwAi = undefined;
   await laddaAiLage();
+  nyMarkning();
   return ny;
 }

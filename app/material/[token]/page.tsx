@@ -1,26 +1,43 @@
 import type { Metadata } from "next";
+import { Upplysning } from "@/components/newwave/ai/Upplysning";
 import { AiMarke } from "@/components/newwave/AiMarke";
-import { AI_ETIKETT_KOMPOSIT } from "@/lib/ai/etikett";
-import { aiLage, MARKNING_STANDARD } from "@/lib/ai/lage";
-import { getDraft, MED_AI_FOTO, type MediaKind, scenePhotos } from "@/lib/poc/content";
-import { godkantMaterial, lasDelning } from "@/lib/poc/material";
-import { deladeFiler } from "@/lib/poc/materialPaket";
+import { markningFor } from "@/lib/ai/bolag";
+import { AI_ETIKETT, AI_ETIKETT_KOMPOSIT, AI_ETIKETT_TEXT } from "@/lib/ai/etikett";
+import { SCHEMA_KALLTYP } from "@/lib/ai/xmp";
+import { aiBilderna, type ContentDraft, getDraft } from "@/lib/poc/content";
+import { filmLage } from "@/lib/poc/film";
+import { godkannandenFor, type GodkannFormat, lasDelning } from "@/lib/poc/material";
+import { type DeladFil, deladeFiler } from "@/lib/poc/materialPaket";
+import { designensBolag } from "@/lib/poc/store";
 import { Kopiera } from "./Kopiera";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Klubbens material", robots: { index: false, follow: false } };
+
+/** AI-uppgiften för maskiner: samma källtyp som står i filerna, på sidan som visar dem (schema.org). */
+function aiUppgift(draft: ContentDraft, filer: DeladFil[], texter: boolean, bas: string) {
+  const delar = [
+    ...filer.flatMap((f) =>
+      f.ai ? [{ "@type": f.fil.endsWith(".mp4") ? "VideoObject" : "ImageObject", name: [f.namn, f.matt].filter(Boolean).join(", "), contentUrl: `${bas}/${f.fil}`, digitalSourceType: SCHEMA_KALLTYP[f.ai], description: f.ai === "ai" ? AI_ETIKETT : AI_ETIKETT_KOMPOSIT }] : [],
+    ),
+    ...(texter && draft.ai ? [{ "@type": "CreativeWork", name: "Texter", digitalSourceType: SCHEMA_KALLTYP.komposit, description: AI_ETIKETT_TEXT }] : []),
+  ];
+  return delar.length ? JSON.stringify({ "@context": "https://schema.org", "@type": "Collection", name: `Klubbkollektionen, ${draft.clubName}`, hasPart: delar }).replace(/</g, "\\u003c") : null;
+}
 
 /** Det delade klubbmaterialet (krav 8.4): de godkända formaten att titta på och ladda ner, utan inloggning. */
 export default async function Material({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const id = lasDelning(token);
   const draft = id ? await getDraft(id, null).catch(() => null) : null;
-  const godkanda = draft ? ((await godkantMaterial([draft.id])).get(draft.id) ?? new Map()) : new Map();
-  const filer = deladeFiler(godkanda.keys());
-  // AI-märkningen: formaten med klubbens miljöbild (ett AI-foto).
-  const medAi = draft ? (await scenePhotos(draft.products.map((p) => p.id)).catch(() => new Map())).size > 0 : false;
-  const markning = (await aiLage().catch(() => null))?.markning ?? MARKNING_STANDARD;
+  const bolag = draft ? await designensBolag(draft.designId).catch(() => null) : null;
+  const [godkannanden, aiBilder, film, markning] = await Promise.all([draft ? godkannandenFor([draft]) : null, draft ? aiBilderna([draft]) : null, draft ? filmLage(draft).then((f) => f.finns, () => false) : false, markningFor(bolag)]);
+  const godkanda = (draft && godkannanden?.godkant.get(draft.id)) || new Map<GodkannFormat, string>();
+  const filer = draft ? deladeFiler(godkanda.keys(), { draft, bilder: aiBilder?.get(draft.id) ?? [], film }) : [];
+  const medTexter = godkanda.has("texter") || godkanda.has("nyhetsbrev");
   const bas = `/api/v1/material/${token}`;
+  const uppgift = draft ? aiUppgift(draft, filer, medTexter, bas) : null;
+  const aiText = draft?.ai ? <AiMarke m={markning} plats="under" text={AI_ETIKETT_TEXT} alltid /> : null;
 
   return (
     <div className="min-h-dvh bg-[var(--m-bg)] font-[family-name:var(--m-sans)] text-[var(--m-ink)]">
@@ -33,6 +50,7 @@ export default async function Material({ params }: { params: Promise<{ token: st
           </div>
         ) : (
           <>
+            {uppgift ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: uppgift }} /> : null}
             <header className="m-huvud">
               <div>
                 <p className="m-oga">{draft.clubName}</p>
@@ -51,22 +69,29 @@ export default async function Material({ params }: { params: Promise<{ token: st
             {!filer.length ? <p className="m-tomt m-kort">Materialet är inte klart än.</p> : null}
             <div className="grid gap-[14px] sm:grid-cols-2 lg:grid-cols-3">
               {filer
-                .filter((f) => f.fil.endsWith(".jpg"))
+                .filter((f) => /\.(jpg|mp4)$/.test(f.fil))
                 .map((f, i) => (
-                  <figure key={f.fil} className="m-kort m-upp grid gap-4 p-4" style={{ "--i": i } as React.CSSProperties}>
-                    <a href={`${bas}/${f.fil}`} target="_blank" rel="noopener" className="m-bild aspect-[4/5] bg-[var(--m-tint)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
-                      <img src={`${bas}/${f.fil}`} alt={f.namn} loading="lazy" />
-                      {medAi && MED_AI_FOTO.includes(f.format as MediaKind) ? <AiMarke m={markning} text={AI_ETIKETT_KOMPOSIT} /> : null}
-                    </a>
-                    <figcaption className="flex items-center justify-between gap-3 px-1">
-                      <span>
-                        <span className="block font-semibold">{f.namn}</span>
-                        <span className="m-dam">{f.matt}</span>
-                      </span>
-                      <a href={`${bas}/${f.fil}?ladda`} className="m-knapp-tyst m-liten">
-                        Ladda ner
+                  <figure key={f.fil} className="m-kort m-upp grid content-start gap-4 p-4" style={{ "--i": i } as React.CSSProperties}>
+                    {f.omslag ? (
+                      <video controls preload="none" playsInline poster={`${bas}/${f.omslag}`} src={`${bas}/${f.fil}`} aria-label={[f.namn, draft.clubName, f.ai ? AI_ETIKETT_KOMPOSIT : null].filter(Boolean).join(". ")} className="m-bild aspect-[4/5] w-full bg-[var(--m-tint)] object-contain" />
+                    ) : (
+                      <a href={`${bas}/${f.fil}`} target="_blank" rel="noopener" className="m-bild aspect-[4/5] bg-[var(--m-tint)]">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- bilderna ritas av sajten själv */}
+                        <img src={`${bas}/${f.fil}`} alt={[f.namn, draft.clubName, f.ai === "ai" ? AI_ETIKETT : f.ai ? AI_ETIKETT_KOMPOSIT : null].filter(Boolean).join(". ")} loading="lazy" className="absolute inset-0" />
                       </a>
+                    )}
+                    <figcaption className="grid gap-2 px-1">
+                      {/* I bilden är märkningen redan inbränd (lib/ai/etikettBild.ts); här står den när bolaget valt den under. */}
+                      {f.ai ? <AiMarke m={markning} plats="under" /> : null}
+                      <span className="flex items-center justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="block font-semibold">{f.namn}</span>
+                          <span className="m-dam">{f.matt}</span>
+                        </span>
+                        <a href={`${bas}/${f.fil}?ladda`} className="m-knapp-tyst m-liten">
+                          Ladda ner
+                        </a>
+                      </span>
                     </figcaption>
                   </figure>
                 ))}
@@ -74,7 +99,10 @@ export default async function Material({ params }: { params: Promise<{ token: st
             {godkanda.has("nyhetsbrev") ? (
               <section className="m-kort m-lista">
                 <div className="m-list-huvud">
-                  <h2 className="m-rubrik2">Nyhetsbrev</h2>
+                  <span className="grid gap-1.5">
+                    <h2 className="m-rubrik2">Nyhetsbrev</h2>
+                    {aiText}
+                  </span>
                   <a href={`${bas}/nyhetsbrev.html?ladda`} className="m-knapp-tyst m-liten">
                     Ladda ner
                   </a>
@@ -85,7 +113,10 @@ export default async function Material({ params }: { params: Promise<{ token: st
             {godkanda.has("texter") ? (
               <section className="m-kort m-lista">
                 <div className="m-list-huvud">
-                  <h2 className="m-rubrik2">Texter</h2>
+                  <span className="grid gap-1.5">
+                    <h2 className="m-rubrik2">Texter</h2>
+                    {aiText}
+                  </span>
                 </div>
                 {[
                   ["Instagram", draft.texts.instagram],
@@ -102,6 +133,7 @@ export default async function Material({ params }: { params: Promise<{ token: st
                 ))}
               </section>
             ) : null}
+            <Upplysning sida="material" nyckel={token} bolag={bolag} />
           </>
         )}
       </main>

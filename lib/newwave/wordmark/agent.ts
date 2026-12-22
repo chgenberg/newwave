@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { toFile } from "openai";
 import { type Content, visionJson } from "@/lib/brandVision";
+import { markeraAi } from "@/lib/ai/markning";
 import { cleanText } from "@/lib/demoLimit";
 import { IMAGE_MODEL, IMAGE_QUALITY, openai, TEXT_MODEL } from "@/lib/openai";
 import { saveFile } from "@/lib/store";
@@ -229,5 +230,5 @@ export async function sketchWordmark(reference: Buffer, club: WordmarkClub, note
   const res = await openai().images.edit({ model: IMAGE_MODEL, image: [await toFile(ref, "reference.png", { type: "image/png" })], prompt, size: "1024x1024", quality: IMAGE_QUALITY, output_format: "png" });
   const b64 = res.data?.[0]?.b64_json;
   if (!b64) throw new Error("Bildmodellen returnerade ingen bild");
-  return (await saveFile(Buffer.from(b64, "base64"), "png")).url;
+  return (await saveFile(await markeraAi(Buffer.from(b64, "base64")), "png")).url;
 }

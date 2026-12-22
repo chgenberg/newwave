@@ -125,8 +125,8 @@ test("fel roll och utan inloggning nekas i varje route", async () => {
   const [lasare, saljare, designer, granskare] = [await som("lasare"), await som("saljare"), await som("designer"), await som("granskare")];
   for (const [namn, kor] of anrop) {
     assert.equal((await kor(null)).status, 401, `${namn} utan inloggning`);
-    assert.equal((await kor(lasare)).status, namn === "gör om" ? 401 : 403, `${namn} som läsare`);
-    assert.equal((await kor(saljare)).status, namn === "gör om" ? 401 : 403, `${namn} som säljare`);
+    assert.equal((await kor(lasare)).status, 403, `${namn} som läsare`);
+    assert.equal((await kor(saljare)).status, 403, `${namn} som säljare`);
   }
   assert.equal((await anrop[3][1](granskare)).status, 403, "granskaren importerar inte");
   assert.equal((await anrop[4][1](granskare)).status, 403, "granskaren laddar inte upp typsnitt");

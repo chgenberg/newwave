@@ -14,12 +14,17 @@ export type NewsletterInput = {
   shopUrl: string;
   /** Mottagarnas språk (lib/sprak.ts); saknas = svenska. */
   sprak?: Sprak;
+  /** Texten är omskriven av AI: står i foten och i sidans uppgifter (New Waves riktlinjer för AI). */
+  ai?: boolean;
 };
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** "Åsa IF:s", "Mölndals", "IFK Göteborgs". */
 export const genitive = (name: string) => (/[A-ZÅÄÖ]$/.test(name) ? `${name}:s` : /[sxz]$/i.test(name) ? name : `${name}s`);
+
+/** AI-uppgiften för maskiner: samma källtyp som i bilderna (lib/ai/markning.ts). Texten är vår, omskriven av en språkmodell. */
+const AI_META = `<meta name="digitalSourceType" content="http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia">`;
 
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
@@ -52,7 +57,7 @@ export function newsletterHtml(n: NewsletterInput) {
   const host = n.club.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
   return `<!DOCTYPE html>
-<html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.subject)}</title></head>
+<html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.subject)}</title>${n.ai ? AI_META : ""}</head>
 <body style="margin:0;padding:0;background:#F2F2F4">
 <div style="display:none;max-height:0;overflow:hidden">${esc(n.slogan)} – ${esc(t.nyhetsbrevNytt(genitive(n.club.name)))}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F2F2F4"><tr><td align="center" style="padding:24px 12px">
@@ -71,7 +76,8 @@ export function newsletterHtml(n: NewsletterInput) {
   </td></tr>
   <tr><td style="padding:20px 28px;background:${n.colors.primary}">
     <p style="margin:0;font:600 14px/1.4 ${SANS};color:#FFFFFF">${esc(n.club.name)}</p>
-    <p style="margin:4px 0 0;font:12px/1.5 ${SANS};color:rgba(255,255,255,.7)">${esc(t.nyhetsbrevFot(t.lang === "sv" ? genitive(n.club.name) : n.club.name))} <a href="${esc(n.club.website)}" style="color:#FFFFFF">${esc(host)}</a> · <a href="{{unsubscribe}}" style="color:#FFFFFF">${t.avregistrera}</a></p>
+    <p style="margin:4px 0 0;font:12px/1.5 ${SANS};color:rgba(255,255,255,.7)">${esc(t.nyhetsbrevFot(t.lang === "sv" ? genitive(n.club.name) : n.club.name))} <a href="${esc(n.club.website)}" style="color:#FFFFFF">${esc(host)}</a> · <a href="{{unsubscribe}}" style="color:#FFFFFF">${t.avregistrera}</a></p>${n.ai ? `
+    <p style="margin:4px 0 0;font:12px/1.5 ${SANS};color:rgba(255,255,255,.7)">${esc(t.aiTexter)}</p>` : ""}
   </td></tr>
 </table>
 </td></tr></table>

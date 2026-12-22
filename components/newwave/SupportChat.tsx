@@ -76,6 +76,7 @@ export function SupportChat({ clubId }: { clubId: string }) {
         {messages.length === 0 ? (
           <div>
             <p className="m-rubrik2">Hej! Vad kan jag hjälpa er med?</p>
+            <p className="m-dam mt-2">Du chattar med en AI. Den kan ha fel.</p>
             <div className="m-val mt-5">
               {STARTERS.map((s) => (
                 <button key={s} type="button" onClick={() => ask(s)} className="max-w-full">

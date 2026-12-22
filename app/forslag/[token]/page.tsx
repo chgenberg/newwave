@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Upplysning } from "@/components/newwave/ai/Upplysning";
 import { forslagetsRader, hamtaForslag, lasForslag, markeraVisat } from "@/lib/forslag/forslag";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
 
@@ -61,6 +62,7 @@ export default async function ForslagSida({ params }: { params: Promise<{ token:
                 </figure>
               ))}
             </div>
+            <Upplysning sida="forslag" nyckel={token} bolag={f.companyId} />
           </>
         )}
       </main>

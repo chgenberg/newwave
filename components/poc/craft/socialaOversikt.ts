@@ -1,3 +1,5 @@
+import { markningFor } from "@/lib/ai/bolag";
+import type { Markning } from "@/lib/ai/lage";
 import { nwgTre, type Tre } from "@/lib/nwg/tre";
 import type { Bolag } from "@/lib/poc/store";
 import { pocClub } from "@/lib/poc/build";
@@ -5,7 +7,9 @@ import { catalogProduct } from "@/lib/poc/catalog";
 import { type ContentDraft, draftUrls, listDrafts } from "@/lib/poc/content";
 import { filmLage, filmUrl, hasFfmpeg } from "@/lib/poc/film";
 import { filmKoLage, FOTON_FRAN, fotoKoLage, fotoMinuter, fotonFor, fotonKravs } from "@/lib/poc/fotoko";
+import { gammalt } from "@/lib/poc/gammalt";
 import { mejlLage } from "@/lib/poc/klubbmejl";
+import { aiVantar, godkannandenFor } from "@/lib/poc/material";
 import { getDesign, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
 
@@ -27,12 +31,19 @@ const KLUBB = /^[a-z0-9-]{1,80}$/;
 export type OversiktProdukt = { id: string; sku: string; title: string; namn: string; mockupUrl: string; tre: Tre | null };
 export type OversiktUtkast = {
   id: string;
+  designId: string;
   status: ContentDraft["status"];
   texts: { instagram: string; facebook: string };
   mailSubject: string;
   /** Klubben har en e-postadress att skicka till. Adressen själv följer aldrig med. */
   harAdress: boolean;
-  filer: { story: string; affisch: string; paket: string; mejl: string };
+  /** `paket`: det godkända, när något är godkänt; annars null. `paketAllt`: allt, för internt bruk. AI-bilderna märkta. */
+  filer: { story: string; affisch: string; paket: string | null; paketAllt: string; mejl: string; aiMiljo?: string; aiPlagg?: string };
+  /** AI-innehåll i klubbens utkast som ingen har godkänt än, och varför materialet är gammalt (tomt = det är det inte). */
+  attGodkanna: number;
+  gammalt: string[];
+  /** Texterna är omskrivna med AI. */
+  aiTexter: boolean;
   /**
    * Filmen till Stories och TikTok (lib/poc/film.ts). `finns`: den är gjord för utkastets nuvarande underlag; annars
    * klipps den första gången adressen hämtas. Adressen bär underlagets version, så en ny film får en ny adress.
@@ -60,6 +71,11 @@ export type Oversikt = {
   clubs: number;
   products: number;
   drafts: number;
+  /** Klubbar vars AI-innehåll väntar på att en person godkänner det (mejlet går inte förrän det är gjort). */
+  attGodkanna: number;
+  /** Designen vars klubbar väntar, att börja granska i. */
+  granska: string | null;
+  markning: Markning;
   /** Fotografier görs till klubbarnas material här (bildmodellen går att nå och är inte avstängd). */
   fotonKravs: boolean;
   /** Köläget för fotografierna, alla sidor. Null när fotografier inte görs här. */
@@ -81,6 +97,12 @@ export type Oversikt = {
 /** Designernas id ur adressen (`design=a,b`), utan dubbletter och högst tolv. */
 export const designIdsOf = (raw: string | string[] | null | undefined): string[] =>
   [...new Set(((Array.isArray(raw) ? raw[0] : raw) ?? "").slice(0, 2000).split(",").map((s) => s.trim()).filter((s) => ID.test(s)))].slice(0, OVERSIKT_MAX_DESIGNER);
+
+/** AI-bilderna som de lämnar plattformen: märkta (rutten innehall/[id]/filer). Adressen byts när bilden görs om. */
+const aiFiler = (draftId: string, f: { produktId: string | null; miljo: string | null; plagg: string | null } | undefined) => {
+  const adress = (slag: "miljo" | "plagg", url: string) => `/api/v1/craft/innehall/${draftId}/filer/aibild-${slag}-${f!.produktId}.jpg?b=${encodeURIComponent(url.split("/").at(-1)?.slice(0, 12) ?? "")}`;
+  return { ...(f?.produktId && f.miljo ? { aiMiljo: adress("miljo", f.miljo) } : {}), ...(f?.produktId && f.plagg ? { aiPlagg: adress("plagg", f.plagg) } : {}) };
+};
 
 // Kön gör bara fotografier för utkast som skapats efter att de infördes (`FOTON_FRAN` i lib/poc/fotoko.ts). För äldre
 // utkast kommer inga av sig själva, så sidan ska inte vänta på dem.
@@ -121,6 +143,13 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
     hasFfmpeg(),
   ]);
   const film = new Map(filmer);
+  // Godkännandena: AI-innehållet som väntar för hela kollektionen, och läget för sidans klubbar.
+  const [vantande, godkanda, gamla, markning] = await Promise.all([
+    aiVantar([...utkast.values()]).catch(() => new Map<string, string[]>()),
+    godkannandenFor(sidansUtkast).then((g) => g.godkant, () => new Map<string, Map<string, string>>()),
+    gammalt(sidansUtkast).catch(() => new Map<string, { skal: string[] }>()),
+    markningFor(opts.bolag),
+  ]);
   const iKo = new Map((ko?.rader ?? []).map((r) => [r.id, r]));
   /** Väntar utkastet på fotografier? Köns egen lista gäller; gick den inte att läsa gäller samma villkor som kön har. */
   const vantarPa = (d: ContentDraft) => (ko ? iKo.has(d.id) : Boolean(kravs && foton.get(d.id)?.klara === false && d.status === "utkast" && Date.parse(d.updatedAt) >= FOTON_FRAN));
@@ -147,12 +176,16 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
         draft && filer
           ? {
               id: draft.id,
+              designId: draft.designId,
               status: draft.status,
               texts: { instagram: draft.texts.instagram, facebook: draft.texts.facebook },
               mailSubject: draft.mail.subject,
               harAdress: draft.mail.to.length > 0,
               // Storyn och affischen ritas om när fotot i miljö finns: adressen byts då, så att webbläsaren hämtar den nya bilden.
-              filer: { story: `${filer.story}${f?.miljo ? "?foto=1" : ""}`, affisch: `${filer.poster}${f?.miljo ? "?foto=1" : ""}`, paket: filer.zip, mejl: `/api/v1/craft/innehall/${draft.id}/mejl` },
+              filer: { story: `${filer.story}${f?.miljo ? "?foto=1" : ""}`, affisch: `${filer.poster}${f?.miljo ? "?foto=1" : ""}`, paket: godkanda.get(draft.id)?.size ? filer.zip : null, paketAllt: filer.zipAllt, mejl: `/api/v1/craft/innehall/${draft.id}/mejl`, ...aiFiler(draft.id, f) },
+              attGodkanna: vantande.get(draft.id)?.length ?? 0,
+              gammalt: gamla.get(draft.id)?.skal ?? [],
+              aiTexter: Boolean(draft.ai),
               film: { url: `${filmUrl(draft.id)}?v=${film.get(draft.id)?.v ?? ""}`, finns: Boolean(film.get(draft.id)?.finns), iKo: filmGar && draft.status === "utkast" && Date.parse(draft.updatedAt) >= FOTON_FRAN },
             }
           : null,
@@ -172,16 +205,21 @@ export async function oversikt(designIds: string[], opts: { bolag: Bolag; offset
     return utan.length ? [{ designId: d.id, clubIds: utan.slice(0, UTAN_MAX), fler: utan.length > UTAN_MAX }] : [];
   });
   const lage = mejlLage();
+  // Bara det som håller ett mejl: utkast som redan är skickade räknas inte.
+  const attGranska = egna.filter((d) => d.status === "utkast" && vantande.get(d.id)?.length);
   return {
     designs,
     clubs: alla.length,
     products: products.length,
     drafts: drafts.length,
+    attGodkanna: attGranska.length,
+    granska: attGranska[0]?.designId ?? null,
+    markning,
     fotonKravs: kravs,
     fotoKo,
     mejl: { installt: lage.installt, pa: lage.pa, prov: lage.prov },
     filmGar,
-    filmKo: filmGar ? await filmKoLage(egna, kravs ? foton : null).catch(() => null) : null,
+    filmKo: filmGar ? await filmKoLage(egna, foton, kravs).catch(() => null) : null,
     utanUtkast,
     offset: opts.klubb ? 0 : offset,
     items,

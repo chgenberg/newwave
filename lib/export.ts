@@ -1,6 +1,8 @@
 import JSZip from "jszip";
 import { designHandelser, somCsv } from "@/lib/handelser/logg";
 import { aiBilder, produktfiler, slug } from "@/lib/koppling/exportfiler";
+import type { Made } from "@/lib/newwave/wordmark/schema";
+import { findTemplate } from "@/lib/newwave/wordmark/store";
 import { type Bolag, getDesign, listClubProducts } from "@/lib/poc/store";
 import { versionskedja } from "@/lib/poc/versioner";
 
@@ -15,17 +17,25 @@ import { versionskedja } from "@/lib/poc/versioner";
  */
 export const MAX_DIREKT = 30;
 
+/** Läs-mig-filens del om AI: bilderna, och wordmarkets mall när AI läst eller föreslagit den. */
+export const aiRader = (bilder: string[], mall?: Made["ai"]) => [
+  ...(bilder.length ? ["Bilderna nedan är gjorda med AI och märkta i filen (IPTC Digital Source Type):", ...bilder.map((r) => `- ${r}`)] : [`Inga bilder i paketet är gjorda med AI.${mall ? "" : " Designen, tryckfilerna och produktbilderna är gjorda utan AI."}`]),
+  ...(mall ? [`${mall.task === "draw" ? `Wordmarkets mall är föreslagen av AI (${mall.model}).` : `Designfilen är läst av AI (${mall.model}), som pekade ut namnet, märket och färgerna.`} Klubbens version är ritad ur mallen utan AI.`] : []),
+];
+
 export async function designExport(designId: string, bolag: Bolag): Promise<{ namn: string; zip: Buffer } | null> {
   const design = await getDesign(designId, bolag);
   if (!design) return null;
   const [produkter, handelser, kedja] = await Promise.all([listClubProducts({ bolag, designId }), designHandelser(designId, bolag), versionskedja(designId, bolag).catch(() => [])]);
   const bilder = await aiBilder(produkter.map((p) => p.id));
   const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(new Date());
+  // Wordmarkets mall bär själv uppgiften om AI läst eller föreslagit den (krav 5.2.4).
+  const mallAi = design.source.type === "ordmall" ? (await findTemplate(design.source.template).catch(() => null))?.made?.ai : undefined;
   const zip = new JSZip();
   const innehall: string[] = [];
   const ai: string[] = [];
 
-  zip.file("design.json", JSON.stringify({ id: design.id, namn: design.name, kalla: { ...design.source, ...("artUrl" in design.source ? { artUrl: "(motiv.png)" } : {}) }, skapad: design.createdAt, versioner: kedja }, null, 2));
+  zip.file("design.json", JSON.stringify({ id: design.id, namn: design.name, kalla: { ...design.source, ...("artUrl" in design.source ? { artUrl: "(motiv.png)" } : {}) }, skapad: design.createdAt, versioner: kedja, ...(mallAi ? { ai: { funktion: mallAi.task === "draw" ? "Mallen är föreslagen av AI" : "Designfilen är läst av AI", modell: mallAi.model, tid: mallAi.at } } : {}) }, null, 2));
   if ("artUrl" in design.source && design.source.artUrl.startsWith("data:image/png;base64,")) zip.file("motiv.png", Buffer.from(design.source.artUrl.slice(22), "base64"));
   zip.file("produkter.json", JSON.stringify(produkter.map((p) => ({ id: p.id, klubb: p.clubId, artikel: p.sku, typ: p.kind, titel: p.title, prisSek: p.priceSek, status: p.status, spec: p.spec, skapad: p.createdAt })), null, 2));
   zip.file("handelser.json", JSON.stringify(handelser, null, 2));
@@ -51,7 +61,7 @@ export async function designExport(designId: string, bolag: Bolag): Promise<{ na
       ...innehall.map((r) => `- ${r}`),
       "",
       "AI",
-      ...(ai.length ? ["Bilderna nedan är gjorda med AI och märkta i filen (IPTC Digital Source Type):", ...ai.map((r) => `- ${r}`)] : ["Inga bilder i paketet är gjorda med AI. Designen, tryckfilerna och produktbilderna är gjorda utan AI."]),
+      ...aiRader(ai, mallAi),
       "",
       "Formaten är öppna: JSON, CSV (semikolon, UTF-8), PDF, SVG, PNG, JPG och BMP.",
     ].join("\n") + "\n",

@@ -235,6 +235,16 @@ produkterna och klubbens märke (`lib/poc/film.ts`), en i taget och utan modella
 fotografier är klara; den går också att skapa från steget Sociala medier. Filmen följer med i paketet och som bilaga
 i mejlet när den väger högst 2,2 MB. Utan ffmpeg (finns i Dockerfilen) görs ingen film, och inget annat påverkas.
 
+**AI-märkningen och godkännandet.** Bilder, film och texter som AI gjort är märkta i filen och synligt i bilden; text,
+ikon och placering väljs per bolag på sidan Användare. Ett mejl går inte ut förrän en person godkänt varje AI-bild och
+AI-skriven text i det (`lib/poc/material.ts`), och det som ändras tappar sitt godkännande. En film som är klippt med en
+äldre märkning klipps om av kön, en i minuten.
+
+| Variabel | Vad |
+| --- | --- |
+| `AI_KONTAKT` | Adressen för frågor och fel om AI, när bolaget inte angett en egen. Saknas båda visas bara formuläret |
+| `MATERIAL_AUTO` | `1`: material som blivit gammalt – nytt pris, ny eller borttagen produkt, nytt klubbmärke – görs om av sig självt, högst var tionde minut. Aldrig skickade utkast, och aldrig när texterna är skrivna för hand eller med AI. Utan den visas det som gammalt med knappen "Gör om" |
+
 **Köerna och stora kollektioner.** De tre köerna (fotografier, 3D-bilder, film) går igenom alla utkast som inte är
 skickade – inte bara de senaste – så också den sista klubben i en kollektion för tusen klubbar får sitt material.
 Fotografierna är det som tar tid: med gränsen 30 i timmen blir det 15 klubbar i timmen, alltså runt sju timmar för 100

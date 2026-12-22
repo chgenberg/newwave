@@ -288,7 +288,7 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
         ]
       : []),
     "",
-    "Bilder gjorda med AI har namn som börjar med ai- och är märkta i filen (IPTC Digital Source Type). Motiv, tryckfiler, stickfiler och produktbilder är gjorda utan AI.",
+    "Bilder gjorda med AI har namn som börjar med ai- och är märkta i filen (IPTC Digital Source Type). Motiv, tryckfiler, stickfiler och produktbilder är ritade utan AI. Har AI läst eller föreslagit mallen till ett wordmark står det i wordmarkets fil (made.ai).",
     "",
     "Formaten är öppna: JSON, CSV (semikolon, UTF-8), PDF, SVG, PNG, JPG och BMP.",
     "",
@@ -300,7 +300,7 @@ type Fil = Exportfil & Partial<Pick<Rad, "klubb" | "produkt" | "ai">>;
 async function enhetensFiler(enhet: string, bolag: string, designId: string | null, datum: string, felet: (f: ExportFel) => void): Promise<Fil[]> {
   const [slag, id = ""] = [enhet.split(":")[0], enhet.slice(enhet.indexOf(":") + 1)];
   if (slag === "oversikt") return oversikt(bolag, designId, datum);
-  if (slag === "register") return registret();
+  if (slag === "register") return registret(bolag);
   if (slag === "wordmarks") return (await bolagetsWordmarks(bolag)).map((t) => json(`wordmarks/${slug(t.id)}.json`, t));
   if (slag === "design") return designfiler(id, bolag);
   if (slag === "mall") return mallfiler(id, bolag);
@@ -325,11 +325,11 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
     text(
       "produkter.csv",
       csv(
-        ["id", "klubb", "design", "artikel", "typ", "titel", "pris_sek", "status", "skapad"],
-        produkter.map((p) => [p.id, p.clubId, p.designId, p.sku, p.kind, p.title, p.priceSek, p.status, p.createdAt]),
+        ["id", "klubb", "design", "artikel", "typ", "titel", "pris_sek", "pris_eur", "status", "skapad"],
+        produkter.map((p) => [p.id, p.clubId, p.designId, p.sku, p.kind, p.title, p.priceSek, p.priceEur, p.status, p.createdAt]),
       ),
     ),
-    json("produkter.json", produkter.map((p) => ({ id: p.id, design: p.designId, klubb: p.clubId, artikel: p.sku, typ: p.kind, titel: p.title, prisSek: p.priceSek, status: p.status, spec: p.spec, skapad: p.createdAt }))),
+    json("produkter.json", produkter.map((p) => ({ id: p.id, design: p.designId, klubb: p.clubId, artikel: p.sku, typ: p.kind, titel: p.title, prisSek: p.priceSek, prisEur: p.priceEur ?? null, status: p.status, spec: p.spec, skapad: p.createdAt }))),
   ];
   if (designId) return filer;
   const [handelser, ordrar, b2b, lista] = await Promise.all([
@@ -349,10 +349,11 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
 
 const markestyp = (typ: string) => (/svg/.test(typ) ? "svg" : /jpe?g/.test(typ) ? "jpg" : /webp/.test(typ) ? "webp" : "png");
 
-async function registret(): Promise<Fil[]> {
+/** Klubbregistret som bolaget ser det: de gemensamma klubbarna och bolagets egna, aldrig ett annat bolags. */
+async function registret(bolag: string): Promise<Fil[]> {
   const klubbar = [];
   for (let offset = 0; ; offset += 500) {
-    const r = await listaRegister({ limit: 500, offset });
+    const r = await listaRegister({ bolag, limit: 500, offset });
     klubbar.push(...r.klubbar);
     if (r.klubbar.length < 500) break;
   }

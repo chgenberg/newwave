@@ -29,8 +29,6 @@ export type MejlTexter = {
   gammalt: RegExp;
   lank: RegExp;
   iTreD: (plagg: string) => string;
-  /** Märkningen av AI-bilderna: bolagets text, och på tyska när bolaget använder den svenska standardtexten. */
-  aiMarkning: (text: string) => string;
   aiMiljo: string;
   aiPlagg: string;
   filer: { miljo: string; plagg: string; story: string; affisch: string; produkt: (n: number) => string };
@@ -59,7 +57,6 @@ export const MEJLTEXTER: Record<Sprak, MejlTexter> = {
     gammalt: /^Vi har gjort (?:ett innehållspaket|färdigt material)/,
     lank: /^Er klubbshop:\s*\S+$/i,
     iTreD: (plagg) => `${plagg} i 3D`,
-    aiMarkning: (text) => text,
     aiMiljo: "plagget på en person i klubbens miljö",
     aiPlagg: "plagget",
     filer: { miljo: "ai-bild-i-miljo.jpg", plagg: "ai-bild-plagget.jpg", story: "story-1080x1920.jpg", affisch: "affisch-A4.jpg", produkt: (n) => `produkt-${n}.jpg` },
@@ -83,7 +80,6 @@ export const MEJLTEXTER: Record<Sprak, MejlTexter> = {
     gammalt: /^Wir haben fertiges Material/,
     lank: /^Ihr Vereinsshop:\s*\S+$/i,
     iTreD: (plagg) => `${plagg} in 3D`,
-    aiMarkning: (text) => (/^AI-genererad(?: bild)?$/i.test(text.trim()) ? "KI-generiertes Bild" : text),
     aiMiljo: "das Kleidungsstück an einer Person im Umfeld des Vereins",
     aiPlagg: "das Kleidungsstück",
     filer: { miljo: "ki-bild-im-umfeld.jpg", plagg: "ki-bild-kleidung.jpg", story: "story-1080x1920.jpg", affisch: "plakat-A4.jpg", produkt: (n) => `produkt-${n}.jpg` },

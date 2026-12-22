@@ -61,6 +61,8 @@ export async function clubLink(id: string, scope: LinkScope = "club") {
 
 /** Bilderna båda sidorna visar: wordmarks och mockups för klubben, klubbens märke, fotot i butiken och 3D-modellerna. */
 export function klubbensBilder(id: string, p: string, q: URLSearchParams) {
+  // Märket som laddats upp i klubbregistret (lib/register/marke.ts).
+  if (p === `/api/v1/register/${id}/logga`) return true;
   if (p === `/api/v1/newwave/registry/${id}/logo.png` || p === `/api/v1/newwave/registry/${id}/bild.jpg` || MODEL.test(p) || NWG_BILD.test(p)) return true;
   if (CRAFT_MOCKUP.test(p)) return q.get("c") === id;
   if (p.startsWith(`/api/v1/newwave/grasrot/${id}/`)) return GRASROT_SHOP.test(p.slice(`/api/v1/newwave/grasrot/${id}/`.length));

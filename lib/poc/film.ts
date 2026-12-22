@@ -11,8 +11,12 @@ import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { cutFilm, hasFfmpeg, type Scene, turn } from "@/lib/scarfFilm";
 import { sprakFor, texter } from "@/lib/sprak";
-import { pocClub, type PocClub } from "./build";
-import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, photoFile, scenePhotos } from "./content";
+import { etikett, pa } from "@/lib/ai/etikettBild";
+import type { Markning } from "@/lib/ai/lage";
+import { markeraAi, markeraFilm } from "@/lib/ai/markning";
+import type { PocClub } from "./build";
+import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, klubbensMarkning, materialKlubb, photoFile, scenePhotos } from "./content";
+import { identitetAv } from "./identitet";
 
 /**
  * Filmen till klubbens Instagram Stories och TikTok: tio sekunder, 1080 × 1920, klippt av ffmpeg ur det som redan
@@ -24,10 +28,14 @@ import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, photoFile,
  * underlag, så att den görs om när fotografierna kommer.
  *
  * Plaggen har inget varumärke och kollektionen heter "Klubbkollektionen": Craft står aldrig i filmen.
+ *
+ * AI-märkningen (leverantörssvaret 5.2.2): i scenerna med en AI-bild står bolagets märkning från första rutan till den
+ * sista, och filen bär samma uppgift (lib/ai/markning.ts). En film har ingen "under bilden", så märkningen står alltid
+ * i den. Utan AI-bilder ritas ingen märkning.
  */
 
 /** Höjs när filmen klipps eller ritas annorlunda, så att sparade filmer görs om. */
-const FILM_VERSION = 2;
+const FILM_VERSION = 3;
 const DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 const [W, H, P] = [1080, 1920, 76];
 /** Apparnas egna knappar och texter ligger över filmens kanter: det viktiga hålls mellan dem. */
@@ -179,6 +187,8 @@ type Underlag = {
   label: Font;
   miljo: Buffer | null;
   plagg: Buffer | null;
+  /** AI-märkningen i scenerna med en AI-bild. */
+  markning: Markning;
   /** Produkternas bilder med vardagsnamnet ("t-shirt"), i den ordning klubben får se dem. */
   produkter: { bild: Buffer; namn: string }[];
 };
@@ -191,17 +201,33 @@ async function fotonAv(draft: ContentDraft): Promise<Foton> {
   return { ...(forst(miljo) ? { miljo: forst(miljo) } : {}), ...(forst(plagg) ? { plagg: forst(plagg) } : {}) };
 }
 
-/** Nyckeln ur allt filmen byggs av: ändras något – ett fotografi kommer, en produkt byts – blir det en ny film. */
-const nyckel = (draft: ContentDraft, foton: Foton) =>
+/**
+ * Nyckeln ur allt filmen byggs av: ändras något – en AI-bild kommer, en produkt byts, klubben får ett nytt märke eller
+ * nya färger – blir det en ny film. Märkningen räknas bara när det finns en AI-bild att märka.
+ */
+const nyckel = async (draft: ContentDraft, foton: Foton) =>
   createHash("sha256")
-    .update(JSON.stringify([FILM_VERSION, draft.clubId, draft.clubName, draft.season?.id ?? "", draft.shopUrl, draft.products.slice(0, MAX_PRODUKTER).map((p) => [p.mockupUrl, p.name]), foton.miljo ?? "", foton.plagg ?? ""]))
+    .update(
+      JSON.stringify([
+        FILM_VERSION,
+        draft.clubId,
+        draft.clubName,
+        draft.season?.id ?? "",
+        draft.shopUrl,
+        draft.products.slice(0, MAX_PRODUKTER).map((p) => [p.mockupUrl, p.name]),
+        foton.miljo ?? "",
+        foton.plagg ?? "",
+        await identitetAv(await materialKlubb(draft)),
+        ...(foton.miljo || foton.plagg ? [await klubbensMarkning(draft)] : []),
+      ]),
+    )
     .digest("hex")
     .slice(0, 40);
 
 const fil = (key: string, ext: "mp4" | "jpg") => path.join(DIR, `film-${key}.${ext}`);
 
 async function underlag(draft: ContentDraft, foton: Foton, ctx: FetchCtx): Promise<Underlag> {
-  const club = (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
+  const club = await materialKlubb(draft);
   const visade = draft.products.slice(0, MAX_PRODUKTER);
   const [crest, bilder, miljo, plagg, head, label] = await Promise.all([
     crestOf(club).catch(() => null),
@@ -212,7 +238,7 @@ async function underlag(draft: ContentDraft, foton: Foton, ctx: FetchCtx): Promi
     loadFontFile(LABEL_FONT),
   ]);
   const produkter = visade.flatMap((p, i) => (bilder[i] ? [{ bild: bilder[i]!, namn: capital(p.name || p.title) }] : []));
-  return { draft, club, look: lookOf(club.colors), crest, head, label, miljo, plagg, produkter };
+  return { draft, club, look: lookOf(club.colors), crest, head, label, miljo, plagg, markning: await klubbensMarkning(draft), produkter };
 }
 
 // ── Korten ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -247,10 +273,10 @@ async function introKort(u: Underlag): Promise<Kort> {
 }
 
 /**
- * Fotot i helbild. Med text ligger en toning i klubbens färg längst ner och en rad ovanför appens knappar – lågt, så
- * att varken toningen eller texten täcker trycket på plagget. `etikett` är en liten skylt nedtill (plaggets namn).
+ * AI-bilden i helbild, med märkningen överst till vänster – i själva bilden, så att den syns lika länge som den. Med text ligger en toning i klubbens färg längst ner och en rad ovanför appens knappar – lågt, så
+ * att varken toningen eller texten täcker trycket på plagget. `plaggnamn` är en liten skylt nedtill.
  */
-async function fotoKort(u: Underlag, foto: Buffer, text?: { head: string; sub?: string }, etikett?: string): Promise<Kort> {
+async function aiKort(u: Underlag, foto: Buffer, text?: { head: string; sub?: string }, plaggnamn?: string): Promise<Kort> {
   const { look } = u;
   let bg = open(W, H, 2) + `<image xlink:href="${uri(await cover(foto, W * 1.5, H * 1.5, 0.4), "jpeg")}" width="${W}" height="${H}"/>`;
   let over = open(W, H);
@@ -263,10 +289,11 @@ async function fotoKort(u: Underlag, foto: Buffer, text?: { head: string; sub?: 
     over += draw(head, P, y, look.onStage);
     if (sub) over += draw(sub, P, bottom - sub.h, look.onStage, "left", 0.88);
   }
-  if (etikett) {
-    const skylt = pill(u.label, etikett, W / 2, 0, 38, look);
+  if (plaggnamn) {
+    const skylt = pill(u.label, plaggnamn, W / 2, 0, 38, look);
     over += `<g transform="translate(0 ${n1(H - SAFE.bottom - skylt.h)})">${skylt.svg}</g>`;
   }
+  bg += pa(await etikett(u.markning, "ai", 64, W - P * 2), P, SAFE.top);
   return { bg: await still(`${bg}</svg>`), over: await layer(`${over}</svg>`) };
 }
 
@@ -351,11 +378,11 @@ async function scener(u: Underlag): Promise<{ scenes: Scene[]; omslagVid: number
   const [intro, slut, topp] = await Promise.all([introKort(u), slutKort(u), toppLager(u)]);
   const scenes: Scene[] = [{ kind: "zoom", dur: u.miljo || u.plagg ? 2 : 2.2, bg: intro.bg, over: intro.over, overAt: 0.15, from: 1, to: 1.07 }];
   if (u.miljo) {
-    const kort = await fotoKort(u, u.miljo, { head: sasong?.hook ?? t.film.rubrik, sub: sasong?.line ?? t.film.rad });
+    const kort = await aiKort(u, u.miljo, { head: sasong?.hook ?? t.film.rubrik, sub: sasong?.line ?? t.film.rad });
     scenes.push({ kind: "zoom", dur: 2.6, bg: kort.bg, over: kort.over, overAt: 0.4, from: 1, to: 1.08, into: "slideup" });
   }
   if (u.plagg) {
-    const kort = await fotoKort(u, u.plagg, undefined, u.produkter[0]?.namn);
+    const kort = await aiKort(u, u.plagg, undefined, u.produkter[0]?.namn);
     scenes.push({ kind: "zoom", dur: 2.2, bg: kort.bg, over: kort.over, overAt: 0.3, from: 1.08, to: 1, into: "fade" });
   }
   const foton = Number(Boolean(u.miljo)) + Number(Boolean(u.plagg));
@@ -377,7 +404,7 @@ const pagar = new Map<string, Promise<Buffer | null>>();
 
 /** Filmen om den redan är gjord för utkastets nuvarande underlag, annars null. Gör ingenting. */
 export async function sparadFilm(draft: ContentDraft): Promise<Buffer | null> {
-  return readFile(fil(nyckel(draft, await fotonAv(draft)), "mp4")).catch(() => null);
+  return readFile(fil(await nyckel(draft, await fotonAv(draft)), "mp4")).catch(() => null);
 }
 
 /**
@@ -386,7 +413,7 @@ export async function sparadFilm(draft: ContentDraft): Promise<Buffer | null> {
  * redan har dem (översikten).
  */
 export async function filmLage(draft: ContentDraft, foton?: Foton): Promise<{ finns: boolean; v: string }> {
-  const key = nyckel(draft, foton ?? (await fotonAv(draft)));
+  const key = await nyckel(draft, foton ?? (await fotonAv(draft)));
   const finns = await stat(fil(key, "mp4")).then(
     (s) => s.size > 0,
     () => false,
@@ -396,12 +423,12 @@ export async function filmLage(draft: ContentDraft, foton?: Foton): Promise<{ fi
 
 /** Filmens omslagsbild (en ruta ur filmen), om filmen är gjord. */
 export async function filmOmslag(draft: ContentDraft): Promise<Buffer | null> {
-  return readFile(fil(nyckel(draft, await fotonAv(draft)), "jpg")).catch(() => null);
+  return readFile(fil(await nyckel(draft, await fotonAv(draft)), "jpg")).catch(() => null);
 }
 
 /** Filmens filer för utkastets nuvarande underlag, med hela sökvägen. För raderingen. */
 export async function filmfiler(draft: ContentDraft): Promise<string[]> {
-  const key = nyckel(draft, await fotonAv(draft));
+  const key = await nyckel(draft, await fotonAv(draft));
   return [fil(key, "mp4"), fil(key, "jpg")];
 }
 
@@ -434,7 +461,7 @@ export const filmNamn = (draft: Pick<ContentDraft, "clubName">) =>
  */
 export async function klubbFilm(draft: ContentDraft, ctx: FetchCtx): Promise<Buffer | null> {
   const foton = await fotonAv(draft);
-  const key = nyckel(draft, foton);
+  const key = await nyckel(draft, foton);
   const sparad = await readFile(fil(key, "mp4")).catch(() => null);
   if (sparad) return sparad;
   if (!(await hasFfmpeg())) return null;
@@ -446,7 +473,9 @@ export async function klubbFilm(draft: ContentDraft, ctx: FetchCtx): Promise<Buf
       const t0 = Date.now();
       const { scenes, omslagVid } = await scener(u);
       // En film i taget på servern, delat med halsduksagentens filmer.
-      const film = await turn(() => cutFilm(scenes, omslagVid));
+      const klippt = await turn(() => cutFilm(scenes, omslagVid));
+      const medAi = Boolean(u.miljo || u.plagg);
+      const film: { mp4: Buffer; poster: Buffer; seconds: number } = medAi ? { mp4: markeraFilm(klippt.mp4), poster: await markeraAi(klippt.poster, "komposit"), seconds: klippt.seconds } : klippt;
       await mkdir(DIR, { recursive: true });
       for (const [ext, data] of [["mp4", film.mp4], ["jpg", film.poster]] as const) {
         const tmp = `${fil(key, ext)}.${process.pid}.${Date.now()}`;

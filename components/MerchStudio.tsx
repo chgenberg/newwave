@@ -783,7 +783,7 @@ export function MerchStudio({ copy, kind, defaultClubId }: { copy: BrandCopy; ki
                 <p className="text-xs text-[#86868B]">{collage.suggestion.signal}</p>
                 <h1 className="font-display text-4xl uppercase leading-none text-[var(--brand,#234B9A)] [overflow-wrap:anywhere] sm:text-5xl">{collage.suggestion.slogan}</h1>
                 <p className="mt-2 text-[15px] text-[#86868B]">
-                  {collage.tiles.length} produkter med exakt tryck · {collage.photos === null ? "AI-foton tas just nu" : `${collage.photos.length} AI-foton`}
+                  {collage.tiles.length} produkter med exakt tryck · {collage.photos === null ? "AI-bilderna görs just nu" : `${collage.photos.length} AI-bilder`}
                 </p>
               </div>
               <div className="flex w-full flex-wrap gap-3 sm:w-auto max-sm:[&>button]:flex-1">
@@ -823,7 +823,7 @@ export function MerchStudio({ copy, kind, defaultClubId }: { copy: BrandCopy; ki
                 <div className="text-center">
                   <h1 className="text-4xl font-semibold tracking-tight">Klart att publicera.</h1>
                   <p className="mt-3 text-[17px] text-[#86868B]">
-                    Foton, film, bilder, texter, affisch, TV-skärm, tryckfiler och en guide – i en zip-fil.
+                    AI-bilder, film, bilder, texter, affisch, TV-skärm, tryckfiler och en guide – i en zip-fil.
                   </p>
                   <div className="mt-8">
                     <PrimaryButton onClick={downloadZip} loading={busy}>
@@ -981,7 +981,7 @@ function PackPreview({ item, club, personalize }: { item: PackItem; club: Club; 
         {item.photos.map((p) => (
           <figure key={p.id} className="col-span-1">
             <img src={p.url} alt={p.label} className={`${tile} aspect-[2/3]`} />
-            <figcaption className="mt-1.5 text-xs text-[#86868B]">Foto · {p.label}</figcaption>
+            <figcaption className="mt-1.5 text-xs text-[#86868B]">AI-bild · {p.label}</figcaption>
           </figure>
         ))}
         {item.video && (

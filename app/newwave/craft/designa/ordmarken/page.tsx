@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { WordmarkLab } from "@/components/newwave/craft/WordmarkLab";
 import { Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { craftClub } from "@/lib/newwave/craft";
+import { hasOpenAIKey } from "@/lib/openai";
 import { BARA_KLUBBFLODET } from "@/lib/poc/urval";
 import { requireRole } from "@/lib/poc/auth";
 
@@ -20,7 +21,7 @@ export default async function CraftWordmarks({ searchParams }: { searchParams: P
   return (
     <div className="m-sida">
       <Sidhuvud oga="Skapa" titel="Wordmarks" />
-      <WordmarkLab clubs={clubs} open={flik === "import"} enkel={BARA_KLUBBFLODET} />
+      <WordmarkLab clubs={clubs} open={flik === "import"} enkel={BARA_KLUBBFLODET} ai={{ lasning: hasOpenAIKey("lasning"), wordmark: hasOpenAIKey("wordmark") }} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { toFile } from "openai";
 import sharp from "sharp";
+import { aiXmp } from "./ai/markning";
 import { BOOTH_ITEMS, type BoothFormat, type BoothItem } from "./demoCatalog";
 import { EVENTS, type EventId } from "./demoEvents";
 import { SITE, cleanText, createLimiter, envInt } from "./demoLimit";
@@ -262,7 +263,7 @@ async function render(req: BoothRequest, logo: Buffer, key: string, analysis: Si
     if (res.usage) console.info(`demo/booth ${req.event} ${req.format} usage in=${res.usage.input_tokens} out=${res.usage.output_tokens}`);
     const out = await sharp(Buffer.from(b64, "base64")).resize({ width: fmt.width, withoutEnlargement: true }).toBuffer();
     const cut = fmt.crop ? sharp(out).extract({ left: 0, top: fmt.crop.top, width: fmt.width, height: fmt.crop.height }) : sharp(out);
-    return cut.jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+    return cut.withXmp(aiXmp("ai")).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
   };
 
   /** Keeps the first clean render, else the one with the fewest issues; a failing reviewer never blocks the booth. */

@@ -11,6 +11,7 @@ import { clubProductDrafts, pocClub } from "@/lib/poc/build";
 import { pocCatalog, SCARF_SKU, sellable } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { insertDesign, upsertClubProducts } from "@/lib/poc/store";
+import { laggTillKlubb } from "@/lib/register/klubbar";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -89,6 +90,18 @@ test("allt i bolaget: motivet som SVG och PNG, tryckfilen, stickfilen, registret
   const innehall = filer.get("innehall.csv")!.toString();
   assert.equal(innehall.trim().split("\r\n").length, namn.length, "en rad per fil (och rubriken i stället för förteckningen själv)");
   assert.ok(!innehall.includes("hammarby") && !filer.get("produkter.csv")!.toString().includes("cp-annan"), "ett annat bolags produkter är inte med");
+});
+
+test("klubbregistret i exporten: bolagets egna klubbar är med, men aldrig ett annat bolags", async () => {
+  await laggTillKlubb({ namn: "Exportens egen" }, "elin", "manuell", undefined, "craft");
+  await laggTillKlubb({ namn: "Den andres egen" }, "elin", "manuell", undefined, "merch-mechanics");
+  const start = await startaExport("craft", null, VEM);
+  gjorda.push(start.id);
+  await vantaExporter();
+  const { filer } = await filerna(start.id);
+  const namn = (JSON.parse(filer.get("klubbregistret/klubbregistret.json")!.toString()) as { namn: string }[]).map((k) => k.namn);
+  assert.ok(namn.includes("Exportens egen"));
+  assert.ok(!namn.includes("Den andres egen"));
 });
 
 test("en export som avbryts fortsätter efter den senaste färdiga delen", async () => {
