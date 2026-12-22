@@ -767,7 +767,7 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   // på varje foto. Är ytan stoppad i en färg som valts automatiskt provas de närmaste färgerna där trycket syns.
   const nr = isNwgBase(base) ? nwgNr(base.id) : null;
   const behall = opts.behall?.[p.sku];
-  if (isEgenBase(base)) return egetUtkast(design, specClub, { p, base }, color, { ...common, specDesign }, opts.zones?.[p.sku] ?? behall?.zone, variant, sparad);
+  if (isEgenBase(base)) return egetUtkast(design, specClub, { p, base }, color.how === "auto" && !(behall && sameHex(behall.garment, color.hex)) ? egenFargval(p, base, design, colors, opts.zones?.[p.sku]) : color, { ...common, specDesign }, opts.zones?.[p.sku] ?? behall?.zone, variant, sparad);
   const zonval = opts.zones?.[p.sku] as (typeof VALBARA_YTOR)[number] | undefined;
   let vald = nr ? await nwgValjZon(nr, color.hex, zonval, behall?.zone) : null;
   if (nr && vald?.besked === "stoppad" && color.how === "auto" && !behall) {
@@ -1255,6 +1255,21 @@ export function egenRitningUr(q: URLSearchParams, sku: string, klubb: { club: Pi
     design: "design" in source ? { id: source.design.id, name: source.design.name, type: "fil" } : { id: "", name: "", type: "ordmall", wordmark: wordmarkSpec(source.template), ...(variant ? { variant: { ...variant, key: "" } } : {}), ...(typsnitt ? { typsnitt } : {}) },
     ...(klubb.profil ? { profil: klubb.profil } : {}),
   };
+}
+
+/**
+ * Den egna produktens färg när Craft inte valt den: en av klubbens färger, annars svart, vitt, grått eller marin – en
+ * lila klubb ska inte få en röd mössa. Ligger motivet direkt på produkten ska det också synas mot färgen.
+ */
+function egenFargval(p: CatalogProduct, base: NwProduct, design: Design, colors: readonly string[], zon: string | undefined): GarmentColor {
+  const rad = garmentColorRanking(p, base, design, colors);
+  const e = egenAvBas(base.id);
+  const yta = e && egenYta(e.data, giltigtYtval(e.data, zon));
+  // Ett emblem har egen botten, och ett enfärgat motiv får en färg som syns.
+  const direkt = yta && (yta.teknik === "dtf" || (yta.teknik === "broderi" && yta.form === "fri"));
+  const gar = rad.filter((o) => !direkt || inkScore(inksOn(design, colors, o.hex), o.hex, colors).ok);
+  const neutral = (hex: string) => ["#111111", "#FFFFFF", "#808080", "#C9CCD1", "#1D2A4D"].some((n) => deltaE(n, hex) < 14);
+  return gar.find((o) => colors.some((c) => deltaE(c, o.hex) < 12)) ?? gar.find((o) => neutral(o.hex)) ?? rad[0];
 }
 
 /** Klubbprodukten på en egen produkt: motivet prövas mot teknikens regler innan något skapas. */
