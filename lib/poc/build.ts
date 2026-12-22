@@ -46,6 +46,7 @@ import { EDGE_MM, END_MM, type Fill, FONT_FILES, type FontKey, L_MM, mirrored, t
 import { facePreview, knitDesign } from "@/lib/scarfEngine";
 import { knitIdea, type KnitResult } from "@/lib/scarfFlow";
 import { type Avvikelse, avvikelser, garnlistan, garnParam, type GarnVal, type Granser, iPaketet, narmast, nivanHar, type Paket, somGarner, synligast } from "@/lib/halsduk/garn";
+import { iGarnerna, MARKET_SYNS, markesfarger, markesform } from "@/lib/halsduk/marke";
 import { garnvalet, paketversion } from "@/lib/halsduk/paket";
 import { personligText } from "@/lib/namn/regler";
 import { type SparadHalsduk, stickaSparad, type StickasSom } from "@/lib/halsduk/sparad";
@@ -1481,7 +1482,7 @@ async function egnaProduktfiler(spec: GarmentSpec): Promise<Made> {
 
 type Stickad = Omit<KnitResult, "built"> & { built: { consent: string | null } };
 /** `reserv`: varför wordmarket eller motivet inte stickades. `langt`: färger som ligger långt från sitt garn i paketet. */
-type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]; farger?: string[] };
+type Knit = Stickad & { note?: string; reserv?: string; garner?: Paket["garner"]; farger?: string[]; /** Färgpaketets garner skiljer inte märkets färger åt. */ markesfel?: boolean };
 
 /** Maskinens gränser: sju garner, och högst fyra per varv för full fart. Ett färgpaket kan ha egna (lib/halsduk/garn.ts). */
 const MASKINENS: Granser = { perHalsduk: SCARF.maxColors, perVarv: FAST_COLORS };
@@ -1501,19 +1502,21 @@ const nearestOf = (hex: string, list: string[]) => list.reduce((best, h) => (del
 /**
  * Stickar märket i sina egna färger när halsduken då ryms i fyra garner, annars i halsdukens garner (botten, text och
  * detalj) – så att inget varv behöver fler än fyra. Varnar kontrollen ändå provas halsdukens garner. `best` är null om
- * ingen variant klarar reglerna.
+ * ingen variant klarar reglerna. `syns`: om märket syns i garnerna det får (bara med ett färgpaket).
  */
-async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: Club) => Promise<KnitResult>, g: Granser = MASKINENS): Promise<{ best: KnitResult | null; last: KnitResult }> {
+async function knitWithin(club: Club, colors: ScarfIdea["colors"], make: (club: Club) => Promise<KnitResult>, g: Granser = MASKINENS, syns?: (garner: string[]) => Promise<boolean>): Promise<{ best: KnitResult | null; last: KnitResult; markesfel?: boolean }> {
   const ryms = Math.min(g.perVarv, g.perHalsduk);
   const own = [colors.ground, colors.ink, colors.accent].map((h) => h.toUpperCase());
   const yarns: string[] = [];
   for (const h of [...own, ...club.crestColors]) if (!yarns.some((y) => deltaE(y, h) < 12)) yarns.push(h);
   const shared = { ...club, crestColors: [...new Set(club.crestColors.map((h) => nearestOf(h, own)))] };
-  const first = await make(yarns.length <= ryms ? club : shared);
-  if (fine(first, g)) return { best: first, last: first };
-  if (yarns.length > ryms) return { best: null, last: first };
+  const forst = yarns.length <= ryms ? club : shared;
+  const first = await make(forst);
+  const utan = syns && !(await syns(forst.crestColors)) ? { markesfel: true } : {};
+  if (fine(first, g)) return { best: first, last: first, ...utan };
+  if (yarns.length > ryms) return { best: null, last: first, ...utan };
   const second = await make(shared);
-  return { best: fine(second, g) ? second : null, last: second };
+  return { best: fine(second, g) ? second : null, last: second, ...(syns && !(await syns(shared.crestColors)) ? { markesfel: true } : {}) };
 }
 
 /**
@@ -1602,7 +1605,9 @@ async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { ty
   const A = add(look.secondary);
   const crestYarns = crest ? [...new Set(club.crestColors.map((h) => add(h)).filter((i) => i >= 0))] : [];
   // Variantens texter hamnar i samma textfält som när halsduken provades mot maskorna (hela mallen, före `drop`).
-  const art = await scarfWordmark(template, { ...wm, colors: spec.yarns }, crest, palette[G], palette[I], slotTexts(found, spec.variant));
+  // I ett färgpaket ritas märket i wordmarket med samma garner som märkena i ändarna.
+  const ikon = paket && crest ? await iGarnerna(crest, crestYarns.map((i) => palette[i])) : crest;
+  const art = await scarfWordmark(template, { ...wm, colors: spec.yarns }, ikon, palette[G], palette[I], slotTexts(found, spec.variant));
 
   const solid = (yarn: number): Fill => ({ kind: "solid", yarn });
   const stripes = (...list: [number, number][]): Stripe[] => list.map(([yarn, mm]) => ({ yarn, mm }));
@@ -1616,7 +1621,7 @@ async function knitWordmark(spec: ScarfSpec, pattern: Extract<ScarfPattern, { ty
     // Som den klassiska: ändränder och märket i båda ändar, och wordmarket i mitten i stället för namnet.
     // Wordmarket i bottnens, textens och detaljens garn – bottnens också, så att text urstansad i en platta (som i
     // Hjälmens kapsel) står kvar i bottnens färg.
-    front: { sections: mirrored([endBars(G, I), ...crestAt(G)], [{ fill: solid(G), content: { kind: "art", yarns: [...new Set([G, I, A])] }, pad: ART_PAD }]) },
+    front: { sections: mirrored([endBars(G, I), ...crestAt(G)], [{ fill: solid(G), content: { kind: "art", yarns: [...new Set([G, I, A, ...(ikon && paket ? crestYarns : [])])] }, pad: ART_PAD }]) },
     back: {
       sections: mirrored([endBars(I, G), ...crestAt(I)], [{ fill: solid(I), content: { kind: "text", lines: [bm, bs].filter(Boolean), font: spec.idea.font, yarn: G, stretch: bm.length <= 8 } }]),
       edge: { stripes: stripes([-1, EDGE_MM], [detail(I, G), 3]), skip: 1 },
@@ -1664,6 +1669,8 @@ async function stickklubb(spec: ScarfSpec): Promise<Pick<ScarfClub, "club" | "cr
   return { club: clubOf(org, paletteOf(farger, [...k.colors]), farger), crest: png };
 }
 
+const MARKESFEL: Stickad["report"]["checks"][number] = { id: "marke", level: "varning", title: "Märket syns inte", note: "Färgpaketets garner skiljer inte märkets färger åt." };
+
 /**
  * Stickar halsduken ur specifikationen: klubbens märke och märkets färger från stickmotorns klubbuppslag, garnerna från
  * klubbens färger. Wordmarket och filen faller tillbaka på den klassiska halsduken om de inte klarar stickeriets regler;
@@ -1678,7 +1685,9 @@ async function knitScarf(spec: ScarfSpec): Promise<Knit> {
   const r = await stickaMotivet(spec, paket);
   // Bara paketets garner i stickfilen, och kontrollen på den som den blir.
   const knit = iPaketet(r.knit, paket.garner);
-  return { ...r, knit, report: knit === r.knit ? r.report : inspect(knit), garner: garnlistan(knit.palette, paket.garner) };
+  const kontroll = knit === r.knit ? r.report : inspect(knit);
+  const report = r.markesfel ? { ...kontroll, ok: false, checks: [MARKESFEL, ...kontroll.checks] } : kontroll;
+  return { ...r, knit, report, garner: garnlistan(knit.palette, paket.garner) };
 }
 
 const senasteStickade = new Map<string, Promise<Knit>>();
@@ -1700,29 +1709,34 @@ function knitScarfDelad(spec: ScarfSpec): Promise<Knit> {
 async function stickaMotivet(spec: ScarfSpec, paket: Paket | null): Promise<Knit> {
   const found = await stickklubb(spec);
   if (!found) throw new Error(`Hittar inte ${spec.club.name} för stickningen`);
-  const farger = [...new Set([...spec.club.colors, ...found.club.crestColors].map((h) => h.toUpperCase()))];
-  const club = { ...found.club, palette: spec.yarns.map((hex) => ({ name: hex, hex })), ...(paket ? { crestColors: somGarner(found.club.crestColors, paket.garner) } : {}) };
+  // I ett färgpaket räknas färgerna i märket som stickas, så att de hamnar i varsitt garn när paketet har det.
+  const marke = paket ? found.crest : null;
+  const egna = marke ? await markesfarger(marke) : [];
+  const markets = egna.length ? egna : found.club.crestColors;
+  const farger = [...new Set([...spec.club.colors, ...markets].map((h) => h.toUpperCase()))];
+  const club = { ...found.club, palette: spec.yarns.map((hex) => ({ name: hex, hex })), ...(paket ? { crestColors: somGarner(markets, paket.garner) } : {}) };
+  const syns = marke ? async (garner: string[]) => (await markesform(marke, garner)) >= MARKET_SYNS : undefined;
   const colors = spec.idea.colors;
   const granser = paket ?? MASKINENS;
   let note = spec.note;
   let reserv: string | undefined;
   const pattern = spec.pattern;
   if (pattern?.type === "ordmall") {
-    const r = await knitWithin(club, colors, (c) => knitWordmark(spec, pattern, c, found.crest, paket), granser).catch((e) => {
+    const r = await knitWithin(club, colors, (c) => knitWordmark(spec, pattern, c, found.crest, paket), granser, syns).catch((e) => {
       console.error("poc/build halsduk wordmark", spec.club.id, e instanceof Error ? e.message : e);
       return null;
     });
-    if (r?.best) return { ...r.best, farger };
+    if (r?.best) return { ...r.best, farger, ...(r.markesfel ? { markesfel: true } : {}) };
     note = reserv = "Wordmarket klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk.";
   } else if (pattern?.type === "fil") {
     const art = await scarfArt(spec);
-    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art }), granser) : null;
-    if (r?.best) return { ...r.best, farger };
+    const r = art ? await knitWithin(club, colors, (c) => knitIdea(c, spec.idea, { crest: found.crest, art }), granser, syns) : null;
+    if (r?.best) return { ...r.best, farger, ...(r.markesfel ? { markesfel: true } : {}) };
     note = reserv = art ? "Motivet klarade inte stickeriets kontroll på halsduken, så den stickas som klassisk klubbhalsduk." : "Designens fil saknas, så halsduken stickas som klassisk klubbhalsduk.";
   }
   const idea: ScarfIdea = pattern?.type === "fil" ? { ...spec.idea, recipe: "klassisk", art: null, front: { main: spec.idea.front.main, sub: "" } } : spec.idea;
-  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }), granser);
-  return { ...(r.best ?? r.last), farger, ...(note ? { note } : {}), ...(reserv ? { reserv } : {}) };
+  const r = await knitWithin(club, colors, (c) => knitIdea(c, idea, { crest: found.crest }), granser, syns);
+  return { ...(r.best ?? r.last), farger, ...(r.markesfel ? { markesfel: true } : {}), ...(note ? { note } : {}), ...(reserv ? { reserv } : {}) };
 }
 
 /**

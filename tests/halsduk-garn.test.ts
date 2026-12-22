@@ -2,10 +2,12 @@ import "./hjalp";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
+import sharp from "sharp";
 import { POST as publicera } from "@/app/api/v1/craft/designs/[id]/publish/route";
 import { POST as forhandsvisa } from "@/app/api/v1/craft/preview/route";
 import { avvikelser, garnParam, garnUrAdress, iPaketet, type Paket } from "@/lib/halsduk/garn";
 import { sattHalsduken } from "@/lib/halsduk/lage";
+import { markesfarger, markesform } from "@/lib/halsduk/marke";
 import { bolagetsNivaer, bolagetsPaket, garnvalet, lasGarner, type PaketIn, rensaPaket, sattVal, sparaNiva, sparaPaket, taBortNiva, taBortPaket } from "@/lib/halsduk/paket";
 import { clubProductDrafts, pocClub, readSpec, scarfPackage, type ScarfSpec } from "@/lib/poc/build";
 import { pocCatalog, SCARF_SKU, sellable } from "@/lib/poc/catalog";
@@ -139,6 +141,55 @@ test("färger långt från närmaste garn varnas för i förhandsvisningen", asy
   assert.ok(items[0].garn.langt.length, "klubbens färger finns inte i paketet");
   assert.ok(items[0].garn.langt.every((l) => ["Rosa R", "Mörkgrön G"].includes(l.garn)));
   assert.deepEqual(avvikelser(["#F4A7C0"], paket.garner), [], "en färg som finns i paketet varnas inte för");
+});
+
+test("klubbens märke syns i färgpaketets garner, i båda ändar och i wordmarket", async (t) => {
+  // Klubbar där registrets märke saknar en färg som märket på halsduken har: vitt i ett blått, ett gult och ett grönt.
+  const klubbar = [];
+  for (const id of ["aby-if", "kortedala-if", "valbo-aif-bordtennis"]) if (await pocClub(id)) klubbar.push(id);
+  if (!klubbar.length || !sellable(SCARF_SKU)) return t.skip("klubbarna finns inte här");
+  const paket = (await sparaPaket("craft", rent({ ...PROV, garner: [...PROV.garner, { namn: "Provgrönt", kod: "P-06", hex: "#1E6B3A" }] }), "u1"))!;
+  await sattVal("craft", { paket: paket.id, niva: null }, "u1");
+  const d = await design();
+  for (const id of klubbar) {
+    const spec = readSpec((await clubProductDrafts(d, [id], [SCARF_SKU]))[0].spec) as ScarfSpec;
+    assert.equal(spec.stopp, undefined, id);
+    const { knit } = (await scarfPackage(spec, "2026-12-22")).r;
+    const { cells } = knit.faces[0];
+    const [nalar, varv] = [120, cells.length / 120];
+    // Mitten av märket i halsdukens ena ände: där finns flera garner, inte bara bottnens.
+    const antal = new Map<number, number>();
+    for (let v = Math.round(varv * 0.145); v < varv * 0.18; v++) for (let n = 42; n < 78; n++) antal.set(cells[v * nalar + n], (antal.get(cells[v * nalar + n]) ?? 0) + 1);
+    const alla = [...antal.values()].reduce((x, y) => x + y, 0);
+    assert.ok(Math.max(...antal.values()) < alla * 0.93, `${id}: märket är en enfärgad fläck ${JSON.stringify([...antal])}`);
+  }
+});
+
+test("kan paketets garner inte visa märket stoppas halsduken, med skälet i förhandsvisningen", async (t) => {
+  const id = "kortedala-if";
+  if (!(await pocClub(id)) || !sellable(SCARF_SKU)) return t.skip("klubben finns inte här");
+  await sattHalsduken("craft", true, "u1");
+  const paket = (await sparaPaket("craft", rent({ namn: "Svart och vitt", garner: [{ namn: "Svart", kod: "S", hex: "#1A1A1C" }, { namn: "Vitt", kod: "V", hex: "#F4F1EA" }] }), "u1"))!;
+  await sattVal("craft", { paket: paket.id, niva: null }, "u1");
+  const d = await design();
+  const cookie = await inloggadSom("admin");
+  const till = (body: unknown) => new Request("http://localhost/api", { method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(body) });
+  const { items } = (await (await forhandsvisa(till({ designId: d.id, clubIds: [id], skus: [SCARF_SKU] }))).json()) as { items: { review: { besked: string; skal?: string } }[] };
+  assert.equal(items[0].review.besked, "stoppad");
+  assert.match(items[0].review.skal ?? "", /Märket syns inte\. Färgpaketets garner skiljer inte märkets färger åt/);
+  await publicera(till({ clubIds: [id], skus: [SCARF_SKU] }), { params: Promise.resolve({ id: d.id }) });
+  assert.equal((await query("SELECT 1 FROM club_products")).length, 0);
+});
+
+test("märkets former: färgskiftena som blir kvar i garnerna", async () => {
+  const marke = await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" rx="60" fill="#1D3F8C"/><path d="M60 60h180v40H60zM60 140h180v40H60zM60 220h180v30H60z" fill="#ffffff"/></svg>')).png().toBuffer();
+  const farger = await markesfarger(marke);
+  assert.ok(farger.length === 2 && farger.includes("#FFFFFF"), farger.join());
+  assert.ok((await markesform(marke, ["#1D3F8C", "#F4F1EA"])) > 0.8);
+  assert.equal(await markesform(marke, ["#1D3F8C"]), 0);
+  // Ett märke i en färg har inga former att förlora.
+  const enkelt = await sharp({ create: { width: 200, height: 200, channels: 4, background: "#1D3F8C" } }).png().toBuffer();
+  assert.equal(await markesform(enkelt, ["#1D3F8C"]), 1);
 });
 
 test("nivån avgör om halsduken får ett wordmark, och skälet står i förhandsvisningen", async (t) => {
