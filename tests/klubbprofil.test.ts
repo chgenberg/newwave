@@ -302,3 +302,33 @@ test("en flyttad tryckyta stannar på sin sida när produkten görs om", async (
   const { valetForYta } = await import("@/lib/nwg/val");
   assert.deepEqual(["brost", "vanster", "vanster-rek", "hoger", "hoger-rek", "rygg", "arm", "arm-hoger"].map(valetForYta), ["mitt", "vanster", "vanster", "vanster", "vanster", "rygg", "arm", "arm"]);
 });
+
+test("klubbens typsnitt: ett saknat flaggas och ritar inget, ett uppladdat med bekräftad rätt når tryckfilen", async (t) => {
+  const { klubbensTypsnitt, sparaTypsnitt } = await import("@/lib/register/typsnitt");
+  await query("TRUNCATE club_fonts");
+  const k = await laggTillKlubb({ namn: "SV Beispielstadt", land: "DE", farger: ["#1B4F9C", "#F2C230"], typsnitt: { heading: "Beispiel Grotesk" } }, "johan");
+  await laggMarke(k.id, SKOLD(), "image/svg+xml", JA);
+  await godkannKlubb(k.id, "sara");
+  const d = await design();
+  const utan = await utkast(d, k.id);
+  if (!utan) return t.skip("New Waves sortiment finns inte här");
+  const sTypsnitt = (u: ClubProductDraft | null) => (plagg(u!).design as { typsnitt?: { rubrik?: string } }).typsnitt;
+  assert.equal(sTypsnitt(utan), undefined, "utan valet ritas mallens eget");
+
+  assert.deepEqual(await klubbensTypsnitt({ heading: "Beispiel Grotesk" }), { val: null, saknas: ["Beispiel Grotesk"] });
+  assert.equal(sTypsnitt(await utkast(d, k.id, { klubbensTypsnitt: true })), undefined, "ett typsnitt som saknas ritar designen med sitt eget");
+
+  const fil = readFileSync(path.join(process.cwd(), "assets/fonts/wordmark/kavoon.ttf"));
+  assert.ok("fel" in (await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", ratt: false })), "rätten krävs på servern");
+  assert.deepEqual(await sparaTypsnitt("Beispiel Grotesk", fil, { userId: "johan", ratt: true }), { ok: true });
+  const med = await utkast(d, k.id, { klubbensTypsnitt: true });
+  const s = plagg(med!);
+  assert.match(sTypsnitt(med)?.rubrik ?? "", /^fil:[0-9a-f]{16}$/);
+  // Det är just klubbens typsnitt som ritas: samma tryck som med samma fil bland våra egna, och ett annat än utan valet.
+  const ritad = (await garmentArt(s))!.svg;
+  assert.equal(ritad, (await garmentArt({ ...s, design: { ...s.design, typsnitt: { rubrik: "kavoon" } } } as GarmentSpec))!.svg);
+  assert.notEqual(ritad, (await garmentArt(plagg(utan)))!.svg);
+  const [a, b] = [await tryckfil(s), await tryckfil(plagg(utan))];
+  assert.notEqual(a.motiv, b.motiv, "tryckfilen är en annan");
+  assert.deepEqual(a.kontroll.problem, []);
+});
