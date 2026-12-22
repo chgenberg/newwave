@@ -118,6 +118,8 @@ async function wordmarketsDelar(spec: GarmentSpec, design: Extract<GarmentSpec["
   const { width: W, height: H } = nu.ritad;
   const matt = tryckmatt(spec, W / H);
   const mattForut = tryckmatt(spec, grund.ritad.width / grund.ritad.height);
+  // Måtten på det som syns, utan ramens tomma kanter.
+  const syns = nu.ritad.lager.length ? { w: Math.max(...nu.ritad.lager.map((l) => l.x + l.w)) - Math.min(...nu.ritad.lager.map((l) => l.x)), h: Math.max(...nu.ritad.lager.map((l) => l.y + l.h)) - Math.min(...nu.ritad.lager.map((l) => l.y)) } : { w: W, h: H };
 
   const fargval = (l: Layer): Delvy["farger"] => {
     if (l.kind !== "text" && l.kind !== "shape") return undefined;
@@ -134,17 +136,29 @@ async function wordmarketsDelar(spec: GarmentSpec, design: Extract<GarmentSpec["
     const ny = p ? andrad[synliga.indexOf(i)] : undefined;
     const nyckel = nycklar[i];
     const d: Del = u[nyckel] ?? {};
-const visad = ny ?? l;
+    const visad = ny ?? l;
     const farg = visad.kind === "text" ? textFill(palett, visad.color) : visad.kind === "shape" ? palett[visad.colors[0]] : undefined;
     const text = p?.text ?? f.text;
     const namn = l.kind === "text" ? (text ?? "") : l.kind === "icon" ? "Märket" : l.kind === "shape" ? FORMER[l.shape] : "Grafiken";
     const hojd = p?.versal ? (p.versal / W) * matt.bredd : undefined;
+    // Det som delen ligger på, och som färgen ska synas mot: plagget, en form under den eller bokstävernas kontur.
+    const former = !p
+      ? []
+      : [...plats].flatMap(([j, r]) => {
+          const form = j < i ? andrad[synliga.indexOf(j)] : null;
+          const mitt = { x: p.x + p.w / 2, y: p.y + p.h / 2 };
+          return form?.kind === "shape" && YTOR.has(form.shape) && mitt.x > r.x && mitt.x < r.x + r.w && mitt.y > r.y && mitt.y < r.y + r.h ? [palett[form.colors[0]]] : [];
+        });
+    const kontur = visad.kind === "text" ? [visad.outline ?? []].flat().find((o) => palett[o.color] !== farg) : undefined;
+    const mot = kontur ? palett[kontur.color] : (former.at(-1) ?? garment);
+    const grans = l.kind === "text" ? TEXT_KONTRAST : FORM_KONTRAST;
     delar.push({
       nyckel,
       slag: l.kind === "text" ? "text" : l.kind === "icon" ? "marke" : "form",
       namn,
       ...(p ? { ruta: { x: p.x / W, y: p.y / H, w: p.w / W, h: p.h / H } } : {}),
-      ...(farg ? { hex: farg, farger: fargval(l) } : {}),
+      // Bara färger som syns går att välja. Konturen byter plats med färgen den får, så där går alla.
+      ...(farg ? { hex: farg, farger: fargval(l)?.filter((f) => kontur || f.hex === farg || kontrast(f.hex, mot) >= grans) } : {}),
       ...(hojd ? { hojdCm: ett(hojd) } : {}),
       ...(l.kind === "text" ? { text: d.text ?? "" } : {}),
     });
@@ -157,17 +171,7 @@ const visad = ny ?? l;
       const innan = (f.versal / grund.ritad.width) * mattForut.bredd;
       if (hojd < MINSTA_TEXT_CM - 0.005 && hojd < innan - 0.02) problem.push({ nyckel, fel: `”${namn}” blir ${cmText(hojd)} cm hög. Texten ska vara minst ${cmText(Math.min(MINSTA_TEXT_CM, innan))} cm.` });
     }
-    // Färgen och flytten prövas mot det delen ligger på: plagget, eller en form under raden.
-    if (d.farg || d.x || d.y) {
-      const mitt = { x: p.x + p.w / 2, y: p.y + p.h / 2 };
-      const former = [...plats].flatMap(([j, r]) => {
-        const form = j < i ? andrad[synliga.indexOf(j)] : null;
-        return form?.kind === "shape" && YTOR.has(form.shape) && mitt.x > r.x && mitt.x < r.x + r.w && mitt.y > r.y && mitt.y < r.y + r.h ? [palett[form.colors[0]]] : [];
-      });
-      const kontur = ny.kind === "text" ? [ny.outline ?? []].flat().find((o) => palett[o.color] !== farg) : undefined;
-      const mot = kontur ? palett[kontur.color] : (former.at(-1) ?? garment);
-      if (farg && kontrast(farg, mot) < (ny.kind === "text" ? TEXT_KONTRAST : FORM_KONTRAST)) problem.push({ nyckel, fel: `${ny.kind === "text" ? `”${namn}”` : namn} syns för dåligt. Välj en annan färg.` });
-    }
+    if ((d.farg || d.x || d.y) && farg && kontrast(farg, mot) < grans) problem.push({ nyckel, fel: `${l.kind === "text" ? `”${namn}”` : namn} syns för dåligt. Välj en annan färg.` });
   }
   // Rader och märke som hamnat på varandra.
   const tunga = [...plats].filter(([i]) => mall.layers[i].kind === "text" || mall.layers[i].kind === "icon");
@@ -184,8 +188,8 @@ const visad = ny ?? l;
     kvot: W / H,
     bakgrund: garment,
     liten,
-    breddCm: matt.breddCm,
-    hojdCm: matt.hojdCm,
+    breddCm: ett((syns.w / W) * matt.bredd),
+    hojdCm: ett((syns.h / W) * matt.bredd),
     delar,
     problem,
   };

@@ -111,6 +111,12 @@ export function medDelar<T extends Pick<Template, "layers">>(mall: T, u: Uppsatt
   return { ...mall, layers };
 }
 
+/** Rader med klubbens egna uppgifter. De skrivs bara om för en klubb i taget: annars får alla klubbar samma namn. */
+const KLUBBENS_RADER = new Set<string>(["name", "name1", "name2", "monogram", "est", "year", "jubilee", "span"] satisfies TextSlot[]);
+export const klubbensRad = (nyckel: string) => KLUBBENS_RADER.has(nyckel.replace(/-\d+$/, ""));
+/** Raderna i ändringen som inte går att skriva om för alla klubbar. */
+export const textForEnKlubb = (d: Delar | null | undefined) => [d?.stor, d?.liten].flatMap((u) => Object.entries(u ?? {}).flatMap(([k, v]) => (v.text && klubbensRad(k) ? [k] : [])));
+
 /** Radernas egna texter, till motorns textfält. */
 export function delTexter(mall: Pick<Template, "layers">, u: Uppsattning | undefined): Partial<Record<TextSlot, string>> {
   const ut: Partial<Record<TextSlot, string>> = {};

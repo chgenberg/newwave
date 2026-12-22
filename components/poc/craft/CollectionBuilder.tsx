@@ -27,6 +27,7 @@ import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
 import { VariantRows } from "./VariantRows";
 import { NamnNummer } from "./NamnNummer";
+import { TryckDelar } from "./TryckDelar";
 import { type VersionBytt, Versioner } from "./Versioner";
 import { type ClubFacts, crowded, distribute, STANDARD_VARIANT, sameChoice, usable, type VariantChoice, variantKey, variantLabel, variantTexts } from "./variants";
 
@@ -534,6 +535,8 @@ export function CollectionBuilder({
   const [seen, setSeen] = useState<StegId[]>([]);
   /** Produkten som visas stor, med foto och 3D. */
   const [view, setView] = useState<(PreviewItem & { clubName: string }) | null>(null);
+  /** Plagget vars tryck ändras del för del (./TryckDelar.tsx). */
+  const [tryck, setTryck] = useState<PreviewItem | null>(null);
   /** Höjs för att fråga bildgranskaren igen när ett besked saknades. */
   const [again, setAgain] = useState(0);
   // Bildgranskarens stopp kan hävas av en person med en motivering (leverantörssvaret 2.2, 5.5.3); det loggas.
@@ -1796,10 +1799,43 @@ export function CollectionBuilder({
                     <span className="font-bold text-[var(--m-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
                   </p>
                 ) : null}
+                {view.kind === "plagg" && far.redigera && chosenBy.has(assigned[view.clubId]) ? (
+                  <button
+                    type="button"
+                    className="m-knapp-tyst m-bred mt-5"
+                    onClick={() => {
+                      setTryck(view);
+                      setView(null);
+                    }}
+                    data-andra-tryck
+                  >
+                    Ändra trycket
+                  </button>
+                ) : null}
               </div>
             </>,
             document.body,
           )
+        : null}
+      {tryck
+        ? (() => {
+            const c = chosenBy.get(assigned[tryck.clubId]);
+            if (!c) return null;
+            return (
+              <TryckDelar
+                key={`${c.key} ${tryck.clubId} ${tryck.sku} ${tryck.variant}`}
+                design={{ designId: c.designId, template: c.template, name: c.name }}
+                plagget={{ klubb: tryck.clubId, sku: tryck.sku, variant: tryck.variant, colors: chosenColors, zones: chosenZones, variants: variantPayload([tryck.clubId]), ...(typsnitt && medTypsnitt.length ? { klubbensTypsnitt: true } : {}) }}
+                klubbar={previewClubs.filter((id) => assigned[id] === c.key)}
+                onStang={() => setTryck(null)}
+                onDesign={(d) => {
+                  setDesigns((l) => [d, ...l]);
+                  setChosen((l) => l.map((x) => (x.key === c.key ? { ...x, designId: d.id } : x)));
+                }}
+                onSparad={() => setAgain((n) => n + 1)}
+              />
+            );
+          })()
         : null}
     </div>
   );

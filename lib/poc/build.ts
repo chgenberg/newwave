@@ -12,6 +12,7 @@ import { type ClubItem, CLUBS_DIR, queryClubs } from "@/lib/newwave/clubRegistry
 import { avvisade, godkandaProfiler, loggaAdress, profilensLogga, vantande } from "@/lib/register/profil";
 import { aktuellKlubb, fryst, frystKlubb, type RitKlubb, ritklubb } from "@/lib/register/ritklubb";
 import { designensDelar } from "@/lib/delar/lagring";
+import { iMallensRam } from "@/lib/delar/ram";
 import { type Delar, delarParam, delTexter, medDelar, type Uppsattning } from "@/lib/delar/regler";
 import { klubbensTypsnitt, medTypsnitt, typsnittParam, type TypsnittVal } from "@/lib/register/typsnitt";
 import type { Typ } from "@/lib/register/typer";
@@ -1171,8 +1172,11 @@ export async function garmentWordmark(template: string, clubId: string, garment:
   const look = wordmarkLook(garment, wm.colors);
   const andrat = compact ? delar?.liten : delar?.stor;
   const egna = delTexter(tpl, andrat);
-  const texts = Object.keys(egna).length ? { ...slotTexts(tpl, variant), ...egna } : slotTexts(tpl, variant);
-  const out = await renderWordmark(medDelar(medTypsnitt(tpl, typsnitt), andrat), { ...wm, colors: look.colors }, { icon: true, ornament: true, variant: look.variant, ...(texts ? { texts } : {}) });
+  const grund = slotTexts(tpl, variant);
+  const rita = (mall: Template, texts: typeof grund) => renderWordmark(mall, { ...wm, colors: look.colors }, { icon: true, ornament: true, variant: look.variant, ...(texts ? { texts } : {}) });
+  const mall = medTypsnitt(tpl, typsnitt);
+  const nu = await rita(medDelar(mall, andrat), Object.keys(egna).length ? { ...grund, ...egna } : grund);
+  const out = andrat && Object.keys(andrat).length ? iMallensRam(nu, await rita(mall, grund), andrat) : nu;
   return { svg: out.svg, png: size ? await wordmarkPng(out, size) : Buffer.alloc(0), look, club: wm, template: tpl.id, mall: tpl, ritad: out };
 }
 

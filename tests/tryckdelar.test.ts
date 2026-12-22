@@ -11,6 +11,7 @@ import { delarnasLage, type Delvy } from "@/lib/delar/tryck";
 import { renderWordmark } from "@/lib/newwave/wordmark/render";
 import { findTemplate, allTemplates } from "@/lib/newwave/wordmark/store";
 import { nwgBaser, nwgNr } from "@/lib/nwg/bas";
+import { nwgUnderlag } from "@/lib/nwg/filer";
 import { clubProductDrafts, type GarmentSpec, garmentArt, jobFiles, pocClub, readSpec } from "@/lib/poc/build";
 import { baseProduct, pocCatalog } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
@@ -94,10 +95,18 @@ test("förhandsvisningen: delarna med namn, färger och mått, och det som inte 
   const liten = await lage({ stor: { [rad.nyckel]: { skala: 0.3 } } }, { [p.sku]: "vanster" });
   assert.match(liten.problem[0]?.fel ?? "", /cm hög\. Texten ska vara minst/);
   const dold = await lage({ stor: { [rad.nyckel]: { dold: true } } });
+  // En del som krymper blir mindre på plagget, och de andra raderna står kvar i sin storlek – också när den är bredast.
+  const hojd = (l: typeof grund, k: string) => l.delar.find((x) => x.nyckel === k)!.hojdCm!;
+  for (const x of grund.delar.filter((y) => y.slag === "text")) {
+    const krympt = await lage({ stor: { [x.nyckel]: { skala: 0.8 } } });
+    assert.ok(Math.abs(hojd(krympt, x.nyckel) / hojd(grund, x.nyckel) - 0.8) < 0.08, `${x.nyckel}: ${hojd(grund, x.nyckel)} → ${hojd(krympt, x.nyckel)}`);
+    for (const y of grund.delar) if (y.slag === "text" && y !== x) assert.equal(hojd(krympt, y.nyckel), hojd(grund, y.nyckel));
+    assert.ok(krympt.breddCm <= grund.breddCm);
+  }
   assert.equal(dold.delar.find((x) => x.nyckel === rad.nyckel)!.ruta, undefined);
   // Den lilla raden står i en ram utan fyllning: i plaggets färg syns den inte. Raden med kontur syns ändå.
   const smal = grund.delar.find((x) => x.nyckel === "name1")!;
-  assert.ok(smal.farger!.some((f) => f.id === "paper"));
+  assert.ok(!smal.farger!.some((f) => f.id === "paper"));
   assert.match((await lage({ stor: { name1: { farg: "paper" } } })).problem.map((x) => x.fel).join(" "), /syns för dåligt/);
   const inget = await lage({ stor: Object.fromEntries(grund.delar.map((x) => [x.nyckel, { dold: true }])) });
   assert.match(inget.problem.at(-1)!.fel, /Visa minst en rad/);
@@ -126,13 +135,29 @@ test("ändringen följer med i produkten: specifikationen, mockupens adress och 
   await upsertClubProducts([{ ...a, status: "publicerad" }]);
   const [prod] = await listClubProducts({ designId: d.id, bolag: "craft" });
   const rad = { id: "ln-1", clubProductId: prod.id, sku: prod.sku, kind: "plagg" as const, title: prod.title, size: "M", qty: 1, unitSek: 1 };
-  const filer = await jobFiles({ id: `job-delar-${Date.now()}`, orderNumber: "IS-1", producer: "tryckeri", lineIds: ["ln-1"], createdAt: new Date().toISOString() }, [rad], [prod]);
-  assert.ok(filer.some((f) => f.name.endsWith("original.svg") && String(f.data) === (nu.svg ?? "")) || filer.some((f) => f.name.endsWith(".svg")), filer.map((f) => f.name).join(" "));
+  const filerna = async (produkt: typeof prod) => (await jobFiles({ id: `job-delar-${Date.now()}`, orderNumber: "IS-1", producer: "tryckeri", lineIds: ["ln-1"], createdAt: new Date().toISOString() }, [rad], [produkt])).filter((f) => /\.(svg|png)$/.test(f.name));
+  const [medDel, utanDel] = [await filerna(prod), await filerna({ ...prod, spec: spec(utan.find((u) => u.clubId === A)!) as unknown as typeof prod.spec })];
+  assert.ok(medDel.length && medDel.length === utanDel.length);
+  for (const [i, f] of medDel.entries()) assert.notEqual(Buffer.from(f.data as Uint8Array).toString("base64"), Buffer.from(utanDel[i].data as Uint8Array).toString("base64"), f.name);
   // En ny version med samma wordmark har samma ändringar; med ett annat wordmark börjar den från mallen.
   const ny = (await nyVersion(d.id, "craft", {}))!;
   assert.equal((await gallande(ny.id)).length, 2);
   const annan = (await nyVersion(d.id, "craft", { source: { type: "ordmall", template: "retro" } }))!;
   assert.equal((await gallande(annan.id)).length, 0);
+});
+
+test("New Waves underlag: måttet är det som syns, och ett krympt namn trycks krympt", async (t) => {
+  const p = tshirt();
+  if (!p || !(await pocClub(A))) return t.skip("New Waves sortiment eller klubben finns inte här");
+  const d = await design();
+  const grund = spec((await clubProductDrafts(d, [A], [p.sku], { delar: null }))[0]);
+  const texter = (await delarnasLage(grund))!.delar.filter((x) => x.slag === "text");
+  const delar: Delar = { stor: { ...Object.fromEntries(texter.map((x) => [x.nyckel, { skala: 0.8 }])), form: { skala: 0.8 }, marke: { skala: 0.8 } } };
+  const andrad = spec((await clubProductDrafts(d, [A], [p.sku], { delar }))[0]);
+  const [forut, nu, visat] = [await nwgUnderlag(grund), await nwgUnderlag(andrad), (await delarnasLage(andrad))!];
+  assert.ok(Math.abs(nu.breddCm / forut.breddCm - 0.8) < 0.05, `${forut.breddCm} → ${nu.breddCm}`);
+  assert.ok(Math.abs(nu.breddCm - visat.breddCm) <= 0.3 && Math.abs(nu.hojdCm - visat.hojdCm) <= 0.3, `${nu.breddCm} × ${nu.hojdCm}, i rutan ${visat.breddCm} × ${visat.hojdCm}`);
+  assert.deepEqual(nu.kontroll.problem.filter((x) => !forut.kontroll.problem.includes(x)), []);
 });
 
 test("ångra: den senaste sparningen tas tillbaka, för alla eller för en klubb, och klubben kan följa alla igen", async () => {
@@ -187,6 +212,8 @@ test("vägarna: rätt bolag och roll, och en ändring som inte går att trycka s
   assert.ok([403, 404].includes((await visa(await inloggadSom("designer", "merch-mechanics"), { designId: d.id, ...plagget })).status));
   assert.equal((await gallande(d.id)).length, 0);
   const designer = await inloggadSom("designer", "craft");
+  // Klubbens namn skrivs inte om för alla klubbar på en gång.
+  assert.equal((await skicka(designer, { ...ny, delar: { stor: { name2: { text: "SAMMA" } } } })).status, 400);
   const lage = (await (await visa(designer, { designId: d.id, ...plagget })).json()) as { delar: Delvy[]; angra: { alla: number } };
   assert.equal(lage.angra.alla, 0);
   const rad = minst(lage.delar).nyckel;

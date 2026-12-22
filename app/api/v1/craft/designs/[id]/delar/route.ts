@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { angraDelar, gallande, sparaDelar } from "@/lib/delar/lagring";
-import { DelarSchema, rensaDelar } from "@/lib/delar/regler";
+import { DelarSchema, rensaDelar, textForEnKlubb } from "@/lib/delar/regler";
 import { delarnaPa, Plagget } from "@/lib/delar/utkast";
 import { logga } from "@/lib/handelser/logg";
 import { behorigFran, redigeringsSparr } from "@/lib/konto/atkomst";
@@ -32,6 +32,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success || (parsed.data.delar === null && !parsed.data.klubb)) return Response.json({ error: "Ogiltig ändring." }, { status: 400 });
   const { klubb, plagget, klubbar = [] } = parsed.data;
+  if (!klubb && textForEnKlubb(parsed.data.delar).length) return Response.json({ error: "Klubbens namn och år ändras för en klubb i taget." }, { status: 400 });
   const { id } = await ctx.params;
   const design = await getDesign(id, vem.companyId);
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
