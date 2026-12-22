@@ -1,14 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["potrace", "sharp", "playwright-core"],
-  allowedDevOrigins: ["192.168.1.174"],
-  devIndicators: false,
   /**
    * Anropen går genom proxy.ts, och Next kapar annars allt efter 10 MB utan att säga något: en stor fil med försäljning
    * (högst 25 MB) eller ett register (15 MB) kom då fram halv. Varje route sätter sin egen gräns under den här.
    */
   experimental: { proxyClientMaxBodySize: "30mb" },
+  serverExternalPackages: ["potrace", "sharp", "playwright-core"],
+  allowedDevOrigins: ["192.168.1.174"],
+  devIndicators: false,
   /** Ingenting på sajten ska indexeras, arkiveras eller användas för att träna AI. */
   /** Gräsrot 360 flyttade från New Waves hubb till Crafts dashboard; utskickade länkar ska fortsätta fungera. */
   redirects: async () => [{ source: "/newwave/new-wave/grasrot/:path*", destination: "/newwave/craft/grasrot/:path*", permanent: true }],
