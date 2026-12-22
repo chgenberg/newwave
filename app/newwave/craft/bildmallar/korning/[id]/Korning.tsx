@@ -70,7 +70,7 @@ export function Korning({ k, oga, design, format, kanGodkanna, utgangen }: { k: 
             </>
           ) : (
             <>
-              {design} · <em>{k.resultat.length.toLocaleString("sv-SE")} klubbar.</em>
+              {design} · <em>{k.resultat.length.toLocaleString("sv-SE")} {k.resultat.length === 1 ? "klubb" : "klubbar"}.</em>
             </>
           )
         }

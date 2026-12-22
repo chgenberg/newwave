@@ -8,7 +8,7 @@ import type { Mall, Ratt } from "@/lib/bildmallar/mallar";
 import type { Pt } from "@/lib/bildmallar/motor";
 import { type MotivDel, UPPSTALLNINGAR } from "@/lib/bildmallar/motivdel";
 import { type Form, franMotor, nyYta, type Redigerad, tillMotor } from "@/lib/bildmallar/redigera";
-import type { Bildval } from "@/lib/bildmallar/val";
+import { type Bildval, tarKorningensVal } from "@/lib/bildmallar/val";
 import { godkannMall, type Svar, sparaYtor, starta, taBort } from "../actions";
 import { Besked, RattFalt } from "../Delar";
 import { MallSok, type Mallval } from "../MallSok";
@@ -254,7 +254,7 @@ export function Verktyg({
             Uppställningen
           </Link>
         ) : null}
-        <Kor mallId={mall.id} wordmarks={wordmarks} wordmark={wordmark} medProdukter={medProdukter} andrat={andrat} utgangen={utgangen} />
+        <Kor mallId={mall.id} wordmarks={tarKorningensVal(ytor) ? wordmarks : null} wordmark={wordmark} medProdukter={medProdukter} andrat={andrat} utgangen={utgangen} />
       </Sidhuvud>
 
       <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -526,7 +526,7 @@ export function Verktyg({
           <section className="m-kort grid gap-4 p-5">
             <h2 className="m-rubrik2">Förhandsbild</h2>
             <KlubbSok id="v-klubb" etikett="Klubb" vald={klubb} onVal={setKlubb} />
-            {ytor.some((x) => (x.delar ? x.delar.some((d) => d.slag === "wordmark" && !d.mall) : x.motiv === "wordmark" && x.metod !== "stick")) ? <WordmarkVal id="v-wm" wordmarks={wordmarks} varde={wordmark} onVal={setWordmark} /> : null}
+            {tarKorningensVal(ytor) ? <WordmarkVal id="v-wm" wordmarks={wordmarks} varde={wordmark} onVal={setWordmark} /> : null}
             <button type="button" className="m-knapp m-bred" disabled={!klubb || ritarProv || utgangen} onClick={provRita} data-prov>
               {ritarProv ? "Ritar…" : "Förhandsgranska"}
             </button>
@@ -647,8 +647,8 @@ function WordmarkVal({ id, wordmarks, varde, onVal, namn }: { id: string; wordma
   );
 }
 
-/** Körningen: mallen med ett wordmark för klubbarna med produkter, alla i registret eller utvalda klubbar. */
-function Kor({ mallId, wordmarks, wordmark, medProdukter, andrat, utgangen }: { mallId: string; wordmarks: Bildval[]; wordmark: string; medProdukter: number; andrat: boolean; utgangen: boolean }) {
+/** Körningen: mallen, med ett wordmark när ytorna tar det, för klubbarna med produkter, alla i registret eller utvalda klubbar. */
+function Kor({ mallId, wordmarks, wordmark, medProdukter, andrat, utgangen }: { mallId: string; wordmarks: Bildval[] | null; wordmark: string; medProdukter: number; andrat: boolean; utgangen: boolean }) {
   const [s, action, pending] = useActionState<Svar, FormData>(starta, null);
   const [urval, setUrval] = useState<"produkter" | "alla" | "valda">(medProdukter ? "produkter" : "valda");
   const [valda, setValda] = useState<Klubb[]>([]);
@@ -656,7 +656,7 @@ function Kor({ mallId, wordmarks, wordmark, medProdukter, andrat, utgangen }: { 
     <Ruta knapp={{ label: "Kör för klubbar", disabled: andrat || utgangen, title: utgangen ? "Rätten att använda fotot har gått ut" : andrat ? "Spara först" : undefined }} titel="Kör för klubbar" last={pending}>
       <form action={action} className="grid gap-4">
         <input type="hidden" name="mall" value={mallId} />
-        <WordmarkVal id="k-wm" namn="wordmark" wordmarks={wordmarks} varde={wordmark} />
+        {wordmarks ? <WordmarkVal id="k-wm" namn="wordmark" wordmarks={wordmarks} varde={wordmark} /> : null}
         <div className="m-falt">
           <span className="m-falt-namn">Klubbar</span>
           <div className="m-filter" role="group" aria-label="Klubbar">

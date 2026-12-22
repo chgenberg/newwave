@@ -1,4 +1,5 @@
 import type { Design } from "./mallar";
+import type { Yta } from "./motor";
 
 /**
  * Valet av vad som läggs på ytorna, som ett värde i en lista: ett wordmark (`kapsel`) eller en sparad design
@@ -11,6 +12,12 @@ const WORDMARK = /^[a-z0-9-]{1,60}$/;
 
 export const lasVal = (v: unknown): Design => (typeof v !== "string" ? {} : DESIGN.test(v) ? { design: v } : WORDMARK.test(v) ? { wordmark: v } : {});
 export const valetsId = (d: Design) => d.design ?? d.wordmark ?? "";
+
+type Motivyta = Pick<Yta, "motiv" | "metod" | "delar">;
+/** Om mallen lägger körningens wordmark på någon yta. Ett eget motiv kan ha sitt fasta wordmark, eller inget alls. */
+export const tarKorningensVal = (ytor: readonly Motivyta[]) => ytor.some((y) => (y.delar ? y.delar.some((d) => d.slag === "wordmark" && !d.mall) : y.motiv === "wordmark" && y.metod !== "stick"));
+/** Vad en mall utan körningens wordmark lägger på ytorna, i ord. */
+export const mallensMotiv = (ytor: readonly Motivyta[]) => (ytor.some((y) => y.delar) ? "Eget motiv" : ytor.some((y) => y.metod === "stick") ? "Halsduken" : "Märket");
 
 /** En mall att välja, med namnet som den söks på. */
 export type Mallval = { id: string; namn: string };

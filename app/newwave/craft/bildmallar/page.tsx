@@ -7,7 +7,7 @@ import { valetsNamn } from "@/lib/bildmallar/valen";
 import { egnaLage } from "@/lib/egna/lager";
 import { behorig } from "@/lib/konto/atkomst";
 import { ImporteraNwg, NyMall } from "./Delar";
-import { mallTraffar } from "@/lib/bildmallar/val";
+import { mallensMotiv, mallTraffar, tarKorningensVal } from "@/lib/bildmallar/val";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Bildmallar · Next Wave" };
@@ -25,7 +25,15 @@ export default async function Bildmallar({ searchParams }: { searchParams: Promi
   const slut = alla.filter(utgangen);
   const mallar = mallTraffar(typ === "utgangna" ? slut : typ ? alla.filter((m) => m.typ === typ) : alla, q);
   const namn = new Map(alla.map((m) => [m.id, m.namn]));
-  const val = new Map(await Promise.all(korningar.map(async (k) => [k.id, (await valetsNamn(k.design, vem.companyId)) ?? "Märket"] as const)));
+  const ytor = new Map(alla.map((m) => [m.id, m.ytor]));
+  const val = new Map(
+    await Promise.all(
+      korningar.map(async (k) => {
+        const y = ytor.get(k.template_id) ?? [];
+        return [k.id, (y.length && !tarKorningensVal(y) ? null : await valetsNamn(k.design, vem.companyId)) ?? mallensMotiv(y)] as const;
+      }),
+    ),
+  );
 
   return (
     <div className="m-sida">

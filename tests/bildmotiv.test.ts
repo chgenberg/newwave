@@ -27,6 +27,7 @@ import { bryt, faltI, fyllFalt, inomYtan, type MotivDel, nyDel, skalad, UPPSTALL
 import { FORMATEN, rendera, type Yta } from "@/lib/bildmallar/motor";
 import { avbildning, franMotor, paMotivet, tillMotor } from "@/lib/bildmallar/redigera";
 import { stallUpp } from "@/lib/bildmallar/uppstallning";
+import { mallensMotiv, tarKorningensVal } from "@/lib/bildmallar/val";
 import { pocClub } from "@/lib/poc/build";
 import { query } from "@/lib/poc/db";
 import { insertDesign } from "@/lib/poc/store";
@@ -177,6 +178,15 @@ test("verktyget: motivet följer med ytan, och en punkt på fotot blir samma pun
   }
   const [mitt, kant] = [f(0.55, 0.5)[0] - f(0.45, 0.5)[0], f(1, 0.5)[0] - f(0.9, 0.5)[0]];
   assert.ok(kant < mitt * 0.95, "kanten är smalare än mitten på en böjd yta");
+});
+
+test("körningen frågar bara efter wordmark när någon yta tar det, och heter annars efter mallens motiv", () => {
+  const yta = (mer: Partial<Yta> = {}) => ({ motiv: "wordmark" as const, metod: "tryck" as const, ...mer });
+  const [marke, wordmark] = [nyDel("marke", []), nyDel("wordmark", [])];
+  assert.equal(tarKorningensVal([yta()]), true);
+  assert.equal(tarKorningensVal([yta({ motiv: "marke" }), yta({ delar: [wordmark] })]), true);
+  assert.equal(tarKorningensVal([yta({ delar: [{ ...wordmark, mall: "kapsel" }, marke] })]), false, "ett fast wordmark");
+  assert.deepEqual([[yta({ motiv: "marke" })], [yta({ metod: "stick" })], [yta({ delar: [marke] })]].map((y) => [tarKorningensVal(y), mallensMotiv(y)]), [[false, "Märket"], [false, "Halsduken"], [false, "Eget motiv"]]);
 });
 
 test("kopierade ytor: platsen följer med, och plagget mäts på det nya fotot", async () => {
