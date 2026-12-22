@@ -23,7 +23,7 @@ import { prisIValutan, type Sprak, sprakFor, valutaFor } from "@/lib/sprak";
 import { type Argument, argumenten, argumentNyckel } from "./argument";
 import { klubbenFor } from "./bild";
 import { alltFinns, type PaBilden, plaggenPa } from "./passar";
-import { fargenPa, metodenPa, pristext, storlekstext, ytanPa } from "./texter";
+import { fargenPa, metodenPa, pristext, saljTexter, storlekstext, ytanPa } from "./texter";
 import { leveranstiden, uppgifter } from "./uppgifter";
 import type { Bildkalla } from "./yta";
 
@@ -51,6 +51,8 @@ export type Vara = {
   farg?: string;
   storlekar: string;
   tryck?: string;
+  /** Tillvalet namn och nummer, när det är påslaget och går på produkten: samma besked som i shoppen och beställningen. */
+  tillval?: string;
   minst: number;
   pris: string | null;
   bild: Bildkalla | null;
@@ -165,6 +167,7 @@ async function klubbunderlag(companyId: string, val: Klubbval, prisslag: Prissla
         ...(fargenPa(r.farg?.namn, sprak) ? { farg: fargenPa(r.farg?.namn, sprak) } : {}),
         storlekar: storlekstext(r.storlekar.map((s) => s.size), sprak),
         ...(trycket(plagg.get(id)?.tryck, sprak) ? { tryck: trycket(plagg.get(id)?.tryck, sprak) } : {}),
+        ...(r.personlig ? { tillval: saljTexter(sprak).medNamn(r.personlig) } : {}),
         minst: r.minQty,
         pris,
         bild: r.mockupUrl ? { k: "mockup", url: r.mockupUrl } : null,

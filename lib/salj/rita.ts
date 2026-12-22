@@ -219,6 +219,7 @@ const fakta = (v: Vara, sprak: Innehall["sprak"]): [string, string][] => {
       [t.farg, v.farg],
       [t.storlekar, v.storlekar],
       [t.tryck, v.tryck],
+      [t.tillval, v.tillval],
       [t.minstaAntal, v.minst > 1 ? t.st(v.minst) : undefined],
     ] as [string, string | undefined][]
   ).filter((r): r is [string, string] => Boolean(r[1]));
@@ -462,6 +463,7 @@ function kortText(v: Vara, varor: Vara[], s: Innehall, w: number, tat: boolean, 
     [v.artikelnr ? `${t.artikelnr} ${v.artikelnr}` : "", v.farg].filter(Boolean).join(" · "),
     [v.storlekar, v.minst > 1 ? t.minst(v.minst) : ""].filter(Boolean).join(" · "),
     v.tryck ?? "",
+    v.tillval ?? "",
   ].filter(Boolean);
   const arg = v.argument.slice(0, punkter);
   const namnH = Math.ceil(namn.rader.length * namn.storlek * 1.25);

@@ -25,6 +25,9 @@ export type SaljTexter = {
   storlekar: string;
   enStorlek: string;
   tryck: string;
+  tillval: string;
+  /** Produkten går att beställa med namn, nummer eller båda. */
+  medNamn: (v: { namn: boolean; nummer: boolean }) => string;
   minstaAntal: string;
   st: (n: number) => string;
   minst: (n: number) => string;
@@ -70,6 +73,8 @@ const SV: SaljTexter = {
   storlekar: "Storlekar",
   enStorlek: "En storlek",
   tryck: "Tryck",
+  tillval: "Tillval",
+  medNamn: ({ namn, nummer }) => (namn && nummer ? "Med namn och nummer" : namn ? "Med namn" : "Med nummer"),
   minstaAntal: "Minsta antal",
   st: (n) => `${n.toLocaleString("sv-SE")} st`,
   minst: (n) => `minst ${n.toLocaleString("sv-SE")} st`,
@@ -118,6 +123,8 @@ const DE: SaljTexter = {
   storlekar: "Größen",
   enStorlek: "Einheitsgröße",
   tryck: "Druck",
+  tillval: "Option",
+  medNamn: ({ namn, nummer }) => (namn && nummer ? "Mit Name und Nummer" : namn ? "Mit Name" : "Mit Nummer"),
   minstaAntal: "Mindestmenge",
   st: (n) => `${n.toLocaleString("de-DE")} Stück`,
   minst: (n) => `mindestens ${n.toLocaleString("de-DE")} Stück`,
