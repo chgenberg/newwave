@@ -22,11 +22,12 @@ export const Pil = () => (
 export function Andring({ nu, fore, mork, kort, mot = "perioden innan" }: { nu: number | null; fore: number | null; mork?: boolean; kort?: boolean; mot?: string }) {
   const a = forandring(nu, fore);
   if (a === null) return null;
+  const procent = Math.round(a * 100);
   const upp = a >= 0;
   return (
-    <span className={`m-marke ${upp ? "m-gron" : mork ? "" : "m-orange"}`} style={mork && !upp ? { background: "var(--m-stor-line)", color: "var(--m-stor-ink)" } : undefined}>
-      {upp ? "+" : "−"}
-      {Math.abs(Math.round(a * 100)).toLocaleString("sv-SE")} %{kort ? null : <span className={mork ? "" : "max-sm:hidden"}>&nbsp;mot {mot}</span>}
+    <span className={`m-marke ${!procent ? "m-gra" : upp ? "m-gron" : mork ? "" : "m-orange"}`} style={mork && (!upp || !procent) ? { background: "var(--m-stor-line)", color: "var(--m-stor-ink)" } : undefined}>
+      {!procent ? "" : upp ? "+" : "−"}
+      {Math.abs(procent).toLocaleString("sv-SE")} %{kort ? null : <span className={mork ? "" : "max-sm:hidden"}>&nbsp;mot {mot}</span>}
     </span>
   );
 }

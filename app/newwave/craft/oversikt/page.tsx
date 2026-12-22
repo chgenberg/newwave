@@ -131,7 +131,7 @@ export default async function Oversikt({ searchParams }: { searchParams: Promise
                   <Link href={med(OVERSIKT, { kalla: f.kalla ? undefined : k })} scroll={false} className="m-rad m-rad-klick grid-cols-[minmax(0,1fr)_auto_36px]">
                     <span className="min-w-0">
                       <span className="block font-semibold">{KALLA_NAMN[k]}</span>
-                      <span className="m-dam block truncate">
+                      <span className="m-dam block">
                         {tal(d.perKalla[k].ordrar)} {d.perKalla[k].ordrar === 1 ? "order" : "ordrar"}
                         {k === "inlast" && status.senast ? ` · uppdaterad ${dag(status.senast)}, ${andelIhopparat(status)} % ihopparat` : ""}
                       </span>
