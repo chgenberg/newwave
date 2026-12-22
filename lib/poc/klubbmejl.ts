@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { type Mail, type MailResult, sendMail } from "@/lib/mail";
 import { AI_ETIKETT } from "@/lib/ai/etikett";
 import { esc } from "@/lib/newwave/newsletterHtml";
-import { treBilder, treBildFil, treProdukter } from "@/lib/nwg/trebild";
+import { treBilder, treBildMarkt, treProdukter } from "@/lib/nwg/trebild";
 import { type ContentDraft, ContentError, draftImage, type DraftProduct, type FetchCtx, fetchImage, getDraft, klubbensMarkning, listDrafts, materialKlubb, photoFile, setDraftStatus } from "./content";
 import { filmNamn, sparadFilm } from "./film";
 import { fotonFor, fotonKravs } from "./fotoko";
@@ -328,7 +328,7 @@ export async function byggKlubbmejl(draft: ContentDraft, ctx: FetchCtx): Promise
     await Promise.all(
       trePlagg.map(async (produkt) => {
         const url = treAdresser.get(produkt.id);
-        const fil = url ? await treBildFil(url).catch(() => null) : null;
+        const fil = url ? await treBildMarkt(draft, url).catch(() => null) : null;
         return fil ? { produkt, data: await somJpg(fil, 1000, 84) } : null;
       }),
     )

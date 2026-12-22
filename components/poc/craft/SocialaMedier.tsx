@@ -168,7 +168,7 @@ function Film({ film, gar, vantarFoton, auto, onKlar }: { film: OversiktUtkast["
 }
 
 /** Klubbens produkter: en stor vy att vrida på i 3D, och produkterna att välja bland bredvid. */
-function Produkter({ klubb }: { klubb: OversiktKlubb }) {
+function Produkter({ klubb, markning }: { klubb: OversiktKlubb; markning: Oversikt["markning"] }) {
   const [valdId, setValdId] = useState(klubb.products[0]?.id ?? "");
   const vald: OversiktProdukt | undefined = klubb.products.find((p) => p.id === valdId) ?? klubb.products[0];
   if (!vald) return <p className="m-dam">Klubben har inga produkter i designen.</p>;
@@ -177,7 +177,7 @@ function Produkter({ klubb }: { klubb: OversiktKlubb }) {
       <div className="min-w-0">
         {vald.tre ? (
           // Ny vy per produkt, så att varje plagg öppnas i 3D.
-          <Produkt3D key={vald.id} tre={vald.tre} bild={vald.mockupUrl} alt={vald.title} start3d sparaSom={`${slug(klubb.clubName)}-${slug(utanMarke(vald.namn) || vald.title)}-3d`} />
+          <Produkt3D key={vald.id} tre={vald.tre} bild={vald.mockupUrl} alt={vald.title} start3d sparaSom={`${slug(klubb.clubName)}-${slug(utanMarke(vald.namn) || vald.title)}-3d`} markning={markning} />
         ) : (
           <div className="m-bild aspect-square w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)]">
             {/* eslint-disable-next-line @next/next/no-img-element -- mockupen ritas per klubb */}
@@ -513,7 +513,7 @@ export function SocialaMedier({ initial, designIds, stoppade = 0, utanInlagg = f
 
             <Kort rubrik={i3d ? "Produkterna i 3D" : "Produkterna"}>
               <div className="px-6 pb-6">
-                <Produkter klubb={vald} />
+                <Produkter klubb={vald} markning={data.markning} />
               </div>
             </Kort>
 

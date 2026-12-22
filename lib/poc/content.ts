@@ -1202,10 +1202,11 @@ export async function standardTexter(draft: ContentDraft): Promise<{ texts: Cont
 export const materialKlubb = async (draft: Pick<ContentDraft, "clubId" | "clubName">): Promise<PocClub> =>
   (await pocClub(draft.clubId)) ?? { id: draft.clubId, name: draft.clubName, colors: ["#111111", "#FFFFFF"], logo: "", county: "", municipality: "", sport: "", registry: false };
 
-/** Bolagets AI-märkning som den står i klubbens bilder och film: på klubbens språk. */
-export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">): Promise<Markning> {
+/** Bolagets AI-märkning som den står i klubbens bilder och film, på klubbens språk. `tre`: för bilderna av plaggen i 3D, som är modeller och har sin egen text. */
+export async function klubbensMarkning(draft: Pick<ContentDraft, "designId" | "clubId" | "clubName">, slag: "bild" | "tre" = "bild"): Promise<Markning> {
   const [m, club] = await Promise.all([markningForDesign(draft.designId), materialKlubb(draft)]);
-  return paSpraket(m, sprakFor(club.land));
+  const sprak = sprakFor(club.land);
+  return slag === "tre" ? { ...m, text: texter(sprak).aiMarkningTre } : paSpraket(m, sprak);
 }
 
 async function mediaAssets(draft: ContentDraft, ctx: FetchCtx, markning: Markning): Promise<MediaAssets> {

@@ -88,10 +88,10 @@ async function paketfiler(draft: ContentDraft, bilder: AiBildRad[], godkanda: Se
   produktbilder.forEach((m, i) => m && ut.push({ fil: `bilder/produkter/${nr(i)}-${slug(draft.products[i].title)}.jpg`, data: m }));
   if (med("produktbilder")) {
     // Plaggen i 3D, de som är ritade (lib/nwg/trebild.ts). De är till för klubben – New Wave får dem aldrig.
-    const { treProdukter, treBilder, treBildFil } = await import("@/lib/nwg/trebild");
+    const { treProdukter, treBilder, treBildMarkt } = await import("@/lib/nwg/trebild");
     const plagg = treProdukter(draft);
     const adresser = await treBilder(plagg.map((p) => p.id)).catch(() => new Map<string, string>());
-    const tre = await Promise.all(plagg.map(async (p) => ({ p, data: adresser.get(p.id) ? await treBildFil(adresser.get(p.id)!).catch(() => null) : null })));
+    const tre = await Promise.all(plagg.map(async (p) => ({ p, data: adresser.get(p.id) ? await treBildMarkt(draft, adresser.get(p.id)!).catch(() => null) : null })));
     tre.filter((x) => x.data).forEach((x, i) => ut.push({ fil: `bilder/3d/${nr(i)}-${slug(x.p.title)}.jpg`, data: x.data!, ai: { typ: "komposit", text: AI_ETIKETT_3D } }));
   }
   // Filmen till Stories och TikTok, när den är gjord (lib/poc/film.ts).

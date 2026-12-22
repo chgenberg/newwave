@@ -80,14 +80,14 @@ export const pa = (e: Etikett, x: number, y: number) => `<g transform="translate
 
 /**
  * Bilden med märkningen: alltid i filens uppgifter (lib/ai/markning.ts), och synlig nere till vänster när
- * inställningen är "i bilden". `alltid` ritar den också annars, för bilder som visas ensamma.
+ * inställningen är "i bilden". `uppgift` är beskrivningen i filen, när den säger mer än källtypen.
  */
-export async function marktBild(bild: Buffer, m: Markning, typ: AiTyp = "ai", alltid = false): Promise<Buffer> {
-  if (m.placering !== "i" && !alltid) return markeraAi(bild, typ);
+export async function marktBild(bild: Buffer, m: Markning, typ: AiTyp = "ai", uppgift?: string): Promise<Buffer> {
+  if (m.placering !== "i") return markeraAi(bild, typ, uppgift);
   const { width = 0, height = 0, format, orientation = 1 } = await sharp(bild).metadata();
   // Rättvänd bild: med orientering 5–8 är bredden och höjden omkastade i filen.
   const [W, H] = orientation >= 5 ? [height, width] : [width, height];
-  if (!W || !H) return markeraAi(bild, typ);
+  if (!W || !H) return markeraAi(bild, typ, uppgift);
   const h = Math.max(22, Math.round(Math.min(W, H) * 0.052));
   const e = await etikett(m, typ, h, W * 0.92);
   const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${Math.ceil(e.w)}" height="${Math.ceil(e.h)}">${e.svg}</svg>`)).png().toBuffer();
@@ -96,6 +96,6 @@ export async function marktBild(bild: Buffer, m: Markning, typ: AiTyp = "ai", al
   const ut = sharp(bild)
     .rotate()
     .composite([{ input: png, left: kant, top: Math.max(0, H - kant - Math.ceil(e.h)) }])
-    .withXmp(aiXmp(typ));
+    .withXmp(aiXmp(typ, uppgift));
   return format === "png" ? ut.png().toBuffer() : ut.jpeg({ quality: 92, chromaSubsampling: "4:4:4" }).toBuffer();
 }

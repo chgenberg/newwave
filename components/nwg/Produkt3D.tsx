@@ -2,9 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
+import { AiMarke } from "@/components/newwave/AiMarke";
 import { AI_ETIKETT_3D } from "@/lib/ai/etikett";
+import type { Markning } from "@/lib/ai/lage";
 import { aiXmp, pngMedXmp } from "@/lib/ai/xmp";
 import type { Tre } from "@/lib/nwg/tre";
+import { ritaMarkning } from "./aiPaDuk";
 
 // 3D-vyn laddas först när någon ber om den: modellen och three.js är tunga.
 const Plagg3D = dynamic(() => import("./Plagg3D").then((m) => m.Plagg3D), { ssr: false, loading: () => <div className="m-vanta absolute inset-0 rounded-[var(--m-r-sm)] bg-[var(--m-tint)]" /> });
@@ -19,14 +22,15 @@ const knapp = "m-knapp-tyst m-liten bg-[var(--m-surface)] shadow-[inset_0_0_0_1p
  * Bilden är New Waves foto med trycket; 3D-vyn visar samma tryck i samma yta.
  *
  * `start3d` öppnar 3D-vyn direkt. Med `sparaSom` (ett filnamn utan ändelse) får 3D-läget knappen "Spara bilden", som
- * laddar ner vyn som den står just nu – till exempel till ett inlägg i sociala medier.
+ * laddar ner vyn som den står just nu – till exempel till ett inlägg i sociala medier. Plagget är en modell gjord med
+ * AI: det står i vyn och i den sparade bilden, efter bolagets inställning (`markning`).
  */
-export function Produkt3D({ tre, bild, alt, className = "", start3d = false, sparaSom }: { tre: Tre; bild: string; alt: string; className?: string; start3d?: boolean; sparaSom?: string }) {
+export function Produkt3D({ tre, bild, alt, className = "", start3d = false, sparaSom, markning = { text: AI_ETIKETT_3D, ikon: true, placering: "i" } }: { tre: Tre; bild: string; alt: string; className?: string; start3d?: boolean; sparaSom?: string; markning?: Markning }) {
   const [visa, setVisa] = useState(start3d);
   const ruta = useRef<HTMLDivElement>(null);
 
   /** Vyn som PNG på samma ljusa botten som på sidan (duken själv är genomskinlig). */
-  const spara = () => {
+  const spara = async () => {
     const duk = ruta.current?.querySelector<HTMLCanvasElement>('[data-klar="1"] canvas');
     if (!duk?.width || !duk.height) return;
     const ut = document.createElement("canvas");
@@ -37,9 +41,10 @@ export function Produkt3D({ tre, bild, alt, className = "", start3d = false, spa
     ctx.fillStyle = BOTTEN;
     ctx.fillRect(0, 0, ut.width, ut.height);
     ctx.drawImage(duk, 0, 0);
+    await ritaMarkning(ctx, { ...markning, text: AI_ETIKETT_3D });
     ut.toBlob(async (blob) => {
       if (!blob) return;
-      // Plagget är en modell gjord med AI: uppgiften följer med i filen (lib/ai/markning.ts).
+      // Uppgiften om AI följer också med i filen (lib/ai/markning.ts).
       const png = pngMedXmp(new Uint8Array(await blob.arrayBuffer()), aiXmp("komposit", `${AI_ETIKETT_3D}. Trycket är klubbens eget.`));
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
@@ -57,6 +62,12 @@ export function Produkt3D({ tre, bild, alt, className = "", start3d = false, spa
         // eslint-disable-next-line @next/next/no-img-element -- mockupen ritas per klubb
         <img src={bild} alt={alt} className="absolute inset-0 h-full w-full object-contain p-4" />
       )}
+      {visa ? (
+        // Uppe till vänster: knapparna står nere.
+        <div className="pointer-events-none absolute inset-x-1 top-1 h-10">
+          <AiMarke m={markning} text={AI_ETIKETT_3D} alltid />
+        </div>
+      ) : null}
       <div className="absolute bottom-3 right-3 flex flex-wrap justify-end gap-2">
         {visa && sparaSom ? (
           <button type="button" onClick={spara} className={knapp}>
