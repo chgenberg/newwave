@@ -1,3 +1,4 @@
+import { behorighetsSparr } from "@/lib/konto/atkomst";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -21,7 +22,8 @@ const Body = z.object({
  * lib/poc/clubEmail.ts) och fyller i mottagaren i utkasten som saknar den. Svar: `{ saved, removed, draftsUpdated, skipped }`.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await behorighetsSparr(req, "register");
+  if (sparr) return sparr;
   const body = await readJson(req, 2_000_000);
   if (body === undefined) return Response.json({ error: "Kroppen är för stor" }, { status: 413 });
   const parsed = Body.safeParse(body);

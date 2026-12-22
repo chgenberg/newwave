@@ -1,5 +1,5 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { iCraft } from "@/lib/konto/bolag";
-import { roleFromRequest } from "@/lib/poc/auth";
 import { laggTillSokord, taBortSokord } from "@/lib/omvarld/db";
 import { sokNyttSokord } from "@/lib/omvarld/korning";
 
@@ -8,7 +8,8 @@ import { sokNyttSokord } from "@/lib/omvarld/korning";
  * veckor bakåt, i bakgrunden; därefter ingår det i veckans körning. DELETE tar bort sökordet med dess träffar.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   if (!(await iCraft(req))) return Response.json({ error: "Finns bara för Craft." }, { status: 404 });
   const body = (await req.json().catch(() => ({}))) as { sokord?: unknown; avgransning?: unknown };
   const sokord = typeof body.sokord === "string" ? body.sokord.replace(/\s+/g, " ").trim() : "";
@@ -21,7 +22,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   if (!(await iCraft(req))) return Response.json({ error: "Finns bara för Craft." }, { status: 404 });
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return Response.json({ error: "Okänt sökord." }, { status: 400 });

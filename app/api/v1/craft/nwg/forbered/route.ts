@@ -1,3 +1,4 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { forberedPublicerade, stilar, stilLage } from "@/lib/nwg/stil";
@@ -20,7 +21,8 @@ const Body = z.object({
  * byggda och kontrollerade. Inget skickas till New Wave. Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => ({})));

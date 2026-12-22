@@ -3,11 +3,12 @@ import Link from "next/link";
 import { Kort, Sidhuvud } from "@/components/newwave/mall/Sidhuvud";
 import { productOptions } from "@/components/poc/craft/catalogOptions";
 import { avvaldaProdukter } from "@/lib/bolag/produkter";
+import { KANAL_NAMN, KANALER, kanalerPa } from "@/lib/bolag/publicering";
 import { behorigPersonal } from "@/lib/konto/atkomst";
 import { klubbarnasNamn } from "@/lib/konto/klubbsok";
 import { bolagen, bolagetsKlubbar } from "@/lib/konto/repo";
 import { registryClubs } from "@/lib/poc/build";
-import { BolagetsKlubbar, BolagetsProdukter } from "./Delar";
+import { BolagetsKlubbar, BolagetsProdukter, BolagetsPublicering } from "./Delar";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Bolaget · Next Wave" };
@@ -19,15 +20,16 @@ const GEMENSAMT = [
   { namn: "AI", rad: "Modellerna och märkningen av bilderna", href: "/newwave/craft/anvandare" },
 ];
 
-/** Bolagets inställningar (krav 14.2, 14.5): klubbarna och produkterna det arbetar med, och vad som är gemensamt. */
+/** Bolagets inställningar (krav 10.2, 14.2, 14.5): klubbarna och produkterna det arbetar med, vart det publicerar, och vad som är gemensamt. */
 export default async function Bolaget() {
   const v = await behorigPersonal("anvandare", "/newwave/craft/bolag");
-  const [alla, ids, produkter, bort, register] = await Promise.all([bolagen(), bolagetsKlubbar(v.companyId), productOptions({ bara: "nwg" }), avvaldaProdukter(v.companyId), registryClubs()]);
+  const [alla, ids, produkter, bort, kanaler, register] = await Promise.all([bolagen(), bolagetsKlubbar(v.companyId), productOptions({ bara: "nwg" }), avvaldaProdukter(v.companyId), kanalerPa(v.companyId), registryClubs()]);
   const namn = await klubbarnasNamn(v.companyId, ids);
   return (
     <div className="m-sida">
       <Sidhuvud oga="Inställningar" titel={alla.find((b) => b.id === v.companyId)?.name ?? "Bolaget"} />
       <BolagetsKlubbar valda={ids.map((id) => namn.get(id) ?? { id, namn: id, ort: "" })} iRegistret={register.length} />
+      <BolagetsPublicering rader={KANALER.map((k) => ({ kanal: k, namn: KANAL_NAMN[k], pa: kanaler[k] }))} />
       <BolagetsProdukter rader={produkter.map((p) => ({ sku: p.sku, namn: p.name, foto: p.photo, valbar: !bort.has(p.sku) }))} />
       <Kort rubrik="Gemensamt för alla bolag">
         <ul>

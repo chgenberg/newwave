@@ -6,7 +6,7 @@ import { KlubbValjare } from "@/components/konto/KlubbValjare";
 import { Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import { Kort } from "@/components/newwave/mall/Sidhuvud";
 import type { KlubbTraff } from "@/lib/konto/klubbsok";
-import { type BolagSvar, sparaKlubbar, sparaProdukter } from "./actions";
+import { type BolagSvar, sparaKanal, sparaKlubbar, sparaProdukter } from "./actions";
 
 const antalText = (n: number) => n.toLocaleString("sv-SE");
 
@@ -123,6 +123,44 @@ export function BolagetsProdukter({ rader }: { rader: { sku: string; namn: strin
             {vantar ? "Sparar…" : "Spara"}
           </button>
         </div>
+      ) : null}
+    </Kort>
+  );
+}
+
+/** Vart bolaget publicerar. En brytare sparas direkt. */
+export function BolagetsPublicering({ rader }: { rader: { kanal: string; namn: string; pa: boolean }[] }) {
+  const router = useRouter();
+  const [lage, setLage] = useState(() => new Map(rader.map((r) => [r.kanal, r.pa])));
+  const [fel, setFel] = useState<string | null>(null);
+  const [vantar, start] = useTransition();
+  const satt = (kanal: string, pa: boolean) => {
+    setFel(null);
+    setLage((m) => new Map(m).set(kanal, pa));
+    start(async () => {
+      const r = await sparaKanal(kanal, pa).catch(() => ({ fel: "Det gick inte just nu. Försök igen." }));
+      if (r && "fel" in r) {
+        setFel(r.fel);
+        setLage((m) => new Map(m).set(kanal, !pa));
+      } else router.refresh();
+    });
+  };
+  return (
+    <Kort rubrik="Publicerar till">
+      <ul>
+        {rader.map((r) => (
+          <li key={r.kanal} className="m-rad grid-cols-[minmax(0,1fr)_auto]">
+            <span id={`kanal-${r.kanal}`} className="min-w-0 truncate font-semibold">
+              {r.namn}
+            </span>
+            <button type="button" role="switch" aria-checked={lage.get(r.kanal) ?? r.pa} aria-labelledby={`kanal-${r.kanal}`} className="m-brytare" disabled={vantar} onClick={() => satt(r.kanal, !(lage.get(r.kanal) ?? r.pa))} />
+          </li>
+        ))}
+      </ul>
+      {fel ? (
+        <p role="alert" className="m-fel px-6 pb-4">
+          {fel}
+        </p>
       ) : null}
     </Kort>
   );

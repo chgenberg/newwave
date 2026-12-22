@@ -2,6 +2,8 @@ import { antalPerLage } from "@/lib/b2b/order";
 import { BehorighetGivare } from "@/components/newwave/Behorighet";
 import { DashShell } from "@/components/newwave/DashShell";
 import type { MenyDel, MenyVal } from "@/components/newwave/mall/meny";
+import { KANAL_AV, type Kanal, kanalerPa } from "@/lib/bolag/publicering";
+import { CRAFT } from "@/lib/konto/bolag";
 import { redirect } from "next/navigation";
 import { arKlubbsparr } from "@/lib/konto/roller";
 import { har, inloggad, OVERSIKT, personal, PORTAL } from "@/lib/konto/session";
@@ -27,13 +29,17 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   const bevakning: MenyDel[] = craft ? [{ label: "Bevakning", icon: "chart", barn: [v("prisbevakning", "Prisbevakning"), v("omvarldsbevakning", "Omvärldsbevakning")] }] : [];
   const admin = har(inne, "anvandare");
   // Knapparna som når shopparna, New Wave och klubbarnas mejl visas bara för den som får publicera.
-  const innehall = <BehorighetGivare far={{ publicera: !inne || har(inne, "publicera"), godkanna: !inne || har(inne, "godkanna") }}>{children}</BehorighetGivare>;
+  const publicera = !inne || har(inne, "publicera");
+  const redigera = !inne || har(inne, "design");
+  const pa = await kanalerPa(inne?.company?.id ?? CRAFT).catch(() => null);
+  const hinder = (k: Kanal) => (!publicera ? (k === "mejl" ? "En granskare eller administratör skickar mejlen." : "En granskare eller administratör publicerar.") : pa && !pa[k] ? KANAL_AV[k] : null);
+  const innehall = <BehorighetGivare far={{ redigera, publicera, godkanna: !inne || har(inne, "godkanna"), hinder: { shoppar: hinder("shoppar"), newwave: hinder("newwave"), mejl: hinder("mejl") } }}>{children}</BehorighetGivare>;
   // Läsaren ser översikten; klubbflödet är för personalen (rollerna med behörighet att skapa, godkänna eller publicera).
   const flodet = !inne || personal(inne);
   // Klubbregistret: med konton för den som får granska det, annars (Crafts lösenord) för Craft.
   // Bulk- och B2B-beställningarna, för den som får beställa, godkänna eller hantera order (och för Crafts lösenord).
   // Ordrarna som väntar på godkännande står som ett antal, för den som får godkänna dem.
-  const attGodkanna = !inne || har(inne, "godkanna") ? await antalPerLage(inne?.company?.id ?? "craft").then((a) => a.att_godkanna || undefined, () => undefined) : undefined;
+  const attGodkanna = !inne || har(inne, "godkanna") ? await antalPerLage(inne?.company?.id ?? CRAFT).then((a) => a.att_godkanna || undefined, () => undefined) : undefined;
   const bestallningar: MenyVal[] = !inne || har(inne, ["bestalla", "godkanna", "order"]) ? [{ ...v("bestallningar", "Beställningar", "truck"), antal: attGodkanna }] : [];
   const register: MenyDel[] = !inne || har(inne, "register") ? [v("register", "Klubbregistret", "doc")] : [];
   // Bildmallarna (produktbilder utan AI), för den som skapar designer.
@@ -44,7 +50,7 @@ export default async function CraftLayout({ children }: Readonly<{ children: Rea
   // Bolagets klubbar och produkter: administratören, och Crafts gemensamma inloggning som når allt.
   const bolaget: MenyVal[] = !inne || admin ? [v("bolag", "Bolaget", "rules")] : [];
 
-  const cta = flodet ? { href: FLODET, label: "Ny klubbkollektion" } : undefined;
+  const cta = flodet && redigera ? { href: FLODET, label: "Ny klubbkollektion" } : undefined;
 
   // Bara klubbflödet (lib/poc/urval.ts): menyn visar flödet, Crafts egna verktyg och användarna. Sidorna som flödet
   // själv leder till (ordrarna, shopparna, utskicket) nås därifrån.

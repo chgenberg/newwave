@@ -1,8 +1,8 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, fetchCtx, garmentPhoto, scenePhoto, scenesLeft, taBortFoto } from "@/lib/poc/content";
 import { seasonOfDesign } from "@/lib/poc/seasons";
 import { getClubProduct, getDesign } from "@/lib/poc/store";
@@ -19,7 +19,8 @@ const Body = z.object({ clubProductId: z.string().regex(/^[a-z0-9-]{1,40}$/), sl
  * Kräver Crafts inloggning. Svar: `{ url, cached, left }`.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att skapa miljöbilder." }, { status: 401 });
+  const sparr = await redigeringsSparr(req, "Logga in som Craft för att skapa miljöbilder.");
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));
@@ -41,7 +42,8 @@ export async function POST(req: Request) {
 
 /** Tar bort AI-bilden för en klubbprodukt före utskicket (`slag` som i POST). Kräver Crafts inloggning. */
 export async function DELETE(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));

@@ -1,3 +1,4 @@
+import { KANAL_AV, kanalPa } from "@/lib/bolag/publicering";
 import { publiceringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
@@ -25,6 +26,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange status eller pris (hela kronor)." }, { status: 400 });
+  // Att lägga tillbaka är att publicera; att ta bort går också när bolaget har stängt av shopparna.
+  if (parsed.data.status === "publicerad" && !(await kanalPa(bolag, "shoppar"))) return Response.json({ error: KANAL_AV.shoppar }, { status: 403 });
   try {
     const product = await getClubProduct(id, bolag);
     if (!product) return Response.json({ error: "Produkten finns inte." }, { status: 404 });

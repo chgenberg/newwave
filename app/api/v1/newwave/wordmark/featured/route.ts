@@ -1,6 +1,6 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { featuredTemplates, featureTemplate, findTemplate, TemplateTaken } from "@/lib/newwave/wordmark/store";
-import { roleFromRequest } from "@/lib/poc/auth";
 
 const Body = z.object({ id: z.string().min(1).max(60), on: z.boolean() });
 
@@ -10,7 +10,8 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange designen." }, { status: 400 });
   const { id, on } = parsed.data;

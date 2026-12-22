@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { hasRole } from "@/lib/poc/auth";
+import { atgardSparr } from "@/lib/konto/atkomst";
 import { runHub } from "@/lib/poc/hub/outbox";
 
 /** Knappen på Crafts integrationssida. Kontrollerar Crafts inloggning vid varje anrop. */
@@ -15,7 +15,8 @@ const n = (count: number, one: string, many: string) => `${count} ${count === 1 
  * allt som väntar direkt, inte bara det som är på tur, t.ex. när hubben varit nere och är tillbaka.
  */
 export async function runHubAction(): Promise<RunHubState> {
-  if (!(await hasRole("craft"))) return { error: "Du är utloggad. Ladda om sidan och logga in som Craft igen." };
+  const nekad = await atgardSparr("order");
+  if (nekad) return { error: nekad };
   try {
     const r = await runHub({ all: true });
     refresh();

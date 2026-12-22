@@ -1,3 +1,4 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { deletePlan, getPlan, seasonById } from "@/lib/poc/seasons";
@@ -21,7 +22,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
 /** Tar bort en plan som inte publicerats. Kräver Crafts inloggning. */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

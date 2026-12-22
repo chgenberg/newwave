@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { klubbarMedProdukter } from "@/lib/bildmallar/korning";
 import { hamtaMall, TYP_NAMN, TYPER } from "@/lib/bildmallar/mallar";
-import { behorig } from "@/lib/konto/atkomst";
-import { kan } from "@/lib/konto/roller";
+import { behorig, far } from "@/lib/konto/atkomst";
 import { TEMPLATES } from "@/lib/newwave/wordmark/templates";
 import { pocClub } from "@/lib/poc/build";
 import { Verktyg } from "./Verktyg";
@@ -28,7 +27,7 @@ export default async function Bildmall({ params }: { params: Promise<{ id: strin
       wordmarks={TEMPLATES.map((t) => ({ id: t.id, namn: t.name, stil: t.style }))}
       medProdukter={medProdukter.length}
       klubb={forsta ? { id: forsta.id, namn: forsta.name } : null}
-      kanGodkanna={vem.roll === null || kan(vem.roll, "godkanna")}
+      kanGodkanna={far(vem, "godkanna")}
     />
   );
 }

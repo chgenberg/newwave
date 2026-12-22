@@ -1,8 +1,8 @@
 "use server";
 
+import { atgardSparr } from "@/lib/konto/atkomst";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
-import { hasRole } from "@/lib/poc/auth";
 import { cancelOrder, PocError } from "@/lib/poc/orders";
 
 /** Knapparna i Crafts ordervy. Varje anrop kontrollerar Crafts inloggning på nytt. */
@@ -12,7 +12,8 @@ export type OrderActionState = { error?: string; done?: string };
 const REASON_MAX = 300;
 
 async function craft(): Promise<OrderActionState | null> {
-  return (await hasRole("craft")) ? null : { error: "Du är utloggad. Ladda om sidan och logga in som Craft igen." };
+  const fel = await atgardSparr("order");
+  return fel ? { error: fel } : null;
 }
 
 function failed(e: unknown, what: string): OrderActionState {

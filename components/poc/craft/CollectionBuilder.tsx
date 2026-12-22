@@ -1,6 +1,6 @@
 "use client";
 
-import { INTE_PUBLICERA, useFar } from "@/components/newwave/Behorighet";
+import { useFar } from "@/components/newwave/Behorighet";
 import { Radera } from "@/components/newwave/Radera";
 import { Handelser } from "./Handelser";
 import { AnimatePresence } from "motion/react";
@@ -338,7 +338,7 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
   const [namn, setNamn] = useState(design.name);
   const far = useFar();
   const [ersattVal, setErsatt] = useState(true);
-  const ersatt = far.publicera && ersattVal;
+  const ersatt = !far.hinder.shoppar && ersattVal;
   const [busy, setBusy] = useState(false);
   const [besked, setBesked] = useState<{ ok?: string; fel?: string } | null>(null);
   useEffect(() => {
@@ -405,7 +405,7 @@ function Versioner({ design, templates, onNyVersion }: { design: SavedDesign; te
           </div>
         ) : null}
       </div>
-      <label className={far.publicera ? "flex items-center justify-between gap-3" : "hidden"}>
+      <label className={!far.hinder.shoppar ? "flex items-center justify-between gap-3" : "hidden"}>
         <span className="text-[14px] font-semibold">Ersätt i shopparna</span>
         <button type="button" role="switch" aria-checked={ersatt} className="m-brytare" onClick={() => setErsatt((v) => !v)} />
       </label>
@@ -969,7 +969,7 @@ export function CollectionBuilder({
         <div className="grid gap-2">
           <p>
             <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
-            {far.godkanna && far.publicera && havbara.length ? (
+            {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
               </button>
@@ -1743,7 +1743,7 @@ export function CollectionBuilder({
               ) : error ? (
                 <span className="font-semibold text-[var(--m-danger)]">{error}</span>
               ) : ready ? (
-                at < 3 ? missing : !far.publicera && steg === "forhandsvisning" ? INTE_PUBLICERA : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
+                at < 3 ? missing : far.hinder.shoppar && steg === "forhandsvisning" ? far.hinder.shoppar : `${plural(chosen.length, "design", "designer")} · ${plural(picked.length, "klubb", "klubbar")} = ${createCount}`
               ) : (
                 missing
               )}
@@ -1763,7 +1763,7 @@ export function CollectionBuilder({
                 </button>
               </>
             ) : (
-              <button type="button" disabled={!far.publicera || !ready || busy || leaving || reviewing || !creatable} title={far.publicera ? undefined : INTE_PUBLICERA} onClick={() => publish()} className="m-knapp shrink-0 max-sm:px-5">
+              <button type="button" disabled={!!far.hinder.shoppar || !ready || busy || leaving || reviewing || !creatable} title={far.hinder.shoppar ?? undefined} onClick={() => publish()} className="m-knapp shrink-0 max-sm:px-5">
                 {busy || leaving ? (
                   "Godkänner…"
                 ) : (

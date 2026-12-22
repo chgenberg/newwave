@@ -1,10 +1,10 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { nwProduct } from "@/lib/newwave/catalog";
 import { sanitizeColor, sanitizeDesign } from "@/lib/newwave/marking";
 import { craftClub, deliverCampaign } from "@/lib/newwave/craft";
 import { publicOrigin } from "@/lib/origin";
 import { type Campaign, logItem, newId, readCraftRules, readState, today, updateState } from "@/lib/newwave/craftState";
-import { roleFromRequest } from "@/lib/poc/auth";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -27,7 +27,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Fyll i titel, tillfälle, brief, minst en produkt och minst en klubb." }, { status: 400 });
   const input = parsed.data;

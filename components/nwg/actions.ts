@@ -1,5 +1,6 @@
 "use server";
 
+import { atgardSparr } from "@/lib/konto/atkomst";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
 import { synkaSortiment } from "@/lib/nwg/sortiment";
@@ -28,7 +29,8 @@ export async function synkaAction(): Promise<MerchState> {
 
 /** Förbereder nästa omgång publicerade produkter: bygger och kontrollerar det som skulle skickas. Inget skickas. */
 export async function forberedAction(): Promise<MerchState> {
-  if (!(await hasRole("craft"))) return { error: UTLOGGAD };
+  const nekad = await atgardSparr("design");
+  if (nekad) return { error: nekad };
   try {
     const r = await forberedPublicerade({ max: 9, bolag: await aktivtBolag() });
     refresh();

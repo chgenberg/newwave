@@ -1,8 +1,8 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { craftClub, craftOverview, isLive } from "@/lib/newwave/craft";
 import { logItem, updateState } from "@/lib/newwave/craftState";
 import { addFeed } from "@/lib/newwave/store";
-import { roleFromRequest } from "@/lib/poc/auth";
 
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remind"), clubIds: z.array(z.string()).min(1).max(2000) }),
@@ -16,7 +16,8 @@ const Body = z.discriminatedUnion("action", [
 const names = (ids: string[]) => (ids.length === 1 ? craftClub(ids[0])?.name : `${ids.length} klubbar`);
 
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ogiltig åtgärd" }, { status: 400 });
   const body = parsed.data;

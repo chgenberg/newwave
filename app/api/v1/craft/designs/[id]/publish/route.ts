@@ -38,7 +38,7 @@ const Body = z.object({
  * godkänt skapas inte och kommer tillbaka i `stoppade` med skälet.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const sparr = await publiceringsSparr(req);
+  const sparr = await publiceringsSparr(req, "shoppar");
   if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();

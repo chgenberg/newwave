@@ -1,5 +1,5 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { roleFromRequest } from "@/lib/poc/auth";
 import { ContentError, rewriteDraft } from "@/lib/poc/content";
 
 export const maxDuration = 120;
@@ -9,7 +9,8 @@ export const maxDuration = 120;
  * knapptryck; kostnaden loggas internt men visas inte (den ingår i det fasta priset). Mejlet till klubben rörs inte. Kräver Crafts inloggning.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

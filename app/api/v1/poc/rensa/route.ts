@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { behorighetsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
 import { purgeCustomer, purgeExpired, purgeKey, purgeKeyOk } from "@/lib/poc/privacy";
@@ -26,6 +27,10 @@ export async function POST(req: Request) {
   if (!personal && !purgeKeyOk(key)) {
     if (key && !purgeKey()) console.warn("poc/rensa: POC_RENSA_KEY saknas i miljön – schemat kan inte rensa förrän den är satt.");
     return Response.json({ error: "Logga in som Craft, eller ange schemats nyckel (x-api-key)." }, { status: 401 });
+  }
+  if (personal) {
+    const sparr = await behorighetsSparr(req, "order");
+    if (sparr) return sparr;
   }
   // Den inloggade rensar bara i sitt bolag; schemat (nyckeln) i alla.
   const bolag = personal ? await bolagFran(req) : null;

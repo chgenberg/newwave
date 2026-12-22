@@ -1,17 +1,19 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { Kanal } from "@/lib/bolag/publicering";
 
-/** Vad den inloggade får göra, för knapparna i dashboarden. Servern kontrollerar alltid själv (lib/konto/atkomst.ts). */
-export type Far = { publicera: boolean; godkanna: boolean };
+/**
+ * Vad den inloggade får göra, för knapparna i dashboarden. `hinder` säger per kanal varför det inte går att publicera
+ * dit – personens rättighet eller bolagets inställning – och är null när det går. Servern kontrollerar alltid själv
+ * (lib/konto/atkomst.ts).
+ */
+export type Far = { redigera: boolean; publicera: boolean; godkanna: boolean; hinder: Record<Kanal, string | null> };
 
-const Sammanhang = createContext<Far>({ publicera: true, godkanna: true });
+const Sammanhang = createContext<Far>({ redigera: true, publicera: true, godkanna: true, hinder: { shoppar: null, newwave: null, mejl: null } });
 
 export function BehorighetGivare({ far, children }: { far: Far; children: React.ReactNode }) {
   return <Sammanhang.Provider value={far}>{children}</Sammanhang.Provider>;
 }
 
 export const useFar = () => useContext(Sammanhang);
-
-/** Raden där en knapp annars hade stått, för den som inte får publicera. */
-export const INTE_PUBLICERA = "En granskare eller administratör publicerar.";

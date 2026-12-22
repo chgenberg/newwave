@@ -631,7 +631,8 @@ async function foljShoppen(): Promise<void> {
   if (!nwgLage().skickar) return;
   const finns = `EXISTS (SELECT 1 FROM club_products c WHERE c.id = s.club_product_id AND c.status = 'publicerad')`;
   await q(`UPDATE nwg_styles s SET begard = 'av', begard_at = now(), forsok = 0, nasta_at = NULL, av_skal = 'borttagen' WHERE s.sent_at IS NOT NULL AND s.aktiv IS DISTINCT FROM false AND s.begard IS NULL AND s.av_skal IS DISTINCT FROM 'misslyckad' AND NOT ${finns}`);
-  await q(`UPDATE nwg_styles s SET begard = 'pa', begard_at = now(), forsok = 0, nasta_at = NULL WHERE s.sent_at IS NOT NULL AND s.aktiv = false AND s.av_skal = 'borttagen' AND s.begard IS NULL AND ${finns}`);
+  await q(`UPDATE nwg_styles s SET begard = 'pa', begard_at = now(), forsok = 0, nasta_at = NULL WHERE s.sent_at IS NOT NULL AND s.aktiv = false AND s.av_skal = 'borttagen' AND s.begard IS NULL AND ${finns}
+    AND NOT EXISTS (SELECT 1 FROM designs d JOIN bolag_publicering p ON p.company_id = d.company_id WHERE d.id = s.design_id AND p.kanal = 'newwave' AND NOT p.pa)`);
 }
 
 /** Utför en begäran för en stil och bokför utfallet: klar, eller ett nytt försök senare. */

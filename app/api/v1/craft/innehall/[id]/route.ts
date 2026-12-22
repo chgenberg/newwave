@@ -1,3 +1,4 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { z } from "zod";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -18,7 +19,8 @@ const Body = z.object({ status: z.enum(["utkast", "skickat"]) });
 
 /** "Markera som skickat" när Craft skickat mejlet själv, eller tillbaka till utkast. Inget mejl skickas härifrån. */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+  const sparr = await redigeringsSparr(req);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

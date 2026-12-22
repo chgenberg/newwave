@@ -1,5 +1,6 @@
+import { behorighetsSparr } from "@/lib/konto/atkomst";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { loginPath, roleFromRequest } from "@/lib/poc/auth";
+import { loginPath } from "@/lib/poc/auth";
 import { errorResponse, retryErp } from "@/lib/poc/orders";
 
 /**
@@ -8,7 +9,8 @@ import { errorResponse, retryErp } from "@/lib/poc/orders";
  * (den ligger då kvar i utkorgen och skickas igen av sig själv).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: `Logga in som Craft (${loginPath("craft")})` }, { status: 401 });
+  const sparr = await behorighetsSparr(req, "order", `Logga in som Craft (${loginPath("craft")})`);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

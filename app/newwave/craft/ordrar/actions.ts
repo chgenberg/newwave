@@ -1,9 +1,9 @@
 "use server";
 
+import { atgardSparr } from "@/lib/konto/atkomst";
 import { aktivtBolag } from "@/lib/konto/bolag";
 import { refresh } from "next/cache";
 import { fmtTime } from "@/components/poc/craft/orderParts";
-import { hasRole } from "@/lib/poc/auth";
 import { PocError, resendToHub } from "@/lib/poc/orders";
 
 /** Crafts "skicka igen" i ordervyn. Kontrollerar Crafts inloggning vid varje anrop. */
@@ -15,7 +15,8 @@ export type HubActionState = { error?: string; done?: string };
  * försök i ett dygn och första försöket görs direkt. Beskedet säger vad hubben svarade.
  */
 export async function resendToHubAction(_prev: HubActionState, form: FormData): Promise<HubActionState> {
-  if (!(await hasRole("craft"))) return { error: "Du är utloggad. Ladda om sidan och logga in som Craft igen." };
+  const nekad = await atgardSparr("order");
+  if (nekad) return { error: nekad };
   try {
     const { order, outcome } = await resendToHub(String(form.get("orderId") ?? ""), await aktivtBolag());
     refresh();

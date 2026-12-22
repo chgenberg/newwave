@@ -19,7 +19,7 @@ const Body = z.object({
  * Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  const sparr = await publiceringsSparr(req);
+  const sparr = await publiceringsSparr(req, "mejl");
   if (sparr) return sparr;
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Ange designen." }, { status: 400 });

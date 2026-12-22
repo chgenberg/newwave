@@ -1,11 +1,13 @@
+import { behorighetsSparr } from "@/lib/konto/atkomst";
 import { readJson } from "@/lib/demoLimit";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
-import { loginPath, roleFromRequest } from "@/lib/poc/auth";
+import { loginPath } from "@/lib/poc/auth";
 import { cancelOrder, errorResponse } from "@/lib/poc/orders";
 
 /** Craft avbryter en order som inte börjat tillverkas: `{ reason? }`. 409 om ett jobb redan är i produktion eller skickat. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: `Logga in som Craft (${loginPath("craft")})` }, { status: 401 });
+  const sparr = await behorighetsSparr(req, "order", `Logga in som Craft (${loginPath("craft")})`);
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;

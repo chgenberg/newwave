@@ -45,7 +45,7 @@ const NEJ: Record<Skal, string> = {
  * utan adresser. Säger utskicket nej blir svaret 409 med skälet i `error`. Kräver Crafts inloggning.
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const sparr = await publiceringsSparr(req);
+  const sparr = await publiceringsSparr(req, "mejl");
   if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();

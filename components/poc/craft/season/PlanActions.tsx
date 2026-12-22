@@ -8,7 +8,7 @@ import { Kryss } from "@/components/newwave/mall/Ruta";
 /** "Publicera nu" och "Ta bort" för en plan som inte publicerats. */
 export function PlanActions({ id, canRun: gar, canDelete }: { id: string; canRun: boolean; canDelete: boolean }) {
   const router = useRouter();
-  const canRun = useFar().publicera && gar;
+  const canRun = !useFar().hinder.shoppar && gar;
   const [busy, setBusy] = useState<"" | "run" | "delete">("");
   const [error, setError] = useState("");
   if (!canRun && !canDelete) return null;

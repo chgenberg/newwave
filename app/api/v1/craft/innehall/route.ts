@@ -1,3 +1,4 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { bolagFran, utanBolag } from "@/lib/konto/bolag";
 import { roleFromRequest } from "@/lib/poc/auth";
@@ -21,7 +22,8 @@ const Body = z.object({
  * utkast – inget skickas. Kräver Crafts inloggning. Svar: `{ drafts, clubIds, skipped, missingEmail, season }`.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att skapa innehåll." }, { status: 401 });
+  const sparr = await redigeringsSparr(req, "Logga in som Craft för att skapa innehåll.");
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   const parsed = Body.safeParse(await req.json().catch(() => null));

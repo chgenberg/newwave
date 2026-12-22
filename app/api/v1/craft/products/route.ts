@@ -51,7 +51,7 @@ const Body = z.object({
  * säger då vilken status den hade. Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  const sparr = await publiceringsSparr(req);
+  const sparr = await publiceringsSparr(req, "shoppar");
   if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();

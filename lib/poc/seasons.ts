@@ -1,4 +1,5 @@
 import { valbaraProdukter } from "@/lib/bolag/produkter";
+import { KANAL_AV, kanalPa } from "@/lib/bolag/publicering";
 import { tillatnaKlubbar } from "@/lib/konto/repo";
 import { craftCalendar, SEASON_OF, TEMPLATES } from "@/lib/newwave/craftCalendar";
 import { allTemplates } from "@/lib/newwave/wordmark/store";
@@ -444,6 +445,9 @@ export async function runPlan(id: string, origin: string, bolag: Bolag): Promise
   try {
     const design = await getDesign(plan.designId, null);
     if (!design) throw new Error("Designen finns inte längre.");
+    // Bolaget kan ha stängt av shopparna sedan planen gjordes. Planen ligger kvar och går att köra när de är på igen.
+    const agare = await designensBolag(design.id);
+    if (agare && !(await kanalPa(agare, "shoppar"))) throw new Error(KANAL_AV.shoppar);
     const unknown = plan.skus.filter((s) => !sellable(s));
     if (unknown.length) throw new Error(`Okända artikelnummer, eller produkter som inte säljs längre: ${unknown.join(", ")}.`);
     // Det som är dolt i flödet just nu (stickat, lib/poc/urval.ts) skapas inte, också när en äldre plan ber om det –

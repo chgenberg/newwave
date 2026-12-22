@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { requireRole, roleFromRequest } from "@/lib/poc/auth";
+import { KANAL_AV, type Kanal, kanalPa } from "@/lib/bolag/publicering";
+import { hasRole, requireRole, roleFromRequest } from "@/lib/poc/auth";
 import { CRAFT } from "./bolag";
 import { arKlubbsparr, type Behorighet, BEHORIGHETER, type Roll } from "./roller";
 import { behorighetFran, type IBolag, inloggad, inloggningFran, kravBehorighet, type Krav, PORTAL } from "./session";
@@ -44,12 +45,42 @@ export async function behorigFran(req: Request, b: Krav): Promise<Behorig | null
   return (await roleFromRequest(req, "craft")) ? GEMENSAM : null;
 }
 
+/** Beskedet till den som är inloggad men saknar behörigheten. */
+const SAKNAS: Partial<Record<Behorighet, string>> = {
+  design: "Du får inte redigera. Be en administratör.",
+  order: "Du får inte hantera ordrar. Be en administratör.",
+  publicera: "Din roll får inte publicera. Be en granskare eller administratör.",
+};
+const saknas = (b: Behorighet) => SAKNAS[b] ?? "Du har inte rätt att göra det här.";
+
 /**
- * För routes som når utanför bolaget: shopparna, New Waves API och mejlen till klubbarna. Ger null när anroparen får
- * publicera, annars svaret att lämna: 401 utan inloggning, 403 för en roll utan behörigheten (designern).
+ * För routes som ändrar något: null när anroparen har behörigheten, annars svaret att lämna. 401 utan inloggning, 403
+ * för den i personalen som saknar den – rollens, eller den administratören har slagit av för personen.
  */
-export async function publiceringsSparr(req: Request): Promise<Response | null> {
-  if (await behorigFran(req, "publicera")) return null;
-  if (await roleFromRequest(req, "craft")) return Response.json({ error: "Din roll får inte publicera. Be en granskare eller administratör." }, { status: 403 });
-  return Response.json({ error: "Logga in som Craft." }, { status: 401 });
+export async function behorighetsSparr(req: Request, b: Behorighet, utloggad = "Logga in som Craft."): Promise<Response | null> {
+  if (await behorigFran(req, b)) return null;
+  if ((await inloggningFran(req)) || (await roleFromRequest(req, "craft"))) return Response.json({ error: saknas(b) }, { status: 403 });
+  return Response.json({ error: utloggad }, { status: 401 });
+}
+
+/** Får skapa och ändra designer, material och innehåll (rättigheten Redigera). */
+export const redigeringsSparr = (req: Request, utloggad?: string) => behorighetsSparr(req, "design", utloggad);
+
+/**
+ * För routes som når utanför bolaget: shopparna, New Waves API och mejlen till klubbarna. Med `kanal` gäller också
+ * bolagets egen inställning (lib/bolag/publicering.ts): är kanalen avstängd publicerar ingen i bolaget dit.
+ */
+export async function publiceringsSparr(req: Request, kanal?: Kanal): Promise<Response | null> {
+  const sparr = await behorighetsSparr(req, "publicera");
+  if (sparr || !kanal) return sparr;
+  const v = await behorigFran(req, "publicera");
+  return v && (await kanalPa(v.companyId, kanal)) ? null : Response.json({ error: KANAL_AV[kanal] }, { status: 403 });
+}
+
+/** För serveråtgärder som visar felet där man står: beskedet när behörigheten saknas, annars null. */
+export async function atgardSparr(b: Behorighet): Promise<string | null> {
+  const inne = await inloggad();
+  if (inne?.company && inne.behorigheter.includes(b)) return null;
+  if (!inne && (await hasRole("craft"))) return null;
+  return inne ? saknas(b) : "Du är utloggad. Ladda om sidan och logga in som Craft igen.";
 }

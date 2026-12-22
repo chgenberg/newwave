@@ -77,12 +77,14 @@ export function NwgAtgarder({ designIds, ids, summor: start, tillatet, liten, up
 
   // Det som inte är godkänt av New Wave med sitt nuvarande innehåll: också det de nekat, som kan ha rättats.
   const okontrollerade = summor.forberedda - summor.kontrollerade;
-  const visas: Vad[] = [
+  const alla: Vad[] = [
     ...(tillatet.kontrollerar && okontrollerade > 0 ? (["kontroll"] as const) : []),
     ...(tillatet.skickar && summor.forberedda - summor.nekade + summor.andrade + summor.avstangdaAndrade > 0 ? (["uppladdning"] as const) : []),
     ...(tillatet.skickar && summor.uppladdade + summor.andrade > 0 ? (["av"] as const) : []),
     ...(tillatet.skickar && summor.avstangda > 0 ? (["pa"] as const) : []),
   ];
+  // Skickar bolaget inget till New Wave går det som redan ligger där ändå att stänga av.
+  const visas = far.hinder.newwave ? alla.filter((v) => v === "av") : alla;
   if (!far.publicera || (!visas.length && !arbetar && !fel)) return null;
   const knapp = liten ? "m-knapp-tyst m-liten min-h-8 px-3 text-[12.5px]" : "m-knapp-tyst m-liten";
   return (

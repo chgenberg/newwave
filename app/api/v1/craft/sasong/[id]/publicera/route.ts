@@ -7,7 +7,7 @@ export const maxDuration = 300;
 
 /** "Publicera nu": planen publiceras direkt, utan att vänta på dagen. Kräver Crafts inloggning. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const sparr = await publiceringsSparr(req);
+  const sparr = await publiceringsSparr(req, "shoppar");
   if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();

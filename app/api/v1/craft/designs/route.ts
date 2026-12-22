@@ -1,3 +1,4 @@
+import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { logga } from "@/lib/handelser/logg";
 import { vemFran } from "@/lib/handelser/vem";
 import { z } from "zod";
@@ -44,7 +45,8 @@ export async function GET(req: Request) {
  * Kräver Crafts inloggning.
  */
 export async function POST(req: Request) {
-  if (!(await roleFromRequest(req, "craft"))) return Response.json({ error: "Logga in som Craft för att spara designer." }, { status: 401 });
+  const sparr = await redigeringsSparr(req, "Logga in som Craft för att spara designer.");
+  if (sparr) return sparr;
   const bolag = await bolagFran(req);
   if (!bolag) return utanBolag();
   try {

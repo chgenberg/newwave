@@ -38,7 +38,7 @@ export function SendMail({ designId, antal, saknarAdress, lage }: { designId: st
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const far = useFar();
   const hinder = mejlHinder(lage);
-  if (!far.publicera || (!antal && !message)) return null;
+  if (far.hinder.mejl || (!antal && !message)) return null;
 
   const run = async () => {
     setAsking(false);

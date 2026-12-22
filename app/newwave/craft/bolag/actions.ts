@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { sattValbara } from "@/lib/bolag/produkter";
+import { isKanal, sattKanal } from "@/lib/bolag/publicering";
 import { behorigPersonal } from "@/lib/konto/atkomst";
 import { klubbarSomFinns } from "@/lib/konto/klubbsok";
 import { logga, sattKlubbar } from "@/lib/konto/repo";
@@ -43,6 +44,21 @@ export async function sparaProdukter(visade: string[], valbara: string[]): Promi
     return { ok: true };
   } catch (e) {
     console.error("bolag/produkter", e instanceof Error ? e.message : e);
+    return { fel: "Det gick inte just nu. Försök igen." };
+  }
+}
+
+/** Vart bolaget publicerar (krav 10.2). En avstängd kanal stoppar nytt; det som redan är publicerat står kvar. */
+export async function sparaKanal(kanal: string, pa: boolean): Promise<BolagSvar> {
+  const v = await behorigPersonal("anvandare", SIDA);
+  if (!isKanal(kanal)) return { fel: "Okänd kanal." };
+  try {
+    await sattKanal(v.companyId, kanal, pa === true, v.userId);
+    await logga({ userId: v.userId, companyId: v.companyId, action: "bolagets-publicering", detail: { kanal, pa: pa === true } });
+    revalidatePath("/newwave/craft", "layout");
+    return { ok: true };
+  } catch (e) {
+    console.error("bolag/publicering", e instanceof Error ? e.message : e);
     return { fel: "Det gick inte just nu. Försök igen." };
   }
 }

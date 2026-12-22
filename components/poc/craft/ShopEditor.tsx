@@ -213,7 +213,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {/* Nya produkter läggs bara på New Waves plagg när sortimentet är hämtat: platshållarna har inga tryckytor och ingen bildgranskning, och halsduken är dold i flödet just nu (lib/poc/urval.ts). */}
-          {far.publicera ? <AddProduct
+          {!far.hinder.shoppar ? <AddProduct
             clubId={clubId}
             designs={designs}
             products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
@@ -316,7 +316,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                   </span>
                 </span>
                 <span className="col-start-3 row-start-1 justify-self-end md:col-start-5">
-                  {!far.publicera ? null : gone ? (
+                  {!far.publicera || (gone && far.hinder.shoppar) ? null : gone ? (
                     <button
                       type="button"
                       disabled={busy === p.id || !option}

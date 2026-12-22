@@ -4,8 +4,7 @@ import { notFound } from "next/navigation";
 import { hamtaKorning } from "@/lib/bildmallar/korning";
 import { hamtaMall } from "@/lib/bildmallar/mallar";
 import { FORMAT, FORMATEN } from "@/lib/bildmallar/motor";
-import { behorig } from "@/lib/konto/atkomst";
-import { kan } from "@/lib/konto/roller";
+import { behorig, far } from "@/lib/konto/atkomst";
 import { TEMPLATES } from "@/lib/newwave/wordmark/templates";
 import { Korning } from "./Korning";
 
@@ -26,7 +25,7 @@ export default async function KorningSida({ params }: { params: Promise<{ id: st
       oga={<Link href={mall ? `/newwave/craft/bildmallar/${mall.id}` : "/newwave/craft/bildmallar"}>{mall?.namn ?? "Bildmallar"}</Link>}
       design={wm ?? "Märket"}
       format={FORMATEN.map((f) => ({ id: f, namn: FORMAT[f].namn, matt: `${FORMAT[f].bredd} × ${FORMAT[f].hojd}` }))}
-      kanGodkanna={vem.roll === null || kan(vem.roll, "godkanna")}
+      kanGodkanna={far(vem, "godkanna")}
     />
   );
 }
