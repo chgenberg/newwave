@@ -14,7 +14,7 @@ import { productOptions } from "@/components/poc/craft/catalogOptions";
 import { sparaDelar } from "@/lib/delar/lagring";
 import { delarnasLage } from "@/lib/delar/tryck";
 import { artikelregister, hittaArtikel } from "@/lib/forsaljning/para";
-import { importeraEgna } from "@/lib/egna/bildmallar";
+import { egetMotiv, importeraEgna } from "@/lib/egna/bildmallar";
 import { sparaFoto } from "@/lib/egna/foto";
 import { andraEgen, anvandning, aterstallRegel, doljEgen, egenGrupp, egnaFor, laggKategori, laddaEgna, oanvandaEgna, raderaEgna, regelFor, skapaEgen, sparaRegel, taBortEgen, taBortKategori } from "@/lib/egna/lager";
 import { egenIFoto } from "@/lib/egna/ord";
@@ -32,6 +32,9 @@ import { catalogProduct, pocCatalog, sellable } from "@/lib/poc/catalog";
 import { query } from "@/lib/poc/db";
 import { insertDesign, listClubProducts, upsertClubProducts } from "@/lib/poc/store";
 import { raderingsplan } from "@/lib/radering";
+import { godkannKlubb, sparaKlubb, synkaRegister } from "@/lib/register/klubbar";
+import { laggMarke } from "@/lib/register/marke";
+import { glomProfiler } from "@/lib/register/profil";
 import { inloggadSom } from "./konton";
 import { stang, testdatabas, tomKonton } from "./hjalp";
 
@@ -389,6 +392,33 @@ test("bildmallarna: en per färg och yta, i bolaget, och böjda ytor ritas", asy
   const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * 3;
   assert.ok(data[i] > 150 && data[i + 1] < 90, `mitten är röd, inte ${data[i]},${data[i + 1]},${data[i + 2]}`);
+});
+
+test("mallens märke är det som registret har godkänt, som i produktionsfilen", async (t) => {
+  if (!(await klubbenFinns())) return t.skip("klubben finns inte här");
+  const rensa = async () => {
+    await query("TRUNCATE club_registry, club_registry_log, register_meta, club_marks, club_profile_versions CASCADE");
+    glomProfiler();
+  };
+  t.after(rensa);
+  await rensa();
+  await lagg("LM-11", { ytor: [yta({ motiv: "marke", form: "fri", teknik: "dtf", x: 0.2, y: 0.3, w: 0.5, h: 0.5, breddMm: 80, hojdMm: 80 })] });
+  await importeraEgna("craft", "prov");
+  const [m] = await listaMallar("craft");
+  const rosa = async () => {
+    const png = (await egetMotiv(m, m.ytor[0], KLUBB, undefined))!.png;
+    const { data } = await sharp(png).resize(100, 100, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] > 190 && data[i + 1] < 80 && data[i + 2] > 100 && data[i + 2] < 180) n++;
+    return n;
+  };
+  assert.equal(await rosa(), 0);
+  await synkaRegister({ tvinga: true });
+  await sparaKlubb(KLUBB, { farger: ["#E0218A", "#111111"] }, "johan");
+  await laggMarke(KLUBB, Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="95" fill="#E0218A"/><circle cx="100" cy="100" r="30" fill="#FFFFFF"/></svg>`), "image/svg+xml", { userId: "johan", ratt: true });
+  await godkannKlubb(KLUBB, "sara");
+  const n = await rosa();
+  assert.ok(n > 1000, `det nya märket, inte registrets gamla: ${n} rosa bildpunkter`);
 });
 
 test("bildmodellen får veta vad en mössa är, och New Waves plagg beskrivs som förut", async () => {

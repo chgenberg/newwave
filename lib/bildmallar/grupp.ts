@@ -236,6 +236,7 @@ async function flyttaYtor(u: Gruppunderlag, f: Frilagd, plats: { x: number; y: n
         yta,
         ...(y.mask ? { mask: y.mask.map((m) => m.map(pt)) } : {}),
         ...(y.klipp ? { klipp: y.klipp.map(pt) } : {}),
+        fritt: true,
         plagg: await plaggfarg(y, u.foto, mall.bredd, mall.hojd),
         lager,
       };

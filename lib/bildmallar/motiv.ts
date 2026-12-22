@@ -10,10 +10,12 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { renderWordmark, saknadeTecken, textShape, wordmarkPng } from "@/lib/newwave/wordmark/render";
 import type { TextLayerT } from "@/lib/newwave/wordmark/schema";
 import { bolagetsMall } from "@/lib/newwave/wordmark/store";
-import { clubArtwork, designArt, garmentWordmark, pocClub, type PocClub, slotTexts, tintArt } from "@/lib/poc/build";
+import { clubArtwork, designArt, garmentWordmark, knockout, pocClub, type PocClub, slotTexts, tintArt } from "@/lib/poc/build";
+import { vektormarke } from "@/lib/nwg/filer";
 import { newId, query } from "@/lib/poc/db";
 import { getDesign } from "@/lib/poc/store";
 import type { Design as SparadDesign } from "@/lib/poc/types";
+import { markesFiler } from "@/lib/register/marke";
 import { arEgetMarke } from "@/lib/register/profil";
 import { type RitKlubb, ritklubb } from "@/lib/register/ritklubb";
 import { arTypsnittRef, klubbensTypsnitt, medTypsnitt, type TypsnittVal } from "@/lib/register/typsnitt";
@@ -102,6 +104,19 @@ export async function marke(clubId: string, logo: string): Promise<Buffer | null
     if (f) return f;
   }
   return logo ? readAsset(logo) : null;
+}
+
+/**
+ * Märket utan sin botten, som det trycks: klubbens godkända vektor, annars bilden med en ljus, jämn botten borttagen.
+ * Samma ordning som för en egen produkt (lib/poc/build.ts), så att bilden visar det märke som produktionsfilen får.
+ */
+export async function frittMarke(clubId: string, klubb: { logo: string; marke?: string }): Promise<Buffer | null> {
+  const eget = arEgetMarke(klubb.logo);
+  const vektor = eget ? (klubb.marke ? (await markesFiler(clubId, klubb.marke).catch(() => null))?.svg : null) : await vektormarke(clubId);
+  const stadat = (b: Buffer) => sharp(b).trim({ threshold: 1 }).png().toBuffer().catch(() => b);
+  if (vektor) return stadat(await sharp(Buffer.from(vektor), { limitInputPixels: 80_000_000, density: 300 }).resize(2000, 2000, { fit: "inside" }).png().toBuffer());
+  const fil = await marke(clubId, klubb.logo);
+  return fil ? stadat(await knockout(await sharp(fil).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer())) : null;
 }
 
 // ── Texten ──────────────────────────────────────────────────────────────────
@@ -252,7 +267,7 @@ async function lagret(png: Buffer, r: { x: number; y: number; w: number; h: numb
 }
 
 /** Syns märket mot plagget? Minst en tiondel av det ska skilja sig tydligt: ett blått märke på marint försvinner. */
-async function synsMot(png: Buffer, plagg: string): Promise<boolean> {
+export async function synsMot(png: Buffer, plagg: string): Promise<boolean> {
   const { data } = await sharp(png).resize(48, 48, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   let [syns, alla] = [0, 0];
   for (let i = 0; i < data.length; i += 4) {
@@ -330,8 +345,7 @@ export async function komponera(delar: readonly MotivDel[], kvot: number, u: Und
       if (!png) undantag.push("Wordmarket gick inte att rita för klubben.");
       else if (farg?.svag) undantag.push("Wordmarket syns dåligt mot plagget.");
     } else if (d.slag === "marke") {
-      const fil = await marke(u.id, u.poc.logo);
-      png = fil ? await sharp(fil).ensureAlpha().trim({ threshold: 1 }).png().toBuffer().catch(() => fil) : null;
+      png = await frittMarke(u.id, { logo: u.poc.logo, marke: u.klubb.marke });
       if (!png) undantag.push("Klubbens märke saknas.");
       else if (tonen) png = await iEnTon(png, tonen.hex);
       else if (!(await synsMot(png, o.iFotot ?? o.plagg))) undantag.push("Märket syns dåligt mot plagget.");

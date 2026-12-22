@@ -32,6 +32,7 @@ export type Redigerad = {
   delar?: MotivDel[];
   /** Följer med oförändrat: bolagets egna produkt, plaggets färg, ytans bredd i cm, produkten i en grupp, kameran i en närbild och ytans verkliga proportion. */
   egen?: Yta["egen"];
+  fritt?: boolean;
   plagg?: string;
   cm?: number;
   lager?: Yta["lager"];
@@ -44,7 +45,7 @@ const pt = (p: Pt): Pt => [r4(p[0]), r4(p[1])];
 const grad = (r: number) => (r * 180) / Math.PI;
 
 /** Det som följer med en yta genom verktyget. */
-const medfoljer = (y: Pick<Yta, "egen" | "delar" | "plagg" | "cm" | "lager">) => ({ ...(y.egen ? { egen: y.egen } : {}), ...(y.delar?.length ? { delar: y.delar } : {}), ...(y.plagg ? { plagg: y.plagg } : {}), ...(y.cm ? { cm: y.cm } : {}), ...(y.lager ? { lager: y.lager } : {}) });
+const medfoljer = (y: Pick<Yta, "egen" | "fritt" | "delar" | "plagg" | "cm" | "lager">) => ({ ...(y.egen ? { egen: y.egen } : {}), ...(y.fritt ? { fritt: true } : {}), ...(y.delar?.length ? { delar: y.delar } : {}), ...(y.plagg ? { plagg: y.plagg } : {}), ...(y.cm ? { cm: y.cm } : {}), ...(y.lager ? { lager: y.lager } : {}) });
 
 /** Ytan som verktyget visar den. `W` och `H` är fotots bredd och höjd i pixlar. */
 export function franMotor(y: Yta, W: number, H: number): Redigerad {
@@ -157,6 +158,7 @@ export function nyYta(finns: Redigerad[], som?: Redigerad): Redigerad {
     ...(lager ? { lager, ...(som.plagg ? { plagg: som.plagg } : {}) } : {}),
     id: `yta-${n}`,
     etikett: `Yta ${n}`,
+    fritt: true,
     form: "plan",
     // Strax under den valda ytan på samma produkt, annars mitt på fotot.
     horn: (lager ? som.horn.map((p): Pt => [p[0], r4(p[1] + 0.06)]) : mitt) as [Pt, Pt, Pt, Pt],

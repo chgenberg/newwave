@@ -940,7 +940,7 @@ export async function designArt(design: Design): Promise<Buffer | null> {
  * En ljus, jämn bakgrund (JPG, eller PNG utan genomskinlighet) blir genomskinlig – bara den som hänger ihop med
  * kanterna, så att vita fält inne i ett märke eller motiv blir kvar. Kantpixlarna tonas ut, så att kanten blir mjuk.
  */
-async function knockout(input: Buffer): Promise<Buffer> {
+export async function knockout(input: Buffer): Promise<Buffer> {
   const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = info;
   const corners = [0, w - 1, (h - 1) * w, h * w - 1].map((p) => p * 4);

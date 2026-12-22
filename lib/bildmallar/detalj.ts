@@ -102,5 +102,5 @@ export async function nyDetalj(d: { companyId: string; mall: string; namn: strin
   if (!ytor.length) throw new Error("Ingen av mallens ytor syns i utsnittet.");
   const [left, top] = [Math.min(mall.bredd - px.bredd, Math.round(d.ruta.x * mall.bredd)), Math.min(mall.hojd - px.hojd, Math.round(d.ruta.y * mall.hojd))];
   const utsnitt = await sharp(foto.data).extract({ left: Math.max(0, left), top: Math.max(0, top), width: px.bredd, height: px.hojd }).jpeg({ quality: 96, chromaSubsampling: "4:4:4" }).toBuffer();
-  return nyMall({ companyId: d.companyId, namn: d.namn.trim() || `${mall.namn} · detalj`, typ: "detalj", foto: utsnitt, ytor, kalla: `${NARBILD}${mall.id}`, ratt: mall.ratt }, anvandare);
+  return nyMall({ companyId: d.companyId, namn: d.namn.trim() || `${mall.namn} · detalj`, typ: "detalj", foto: utsnitt, ytor: ytor.map((y) => ({ ...y, fritt: true })), kalla: `${NARBILD}${mall.id}`, ratt: mall.ratt }, anvandare);
 }

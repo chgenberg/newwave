@@ -35,6 +35,11 @@ export type Yta = {
   motiv: "wordmark" | "marke";
   /** Ytan hör till en av bolagets egna produkter (lib/egna): motivet blir det som tillverkas i produktens teknik. */
   egen?: { bas: string; yta: string; farg: string };
+  /**
+   * Motivet ritas som det trycks på just det här plagget: märket utan sin botten och wordmarket i färger som syns.
+   * Saknas på en mall från innan: då läggs bilderna som de är.
+   */
+  fritt?: boolean;
   /** Ett sammansatt motiv (./motivdel.ts) i stället för ett enda. Saknas: `motiv` fyller ytan, som förut. */
   delar?: MotivDel[];
   /** Plaggets färg vid ytan, när den är känd (importen, gruppen). Saknas: den mäts i fotot. */

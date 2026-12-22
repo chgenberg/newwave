@@ -14,7 +14,7 @@ import { type NwgBild, type Ruta, VINKLAR, type Vinkel } from "@/lib/nwg/types";
 import { pocClub, readSpec, scarfYta } from "@/lib/poc/build";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
 import { getDesign } from "@/lib/poc/store";
-import { designPa, komponera, marke, stadadPlaggfarg, stickad, taligtForMultiply, type Underlag, underlagFor, wordmarkPa } from "./motiv";
+import { designPa, frittMarke, komponera, marke, stadadPlaggfarg, stickad, synsMot, taligtForMultiply, type Underlag, underlagFor, wordmarkPa } from "./motiv";
 import { DEL_SLAG, isDelFarg, MAX_DELAR, type MotivDel } from "./motivdel";
 import { METODER, type Pt, rendera, type Yta, ytansKvot } from "./motor";
 import type { Uppstallningen } from "./uppstallning";
@@ -90,6 +90,7 @@ export const YtaSchema = z.object({
   mjuk: z.boolean(),
   motiv: z.enum(["wordmark", "marke"]),
   egen: z.object({ bas: z.string().regex(/^egen-[a-z0-9]+\.\d+$/), yta: z.string().regex(/^yta-[a-j]$/), farg: z.string().regex(/^#[0-9A-F]{6}$/) }).optional(),
+  fritt: z.boolean().optional(),
   delar: z.array(DelSchema).min(1).max(MAX_DELAR).optional(),
   plagg: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
   cm: z.number().min(0.5).max(500).optional(),
@@ -103,7 +104,7 @@ export const YtorSchema = z.array(YtaSchema).min(1).max(MAX_YTOR);
 export const MAX_FOTO = 9_500_000;
 
 /** Den första ytan i en ny mall: en plan yta mitt på fotot, som man sedan flyttar. */
-export const ytaMitt = (): Yta => ({ id: "yta-1", etikett: "Yta 1", yta: { quad: [[0.38, 0.32], [0.62, 0.32], [0.62, 0.5], [0.38, 0.5]] }, metod: "tryck", mork: false, mjuk: true, motiv: "wordmark" });
+export const ytaMitt = (): Yta => ({ id: "yta-1", etikett: "Yta 1", yta: { quad: [[0.38, 0.32], [0.62, 0.32], [0.62, 0.5], [0.38, 0.5]] }, metod: "tryck", mork: false, mjuk: true, motiv: "wordmark", fritt: true });
 
 /** Rätten till ett eget foto (krav 16.3): fotografen, var bilden kommer ifrån och sista dagen den får användas. */
 export type Ratt = { fotograf?: string; kalla?: string; till?: string };
@@ -368,6 +369,7 @@ export async function importeraNwg(companyId: string, anvandare: string, opts: {
           mork: lum(farg.hex) < 110,
           mjuk: true,
           motiv: v?.motiv ?? "wordmark",
+          fritt: true,
           ...(/^#[0-9A-F]{6}$/i.test(farg.hex) ? { plagg: farg.hex.toUpperCase() } : {}),
           ...(yta.cm ? { cm: yta.cm } : {}),
         };
@@ -428,7 +430,7 @@ async function fargenIFotot(y: Yta, foto: Buffer, bredd: number, hojd: number): 
 export async function kopieradeYtor(ytor: readonly Yta[], foto: Buffer): Promise<Yta[]> {
   const rak = await sharp(foto).rotate().toBuffer({ resolveWithObject: true });
   return Promise.all(
-    ytor.map(async ({ plagg: _plagg, egen: _egen, lager: _lager, ...y }): Promise<Yta> => ({ ...y, mork: y.metod === "stick" || lum(await plaggfarg(y, rak.data, rak.info.width, rak.info.height)) < 110 })),
+    ytor.map(async ({ plagg: _plagg, egen: _egen, lager: _lager, ...y }): Promise<Yta> => ({ ...y, fritt: true, mork: y.metod === "stick" || lum(await plaggfarg(y, rak.data, rak.info.width, rak.info.height)) < 110 })),
   );
 }
 
@@ -457,7 +459,7 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
   for (const y of mall.ytor) {
     // Ett sammansatt motiv, en sparad design i stället för ett wordmark, eller ett wordmark där plaggets färg är känd:
     // ritas för den färgen, så att ett grönt wordmark inte försvinner på en röd tröja.
-    const forFargen = y.motiv === "wordmark" && y.metod !== "stick" && !y.egen && Boolean(design.design || (design.wordmark && y.plagg));
+    const forFargen = y.motiv === "wordmark" && y.metod !== "stick" && !y.egen && Boolean(design.design || (design.wordmark && (y.plagg || y.fritt)));
     if (y.delar?.length || forFargen) {
       const plagg = await plaggfarg(y, foto, mall.bredd, mall.hojd);
       const b = await underlag();
@@ -486,7 +488,8 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
       ytor.push({ ...y, mork: y.mork || !taligtForMultiply(plagg) });
       continue;
     }
-    ytor.push(y);
+    const fritt = y.fritt && y.motiv === "marke" && y.metod !== "stick" ? await plaggfarg(y, foto, mall.bredd, mall.hojd) : null;
+    ytor.push(fritt && !y.egen ? { ...y, mork: y.mork || !taligtForMultiply(fritt) } : y);
     // En yta på bolagets egen produkt (lib/egna) får motivet som det tillverkas.
     const eget = y.egen && egna ? await egna.egetMotiv(mall, y, clubId, design.wordmark, design.design ? await getDesign(design.design, mall.companyId) : null).catch(() => null) : null;
     if (eget) {
@@ -497,9 +500,10 @@ export async function renderaForKlubb(mall: Mall, foto: Buffer, clubId: string, 
       motiv[y.id] = await halsduk(clubId, mall.companyId, mall.typ === "detalj" ? 7860 : 2400);
       if (!motiv[y.id]) undantag.push("Klubben har ingen godkänd halsduk.");
     } else if (y.motiv === "marke") {
-      motiv[y.id] = await marke(clubId, club.logo);
+      motiv[y.id] = fritt ? await frittMarke(clubId, { logo: club.logo, marke: (await underlag())?.klubb.marke }) : await marke(clubId, club.logo);
       if (!motiv[y.id]) undantag.push("Klubbens märke saknas.");
       else if (oritat) undantag.push(otydligt);
+      if (fritt && motiv[y.id] && !(await synsMot(motiv[y.id]!, fritt))) undantag.push("Märket syns dåligt mot plagget.");
     } else {
       if (!design.wordmark) {
         undantag.push("Ingen design är vald för wordmarket.");

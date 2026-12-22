@@ -174,7 +174,7 @@ export function Verktyg({
   /** Ytans motiv: wordmarket eller märket som förut, eller egna delar. */
   function byt(motiv: "wordmark" | "marke" | "eget") {
     setDel(null);
-    if (motiv !== "eget") return andra(({ delar: _delar, ...x }) => ({ ...x, motiv }));
+    if (motiv !== "eget") return andra(({ delar: _delar, ...x }) => ({ ...x, motiv, ...(motiv === "marke" && x.motiv !== "marke" ? { fritt: true } : {}) }));
     andra((x) => ({ ...x, delar: x.delar ?? UPPSTALLNINGAR["wordmark-text"].delar.map((d) => ({ ...d })) }));
     setVisa("mall");
     setLage("motiv");

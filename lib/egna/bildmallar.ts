@@ -1,6 +1,6 @@
 import { type Mall, nyMall } from "@/lib/bildmallar/mallar";
 import type { Pt, Yta } from "@/lib/bildmallar/motor";
-import { ritklubb } from "@/lib/register/ritklubb";
+import { aktuellKlubb, fryst, ritklubb } from "@/lib/register/ritklubb";
 import { egetUnderlag, type EgenRitning } from "@/lib/poc/build";
 import { designensDelar } from "@/lib/delar/lagring";
 import { query } from "@/lib/poc/db";
@@ -48,6 +48,7 @@ export async function importeraEgna(companyId: string, anvandare: string, max = 
           mork: upphojd || y.teknik !== "dtf" || morkt(farg.hex),
           mjuk: y.teknik === "dtf" && !y.rundad,
           motiv: y.motiv === "marke" ? "marke" : "wordmark",
+          fritt: true,
           egen: { bas: egenBasId(p), yta: y.id, farg: farg.hex },
         };
         const delar = [p.data.namn, farg.namn, ...(p.data.ytor.length > 1 ? [y.namn] : y.vy === VYER[0] ? [] : [VY_NAMN[y.vy]])];
@@ -67,12 +68,17 @@ export async function egetMotiv(mall: Pick<Mall, "companyId">, y: Yta, clubId: s
   // Versionen som mallen gjordes ur kan vara borttagen: då gäller produkten som den är nu.
   const id = lasBasId(y.egen.bas)?.id;
   const nu = egnaLage().produkter.find((p) => p.id === id && p.companyId === mall.companyId);
-  const klubb = nu && (await ritklubb(clubId));
-  if (!nu || !klubb) return null;
+  if (!nu) return null;
+  // Klubben som en produkt som skapas i dag får den: har registret ändrat namnet, färgerna eller märket gäller det här också.
+  const a = await aktuellKlubb(clubId);
+  const profil = a?.andrat.length ? await fryst(a.klubb) : undefined;
+  const klubb = profil ? a!.klubb : await ritklubb(clubId);
+  if (!klubb) return null;
   const e = egenAvBas(y.egen.bas) ?? egenAvBas(egenBasId(nu));
   const yta = e?.data.ytor.find((x) => x.id === y.egen!.yta);
   if (!e || !yta) return null;
   const r: EgenRitning = {
+    ...(profil ? { profil } : {}),
     club: { id: clubId, colors: [...klubb.colors], logo: klubb.logo ?? "" },
     product: { baseId: `egen-${e.id}.${e.version}`, garment: y.egen.farg },
     print: { zone: y.motiv === "marke" ? `${yta.id}-m` : yta.id },

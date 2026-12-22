@@ -50,7 +50,9 @@ Ett foto som inte duger får ett nej med skälet. Det förstoras inte till en su
 - Små bokstäver på grovt stickat blir svårlästa, precis som på riktigt.
 - Rygg och sidor finns bara för de plagg och färger där New Waves foto redan ligger på volymen. Inget hämtas utifrån.
 - Den som är med på en bild byts inte ut och ändras inte. Bara ytorna på plagget ritas om.
-- En klubb vars märke bara finns med vit botten får botten med i bilden.
+- Märket läggs utan sin botten: den godkända vektorn, annars bilden med en ljus, jämn botten borttagen. Ett märke som
+  bara finns på en färgad ruta får rutan med. Mallar från innan lägger bilden av märket som den är, tills ytans motiv
+  väljs om.
 
 ## Rätten till fotot
 
