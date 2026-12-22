@@ -13,6 +13,7 @@ import { Pil } from "@/components/newwave/craft/mall";
 import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import { Kryss, Punkter, Ruta, useStangRuta } from "@/components/newwave/mall/Ruta";
 import type { ClubProductStatus } from "@/lib/poc/types";
+import { texter, valutaFor } from "@/lib/sprak";
 import { type ProductOption, type SavedDesign, stockLabelOf, StockNote } from "./CollectionBuilder";
 import { VariantRows } from "./VariantRows";
 import { STANDARD_VARIANT, type VariantChoice } from "./variants";
@@ -24,11 +25,11 @@ import { STANDARD_VARIANT, type VariantChoice } from "./variants";
  * produkt i dess färg ("Slut i M och L"), och en produkt som hubben tagit bort står som "Säljs inte längre".
  */
 
-/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret, vektor, smeknamn och ett eget märke. */
-type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?];
+/** En rad ur klubbregistret: id, namn, län, kommun, sport, färger med komma emellan, märkets version, grundandeåret, vektor, smeknamn, ett eget märke, typ och land. */
+type Row = [string, string, string, string, string, string, string, string?, string?, string?, string?, string?, string?];
 /** Produkterna som skapades med äldre uppgifter om klubben än de godkända, och vad som ändrats. */
 type Andrade = { ids: string[]; vad: string };
-type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; text: string };
+type Club = { id: string; name: string; municipality: string; sport: string; colors: string[]; logo: string; founded?: number; land?: string; text: string };
 type PreviewItem = { title: string; priceSek: number; mockupUrl: string; label: string; color?: { name: string } };
 
 const fold = (s: string) =>
@@ -38,7 +39,8 @@ const fold = (s: string) =>
     .replace(/ö/g, "o")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
-const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo]: Row): Club => ({
+const fmtEuro = (n: number) => texter("de").kr(n);
+const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo, , land]: Row): Club => ({
   id,
   name,
   municipality,
@@ -46,6 +48,7 @@ const toClub = ([id, name, , municipality, sport, colors, v, founded, , , logo]:
   colors: colors.split(","),
   logo: logo || `/api/v1/newwave/registry/${id}/logo.png?v=${v}`,
   founded: Number(founded) || undefined,
+  land,
   text: fold(`${name} ${municipality} ${sport}`),
 });
 
@@ -111,6 +114,8 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   }, [clubId, omgang]);
 
   const club = useMemo(() => clubs?.find((c) => c.id === clubId), [clubs, clubId]);
+  // Klubbar i Tyskland har sitt pris i euro, satt här; kronor räknas aldrig om.
+  const euro = valutaFor(club?.land) === "EUR";
   const pick = (id: string) => {
     setClubId(id);
     setItems(null);
@@ -127,7 +132,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   // Trycket på en produkt (krav 3.3): storleken och platsen inom New Waves yta.
   const [justera, setJustera] = useState<ShopProductView | null>(null);
 
-  const patch = async (p: ShopProductView, body: { status?: "publicerad" | "borttagen"; priceSek?: number | null }, done: string) => {
+  const patch = async (p: ShopProductView, body: { status?: "publicerad" | "borttagen"; priceSek?: number | null; priceEur?: number | null }, done: string) => {
     setBusy(p.id);
     setMessage("");
     try {
@@ -171,6 +176,12 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
   const savePrice = (p: ShopProductView) => {
     const raw = prices[p.id];
     if (raw === undefined) return;
+    if (euro) {
+      const e = raw.trim() ? Math.round(Number(raw.replace(/[\s€]/g, "").replace(",", ".")) * 100) / 100 : null;
+      if (e !== null && (!Number.isFinite(e) || e <= 0)) return setMessage("Priset ska vara ett belopp i euro.");
+      if (e === p.priceEur) return;
+      return void patch(p, { priceEur: e }, e === null ? `${p.title} visas utan pris.` : `${p.title} kostar nu ${fmtEuro(e)}.`);
+    }
     const n = Math.round(Number(raw.replace(/\s/g, "").replace(",", ".")));
     if (!Number.isFinite(n) || n <= 0) return setMessage("Priset ska vara ett belopp i hela kronor.");
     if (n === p.priceSek) return;
@@ -251,6 +262,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
             products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
             catalogNote={catalogNote}
             sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
+            euro={euro}
             onAdded={(p, existed) => {
               replace(p);
               setMessage(existed === "publicerad" ? `${p.title} fanns redan i shoppen och har uppdaterats.` : existed ? `${p.title} är tillbaka i shoppen.` : `${p.title} är tillagd i shoppen.`);
@@ -312,7 +324,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <ul>
             {g.rader.map((p) => {
             const gone = p.status !== "publicerad";
-            const price = prices[p.id] ?? String(p.priceSek);
+            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : String(p.priceSek));
             // Produkten i katalogen som säljs nu; saknas den har hubben tagit bort den (eller katalogen bytt källa).
             const option = products.find((o) => o.sku === p.sku);
             const stock = option ? stockLabelOf(option, p.color) : null;
@@ -341,20 +353,21 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                       </button>
                     ) : null}
                     {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. */}
-                    <label className={p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
-                      <span className="sr-only">Pris för {p.title}</span>
+                    <label className={p.priceSek > 0 || p.customPrice || p.priceEur !== null ? "flex items-center gap-1.5" : "hidden"}>
+                      <span className="sr-only">Pris{euro ? " i euro" : ""} för {p.title}</span>
                       <input
                         value={price}
-                        inputMode="numeric"
+                        inputMode={euro ? "decimal" : "numeric"}
+                        placeholder={euro ? "–" : undefined}
                         onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
                         onBlur={() => savePrice(p)}
                         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
                         disabled={!far.publicera || busy === p.id}
                         className="m-in min-h-9 w-[84px] px-3 text-right tabular-nums"
                       />
-                      <span className="m-dam">kr</span>
+                      <span className="m-dam">{euro ? "€" : "kr"}</span>
                     </label>
-                    {far.publicera && p.customPrice && p.catalogPriceSek ? (
+                    {far.publicera && !euro && p.customPrice && p.catalogPriceSek ? (
                       <button type="button" disabled={busy === p.id} onClick={() => patch(p, { priceSek: null }, `${p.title} kostar nu katalogpriset, ${fmtKr(p.catalogPriceSek!)}.`)} className="m-lank m-dam text-[12.5px] underline underline-offset-4">
                         Katalogpris {fmtKr(p.catalogPriceSek)}
                       </button>
@@ -412,6 +425,7 @@ function AddProduct({
   products,
   catalogNote,
   sample,
+  euro,
   onAdded,
 }: {
   clubId: string;
@@ -419,6 +433,8 @@ function AddProduct({
   products: ProductOption[];
   catalogNote?: string;
   sample?: { name: string; municipality?: string; sport?: string; founded?: number };
+  /** Klubben har sina priser i euro: katalogens kronor visas inte. */
+  euro?: boolean;
   onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
 }) {
   // Utan en design finns inget att lägga till: knappen står kvar, avstängd.
@@ -430,7 +446,7 @@ function AddProduct({
     );
   return (
     <Ruta knapp={{ label: "Lägg till produkt", className: "m-knapp m-liten" }} titel="Lägg till produkt" bred>
-      <AddProductForm clubId={clubId} designs={designs} products={products} catalogNote={catalogNote} sample={sample} onAdded={onAdded} />
+      <AddProductForm clubId={clubId} designs={designs} products={products} catalogNote={catalogNote} sample={sample} euro={euro} onAdded={onAdded} />
     </Ruta>
   );
 }
@@ -442,6 +458,7 @@ function AddProductForm({
   products,
   catalogNote,
   sample,
+  euro,
   onAdded,
 }: {
   clubId: string;
@@ -449,6 +466,8 @@ function AddProductForm({
   products: ProductOption[];
   catalogNote?: string;
   sample?: { name: string; municipality?: string; sport?: string; founded?: number };
+  /** Klubben har sina priser i euro: katalogens kronor visas inte. */
+  euro?: boolean;
   onAdded: (p: ShopProductView, existed: ClubProductStatus | null) => void;
 }) {
   const stang = useStangRuta();
@@ -541,7 +560,7 @@ function AddProductForm({
               const stock = stockLabelOf(p);
               return (
                 <option key={p.sku} value={p.sku}>
-                  {p.name}{p.priceSek > 0 ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
+                  {p.name}{p.priceSek > 0 && !euro ? ` · ${p.priceSek} kr` : ""}{stock ? ` · ${stock.text.charAt(0).toLowerCase()}${stock.text.slice(1)}` : ""}
                 </option>
               );
             })}
@@ -578,7 +597,7 @@ function AddProductForm({
         </button>
         {item ? (
           <div className="m-dam truncate text-center">
-            {item.title}{item.priceSek > 0 ? ` · ${fmtKr(item.priceSek)}` : ""}
+            {item.title}{item.priceSek > 0 && !euro ? ` · ${fmtKr(item.priceSek)}` : ""}
             {item.color ? ` · ${item.color.name}` : ""}
           </div>
         ) : null}

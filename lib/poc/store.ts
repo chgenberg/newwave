@@ -69,6 +69,7 @@ const toClubProduct = (r: Row): ClubProduct => ({
   kind: r.kind as ProductKind,
   title: r.title as string,
   priceSek: num(r.price_sek),
+  ...(r.price_eur != null ? { priceEur: num(r.price_eur) } : {}),
   mockupUrl: r.mockup_url as string,
   spec: (r.spec ?? {}) as Record<string, unknown>,
   status: r.status as ClubProductStatus,
@@ -78,7 +79,7 @@ const toClubProduct = (r: Row): ClubProduct => ({
 });
 
 /** En rad till `upsertClubProducts`. Utan status blir en ny rad ett utkast och en befintlig behåller sin. */
-export type ClubProductDraft = Omit<ClubProduct, "id" | "createdAt" | "status" | "customPrice"> & { status?: ClubProductStatus };
+export type ClubProductDraft = Omit<ClubProduct, "id" | "createdAt" | "status" | "customPrice" | "priceEur"> & { status?: ClubProductStatus };
 
 /**
  * Skapar eller uppdaterar klubbprodukter, unika på design × klubb × artikel × variant (wordmarkets texter, "" för
@@ -144,17 +145,18 @@ export async function listClubProducts(f: { bolag: Bolag; clubId?: string; desig
  */
 export async function setClubProducts(
   where: { bolag: Bolag; ids?: string[]; designId?: string; clubId?: string; from?: ClubProductStatus[] },
-  set: { status?: ClubProductStatus; priceSek?: number; customPrice?: boolean },
+  set: { status?: ClubProductStatus; priceSek?: number; customPrice?: boolean; /** null tar bort europriset. */ priceEur?: number | null },
 ): Promise<ClubProduct[]> {
   if (!where.ids?.length && !where.designId) return [];
   const rows = await query(
     `UPDATE club_products SET
        status = COALESCE($5::text, status), price_sek = COALESCE($6::numeric, price_sek), custom_price = COALESCE($7::boolean, custom_price),
+       price_eur = CASE WHEN $9::boolean THEN $10::numeric ELSE price_eur END,
        updated_at = now()
      WHERE ($1::text[] IS NULL OR id = ANY($1)) AND ($2::text IS NULL OR design_id = $2) AND ($3::text IS NULL OR club_id = $3)
        AND ($4::text[] IS NULL OR status = ANY($4)) AND ${iBolag(8)}
      RETURNING *`,
-    [where.ids ?? null, where.designId ?? null, where.clubId ?? null, where.from ?? null, set.status ?? null, set.priceSek ?? null, set.customPrice ?? null, where.bolag],
+    [where.ids ?? null, where.designId ?? null, where.clubId ?? null, where.from ?? null, set.status ?? null, set.priceSek ?? null, set.customPrice ?? null, where.bolag, set.priceEur !== undefined, set.priceEur ?? null],
   );
   return rows.map(toClubProduct);
 }

@@ -32,7 +32,7 @@ import { roleAddresses } from "./clubEmail";
 import { iso, newId, query, tx } from "./db";
 import { type Bolag, getClubProduct, getDesign, listClubProducts } from "./store";
 import type { ClubProduct, ProductKind } from "./types";
-import { type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
+import { prisIValutan, type Sprak, sprakFor, type Texter, texter } from "@/lib/sprak";
 
 /**
  * Innehållet till klubbarna när Craft publicerat en design (del E i steg 3, se docs/poc-flode.md):
@@ -572,6 +572,7 @@ export const garmentPhoto = (clubProductId: string, opts: PhotoOpts) => photoOf(
 
 // ── Texterna ────────────────────────────────────────────────────────────────
 
+/** `priceSek`: priset i klubbens valuta (kronor, euro för klubbar i Tyskland – prisIValutan i lib/sprak.ts). 0 = visas inte. */
 export type DraftProduct = { id: string; sku: string; title: string; name: string; priceSek: number; mockupUrl: string };
 export type ContentTexts = { instagram: string; facebook: string; newsletter: { subject: string; body: string } };
 export type ContentMail = { to: string[]; subject: string; body: string };
@@ -828,13 +829,14 @@ export async function createDrafts(designId: string, clubIds: string[], opts: { 
         if (!club || !list) return null;
         // I katalogens ordning: plaggen först och halsduken sist.
         const order = (sku: string) => (pocCatalog().findIndex((c) => c.sku === sku) + 1 || 99) + (catalogProduct(sku)?.kind === "halsduk" ? 100 : 0);
+        // På klubbens språk (lib/sprak.ts): tyska och euro för klubbar i Tyskland, annars svenska som förut.
+        const sprak = sprakFor(club.land);
         const products: DraftProduct[] = [...list]
           .sort((a, b) => order(a.sku) - order(b.sku) || a.title.localeCompare(b.title, "sv"))
-          .map((p) => ({ id: p.id, sku: p.sku, title: p.title, name: inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: p.priceSek, mockupUrl: p.mockupUrl }));
+          .map((p) => ({ id: p.id, sku: p.sku, title: p.title, name: sprak === "de" ? inTextDe(p.title) : inText(catalogProduct(p.sku)?.name ?? p.title), priceSek: prisIValutan(p, club.land), mockupUrl: p.mockupUrl }));
         const shopUrl = `${opts.origin}${intersportPath(clubId)}`;
         const to = await clubEmails(club);
-        // På klubbens språk (lib/sprak.ts): tyska för klubbar i Tyskland, annars svenska som förut.
-        const { texts, mail } = textsFor(sprakFor(club.land), { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
+        const { texts, mail } = textsFor(sprak, { club: club.name, sport: club.sport, to, products, shopUrl, season, design: design.name });
         return { club, products, shopUrl, texts, mail };
       }),
     );
@@ -948,6 +950,14 @@ Plaggen har inget varumärke: nämn inget klädmärke och ingen tillverkare, var
 Behåll alla fakta: föreningens namn, produkterna, priserna och länken (exakt som den står). Hitta inte på något nytt – inga rabatter, datum, spelare eller erbjudanden.
 Skriv naturlig, varm och kort svenska som en förening skriver själv. Inga emojis. Instagram: högst 600 tecken plus hashtaggarna, utan länk (länken ligger i bion). Facebook: högst 500 tecken, med länken. Nyhetsbrev: en ämnesrad på högst 70 tecken och en kort text med länken.`;
 
+/** Samma uppdrag på tyska, för klubbar i Tyskland. */
+const REWRITER_DE = `Du überarbeitest Texte, die ein deutscher Sportverein veröffentlicht, wenn die eigene Kleidung des Vereins – die Vereinskollektion – im Vereinsshop bei Intersport erhältlich ist.
+Die Kleidung ist markenlos: Nenne keine Kleidungsmarke und keinen Hersteller, weder im Text noch in den Hashtags.
+Behalte alle Fakten: den Namen des Vereins, die Produkte, die Preise und den Link (genau wie er dasteht). Erfinde nichts Neues – keine Rabatte, Termine, Spieler oder Angebote.
+Schreibe natürliches, warmes und kurzes Deutsch, so wie ein Verein selbst schreibt. Keine Emojis. Instagram: höchstens 600 Zeichen plus Hashtags, ohne Link (der Link ist in der Bio). Facebook: höchstens 500 Zeichen, mit dem Link. Newsletter: eine Betreffzeile mit höchstens 70 Zeichen und ein kurzer Text mit dem Link.`;
+/** Uppdraget och raden före länken, på klubbens språk. */
+export const omskrivning = (sprak: Sprak) => (sprak === "de" ? { uppdrag: REWRITER_DE, lank: "Hier bestellen:" } : { uppdrag: REWRITER, lank: "Handla här:" });
+
 const rewriteLimit = new Map<string, number[]>();
 
 /** Skriver om utkastets texter med gpt-5-mini och loggar kostnaden. Mejlet till klubben rörs inte. */
@@ -959,11 +969,13 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
   const recent = (rewriteLimit.get("alla") ?? []).filter((t) => now - t < 3_600_000);
   if (recent.length >= envInt("POC_SKRIV_OM_PER_HOUR", 30)) throw new ContentError("Många texter har skrivits om den senaste timmen. Försök igen om en stund.", 429);
   rewriteLimit.set("alla", [...recent, now]);
+  const sprak = sprakFor((await pocClub(draft.clubId))?.land);
+  const { uppdrag, lank } = omskrivning(sprak);
   const facts = [
     `Förening: ${draft.clubName}`,
-    `Produkter: ${priced(draft.products)}`,
+    `Produkter: ${(sprak === "de" ? pricedDe : priced)(draft.products)}`,
     `Länk till klubbshoppen: ${draft.shopUrl}`,
-    draft.season ? `Säsong: ${draft.season.label} – ${draft.season.line}` : "",
+    draft.season && sprak === "sv" ? `Säsong: ${draft.season.label} – ${draft.season.line}` : "",
     "",
     `Instagram:\n${draft.texts.instagram}`,
     `Facebook:\n${draft.texts.facebook}`,
@@ -977,7 +989,7 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
       model: REWRITE_MODEL,
       reasoning: { effort: "low" },
       input: [
-        { role: "system", content: REWRITER },
+        { role: "system", content: uppdrag },
         { role: "user", content: facts },
       ],
       text: { format: { type: "json_schema", name: "klubbtexter", schema: REWRITE_SCHEMA, strict: true } },
@@ -991,7 +1003,7 @@ export async function rewriteDraft(id: string, bolag: Bolag): Promise<{ draft: C
     throw new ContentError("Språkmodellen kunde inte skriva om texterna just nu.", 502);
   }
   // Länken till shoppen ska alltid finnas kvar där den stod.
-  const withLink = (text: string) => (text.includes(draft.shopUrl) ? text.trim() : `${text.trim()}\n\nHandla här: ${draft.shopUrl}`);
+  const withLink = (text: string) => (text.includes(draft.shopUrl) ? text.trim() : `${text.trim()}\n\n${lank} ${draft.shopUrl}`);
   const texts: ContentTexts = {
     instagram: out.instagram.trim() || draft.texts.instagram,
     facebook: withLink(out.facebook || draft.texts.facebook),
@@ -1358,8 +1370,9 @@ async function saljbladImage(draft: ContentDraft, a: MediaAssets) {
     svg += `<clipPath id="s${i}"><rect x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" rx="22"/></clipPath><rect x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" rx="22" fill="${SOFT}"/>`;
     if (img) svg += `<image xlink:href="${await cover(img, imgSize * 2, imgSize * 2)}" x="${n1(ix)}" y="${n1(cy)}" width="${n1(imgSize)}" height="${n1(imgSize)}" clip-path="url(#s${i})"/>`;
     const namn = fit(a.label, p.title, { width: cellW, max: 26, min: 18, lines: 1 });
-    const pris = fit(a.head, a.t.kr(p.priceSek), { width: cellW, max: 34, min: 24, lines: 1 });
-    svg += draw(namn, cx + cellW / 2, cy + imgSize + 18, INK, "center") + draw(pris, cx + cellW / 2, cy + imgSize + 18 + namn.h + 14, look.stage === "#111111" ? INK : look.stage, "center");
+    svg += draw(namn, cx + cellW / 2, cy + imgSize + 18, INK, "center");
+    // Priset när det är känt: New Waves blankplagg har inget här, och "0 kr" skrivs aldrig ut.
+    if (p.priceSek > 0) svg += draw(fit(a.head, a.t.kr(p.priceSek), { width: cellW, max: 34, min: 24, lines: 1 }), cx + cellW / 2, cy + imgSize + 18 + namn.h + 14, look.stage === "#111111" ? INK : look.stage, "center");
   }
   // Nederst: adressen och QR-koden.
   const side = 260;
@@ -1381,7 +1394,7 @@ const MEDIA_DIR = path.join(process.cwd(), ".data", "poc", "innehall");
 /** Ritar en bild en gång per innehåll och sparar den på disk. */
 async function cached(kind: string, draft: ContentDraft, scenes: string[], make: () => Promise<Buffer>) {
   const key = createHash("sha256")
-    .update(JSON.stringify([MEDIA_VERSION, kind, draft.clubId, draft.clubName, draft.season?.id ?? "", draft.shopUrl, draft.products.map((p) => p.mockupUrl), scenes]))
+    .update(JSON.stringify([MEDIA_VERSION, kind, draft.clubId, draft.clubName, draft.season?.id ?? "", draft.shopUrl, draft.products.map((p) => [p.mockupUrl, p.title, p.priceSek]), scenes]))
     .digest("hex")
     .slice(0, 40);
   const file = path.join(MEDIA_DIR, `${key}.jpg`);
@@ -1440,7 +1453,8 @@ export async function draftNewsletter(draft: ContentDraft): Promise<string> {
     colors: { primary: look.stage, accent: look.accent, onAccent: look.onAccent },
     subject: draft.texts.newsletter.subject,
     body: draft.texts.newsletter.body,
-    slogan: draft.season?.hook ?? `${genitive(draft.clubName)} klubbkollektion`,
+    // Säsongernas ord är svenska: på tyska bär kollektionens namn rubriken.
+    slogan: sprakFor(club?.land) === "de" ? texter("de").kollektion : (draft.season?.hook ?? `${genitive(draft.clubName)} klubbkollektion`),
     products: draft.products.map((p) => ({ name: p.title, priceSek: p.priceSek, mockupUrl: p.mockupUrl })),
     shopUrl: draft.shopUrl,
     sprak: sprakFor(club?.land),

@@ -125,6 +125,7 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
     const [sparad] = await upsertClubProducts([{ ...med, variant: ok[0].variant, status: "publicerad" }]);
     if (sparad.id !== p.id) {
       if (r.custom_price) await setClubProducts({ ids: [sparad.id], bolag }, { priceSek: Number(r.price_sek), customPrice: true });
+      if (r.price_eur != null) await setClubProducts({ ids: [sparad.id], bolag }, { priceEur: Number(r.price_eur) });
       await setClubProducts({ ids: [p.id], bolag }, { status: "borttagen" });
     }
     ut.gjorda++;

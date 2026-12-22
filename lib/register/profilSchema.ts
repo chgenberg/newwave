@@ -58,4 +58,7 @@ CREATE TABLE IF NOT EXISTS club_fonts (
   PRIMARY KEY (key, hash)
 );
 CREATE INDEX IF NOT EXISTS club_fonts_hash ON club_fonts (hash);
+
+-- Priset i euro för klubbar i Tyskland (prisIValutan i lib/sprak.ts). Tomt = inget pris visas; kronor räknas aldrig om.
+ALTER TABLE club_products ADD COLUMN IF NOT EXISTS price_eur numeric(12, 2);
 `;

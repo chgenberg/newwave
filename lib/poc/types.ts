@@ -47,6 +47,8 @@ export type ClubProduct = {
   kind: ProductKind;
   title: string;
   priceSek: number;
+  /** Priset i euro, satt av en person, för klubbar i Tyskland. */
+  priceEur?: number;
   mockupUrl: string;
   /** Det som behövs för att bygga produktionsfilerna: klubbens färger och märke, tryckets placering, halsdukens mönster. */
   spec: Record<string, unknown>;

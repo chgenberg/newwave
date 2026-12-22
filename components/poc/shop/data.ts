@@ -3,15 +3,31 @@ import { stockMap } from "@/lib/poc/hub/stock";
 import { type ProductStock, productStock, specColor } from "@/lib/poc/hub/stock-rules";
 import { getClubProduct, listClubProducts } from "@/lib/poc/store";
 import type { ClubProduct } from "@/lib/poc/types";
+import { kr } from "@/components/newwave/clubshop/pricing";
+import { pocClub } from "@/lib/poc/build";
+import { prisIValutan, sprakFor, texter, valutaFor } from "@/lib/sprak";
 
 /**
  * Crafts publicerade klubbprodukter för klubbshoppen. Går databasen inte att nå visas shoppen som förut, utan dem, i
  * stället för att hela sidan faller. En produkt som inte säljs längre (borttagen i New Waves hubb) visas inte.
  */
 
-export async function publishedClubProducts(clubId: string): Promise<ClubProduct[]> {
+/** Produkten som shoppen visar den: `pris` är priset i klubbens valuta, tomt när det saknas. `kop`: den går att köpa här. */
+export type ShopProdukt = ClubProduct & { pris: string; kop: boolean };
+
+/** Kassan räknar i kronor, så klubbar med en annan valuta visar priset men tar inga ordrar här. */
+async function iShoppen(clubId: string, produkter: ClubProduct[]): Promise<ShopProdukt[]> {
+  const land = produkter.length ? (await pocClub(clubId).catch(() => null))?.land : undefined;
+  const kronor = valutaFor(land) === "SEK";
+  return produkter.map((p) => {
+    const pris = prisIValutan(p, land);
+    return { ...p, pris: pris > 0 ? (kronor ? kr(pris) : texter(sprakFor(land)).kr(pris)) : "", kop: kronor && pris > 0 };
+  });
+}
+
+export async function publishedClubProducts(clubId: string): Promise<ShopProdukt[]> {
   try {
-    return (await listClubProducts({ clubId, status: "publicerad", bolag: null })).filter((p) => sellable(p.sku));
+    return await iShoppen(clubId, (await listClubProducts({ clubId, status: "publicerad", bolag: null })).filter((p) => sellable(p.sku)));
   } catch (e) {
     console.error("[klubbshop] klubbprodukterna kunde inte läsas", e);
     return [];
@@ -19,10 +35,10 @@ export async function publishedClubProducts(clubId: string): Promise<ClubProduct
 }
 
 /** Klubbprodukten om den är publicerad och hör till klubben, annars null. Den kan ha slutat säljas (`sellable`). */
-export async function publishedClubProduct(clubId: string, id: string): Promise<ClubProduct | null> {
+export async function publishedClubProduct(clubId: string, id: string): Promise<ShopProdukt | null> {
   try {
     const p = await getClubProduct(id, null);
-    return p && p.clubId === clubId && p.status === "publicerad" ? p : null;
+    return p && p.clubId === clubId && p.status === "publicerad" ? (await iShoppen(clubId, [p]))[0] : null;
   } catch (e) {
     console.error("[klubbshop] klubbprodukten kunde inte läsas", e);
     return null;

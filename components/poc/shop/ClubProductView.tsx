@@ -1,16 +1,16 @@
 /* eslint-disable @next/next/no-img-element -- mockuperna ritas per klubb */
 import Link from "next/link";
-import { DELIVERY_DAYS, kr } from "@/components/newwave/clubshop/pricing";
-import type { CatalogProduct, ClubProduct } from "@/lib/poc/types";
+import { DELIVERY_DAYS } from "@/components/newwave/clubshop/pricing";
+import type { CatalogProduct } from "@/lib/poc/types";
 import { ClubProductTile } from "./ClubProducts";
-import { shopStock } from "./data";
+import { type ShopProdukt, shopStock } from "./data";
 
 /**
  * Crafts klubbprodukt i klubbshoppen; `children` är köprutan (med lagret, ClubBuyBox). Bilden är bara plagget med
  * trycket på vit bakgrund – samma bild som går till New Wave och Intersport. Miljöbilderna och 3D-bilderna är klubbens
  * material och visas inte i butiken.
  */
-export async function ClubProductView({ product, base, more, clubName, home, children }: { product: ClubProduct; base?: CatalogProduct; more: ClubProduct[]; clubName: string; home: string; children: React.ReactNode }) {
+export async function ClubProductView({ product, base, more, clubName, home, children }: { product: ShopProdukt; base?: CatalogProduct; more: ShopProdukt[]; clubName: string; home: string; children: React.ReactNode }) {
   const stock = await shopStock(more);
   const made = product.kind === "halsduk" ? "Stickas på beställning" : "Trycks på beställning";
   const sizes = base?.sizes ?? [];
@@ -45,8 +45,8 @@ export async function ClubProductView({ product, base, more, clubName, home, chi
         <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[#6F6B63]">Klubbkollektionen</p>
           <h1 className="mt-1 text-[30px] font-black leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere] sm:text-[38px]">{product.title}</h1>
-          {product.priceSek > 0 ? <p className="mt-3 text-[24px] font-bold">{kr(product.priceSek)}</p> : null}
-          <p className={`text-[13px] text-[#6F6B63] ${product.priceSek > 0 ? "" : "mt-3"}`}>{product.priceSek > 0 ? "Inklusive moms · " : "Priset sätts i klubbens shop hos Intersport · "}{made.toLowerCase()}</p>
+          {product.pris ? <p className="mt-3 text-[24px] font-bold">{product.pris}</p> : null}
+          <p className={`text-[13px] text-[#6F6B63] ${product.pris ? "" : "mt-3"}`}>{product.pris ? "Inklusive moms · " : "Priset sätts i klubbens shop hos Intersport · "}{made.toLowerCase()}</p>
           {children}
           <dl className="mt-8 divide-y divide-[#ECEAE5] border-y border-[#ECEAE5] text-[14px]">
             {details.map(([k, val]) => (

@@ -13,8 +13,10 @@ const Body = z
     status: z.enum(["publicerad", "borttagen"]).optional(),
     /** Hela kronor; null går tillbaka till katalogpriset. */
     priceSek: z.number().int().positive().max(100_000).nullable().optional(),
+    /** Priset i euro för klubbar i Tyskland, högst två decimaler; null tar bort det. */
+    priceEur: z.number().positive().max(10_000).multipleOf(0.01).nullable().optional(),
   })
-  .refine((b) => b.status !== undefined || b.priceSek !== undefined);
+  .refine((b) => b.status !== undefined || b.priceSek !== undefined || b.priceEur !== undefined);
 
 /** Ändrar en klubbprodukt i shoppen: tar bort den, lägger tillbaka den eller sätter priset. Kräver Crafts inloggning. */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -24,14 +26,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!bolag) return utanBolag();
   const { id } = await ctx.params;
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Ange status eller pris (hela kronor)." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: "Ange status eller pris (hela kronor, eller euro med högst två decimaler)." }, { status: 400 });
   try {
     const product = await getClubProduct(id, bolag);
     if (!product) return Response.json({ error: "Produkten finns inte." }, { status: 404 });
-    const { status, priceSek } = parsed.data;
+    const { status, priceSek, priceEur } = parsed.data;
     const price = priceSek === undefined ? {} : priceSek === null ? { priceSek: catalogProduct(product.sku)?.priceSek ?? product.priceSek, customPrice: false } : { priceSek, customPrice: true };
-    const [changed] = await setClubProducts({ ids: [id], bolag }, { ...(status ? { status } : {}), ...price });
-    await logga({ handelse: status === "borttagen" ? "borttagen" : status === "publicerad" ? "tillbaka" : "produkt_andrad", vem: await vemFran(req), clubProductId: id, detalj: { ...(status ? { status } : {}), ...(priceSek !== undefined ? { prisSek: priceSek ?? "katalogpriset" } : {}) } });
+    const [changed] = await setClubProducts({ ids: [id], bolag }, { ...(status ? { status } : {}), ...price, ...(priceEur !== undefined ? { priceEur } : {}) });
+    await logga({ handelse: status === "borttagen" ? "borttagen" : status === "publicerad" ? "tillbaka" : "produkt_andrad", vem: await vemFran(req), clubProductId: id, detalj: { ...(status ? { status } : {}), ...(priceSek !== undefined ? { prisSek: priceSek ?? "katalogpriset" } : {}), ...(priceEur !== undefined ? { prisEur: priceEur ?? "inget" } : {}) } });
     const [design, orders] = await Promise.all([getDesign(changed.designId, bolag), orderCounts([id])]);
     return Response.json({ product: shopProductView(changed, design ?? undefined, orders[id] ?? 0) });
   } catch (e) {

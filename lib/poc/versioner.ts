@@ -78,6 +78,7 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
     sku: String(r.sku),
     variant: String(r.variant ?? ""),
     egetPris: r.custom_price ? Number(r.price_sek) : null,
+    euro: r.price_eur != null ? Number(r.price_eur) : null,
     spec: r.spec as Record<string, unknown>,
   }));
   if (!gamla.length) return { publicerade: 0, klubbar: 0, borttagna: 0, stoppade: [] };
@@ -100,8 +101,11 @@ export async function ersattIShopparna(franId: string, tillId: string, bolag: Bo
   const { utkast: ok, tappade } = await medSparadeJusteringar(godkanda, franId);
   const nya = ok.length ? await upsertClubProducts(ok.map((d) => ({ ...d, status: "publicerad" as const }))) : [];
   const priser = new Map(gamla.flatMap((g) => (g.egetPris === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.egetPris] as const])));
+  const euro = new Map(gamla.flatMap((g) => (g.euro === null ? [] : [[`${g.clubId}\n${g.sku}\n${g.variant}`, g.euro] as const])));
   for (const n of nya) {
     const pris = priser.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
+    const iEuro = euro.get(`${n.clubId}\n${n.sku}\n${n.variant ?? ""}`);
+    if (iEuro !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceEur: iEuro });
     if (pris !== undefined) await setClubProducts({ ids: [n.id], bolag }, { priceSek: pris, customPrice: true });
   }
   const ersatta = new Set(nya.map((n) => `${n.clubId}\n${n.sku}`));

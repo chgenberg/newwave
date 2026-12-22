@@ -10,6 +10,7 @@ import { CLUBS_DIR } from "@/lib/newwave/clubRegistry";
 import { hexToRgb } from "@/lib/scarf";
 import { loadFontFile } from "@/lib/scarfEngine";
 import { cutFilm, hasFfmpeg, type Scene, turn } from "@/lib/scarfFilm";
+import { sprakFor, texter } from "@/lib/sprak";
 import { pocClub, type PocClub } from "./build";
 import { type ContentDraft, type FetchCtx, fetchImage, garmentPhotos, photoFile, scenePhotos } from "./content";
 
@@ -34,7 +35,6 @@ const SAFE = { top: 250, bottom: 340 };
 const HEAD_FONT = "anton.ttf";
 const LABEL_FONT = "jockey-one.ttf";
 const SOFT = "#F3F2EF";
-const KOLLEKTION = "Klubbkollektionen";
 /** Högst så många produkter i filmen: fler hinner ingen se på några sekunder. */
 const MAX_PRODUKTER = 4;
 
@@ -226,10 +226,11 @@ const glod = (look: Look) =>
 /** Öppningen: märket, klubbens namn och rubriken på klubbens färg. Texten ligger i ett eget lager, så att den tonas in. */
 async function introKort(u: Underlag): Promise<Kort> {
   const { look } = u;
+  const t = texter(sprakFor(u.club.land));
   const marke = await crestSvg(u.crest, 330, W - P * 4);
   const namn = fit(u.label, up(u.club.name), { width: W - P * 2, max: 50, min: 30, lines: 2, spacing: 0.08, leading: 1.5 });
-  const head = fit(u.head, up(KOLLEKTION), { width: W - P * 2, max: 150, min: 70, lines: 2 });
-  const tagg = pill(u.label, u.draft.season?.label ?? "Nytt i klubbshoppen", W / 2, 0, 34, look);
+  const head = fit(u.head, up(t.kollektion), { width: W - P * 2, max: 150, min: 70, lines: 2 });
+  const tagg = pill(u.label, (t.lang === "sv" ? u.draft.season?.label : undefined) ?? t.film.nytt, W / 2, 0, 34, look);
   const blockH = (marke.h ? marke.h + 70 : 0) + namn.h + 56 + head.h + 60 + tagg.h;
   let y = SAFE.top + Math.max(0, (H - SAFE.top - SAFE.bottom - blockH) / 2);
   let over = open(W, H);
@@ -316,9 +317,10 @@ async function produktKort(u: Underlag, p: Underlag["produkter"][number]) {
 /** Slutbilden: märket, uppmaningen, adressen och en QR-kod till klubbshoppen. */
 async function slutKort(u: Underlag): Promise<Kort> {
   const { look } = u;
+  const t = texter(sprakFor(u.club.land));
   const marke = await crestSvg(u.crest, 190, W - P * 4);
-  const head = fit(u.head, up("Handla i klubbshoppen"), { width: W - P * 2, max: 132, min: 66, lines: 2 });
-  const sub = fit(u.label, "Klubbshoppen hos Intersport", { width: W - P * 2, max: 44, min: 30, lines: 1 });
+  const head = fit(u.head, up(t.handlaIShoppen), { width: W - P * 2, max: 132, min: 66, lines: 2 });
+  const sub = fit(u.label, t.klubbshoppen, { width: W - P * 2, max: 44, min: 30, lines: 1 });
   const adress = fit(u.label, linkLabel(u.draft.shopUrl), { width: W - P * 2, max: 34, min: 22, lines: 2, leading: 1.5 });
   const kod = 340;
   const ram = kod + 56;
@@ -343,11 +345,13 @@ async function slutKort(u: Underlag): Promise<Kort> {
 
 /** Scenerna i ordning. Med fotografierna: öppning, fotot i miljö, fotot på plagget, produkterna, slut. Utan: produkterna bär filmen. */
 async function scener(u: Underlag): Promise<{ scenes: Scene[]; omslagVid: number }> {
-  const { draft } = u;
+  // På klubbens språk; säsongernas ord är svenska och används inte på tyska.
+  const t = texter(sprakFor(u.club.land));
+  const sasong = t.lang === "sv" ? u.draft.season : null;
   const [intro, slut, topp] = await Promise.all([introKort(u), slutKort(u), toppLager(u)]);
   const scenes: Scene[] = [{ kind: "zoom", dur: u.miljo || u.plagg ? 2 : 2.2, bg: intro.bg, over: intro.over, overAt: 0.15, from: 1, to: 1.07 }];
   if (u.miljo) {
-    const kort = await fotoKort(u, u.miljo, { head: draft.season?.hook ?? "Klubbens egna kläder", sub: draft.season?.line ?? "Med klubbens namn, färger och märke." });
+    const kort = await fotoKort(u, u.miljo, { head: sasong?.hook ?? t.film.rubrik, sub: sasong?.line ?? t.film.rad });
     scenes.push({ kind: "zoom", dur: 2.6, bg: kort.bg, over: kort.over, overAt: 0.4, from: 1, to: 1.08, into: "slideup" });
   }
   if (u.plagg) {
