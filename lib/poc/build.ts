@@ -19,6 +19,13 @@ import { fitPlacement, METHOD_INFO, type Method, zoneLabel, zonesFor } from "@/l
 import { fileSlug, isDarkHex, type MadeJob, makeJob } from "@/lib/newwave/printFiles";
 import { MOCKUP_VERSION, printFit, printOnPhoto } from "@/lib/newwave/printSurface";
 import { htmlToPdf } from "@/lib/pdf";
+import { lasRegelParam, regelParam } from "@/lib/egna/adress";
+import { egenAvBas, egenYta, giltigtYtval, TEKNIKENS_METOD } from "@/lib/egna/bas";
+import { egnaFiler } from "@/lib/egna/filer";
+import { isEgenBase, lasBasId, regelFor } from "@/lib/egna/lager";
+import { egenMockup } from "@/lib/egna/mockup";
+import { bedom, type Bedomning, type Kallor, type Underlag, underlaget } from "@/lib/egna/motiv";
+import { arMarkesval, type Regel, type Teknik, TEKNIK_NAMN, ytansId, YTVAL, type Ytval } from "@/lib/egna/typer";
 import { isNwgBase, nwgHexNu, nwgMockup, nwgNr } from "@/lib/nwg/bas";
 import { beskedOk, nwgValjZon, VALBARA_YTOR, type ZonBesked } from "@/lib/nwg/val";
 import { type FontRole, FONTS, fontFor } from "@/lib/newwave/wordmark/fonts";
@@ -245,6 +252,9 @@ export type SpecVariant = VariantTexts & { key: string };
 /** Plaggets färg: vald av Craft, eller vald automatiskt efter kontrasten mot trycket. */
 export type GarmentColor = { hex: string; name: string; how: "auto" | "vald" };
 
+/** Trycket, emblemet eller gravyren på en egen produkt. */
+export type EgetTryck = { teknik: Teknik; motiv: "design" | "marke"; breddMm: number; hojdMm: number; regel: Regel; anpassat?: string[] };
+
 /** Det som behövs för att trycka plagget: klubben, plagget, tryckets placering och designen. */
 export type GarmentSpec = Sparad & {
   v: 1;
@@ -255,13 +265,14 @@ export type GarmentSpec = Sparad & {
   /** Hur färgen valdes. Saknas i produkter publicerade innan färgen gick att välja. */
   color?: GarmentColor;
   /** `justering`: trycket mindre eller flyttat inom ytan (krav 3.3, lib/tryck/justering.ts); saknas = som förut. */
-  print: { method: Method; zone: string; sizeCm: number; justering?: Justering };
+  /** `egen`: en egen produkt (lib/egna) – tekniken, motivets mått och reglerna som gällde när produkten skapades. */
+  print: { method: Method; zone: string; sizeCm: number; justering?: Justering; egen?: EgetTryck };
   /**
    * Bildgranskarens besked om tryckets yta på plagget i den här färgen (lib/nwg/val.ts), för New Waves blankplagg:
    * `yta` är ytans namn, `skal` varför en yta stoppades eller byttes. Saknas för plagg utan regler från New Wave.
    */
   /** `snoren`: huvans snören hänger över ytan och ligger ovanpå trycket i bilden (brösttrycket på en hoodie). */
-  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
+  review?: { besked: ZonBesked; yta: string; skal?: string; snoren?: boolean; /** Stoppad av New Waves egna regler: går inte att häva. */ regel?: boolean; /** En egen produkt: tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[] }; /** Stoppet hävt av en person (leverantörssvaret 2.2, 5.5.3). */ havd?: { av: string; at: string; motivering: string } };
   design: (SpecDesign & { type: "ordmall"; wordmark: WordmarkSpec; variant?: SpecVariant; /** Klubbens typsnitt i stället för mallens, när Craft valt det. */ typsnitt?: TypsnittVal }) | (SpecDesign & { type: "fil" });
 };
 
@@ -714,9 +725,9 @@ export type Behall = { garment: string; zone: string; klubbfarger: readonly stri
  * `colors`: Crafts val per artikelnummer: "auto", "klubb" eller en färg (#RRGGBB); saknas = automatiskt. `variants`:
  * wordmarkets texter per klubb, en produkt per variant; saknas klubben får den mallens egna texter.
  */
-export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number]>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
-/** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. */
-export const ZoneChoices = z.record(z.string().max(40), z.enum(VALBARA_YTOR));
+export type DraftOptions = { /** Per artikelnummer, bara när en produkt görs om. */ behall?: Record<string, Behall>; colors?: Record<string, string>; variants?: Record<string, VariantChoice[]>; zones?: Record<string, (typeof VALBARA_YTOR)[number] | Ytval>; /** Klubbens typsnitt i stället för mallens, för klubbarna som har ett: alla, eller bara klubbarna i mängden. */ klubbensTypsnitt?: boolean | ReadonlySet<string>; /** Bolaget som arbetar, när designen inte är sparad än (förhandsvisningen). */ bolag?: string };
+/** Tryckets plats per artikelnummer för New Waves blankplagg: mitt på bröstet (vårt förslag), eller New Waves ytor vänster bröst, rygg och ärm. Saknas = mitt på bröstet. För en egen produkt en av dess egna ytor ("yta-a", "yta-a-m" med klubbmärket). */
+export const ZoneChoices = z.record(z.string().max(40), z.union([z.enum(VALBARA_YTOR), z.custom<Ytval>((v) => typeof v === "string" && YTVAL.test(v))]));
 /** Plaggets färg per artikelnummer i förhandsvisningen och publiceringen: "auto" (efter kontrasten mot trycket), "klubb" (klubbens mörkaste färg) eller #RRGGBB. */
 export const ColorChoices = z.record(z.string().max(40), z.union([z.literal(AUTO_COLOR), z.literal(CLUB_COLOR), z.string().regex(/^#[0-9A-Fa-f]{6}$/)]));
 
@@ -756,10 +767,12 @@ async function draft(design: Design, club: PocClub, { p, base, d }: Article, opt
   // på varje foto. Är ytan stoppad i en färg som valts automatiskt provas de närmaste färgerna där trycket syns.
   const nr = isNwgBase(base) ? nwgNr(base.id) : null;
   const behall = opts.behall?.[p.sku];
-  let vald = nr ? await nwgValjZon(nr, color.hex, opts.zones?.[p.sku], behall?.zone) : null;
+  if (isEgenBase(base)) return egetUtkast(design, specClub, { p, base }, color, { ...common, specDesign }, opts.zones?.[p.sku] ?? behall?.zone, variant, sparad);
+  const zonval = opts.zones?.[p.sku] as (typeof VALBARA_YTOR)[number] | undefined;
+  let vald = nr ? await nwgValjZon(nr, color.hex, zonval, behall?.zone) : null;
   if (nr && vald?.besked === "stoppad" && color.how === "auto" && !behall) {
     for (const annan of garmentColorRanking(p, base, design, colors).slice(1, 4)) {
-      const v = await nwgValjZon(nr, annan.hex, opts.zones?.[p.sku]);
+      const v = await nwgValjZon(nr, annan.hex, zonval);
       if (v && beskedOk(v.besked)) {
         [color, vald] = [annan, v];
         break;
@@ -1149,6 +1162,147 @@ export async function garmentMockup(source: { template: string } | { design: Des
   return art ? artMockup(base, art.png, size, zone, garment, j) : null;
 }
 
+// ── Egna produkter ──────────────────────────────────────────────────────────
+
+/** Det som avgör motivet på en egen produkt (lib/egna): ur klubbproduktens specifikation, eller ur mockupens adress. */
+export type EgenRitning = Pick<GarmentSpec, "design" | "profil"> & { club: Pick<SpecClub, "id" | "colors" | "logo">; product: Pick<GarmentSpec["product"], "baseId" | "garment">; print: { zone: string; egen?: Pick<EgetTryck, "regel"> } };
+
+/** Texternas höjd i wordmarket som andel av dess bredd: varje text ritas för sig, som i provet mot halsdukens maskor. */
+async function texternasHojd(templateId: string, clubId: string, liten: boolean, variant?: VariantTexts, { profil, typsnitt }: Sparad & { typsnitt?: TypsnittVal } = {}): Promise<{ text: string; andel: number }[]> {
+  const [found, wm] = await Promise.all([findTemplate(templateId), ritklubb(clubId, profil)]);
+  if (!found || !wm) return [];
+  const tpl = medTypsnitt(liten && !found.hidden ? ((await findTemplate(smallFor(found))) ?? found) : found, typsnitt);
+  const own = slotTexts(tpl, variant);
+  const texts = { ...textsFor(wm, {}), ...own };
+  const opts = { icon: false, ornament: true, variant: "light" as const, canvas: true, ...(own ? { texts: own } : {}) };
+  const H = Math.round(tpl.height);
+  const hel = inkBox(await inkMask((await renderWordmark(tpl, wm, opts)).svg, 1000, H), 1000, H);
+  const rutor = [...(hel ? [[hel.x0, hel.x1]] : []), ...(wm.logo ? tpl.layers.filter((l) => l.kind === "icon").map((l) => [l.box.x, l.box.x + l.box.w]) : [])];
+  if (!rutor.length) return [];
+  const bredd = Math.max(...rutor.map((r) => r[1])) - Math.min(...rutor.map((r) => r[0]));
+  const ut = await Promise.all(
+    tpl.layers.map(async (l) => {
+      if (l.kind !== "text" || !texts[l.slot]?.trim()) return [];
+      const b = inkBox(await inkMask((await renderWordmark({ ...tpl, layers: [l] }, wm, opts)).svg, 1000, H), 1000, H);
+      return b ? [{ text: texts[l.slot].trim(), andel: (b.y1 - b.y0 + 1) / bredd }] : [];
+    }),
+  );
+  return ut.flat();
+}
+
+/** Var motivet till en egen produkt kommer ifrån: designen ritad för bottnen, eller klubbens märke. */
+const egnaKallor = (r: EgenRitning): Kallor => ({
+  klubbfarger: clubColors(r.club.colors),
+  design: async (botten, liten, px) => {
+    if (r.design.type === "ordmall") return garmentWordmark(r.design.wordmark.template, r.club.id, botten, liten, px, r.design.variant, { profil: r.profil, typsnitt: r.design.typsnitt });
+    const design = await designById(r.design.id);
+    const art = design ? await designArt(design) : null;
+    return art ? { png: await clubArtwork(art, r.club, botten, Math.max(px, 800), r.profil) } : null;
+  },
+  marke: async () => {
+    const { vektormarke } = await import("@/lib/nwg/filer");
+    const vektor = await vektormarke(r.club.id, r.profil).catch(() => null);
+    if (vektor) return trimmed(await sharp(Buffer.from(vektor), { limitInputPixels: 80_000_000, density: 300 }).resize(2000, 2000, { fit: "inside" }).png().toBuffer());
+    const fil = await crestFile(r.club, r.profil ? await sparadKlubb(r.club.id, r.profil) : null);
+    return fil ? trimmed(await knockout(await sharp(fil).resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).png().toBuffer())) : null;
+  },
+  texter: async (liten) => (r.design.type === "ordmall" ? texternasHojd(r.design.wordmark.template, r.club.id, liten, r.design.variant, { profil: r.profil, typsnitt: r.design.typsnitt }) : []),
+});
+
+/** Ytan, tekniken och reglerna för ritningen. Reglerna står i specifikationen; saknas de gäller de som är satta nu. */
+function egetVal(r: EgenRitning) {
+  const e = egenAvBas(r.product.baseId);
+  const yta = e && egenYta(e.data, r.print.zone);
+  if (!e || !yta) throw new Error("Den egna produkten finns inte längre");
+  return { e, yta, val: { teknik: yta.teknik, motiv: arMarkesval(r.print.zone) ? ("marke" as const) : ("design" as const), yta, botten: r.product.garment, regel: r.print.egen?.regel ?? regelFor(e.companyId, e.data.kategori, yta.teknik) } };
+}
+
+const bedomda = new Map<string, Promise<Bedomning>>();
+/** Bedömningen av motivet i ytan, en gång per klubb och motiv: publiceringen använder den som förhandsvisningen gjorde. */
+function bedomEget(r: EgenRitning, nyckel: unknown): Promise<Bedomning> {
+  const { val } = egetVal(r);
+  const key = JSON.stringify([r.product, r.print, r.club, r.profil ?? null, r.design, val.regel, nyckel]);
+  let hit = bedomda.get(key);
+  if (!hit) {
+    hit = bedom(val, egnaKallor(r));
+    bedomda.set(key, hit);
+    if (bedomda.size > 4000) bedomda.delete(bedomda.keys().next().value!);
+    hit.catch(() => bedomda.delete(key));
+  }
+  return hit;
+}
+
+/** Motivet på en egen produkt i exakt mått, som vektor och bild (lib/egna/motiv.ts). */
+export const egetUnderlag = (r: EgenRitning): Promise<Underlag> => underlaget(egetVal(r).val, egnaKallor(r));
+
+/** Bilden av en egen produkt med motivet på. */
+export async function egenProduktbild(r: EgenRitning, size: number): Promise<Buffer | null> {
+  const { e, yta } = egetVal(r);
+  return egenMockup(e.data, yta, r.product.garment, await egetUnderlag(r), size);
+}
+
+/** Ritningen ur mockupens adress, eller null när artikeln inte är en egen produkt. `e` är produktens version och `r` reglerna. */
+export function egenRitningUr(q: URLSearchParams, sku: string, klubb: { club: Pick<PocClub, "id" | "logo" | "colors">; profil?: string }, source: { template: string } | { design: Design }, garment: string, zon: string | undefined, variant?: VariantTexts, typsnitt?: TypsnittVal): EgenRitning | null {
+  const nu = lasBasId(catalogProduct(sku)?.baseId ?? "");
+  if (!nu) return null;
+  const version = /^\d{1,6}$/.test(q.get("e") ?? "") ? Number(q.get("e")) : nu.version;
+  const baseId = [`egen-${nu.id}.${version}`, `egen-${nu.id}.${nu.version}`].find((id) => egenAvBas(id))!;
+  const regel = lasRegelParam(q.get("r"));
+  return {
+    club: { id: klubb.club.id, colors: klubb.club.colors, logo: klubb.club.logo },
+    product: { baseId, garment },
+    print: { zone: giltigtYtval(egenAvBas(baseId)!.data, zon), ...(regel ? { egen: { regel } } : {}) },
+    design: "design" in source ? { id: source.design.id, name: source.design.name, type: "fil" } : { id: "", name: "", type: "ordmall", wordmark: wordmarkSpec(source.template), ...(variant ? { variant: { ...variant, key: "" } } : {}), ...(typsnitt ? { typsnitt } : {}) },
+    ...(klubb.profil ? { profil: klubb.profil } : {}),
+  };
+}
+
+/** Klubbprodukten på en egen produkt: motivet prövas mot teknikens regler innan något skapas. */
+async function egetUtkast(design: Design, club: SpecClub, { p, base }: { p: CatalogProduct; base: NwProduct }, color: GarmentColor, common: Omit<ClubProductDraft, "mockupUrl" | "spec"> & { specDesign: SpecDesign }, zon: string | undefined, variant: SpecVariant | undefined, { profil, typsnitt }: Sparad & { typsnitt?: TypsnittVal }): Promise<ClubProductDraft | null> {
+  const e = egenAvBas(base.id);
+  if (!e) return null;
+  const { specDesign, ...rad } = common;
+  const zone = giltigtYtval(e.data, zon);
+  const yta = egenYta(e.data, zone)!;
+  const regel = regelFor(e.companyId, e.data.kategori, yta.teknik);
+  const spec: GarmentSpec = {
+    v: 1,
+    kind: "plagg",
+    club,
+    product: { sku: p.sku, baseId: base.id, name: base.name, garment: color.hex },
+    color,
+    print: { method: TEKNIKENS_METOD[yta.teknik], zone, sizeCm: yta.breddMm / 10, egen: { teknik: yta.teknik, motiv: arMarkesval(zone) ? "marke" : "design", breddMm: 0, hojdMm: 0, regel } },
+    design: design.source.type === "ordmall" ? { ...specDesign, type: "ordmall", wordmark: wordmarkSpec(design.source.template), ...(variant ? { variant } : {}), ...(typsnitt ? { typsnitt } : {}) } : { ...specDesign, type: "fil" },
+    ...(profil ? { profil } : {}),
+  };
+  const b = await bedomEget(spec, design.createdAt);
+  Object.assign(spec.print, { sizeCm: Math.round(b.breddMm) / 10 || spec.print.sizeCm, egen: { ...spec.print.egen!, breddMm: b.breddMm, hojdMm: b.hojdMm, ...(b.anpassat.length ? { anpassat: b.anpassat } : {}) } });
+  const matt = `${nf1(b.breddMm)} × ${nf1(b.hojdMm)} mm`;
+  spec.review = { besked: b.stopp ? "stoppad" : "mått", yta: zoneLabel(base, zone), ...(b.stopp ? { skal: b.stopp } : {}), egen: { teknik: TEKNIK_NAMN[yta.teknik], matt, ...(b.anpassat.length ? { anpassat: b.anpassat } : {}) } };
+  const url = garmentMockupUrl(design.source.type === "ordmall" ? { template: design.source.template } : { designId: design.id }, club.id, p.sku, color.hex, 800, variant, zone, null, profil, typsnitt);
+  return { ...rad, mockupUrl: `${url}&e=${e.version}&r=${regelParam(regel)}`, spec };
+}
+
+/** Produktionsfilerna för en egen produkt, efter ytans teknik (lib/egna/filer.ts). */
+async function egnaProduktfiler(spec: GarmentSpec): Promise<Made> {
+  const u = await egetUnderlag(spec);
+  const variant = spec.design.type === "ordmall" ? spec.design.variant : undefined;
+  const version = spec.design.id ? await designVersion(spec.design.id) : 1;
+  const slug = [spec.club.name, spec.product.sku, variant ? variantLabel(variant) : ""].map((t) => fileSlug(t)).filter(Boolean).join("-");
+  return egnaFiler(
+    {
+      basId: spec.product.baseId,
+      zon: ytansId(spec.print.zone),
+      garment: spec.product.garment,
+      slug,
+      rubrik: `${spec.club.name} · ${spec.product.name} · ${spec.color?.name ?? colorName(spec.product.garment)}`,
+      design: `${spec.design.name}, version ${version}`,
+      regler: spec.review?.havd ? [`Stoppet hävt av ${spec.review.havd.av}: ${spec.review.havd.motivering}`] : [],
+    },
+    u,
+  );
+}
+
 // ── Halsduken ───────────────────────────────────────────────────────────────
 
 type Knit = KnitResult & { note?: string };
@@ -1486,6 +1640,7 @@ function inkCount(svg: string, paper: string) {
 async function garmentFiles(spec: GarmentSpec): Promise<Made> {
   const base = baseById(spec.product.baseId);
   if (!base) throw new Error(`Plagget ${spec.product.baseId} finns inte i katalogen`);
+  if (spec.print.egen) return egnaProduktfiler(spec);
   const { method } = spec.print;
   const sizeCm = tryckCm(spec);
   const garment = spec.product.garment;
@@ -1536,6 +1691,7 @@ async function garmentFiles(spec: GarmentSpec): Promise<Made> {
 export const tryckCm = (spec: GarmentSpec) => (spec.print.justering?.skala ? Math.round(spec.print.sizeCm * spec.print.justering.skala * 10) / 10 : spec.print.sizeCm);
 
 export async function garmentArt(spec: GarmentSpec, size = 3543): Promise<{ png: Buffer; svg?: string } | null> {
+  if (spec.print.egen) return egetUnderlag(spec);
   const garment = spec.product.garment;
   if (spec.design.type === "ordmall") {
     const art = await garmentWordmark(spec.design.wordmark.template, spec.club.id, garment, tryckCm(spec) <= SMALL_PRINT_CM, size, spec.design.variant, { profil: spec.profil, typsnitt: spec.design.typsnitt });

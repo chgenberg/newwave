@@ -20,7 +20,7 @@ const SIDA = "/newwave/craft/bestallningar/priser/kunder";
 export default async function KundprisSida({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const v = await behorigPersonal("anvandare", `${SIDA}/${encodeURIComponent(id)}`);
-  const [listor, alla, produkter, priser, vill] = await Promise.all([kundprislistor(v.companyId), kunder(v.companyId), productOptions({ bara: "nwg" }), allaPriser(v.companyId), villkor(v.companyId)]);
+  const [listor, alla, produkter, priser, vill] = await Promise.all([kundprislistor(v.companyId), kunder(v.companyId), productOptions({ bara: "nwg", egna: v.companyId }), allaPriser(v.companyId), villkor(v.companyId)]);
   const lista = listor.find((l) => l.id === id);
   if (!lista && id !== "ny") notFound();
   const egna = new Map(Object.entries(priser));

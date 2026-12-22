@@ -22,6 +22,7 @@ import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import type { ClubCheck } from "@/lib/newwave/wordmark/render";
 import { wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
+import type { Ytval } from "@/lib/egna/typer";
 import type { CatalogProduct } from "@/lib/poc/types";
 import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
@@ -43,24 +44,28 @@ export type TemplateOption = { id: string; name: string; style: string; own: boo
  * `colorOptions` är färgerna plagget kan få, `clubColor` att klubbens mörkaste färg också går (tryckkedjan klarar den).
  * `stock` är lagret i New Waves hubb; saknas det säljs plagget obegränsat.
  */
-export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string; photo?: string }[]; clubColor?: boolean; stock?: SkuStock; nwg?: boolean; zones?: PrintZoneOption[] };
+export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string; photo?: string }[]; clubColor?: boolean; stock?: SkuStock; nwg?: boolean; /** Bolagets egen produkt (lib/egna). */ egen?: boolean; zones?: PrintZoneOption[] };
 /**
  * En yta trycket kan ligga i på ett av New Waves blankplagg. `kalla` säger var regeln kommer ifrån: New Waves API,
  * lånad från systerplagget (120-serien saknar ytor i API:et), speglad, eller vårt eget förslag.
  */
 /** `utokad`: ytan är högre än New Waves rekommenderade – bredden och läget är deras, höjden vårt tak för bröstmärket. */
 export type PrintZoneOption = {
-  id: "mitt" | "vanster" | "rygg" | "arm";
+  id: "mitt" | "vanster" | "rygg" | "arm" | Ytval;
   yta: string;
   breddCm?: number;
   hojdCm?: number;
-  kalla: "api" | "lånad" | "härledd" | "förslag";
+  kalla: "api" | "lånad" | "härledd" | "förslag" | "egen";
   utokad?: boolean;
   /** Plaggets foto i ytans vy (fram, bak eller sidan) och ytans ruta i den kvadratiska bilden, i andelar av den. */
-  foto?: { url: string; vy: "fram" | "bak" | "vanster" | "hoger"; x: number; y: number; w: number; h: number };
+  foto?: Ytfoto;
+  /** En egen produkt (lib/egna): ytan i varje färgs eget foto, per färgkod, och tekniken i ytan. */
+  fotoPerFarg?: Record<string, Ytfoto>;
+  teknik?: string;
 };
+type Ytfoto = { url: string; vy: "fram" | "bak" | "vanster" | "hoger" | "sida"; x: number; y: number; w: number; h: number };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[] } };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -206,6 +211,7 @@ function reviewText(r: Review, color?: string): string {
   if (r.besked === "godkänd" && r.skal) return `${r.yta} är godkänd${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
   if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
+  if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
@@ -491,7 +497,7 @@ function PlaggVal({ p, farg, onFarg, yta, onYta }: { p: ProductOption; farg: str
       {zone && p.zones ? (
         <>
           <p className="m-oga-utan mt-3 flex flex-wrap items-baseline gap-x-1.5">
-            Tryck
+            {zone.teknik ?? "Tryck"}
             {zone.breddCm && zone.hojdCm ? (
               <span className={varde}>
                 högst {cm(zone.breddCm)} × {cm(zone.hojdCm)} cm
@@ -1315,8 +1321,8 @@ export function CollectionBuilder({
             const zone = p.zones?.find((x) => x.id === (zones[p.sku] ?? "mitt")) ?? p.zones?.[0];
             // Med ett valt plagg visas fotot i tryckytans vy (ryggen för ryggtryck, sidan för ärmen) i den valda färgen,
             // med ytan inritad. Saknar färgen det fotot visas plaggets första färg.
-            const zonFoto = on ? zone?.foto : undefined;
-            const zonUrl = zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
+            const zonFoto = on ? ((shown && zone?.fotoPerFarg?.[shown.hex]) ?? zone?.foto) : undefined;
+            const zonUrl = zonFoto && zone?.fotoPerFarg ? zonFoto.url : zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
             const photo = zonUrl ?? ((on && shown?.photo) || p.photo);
             return (
               <li key={p.sku} className={`${tile(on)} flex min-w-0 flex-col`}>
@@ -1349,7 +1355,7 @@ export function CollectionBuilder({
                   </span>
                   <span className="mt-1 line-clamp-2 min-h-[2.5em] px-1.5 text-[14px] font-bold leading-[1.25] tracking-[-0.01em] sm:line-clamp-1 sm:min-h-0">{p.name}</span>
                   <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">
-                    {p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
+                    {p.egen ? ["Egen produkt", ...(p.priceSek > 0 ? [`${p.priceSek} kr`] : [])].join(" · ") : p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
                   </span>
                   {stock ? <StockNote label={stock} className="block truncate px-1.5 pb-1 text-[12px] font-semibold" /> : null}
                   {on ? (

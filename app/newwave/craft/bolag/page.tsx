@@ -23,7 +23,7 @@ const GEMENSAMT = [
 /** Bolagets inställningar (krav 10.2, 14.2, 14.5): klubbarna och produkterna det arbetar med, vart det publicerar, och vad som är gemensamt. */
 export default async function Bolaget() {
   const v = await behorigPersonal("anvandare", "/newwave/craft/bolag");
-  const [alla, ids, produkter, bort, kanaler, register] = await Promise.all([bolagen(), bolagetsKlubbar(v.companyId), productOptions({ bara: "nwg" }), avvaldaProdukter(v.companyId), kanalerPa(v.companyId), registryClubs()]);
+  const [alla, ids, produkter, bort, kanaler, register] = await Promise.all([bolagen(), bolagetsKlubbar(v.companyId), productOptions({ bara: "nwg", egna: v.companyId }), avvaldaProdukter(v.companyId), kanalerPa(v.companyId), registryClubs()]);
   const namn = await klubbarnasNamn(v.companyId, ids);
   return (
     <div className="m-sida">

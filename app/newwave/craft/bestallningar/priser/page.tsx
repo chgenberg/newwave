@@ -13,7 +13,7 @@ const SIDA = "/newwave/craft/bestallningar";
 /** Bolagets prislista för beställningarna (krav 11.2): à-priset och minsta antal per artikel, exklusive moms. */
 export default async function Priser() {
   const v = await behorigPersonal("anvandare", `${SIDA}/priser`);
-  const [produkter, priser, vill] = await Promise.all([productOptions({ bara: "nwg" }), allaPriser(v.companyId), villkor(v.companyId)]);
+  const [produkter, priser, vill] = await Promise.all([productOptions({ bara: "nwg", egna: v.companyId }), allaPriser(v.companyId), villkor(v.companyId)]);
   return (
     <div className="m-sida">
       <PrisHuvud flik="" />

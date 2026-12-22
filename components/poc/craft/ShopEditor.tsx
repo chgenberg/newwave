@@ -255,7 +255,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           {!far.hinder.shoppar && !avvisad ? <AddProduct
             clubId={clubId}
             designs={designs}
-            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
+            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.egen || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
             catalogNote={catalogNote}
             sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
             euro={euro}

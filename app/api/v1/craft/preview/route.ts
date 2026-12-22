@@ -7,6 +7,7 @@ import { nwgTreSpec, tryckUrlSpec } from "@/lib/nwg/tre";
 import { clubProductDrafts, ColorChoices, type GarmentSpec, readSpec, VariantChoices, ZoneChoices } from "@/lib/poc/build";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { getDesign } from "@/lib/poc/store";
+import { andrasEgna } from "@/lib/egna/lager";
 import { doldIFlodet } from "@/lib/poc/urval";
 import type { Design } from "@/lib/poc/types";
 
@@ -47,7 +48,9 @@ export async function POST(req: Request) {
     : { id: "forhandsvisning", name: "Förhandsvisning", source: { type: "ordmall", template: template! }, createdAt: new Date(0).toISOString() };
   if (!design) return Response.json({ error: "Designen finns inte." }, { status: 404 });
   // Stickat och broderat är dolt i flödet just nu (lib/poc/urval.ts) och visas inte heller i förhandsvisningen.
-  const synliga = skus.filter((sku) => !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
+  // Ett annat bolags egna produkter (lib/egna) visas inte alls.
+  const andras = new Set(andrasEgna(bolag));
+  const synliga = skus.filter((sku) => !andras.has(sku) && !doldIFlodet(catalogProduct(sku) ?? { kind: "plagg" }));
   const drafts = await clubProductDrafts(design, clubIds, synliga, { colors, variants, zones, klubbensTypsnitt, bolag });
   return Response.json({
     items: drafts.map((d) => {

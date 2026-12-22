@@ -13,7 +13,8 @@
 export const BARA_API_PLAGG = process.env.NEXT_PUBLIC_ANDRA_PRODUKTER !== "1";
 
 /** Är produkten dold i flödet? Stickat hör till stickeriet; allt annat som inte är ett plagg likaså. */
-export const doldIFlodet = (p: { kind: string }) => BARA_API_PLAGG && p.kind !== "plagg";
+/** En egen produkt (lib/egna) har en administratör själv lagt in, och den är aldrig dold här – också en stickad halsduk. */
+export const doldIFlodet = (p: { kind: string; source?: string }) => BARA_API_PLAGG && p.kind !== "plagg" && p.source !== "egen";
 
 /**
  * Crafts dashboard visar bara klubbflödet: klubbkollektionen i sina sex steg och sidorna flödet själv leder till –

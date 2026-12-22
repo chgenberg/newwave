@@ -176,7 +176,7 @@ const typesOf = (baseIds: string[] = []): GarmentType[] => baseIds.flatMap((id) 
  */
 export function suggestSkus(nature: Season, lift: GarmentType[] = []): string[] {
   const garments = [...new Set([...lift, ...NATURE_TYPES[nature]])].flatMap((type) => nwgOfType(type)?.sku ?? []);
-  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk" && !doldIFlodet(p)).map((p) => p.sku) : [];
+  const scarf = nature === "vinter" || nature === "höst" ? pocCatalog().filter((p) => p.kind === "halsduk" && p.source !== "egen" && !doldIFlodet(p)).map((p) => p.sku) : [];
   return [...garments.slice(0, scarf.length ? 3 : 4), ...scarf];
 }
 

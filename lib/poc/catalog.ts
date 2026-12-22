@@ -5,6 +5,9 @@ import { BILAGA2, type Bilaga2Zone } from "@/lib/newwave/bilaga2";
 import { type NwProduct, nwProduct } from "@/lib/newwave/catalog";
 import { defaultDesign, type Design, maxCmIn, METHOD_INFO, zoneMethods, zonesFor } from "@/lib/newwave/marking";
 import { surface } from "@/lib/newwave/printSurface";
+import { egenBas, egenDesign, teknikerna, egenAvBas } from "@/lib/egna/bas";
+import { egenBasId, EGEN_PREFIX, egnaLage, egnaStamp, isEgenBase, kategoriAv } from "@/lib/egna/lager";
+import { stickas, TEKNIK_NAMN } from "@/lib/egna/typer";
 import { isNwgBase, nwgBas, nwgBaser, NWG_PREFIX } from "@/lib/nwg/bas";
 import { sortiment, sortimentStamp } from "@/lib/nwg/sortiment";
 import type { CatalogProduct } from "./types";
@@ -96,8 +99,8 @@ export const POC_BASES: NwProduct[] = [
   },
 ];
 
-/** Plaggets bas: New Waves blankplagg ur Merch API:et, Crafts egna plagg ovan, annars New Waves katalog. */
-export const baseById = (id: string): NwProduct | undefined => (id.startsWith(NWG_PREFIX) ? nwgBas(id) : (POC_BASES.find((p) => p.id === id) ?? nwProduct(id)));
+/** Plaggets bas: New Waves blankplagg ur Merch API:et, ett bolags egen produkt (lib/egna), Crafts egna plagg ovan, annars New Waves katalog. */
+export const baseById = (id: string): NwProduct | undefined => (id.startsWith(NWG_PREFIX) ? nwgBas(id) : id.startsWith(EGEN_PREFIX) ? egenBas(id) : (POC_BASES.find((p) => p.id === id) ?? nwProduct(id)));
 
 /** Fotot hör till Crafts egna plagg (public/poc/plagg/), inte New Waves katalog. */
 export const isPocBase = (p: Pick<NwProduct, "id">) => POC_BASES.some((b) => b.id === p.id);
@@ -124,6 +127,8 @@ const GARMENTS: [sku: string, name: string, baseId: string][] = [
  * ytan som tar det enligt Bilaga 2; tar ingen yta tryck går plagget inte att göra här, och då ger funktionen null.
  */
 export function pocDesign(base: NwProduct): Design | null {
+  // En egen produkt har sin egen teknik per yta, också broderi och gravyr.
+  if (isEgenBase(base)) return egenDesign(base);
   const d = defaultDesign(base);
   // New Waves blankplagg: trycket får fylla huvudytans bredd. Hur stort det blir avgör motivets proportioner (nwgTryck).
   if (isNwgBase(base)) return { ...d, sizeCm: base.printCm };
@@ -137,6 +142,8 @@ export function pocDesign(base: NwProduct): Design | null {
 
 /** Tryckmetoden som plagget får i flödet, för katalogen och Crafts sidor. */
 export const methodLabelOf = (base: NwProduct) => {
+  const egen = isEgenBase(base) ? egenAvBas(base.id) : undefined;
+  if (egen) return teknikerna(egen.data).map((t) => TEKNIK_NAMN[t]).join(", ");
   const d = pocDesign(base);
   return d ? METHOD_INFO[d.method].label : "Går inte att trycka";
 };
@@ -273,16 +280,16 @@ function imported(): { products: CatalogProduct[]; importedAt: string } | null {
 
 // ── Katalogen medan servern kör ─────────────────────────────────────────────
 
-/** Var en produkt kommer ifrån: New Waves blankplagg ur Merch API:et ("nwg"), New Waves hubb, Crafts importerade produktdata eller platshållarna. "inbyggd" är halsduken när ingen källa har en. */
-export type CatalogSource = "nwg" | "hubb" | "import" | "platshållare" | "inbyggd";
+/** Var en produkt kommer ifrån: New Waves blankplagg ur Merch API:et ("nwg"), ett bolags egen produkt ("egen", lib/egna), New Waves hubb, Crafts importerade produktdata eller platshållarna. "inbyggd" är halsduken när ingen källa har en. */
+export type CatalogSource = "nwg" | "egen" | "hubb" | "import" | "platshållare" | "inbyggd";
 
 /** En produkt i katalogen: var den kommer ifrån och om den säljs (`active`). */
-export type CatalogEntry = CatalogProduct & { source: CatalogSource; active: boolean; updatedAt?: string };
+export type CatalogEntry = CatalogProduct & { source: CatalogSource; active: boolean; updatedAt?: string; /** Bolaget som en egen produkt hör till; andra bolag varken ser eller väljer den. */ bolag?: string };
 
 /** Bara det som går att göra med tryck eller stickning; ett importerat plagg som bara kan broderas visas inte. */
 const printable = (p: CatalogProduct) => p.kind === "halsduk" || !p.baseId || Boolean(baseById(p.baseId) && pocDesign(baseById(p.baseId)!));
 
-type Snapshot = { key: string; checkedAt: number; source: Exclude<CatalogSource, "inbyggd" | "nwg">; updatedAt?: string; nwg: { count: number; updatedAt?: string }; active: CatalogEntry[]; bySku: Map<string, CatalogEntry> };
+type Snapshot = { key: string; checkedAt: number; source: Exclude<CatalogSource, "inbyggd" | "nwg" | "egen">; updatedAt?: string; nwg: { count: number; updatedAt?: string }; active: CatalogEntry[]; bySku: Map<string, CatalogEntry> };
 
 /**
  * Katalogen ur källorna, i ordning: hubbens produkter om hubben skickat några, annars Crafts importerade produktdata,
@@ -305,11 +312,18 @@ function build(key: string): Snapshot {
   const source: Snapshot["source"] = fromHub ? "hubb" : fromImport ? "import" : "platshållare";
   // Det hubben tagit bort säljs inte, ur vilken källa det än kommer – utom halsduken, som alltid finns.
   const primary = (fromHub ?? fromImport ?? fromPlaceholders).filter(printable).map((p) => (retired.has(p.sku) && p.sku !== SCARF_SKU ? { ...p, active: false } : p));
-  const active = [...fromNwg, ...primary.filter((p) => p.active)];
-  if (!active.some((p) => p.kind === "halsduk")) active.push({ ...SCARF, source: "inbyggd", active: true });
+  // Bolagens egna produkter. Ett artikelnummer som New Wave eller hubben senare börjar använda är deras.
+  const upptagna = new Set([...fromNwg, ...primary].map((p) => p.sku.toLowerCase()));
+  const fromEgna = egnaLage().produkter.flatMap((p): CatalogEntry[] => {
+    if (upptagna.has(p.sku.toLowerCase())) return [];
+    const stickad = stickas(kategoriAv(p.companyId, p.data.kategori));
+    return [{ sku: p.sku, name: p.data.namn, kind: stickad ? "halsduk" : "plagg", priceSek: p.data.prisKr ?? 0, sizes: p.data.storlekar, ...(stickad ? {} : { baseId: egenBasId(p), colors: p.data.farger.map((f) => ({ name: f.namn, hex: f.hex })) }), placeholder: false, source: "egen", active: !p.dold, updatedAt: p.andradAt, bolag: p.companyId }];
+  });
+  const active = [...fromNwg, ...fromEgna.filter((p) => p.active && printable(p)), ...primary.filter((p) => p.active)];
+  if (!active.some((p) => p.kind === "halsduk" && p.source !== "egen")) active.push({ ...SCARF, source: "inbyggd", active: true });
   const bySku = new Map<string, CatalogEntry>();
   for (const p of active) bySku.set(p.sku, p);
-  for (const list of [primary, fromHub ?? [], fromImport ?? [], fromPlaceholders, [{ ...SCARF, source: "inbyggd" as const, active: false }], fromNwg])
+  for (const list of [primary, fromHub ?? [], fromImport ?? [], fromPlaceholders, [{ ...SCARF, source: "inbyggd" as const, active: false }], fromNwg, fromEgna])
     for (const p of list) if (!bySku.has(p.sku) && printable(p)) bySku.set(p.sku, { ...p, active: false });
   return { key, checkedAt: Date.now(), source, updatedAt: source === "hubb" ? hub?.updatedAt : source === "import" ? imp?.importedAt : undefined, nwg: { count: fromNwg.length, updatedAt: synkad }, active, bySku };
 }
@@ -325,8 +339,9 @@ const stamp = (file: string) => {
 
 function snapshot(): Snapshot {
   const now = Date.now();
-  if (current && now - current.checkedAt < CHECK_MS) return current;
-  const key = `${stamp(HUB_PRODUCTS_FILE)}|${stamp(CATALOG_DATA_FILE)}|${sortimentStamp()}`;
+  // De egna produkterna ligger redan i minnet: en ändring där syns direkt.
+  if (current && now - current.checkedAt < CHECK_MS && current.key.endsWith(`|${egnaStamp()}`)) return current;
+  const key = `${stamp(HUB_PRODUCTS_FILE)}|${stamp(CATALOG_DATA_FILE)}|${sortimentStamp()}|${egnaStamp()}`;
   if (current?.key === key) {
     current.checkedAt = now;
     return current;
