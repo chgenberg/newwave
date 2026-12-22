@@ -4,7 +4,7 @@ import { beloppen, kr, krPris } from "@/lib/b2b/belopp";
 import { flodetInstallt } from "@/lib/b2b/flode";
 import type { OrderHandelse } from "@/lib/b2b/handelser";
 import { B2B_STATUS_NAMN, type B2bOrder, type B2bStatus, KANAL_NAMN, MOMS } from "@/lib/b2b/order";
-import { plaggText, tryckText } from "@/lib/b2b/plagg";
+import { baraEgna, plaggText, tryckText } from "@/lib/b2b/plagg";
 import { OrderKnappar } from "./OrderKnappar";
 import { harSteg } from "./steg";
 
@@ -17,11 +17,12 @@ const HANDELSE: Record<OrderHandelse["status"], string> = { ...B2B_STATUS_NAMN, 
 /** Händelserna, nyast först. Ordrar från före händelseloggen får dem ur orderns tider. */
 function handelserna(o: B2bOrder, loggade: OrderHandelse[]) {
   const finns = (s: OrderHandelse["status"]) => loggade.some((h) => h.status === s);
-  const ut = loggade.map((h) => ({ at: h.at, text: [h.status === "bekraftad" && h.text === "Godkänd" ? "Godkänd" : HANDELSE[h.status], h.status === "bekraftad" && h.text === "Godkänd" ? null : h.text].filter(Boolean).join(" · "), av: h.kalla === "flode" ? "New Wave" : h.av }));
+  const namn = { ...HANDELSE, ...(baraEgna(o) ? { skickad: B2B_STATUS_NAMN.skickad } : {}) };
+  const ut = loggade.map((h) => ({ at: h.at, text: [h.status === "bekraftad" && h.text === "Godkänd" ? "Godkänd" : namn[h.status], h.status === "bekraftad" && h.text === "Godkänd" ? null : h.text].filter(Boolean).join(" · "), av: h.kalla === "flode" ? "New Wave" : h.av }));
   if (!finns("skapad")) ut.push({ at: o.createdAt, text: "Skapad", av: undefined });
   if (o.bekraftadAt && !finns("bekraftad") && !finns("att_godkanna")) ut.push({ at: o.bekraftadAt, text: "Bekräftad", av: undefined });
   if (o.godkandAt && !loggade.some((h) => h.text === "Godkänd")) ut.push({ at: o.godkandAt, text: "Godkänd", av: undefined });
-  if (o.skickadAt && !loggade.some((h) => ["skickad", "behandlas", "pa_vag", "levererad"].includes(h.status))) ut.push({ at: o.skickadAt, text: `Skickad till New Wave${o.externRef ? ` · ${o.externRef}` : ""}`, av: undefined });
+  if (o.skickadAt && !loggade.some((h) => ["skickad", "behandlas", "pa_vag", "levererad"].includes(h.status))) ut.push({ at: o.skickadAt, text: `${namn.skickad}${o.externRef ? ` · ${o.externRef}` : ""}`, av: undefined });
   return ut.sort((a, b) => b.at.localeCompare(a.at));
 }
 
@@ -30,10 +31,13 @@ export type OrderFar = { personal: boolean; godkanna: boolean; order: boolean; p
 
 /** En beställning (krav 11, 15): raderna med plagget och trycket, summorna, leveransen, händelserna och knapparna som passar läget och personen. */
 export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2bOrder; handelser: OrderHandelse[]; tillbaka: { href: string; namn: string }; sida: string; far: OrderFar; andraVag: string }) {
-  const belopp = beloppen(o.netto, o.netto * MOMS, o.prisSaknas);
+  const belopp = beloppen(o.netto, o.netto * MOMS, o.prisSaknas, !o.rader.some((r) => r.pris === null && !r.plagg.egen));
   const kolumner = far.priser ? "sm:grid-cols-[minmax(0,1fr)_70px_60px_90px_100px]" : "sm:grid-cols-[minmax(0,1fr)_70px_60px]";
   const { transportor, nummer, lank } = o.sparning;
   const spar = [transportor, nummer].filter(Boolean).join(" ");
+  // Egna produkter går inte till New Wave (lib/b2b/flode.ts): personalen lämnar dem själv till den som tillverkar.
+  const egna = o.rader.filter((r) => r.plagg.egen).length;
+  const tillNw = !baraEgna(o);
   return (
     <div className="m-sida">
       <Sidhuvud
@@ -72,6 +76,11 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
                     <span className="block font-semibold">{r.title}</span>
                     <span className="m-dam block font-[family-name:var(--m-mono)] text-[12px]">{plaggText(r.plagg, r.sku)}</span>
                     {tryckText(r.plagg) ? <span className="m-dam block text-[12.5px]">{tryckText(r.plagg)}</span> : null}
+                    {far.personal && r.plagg.egen ? (
+                      <a href={`/api/v1/craft/egna/underlag/${encodeURIComponent(r.clubProductId)}`} className="m-lank text-[12.5px]" download>
+                        Produktionsfiler
+                      </a>
+                    ) : null}
                     {r.saknas ? <span className="m-fel block text-[12.5px]">{r.saknas} st restnoteras</span> : null}
                   </span>
                   <span className="hidden sm:block">{r.size ?? "–"}</span>
@@ -108,8 +117,9 @@ export function OrderVy({ o, handelser, tillbaka, sida, far, andraVag }: { o: B2
           {harSteg(o.status, far) || o.status === "att_godkanna" ? (
             <section className="m-kort grid gap-3 p-5">
               <p className="m-oga-utan">Nästa steg</p>
-              <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} />
-              {o.status === "bekraftad" && far.personal ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
+              <OrderKnappar id={o.id} sida={sida} status={o.status} far={far} andraVag={andraVag} sparning={o.sparning} referens={o.externRef} tillNw={tillNw} />
+              {o.status === "bekraftad" && far.personal && tillNw ? <p className="m-dam">{flodetInstallt() ? "Skickas till New Wave inom en minut." : "Väntar: New Waves orderflöde är inte kopplat än."}</p> : null}
+              {egna && far.personal && (tillNw ? !["nekad", "avbruten", "levererad"].includes(o.status) : ["utkast", "bekraftad", "avvikelse"].includes(o.status)) ? <p className="m-dam">{tillNw ? `${egna === 1 ? "En rad är en egen produkt" : `${egna} rader är egna produkter`} och skickas inte till New Wave.` : "Egna produkter skickas inte till New Wave. Hämta produktionsfilerna i raderna och ändra läget när ordern är lämnad till produktion."}</p> : null}
               {o.status === "att_godkanna" && !far.godkanna ? <p className="m-dam">Väntar på godkännande.</p> : null}
             </section>
           ) : null}

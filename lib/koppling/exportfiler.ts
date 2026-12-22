@@ -1,6 +1,6 @@
 import { isNwgBase } from "@/lib/nwg/bas";
 import { nwgUnderlag } from "@/lib/nwg/filer";
-import { garmentArt, produktionsfiler, readSpec, scarfPreview } from "@/lib/poc/build";
+import { egenProduktbild, garmentArt, produktionsfiler, readSpec, scarfPreview } from "@/lib/poc/build";
 import { baseById } from "@/lib/poc/catalog";
 import { aiBild, garmentPhotos, scenePhotos } from "@/lib/poc/content";
 import { query } from "@/lib/poc/db";
@@ -8,8 +8,8 @@ import type { ClubProduct } from "@/lib/poc/types";
 
 /**
  * En produkts filer i öppna format, för exporten (krav 8.5): motivet som redigerbar SVG och PNG, tryckfilen,
- * placeringsbilden och produktbilden för ett plagg, stickfilen med korrektur för en halsduk, och AI-bilderna med
- * märkningen kvar i filen. Samma filer i exporten av en design och av hela bolaget.
+ * placeringsbilden och produktbilden för ett plagg eller en egen produkt, stickfilen med korrektur för en halsduk, och
+ * AI-bilderna med märkningen kvar i filen. Samma filer i exporten av en design och av hela bolaget.
  */
 
 export type Exportfil = { namn: string; data: Buffer };
@@ -51,7 +51,9 @@ export async function produktfiler(p: ClubProduct, bilder: AiBilder, datum: stri
       } else {
         const art = await garmentArt(spec, 2400);
         if (art) filer.push({ namn: "motiv.png", data: art.png }, ...(art.svg ? [{ namn: "motiv.svg", data: Buffer.from(art.svg) }] : []));
-        filer.push(...(await produktionsfiler(spec, datum)).map((f) => ({ namn: `tryck/${f.name}`, data: f.data })));
+        filer.push(...(await produktionsfiler(spec, datum)).map((f) => ({ namn: `${spec.print.egen ? "produktion" : "tryck"}/${f.name}`, data: f.data })));
+        const bild = spec.print.egen ? await egenProduktbild(spec, 1600) : null;
+        if (bild) filer.push({ namn: "produktbild.jpg", data: bild });
       }
     } else if (spec) {
       filer.push(...(await produktionsfiler(spec, datum)).map((f) => ({ namn: `stickfil/${f.name}`, data: f.data })));

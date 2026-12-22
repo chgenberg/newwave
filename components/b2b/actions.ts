@@ -9,6 +9,7 @@ import { avbrytOrder, B2bError, type B2bStatus, bekrafta, type Brist, BristFel, 
 import { isEfterSkickad, rensaSparning, uppdateraStatus } from "@/lib/b2b/status";
 import { type Behorig, behorig, behorigPersonal, far } from "@/lib/konto/atkomst";
 import { anvandarensTillatna, giltigEpost, logga } from "@/lib/konto/repo";
+import { egenMedSku } from "@/lib/egna/lager";
 import { catalogProduct } from "@/lib/poc/catalog";
 
 /**
@@ -148,13 +149,14 @@ export async function sattLage(id: string, p: { status: string; text?: string; r
 export type PrisAndring = { sku: string; /** null tar bort priset ur prislistan. */ pris: number | null; minQty: number };
 type Klart = { ok: true } | { fel: string };
 
-const ogiltigt = (a: PrisAndring) => !catalogProduct(a.sku) || (a.pris !== null && !(a.pris > 0 && a.pris <= 100_000)) || !(Number.isInteger(a.minQty) && a.minQty >= 1 && a.minQty <= 10_000);
+/** Artikeln ska finnas och inte vara ett annat bolags egna produkt (lib/egna), och priset och antalet vara rimliga. */
+const ogiltigt = (companyId: string) => (a: PrisAndring) => !catalogProduct(a.sku) || (egenMedSku(a.sku)?.companyId ?? companyId) !== companyId || (a.pris !== null && !(a.pris > 0 && a.pris <= 100_000)) || !(Number.isInteger(a.minQty) && a.minQty >= 1 && a.minQty <= 10_000);
 
 /** Sparar bolagets prislista (krav 11.2): administratören sätter à-priset och minsta antal per artikel. */
 export async function sparaPriser(andringar: PrisAndring[], sida: string): Promise<Klart> {
   const v = await behorigPersonal("anvandare", sida);
   if (!Array.isArray(andringar) || !andringar.length || andringar.length > 500) return { fel: "Inget att spara." };
-  const ogiltig = andringar.find(ogiltigt);
+  const ogiltig = andringar.find(ogiltigt(v.companyId));
   if (ogiltig) return { fel: `Kontrollera priset och minsta antal för ${ogiltig.sku}.` };
   try {
     for (const a of andringar) await sattPris(v.companyId, a.sku, a.pris, a.minQty);
@@ -170,7 +172,7 @@ export async function sparaPriser(andringar: PrisAndring[], sida: string): Promi
 export async function sparaKundpriser(p: { id?: string | null; namn: string; rabatt: number; priser: { sku: string; pris: number; minQty: number }[]; mottagare: Mottagare[] }): Promise<{ ok: true; id: string } | { fel: string }> {
   const v = await behorigPersonal("anvandare", `${CRAFTS}/priser/kunder`);
   if (!Array.isArray(p.priser) || p.priser.length > 500 || !Array.isArray(p.mottagare) || p.mottagare.length > 2000) return { fel: "Inget att spara." };
-  const ogiltig = p.priser.find(ogiltigt);
+  const ogiltig = p.priser.find(ogiltigt(v.companyId));
   if (ogiltig) return { fel: `Kontrollera priset och minsta antal för ${ogiltig.sku}.` };
   try {
     const id = await sparaKundprislista({ id: p.id, companyId: v.companyId, namn: String(p.namn), rabatt: Number(p.rabatt) / 100, priser: p.priser, mottagare: p.mottagare.filter((m) => /^[A-Za-z0-9_-]{1,80}$/.test(m.id)), av: v.userId });

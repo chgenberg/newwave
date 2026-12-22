@@ -50,6 +50,8 @@ const RADER: Kolumn<Orderrad>[] = [
   { rubrik: "Tryckfil", bredd: 38, varde: ({ r }) => r.plagg.tryck?.fil ?? null },
   { rubrik: "Referens hos New Wave", bredd: 34, varde: ({ r }) => r.plagg.nw?.referens ?? null },
 ];
+/** Sist, och bara när någon av ordrarna har en: bolagets egen produkt, som New Wave inte levererar. */
+const EGEN: Kolumn<Orderrad> = { rubrik: "Egen produkt", bredd: 14, varde: ({ r }) => (r.plagg.egen ? "Ja" : null) };
 
 const ORDRAR: Kolumn<B2bOrder>[] = [
   { rubrik: "Order", bredd: 12, varde: (o) => o.number },
@@ -78,6 +80,7 @@ export async function orderExcel(ordrar: B2bOrder[], opt: { priser: boolean }): 
   bok.creator = "Next Wave";
   bok.created = new Date();
   flik(bok, "Ordrar", ORDRAR, ordrar, opt.priser);
-  flik(bok, "Rader", RADER, ordrar.flatMap((o) => o.rader.map((r) => ({ o, r }))), opt.priser);
+  const rader = ordrar.flatMap((o) => o.rader.map((r) => ({ o, r })));
+  flik(bok, "Rader", rader.some(({ r }) => r.plagg.egen) ? [...RADER, EGEN] : RADER, rader, opt.priser);
   return Buffer.from(await bok.xlsx.writeBuffer());
 }

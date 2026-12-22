@@ -167,6 +167,11 @@ test("hävningen gäller bara stoppen som visades, och aldrig New Waves egna reg
   const { utkast: ut, havda } = havStopp(alla, { motivering: "Sett och godkänt", stopp: [{ sku: "A", farg: "#111111", yta: "Mitt på bröstet" }] }, "Sara");
   assert.equal(havda, 2);
   assert.deepEqual(godkandaUtkast(ut).ok.map((x) => x.clubId), ["visad", "utanfor-samma-farg", "godkand"]);
+  // En egen produkt stoppas för klubbens motiv: hävningen gäller bara klubben som personen såg.
+  const egna = [u("sedd", "#111111", { besked: "stoppad", egen: { teknik: "Broderi", matt: "55 × 55 mm" } }), u("inte-sedd", "#111111", { besked: "stoppad", egen: { teknik: "Broderi", matt: "55 × 55 mm" } })];
+  const yta = { sku: "A", farg: "#111111", yta: "Mitt på bröstet" };
+  assert.deepEqual(godkandaUtkast(havStopp(egna, { motivering: "Sett och godkänt", stopp: [{ ...yta, klubb: "sedd" }] }, "Sara").utkast).ok.map((x) => x.clubId), ["sedd"]);
+  assert.equal(havStopp(egna, { motivering: "Sett och godkänt", stopp: [yta] }, "Sara").havda, 0, "utan klubb hävs inget");
 });
 
 const ROUTES: [string, string][] = [

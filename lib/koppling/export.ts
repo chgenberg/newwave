@@ -3,6 +3,8 @@ import { mkdir, readFile, rename, rm, stat, statfs, writeFile } from "node:fs/pr
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import JSZip from "jszip";
+import { lasFoto } from "@/lib/egna/foto";
+import { egnaFor, kategorierFor, reglerFor } from "@/lib/egna/lager";
 import { korningensBild } from "@/lib/bildmallar/korning";
 import { bolagetsHandelser, designHandelser, somCsv, type Vem } from "@/lib/handelser/logg";
 import { aiSomCsv } from "@/lib/historik/csv";
@@ -77,7 +79,7 @@ async function arbetet(bolag: string, designId: string | null): Promise<string[]
   const [mallar, korningar] = designId ? [[], []] : await Promise.all([query<{ id: string }>("SELECT id FROM image_templates WHERE company_id = $1 ORDER BY created_at, id", [bolag]), query<{ id: string }>("SELECT id FROM image_runs WHERE company_id = $1 ORDER BY created_at, id", [bolag])]);
   return [
     "oversikt",
-    ...(designId ? [] : ["register", "wordmarks"]),
+    ...(designId ? [] : ["register", "wordmarks", ...((await egnaFor(bolag)).length ? ["egna"] : [])]),
     ...designer.map((d) => `design:${d.id}`),
     ...mallar.map((m) => `mall:${m.id}`),
     ...korningar.map((k) => `korning:${k.id}`),
@@ -286,6 +288,7 @@ const LAS_MIG = (vad: string, datum: string, hela: boolean) =>
           "- klubbregistret/ – hela klubbregistret (CSV och JSON) och märkena som laddats upp där.",
           "- wordmarks/ – bolagets egna wordmarks, med lagren som redigerbar vektor i JSON.",
           "- bildmallar/ – mallarnas foton och ytor, och de godkända bilderna.",
+          "- egna-produkter/ – bolagets egna produkter, kategorier och regler för teknikerna (JSON) med fotona, när bolaget har några.",
           "- handelser.csv, ordrar.csv, kanaler.json – händelseloggen, ordrarna (utan kundernas uppgifter) och försäljningskanalerna (utan nycklar).",
         ]
       : []),
@@ -304,6 +307,7 @@ async function enhetensFiler(enhet: string, bolag: string, designId: string | nu
   if (slag === "oversikt") return oversikt(bolag, designId, datum);
   if (slag === "register") return registret(bolag);
   if (slag === "wordmarks") return (await bolagetsWordmarks(bolag)).map((t) => json(`wordmarks/${slug(t.id)}.json`, t));
+  if (slag === "egna") return egnaExport(bolag);
   if (slag === "design") return designfiler(id, bolag);
   if (slag === "mall") return mallfiler(id, bolag);
   if (slag === "korning") return korningsfiler(id, bolag);
@@ -347,6 +351,24 @@ async function oversikt(bolag: string, designId: string | null, datum: string): 
     text("ordrar.csv", csv(["nummer", "slag", "kanal", "klubb", "status", "summa_sek", "skapad"], [...ordrar.map((o) => [o.number, "kundorder", o.channel, o.club_id, o.status, o.total_sek, tid(o.created_at)]), ...b2b.map((o) => [o.number, "beställning", o.kanal, o.club_id, o.status, o.netto, tid(o.created_at)])])),
     json("kanaler.json", lista.map((k) => ({ id: k.id, namn: k.namn, typ: k.typ, butik: k.butikId, allaKampanjer: k.alla, kampanjer: k.designer, paslagen: k.aktiv, adress: k.lank, egnaAdresser: k.lankar }))),
   ];
+}
+
+/** Bolagets egna produkter (lib/egna): uppgifterna, ytorna och reglerna i JSON, och fotona. */
+async function egnaExport(bolag: string): Promise<Fil[]> {
+  const produkter = await egnaFor(bolag);
+  const ids = [...new Set(produkter.flatMap((p) => p.data.farger.flatMap((f) => Object.values(f.foton).map((x) => x!.id))))];
+  const filer: Fil[] = [
+    json("egna-produkter/egna-produkter.json", {
+      produkter: produkter.map((p) => ({ artikel: p.sku, version: p.version, dold: p.dold, ...p.data })),
+      kategorier: kategorierFor(bolag).filter((k) => k.egen),
+      regler: reglerFor(bolag).map(({ companyId: _bolag, ...r }) => (void _bolag, r)),
+    }),
+  ];
+  for (const id of ids) {
+    const foto = await lasFoto(id);
+    if (foto?.companyId === bolag) filer.push({ namn: `egna-produkter/foton/${id}.jpg`, data: foto.data });
+  }
+  return filer;
 }
 
 const markestyp = (typ: string) => (/svg/.test(typ) ? "svg" : /jpe?g/.test(typ) ? "jpg" : /webp/.test(typ) ? "webp" : "png");

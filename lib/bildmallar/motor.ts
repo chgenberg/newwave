@@ -32,6 +32,8 @@ export type Yta = {
   mjuk: boolean;
   /** Vad som läggs här: klubbens wordmark eller märke. En stickad yta får klubbens godkända halsduk. */
   motiv: "wordmark" | "marke";
+  /** Ytan hör till en av bolagets egna produkter (lib/egna): motivet blir det som tillverkas i produktens teknik. */
+  egen?: { bas: string; yta: string; farg: string };
 };
 
 /** Fotot som RGBA. */
@@ -129,7 +131,7 @@ function tillKvadrat(y: Yta["yta"], W: number, H: number, S: number): SurfaceInp
   const pt = (p: Pt): [number, number] => [(ox + p[0] * W) / S, (oy + p[1] * H) / S];
   if ("quad" in y) return { quad: y.quad.map(pt) as Quad, fill: y.fill, aspect: y.aspect };
   const [cx, cy] = pt([y.cx, y.cy]);
-  return { cx, cy, w: (y.w * W) / S, h: (y.h * H) / S, rx: y.rx, ry: y.ry, rz: y.rz, bend: y.bend, top: y.top, ...(y.round ? { round: { r: (y.round.r * W) / S, e: y.round.e } } : {}) };
+  return { cx, cy, w: (y.w * W) / S, h: (y.h * H) / S, rx: y.rx ?? 0, ry: y.ry ?? 0, rz: y.rz ?? 0, bend: y.bend ?? 0, top: y.top ?? false, ...(y.round ? { round: { r: (y.round.r * W) / S, e: y.round.e } } : {}) };
 }
 
 /** Största sidan motorn ritar på; större foton skalas ner (och formaten skalas upp med lanczos om de behöver). */

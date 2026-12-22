@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { korningensMapp } from "@/lib/bildmallar/korning";
+import { oanvandaEgna, raderaEgna } from "@/lib/egna/lager";
 import { logga, type Vem } from "@/lib/handelser/logg";
 import { taBortExport } from "@/lib/koppling/export";
 import { bolagetsWordmarks, raderaWordmarks } from "@/lib/newwave/wordmark/store";
@@ -18,7 +19,8 @@ import { deleteFile } from "@/lib/store";
  * - **Förening:** föreningens klubbprodukter, material och AI-bilder i bolaget.
  * - **Material:** bolagets material och AI-bilder. Designerna och produkterna står kvar.
  * - **Allt:** materialet, AI-bilderna, produkterna, designerna med sina uppladdade filer, bolagets egna wordmarks,
- *   bildmallarna med sina bilder, förslagen, planerna och exporterna, och bilderna som ritats och sparats på disk.
+ *   bildmallarna med sina bilder, bolagets egna produkter, förslagen, planerna och exporterna, och bilderna som ritats
+ *   och sparats på disk.
  *
  * Med materialet går alltid bilderna och filmen som är gjorda av det. Ett annat bolags filer rörs aldrig, utom ritade
  * bilder i den gemensamma cachen, som görs om när de behövs.
@@ -30,7 +32,7 @@ import { deleteFile } from "@/lib/store";
 
 export type Omfang = { typ: "design"; designId: string } | { typ: "klubb"; clubId: string } | { typ: "material" } | { typ: "allt" };
 /** Det som bara gäller hela bolaget. */
-export type AlltPlan = { designer: number; wordmarks: number; bildmallar: number; forslag: number; planer: number; exporter: number; filer: number; kvar: { designer: number; wordmarks: number } };
+export type AlltPlan = { designer: number; wordmarks: number; bildmallar: number; forslag: number; planer: number; exporter: number; filer: number; /** Bolagets egna produkter (lib/egna), när det finns några. */ egna?: number; kvar: { designer: number; wordmarks: number } };
 export type Plan = { produkter: number; utkast: number; bilder: number; design: boolean; kvar: { iOrder: number; hosNewWave: number }; allt?: AlltPlan };
 
 const FIL = /^\/api\/v1\/files\/([0-9a-f-]{36}\.(?:png|jpg))$/;
@@ -73,13 +75,14 @@ async function finns(tabell: (typeof PAGAENDE)[number]): Promise<boolean> {
 /** Allt annat i bolaget som går när allt raderas: id:n, och det som måste stå kvar för det som står kvar. */
 async function resten(bolag: string, kvarProdukter: { design_id: string }[], fria: string[]) {
   const behallna = new Set(kvarProdukter.map((p) => p.design_id));
-  const [designer, mallar, korningar, forslag, exporter, wordmarks, tre] = await Promise.all([
+  const [designer, mallar, korningar, forslag, exporter, wordmarks, egna, tre] = await Promise.all([
     query<{ id: string }>("SELECT id FROM designs WHERE company_id = $1", [bolag]),
     query<{ id: string }>("SELECT id FROM image_templates WHERE company_id = $1", [bolag]),
     query<{ id: string; filer: number }>("SELECT r.id, count(x.fil)::int AS filer FROM image_runs r LEFT JOIN image_results x ON x.run_id = r.id WHERE r.company_id = $1 GROUP BY r.id", [bolag]),
     query<{ id: string }>("SELECT id FROM proposals WHERE company_id = $1", [bolag]),
     query<{ id: string; delar: unknown[] }>("SELECT id, delar FROM exporter WHERE company_id = $1", [bolag]),
     bolagetsWordmarks(bolag),
+    oanvandaEgna(bolag, fria),
     (await finns("nwg_trebilder")) && fria.length ? query<{ url: string }>("SELECT url FROM nwg_trebilder WHERE club_product_id = ANY($1)", [fria]) : [],
   ]);
   const bortDesigner = designer.map((d) => d.id).filter((id) => !behallna.has(id));
@@ -96,6 +99,7 @@ async function resten(bolag: string, kvarProdukter: { design_id: string }[], fri
     exporter,
     planer: planer.map((x) => x.id),
     wordmarks: bortWordmarks,
+    egna,
     tre: tre.map((t) => t.url),
     kvar: { designer: designer.length - bortDesigner.length, wordmarks: wordmarks.length - bortWordmarks.length },
   };
@@ -118,7 +122,7 @@ export async function raderingsplan(bolag: string, o: Omfang): Promise<Plan> {
     fria.map((x) => x.id),
   );
   const filer = new Set([...b.map((x) => x.url), ...r.tre]).size + r.korningar.reduce((n, k) => n + k.filer, 0) + r.exporter.reduce((n, e) => n + (e.delar?.length ?? 0), 0);
-  return { ...plan, allt: { designer: r.designer.length, wordmarks: r.wordmarks.length, bildmallar: r.mallar.length, forslag: r.forslag.length, planer: r.planer.length, exporter: r.exporter.length, filer, kvar: r.kvar } };
+  return { ...plan, allt: { designer: r.designer.length, wordmarks: r.wordmarks.length, bildmallar: r.mallar.length, forslag: r.forslag.length, planer: r.planer.length, exporter: r.exporter.length, filer, ...(r.egna.length ? { egna: r.egna.length } : {}), kvar: r.kvar } };
 }
 
 /** Filerna på disk som `filer` ger för utkasten, några utkast åt gången. */
@@ -188,6 +192,7 @@ export async function radera(bolag: string, o: Omfang, vem: Vem): Promise<Plan> 
   glomDesigner();
   if (allt) {
     await raderaWordmarks(bolag, allt.wordmarks);
+    await raderaEgna(bolag, allt.egna);
     for (const k of allt.korningar) await rm(korningensMapp(k.id), { recursive: true, force: true });
     for (const e of allt.exporter) await taBortExport(e.id, bolag);
     // De ritade bilderna på disk är namngivna efter sitt innehåll och ritas om när de behövs: hela cachen töms. De

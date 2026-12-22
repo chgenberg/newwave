@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { arEgenSku } from "@/lib/egna/ord";
 import { kr } from "@/components/newwave/clubshop/pricing";
 import { customerRemoved, REMOVED, REMOVED_NAME } from "@/lib/poc/privacy";
 import type { OrderLine, OrderStatus as Status, OrderView } from "@/lib/poc/types";
@@ -25,9 +26,9 @@ const day = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "long", ye
 /** Vad som tillverkas, i kundens ord: "Halsduken stickas och plaggen trycks". */
 function makingText(lines: OrderLine[]) {
   const scarf = lines.some((l) => l.kind === "halsduk");
-  const garment = lines.some((l) => l.kind === "plagg");
-  const parts = [scarf ? (lines.filter((l) => l.kind === "halsduk").reduce((n, l) => n + l.qty, 0) > 1 ? "halsdukarna stickas" : "halsduken stickas") : "", garment ? "plaggen trycks" : ""].filter(Boolean);
-  const text = parts.join(" och ") || "varorna tillverkas";
+  const [garment, egna] = [lines.some((l) => l.kind === "plagg" && !arEgenSku(l.sku)), lines.some((l) => l.kind === "plagg" && arEgenSku(l.sku))];
+  const parts = [scarf ? (lines.filter((l) => l.kind === "halsduk").reduce((n, l) => n + l.qty, 0) > 1 ? "halsdukarna stickas" : "halsduken stickas") : "", garment ? "plaggen trycks" : "", egna ? "produkterna görs" : ""].filter(Boolean);
+  const text = parts.join(parts.length > 2 ? ", " : " och ").replace(/, (?!.*, )/, " och ") || "varorna tillverkas";
   return `${text[0].toUpperCase()}${text.slice(1)} just nu, på beställning för dig.`;
 }
 

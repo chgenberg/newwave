@@ -6,6 +6,7 @@ import { toFile } from "openai";
 import type { Font, PathCommand } from "opentype.js";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { egenIFoto } from "@/lib/egna/ord";
 import { envInt } from "@/lib/demoLimit";
 import { intersportPath } from "@/lib/intersport";
 import { kanaler, lankUr } from "@/lib/koppling/kanaler";
@@ -430,14 +431,16 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
     };
   }
   const at = scene.at(person.spot);
-  const word = garmentWord(catalogProduct(product.sku)?.name ?? product.title);
+  // En egen produkt som inte är ett plagg (lib/egna): en mössa, en halsduk från lager eller en flaska.
+  const egen = egenIFoto(product.sku);
+  const word = egen?.ord ?? garmentWord(catalogProduct(product.sku)?.name ?? product.title);
   if (kind === "plagg")
     return {
       files: [{ buf: await sharp(mockup).jpeg({ quality: 92 }).toBuffer(), name: "garment.jpg", type: "image/jpeg" }],
       prompt: [
         GARMENT_SNAPSHOT,
         `Image 1 is the product photo of a custom ${word} for the sports club ${club.name}: the garment's colour and its print exactly as they are made.`,
-        `A photograph of this exact ${word} with no person in the picture: the ${word} hangs on a plain wooden hanger on a hook on the wall of a bright club changing room, above a wooden bench, seen straight from the front. The whole garment is in the picture, hanging naturally.`,
+        `A photograph of this exact ${word} with no person in the picture: ${egen?.ensam ?? `the ${word} hangs on a plain wooden hanger on a hook on the wall of a bright club changing room, above a wooden bench`}, seen straight from the front. The whole garment is in the picture, hanging naturally.`,
         "The print (strict): exactly the same print as in Image 1 – the same letters in the same order, the same crest, the same colours, the same size and the same place on the garment. Do NOT add, move, repeat or remove any text, crest or logo, and do not redraw the crest.",
         `Realistic fabric texture, real seams and soft natural folds. ${NO_BRAND} No text or logos anywhere else in the room.`,
         "Vertical picture; the whole print is clearly visible, sharp and readable.",
@@ -452,7 +455,7 @@ async function shotFor(product: ClubProduct, club: PocClub, mockup: Buffer, natu
     prompt: [
       GARMENT_SNAPSHOT,
       `Image 1 is the product photo of a custom ${word} for the sports club ${club.name}: the garment's colour and its print exactly as they are made.`,
-      `Photo from the hips up, facing the camera: ${face}, ${at.where} The person ${wearing(word, cold, at.wear === "vinter")}.`,
+      `Photo from the hips up, facing the camera: ${face}, ${at.where} The person ${egen?.bars ?? wearing(word, cold, at.wear === "vinter")}.`,
       ...(stilRad ? [stilRad] : []),
       "The print (strict): exactly the same print as in Image 1 – the same letters in the same order, the same crest, the same colours, the same size and the same place on the garment. Do NOT add, move, repeat or remove any text, crest or logo, and the garment carries no other text or logos. The garment has the same colour and cut as in Image 1.",
       `Realistic fabric texture. Fictional generic person, no other brand logos. ${NO_BRAND}`,

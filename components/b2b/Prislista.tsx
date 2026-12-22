@@ -5,7 +5,8 @@ import { useState, useTransition } from "react";
 import { type PrisAndring, sparaPriser } from "./actions";
 import { minOk, type PrisFalt, prisOk, type PrisRad, PrisRader, tal } from "./PrisRader";
 
-type Rad = PrisRad & { pris: number | null; minQty: number };
+/** `tomt`: det som gäller utan pris i listan, när det inte är New Wave som sätter det (bolagets egna produkter). */
+type Rad = PrisRad & { pris: number | null; minQty: number; tomt?: string };
 
 /** Prislistan: ett tomt pris betyder att New Wave sätter det. Bara ändrade rader sparas. */
 export function Prislista({ rader, sida, standardMin }: { rader: Rad[]; sida: string; standardMin: number }) {
@@ -37,7 +38,7 @@ export function Prislista({ rader, sida, standardMin }: { rader: Rad[]; sida: st
     });
   return (
     <section className="m-kort m-lista">
-      <PrisRader rader={rader} falt={(sku) => nu(perSku.get(sku)!)} tomt={() => ({ pris: "New Wave" })} ogiltiga={ogiltiga} onAndra={(sku, f) => satt(perSku.get(sku)!, f)} />
+      <PrisRader rader={rader} falt={(sku) => nu(perSku.get(sku)!)} tomt={(sku) => ({ pris: perSku.get(sku)?.tomt ?? "New Wave" })} ogiltiga={ogiltiga} onAndra={(sku, f) => satt(perSku.get(sku)!, f)} />
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[var(--m-line)] px-6 py-4">
         {besked?.fel ? (
           <p role="alert" className="m-fel mr-auto">

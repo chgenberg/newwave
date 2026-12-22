@@ -167,7 +167,7 @@ export async function deleteProducts(skus: string[]): Promise<{ ok: true; messag
 
 export type ProductSummary = {
   /** Var katalogen kommer ifrån nu: hubben, Crafts importerade produktdata eller platshållarna. */
-  source: Exclude<CatalogSource, "inbyggd" | "nwg">;
+  source: Exclude<CatalogSource, "inbyggd" | "nwg" | "egen">;
   /** När hubben senast ändrade produkterna. */
   updatedAt?: string;
   /** Hubbens produkter som säljs, och de som inte säljs längre. */

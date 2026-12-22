@@ -22,6 +22,7 @@ import { SearchBox } from "@/components/newwave/craft/SearchBox";
 import type { ClubCheck } from "@/lib/newwave/wordmark/render";
 import { wordmarkUrlNu } from "@/lib/newwave/wordmark/spec";
 import { colorRef, productStock, type SkuStock, type StockLabel } from "@/lib/poc/hub/stock-rules";
+import type { Ytval } from "@/lib/egna/typer";
 import type { CatalogProduct } from "@/lib/poc/types";
 import { type Land, LAND_NAMN, type Typ, TYP_NAMN } from "@/lib/register/typer";
 import { KOLLEKTION_STEG, Stegrad, type StegId } from "./Stegrad";
@@ -43,24 +44,28 @@ export type TemplateOption = { id: string; name: string; style: string; own: boo
  * `colorOptions` är färgerna plagget kan få, `clubColor` att klubbens mörkaste färg också går (tryckkedjan klarar den).
  * `stock` är lagret i New Waves hubb; saknas det säljs plagget obegränsat.
  */
-export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string; photo?: string }[]; clubColor?: boolean; stock?: SkuStock; nwg?: boolean; zones?: PrintZoneOption[] };
+export type ProductOption = CatalogProduct & { photo?: string; method?: string; colorOptions?: { name: string; hex: string; photo?: string }[]; clubColor?: boolean; stock?: SkuStock; nwg?: boolean; /** Bolagets egen produkt (lib/egna). */ egen?: boolean; zones?: PrintZoneOption[] };
 /**
  * En yta trycket kan ligga i på ett av New Waves blankplagg. `kalla` säger var regeln kommer ifrån: New Waves API,
  * lånad från systerplagget (120-serien saknar ytor i API:et), speglad, eller vårt eget förslag.
  */
 /** `utokad`: ytan är högre än New Waves rekommenderade – bredden och läget är deras, höjden vårt tak för bröstmärket. */
 export type PrintZoneOption = {
-  id: "mitt" | "vanster" | "rygg" | "arm";
+  id: "mitt" | "vanster" | "rygg" | "arm" | Ytval;
   yta: string;
   breddCm?: number;
   hojdCm?: number;
-  kalla: "api" | "lånad" | "härledd" | "förslag";
+  kalla: "api" | "lånad" | "härledd" | "förslag" | "egen";
   utokad?: boolean;
   /** Plaggets foto i ytans vy (fram, bak eller sidan) och ytans ruta i den kvadratiska bilden, i andelar av den. */
-  foto?: { url: string; vy: "fram" | "bak" | "vanster" | "hoger"; x: number; y: number; w: number; h: number };
+  foto?: Ytfoto;
+  /** En egen produkt (lib/egna): ytan i varje färgs eget foto, per färgkod, och tekniken i ytan. */
+  fotoPerFarg?: Record<string, Ytfoto>;
+  teknik?: string;
 };
+type Ytfoto = { url: string; vy: "fram" | "bak" | "vanster" | "hoger" | "sida"; x: number; y: number; w: number; h: number };
 /** Bildgranskarens besked om tryckets yta på plagget i färgen (lib/nwg/val.ts). */
-type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean };
+type Review = { besked: "godkänd" | "flyttad" | "stoppad" | "ogranskad" | "mått"; yta: string; skal?: string; snoren?: boolean; regel?: boolean; /** En egen produkt (lib/egna): tekniken, måttet och det som anpassades. */ egen?: { teknik: string; matt: string; anpassat?: string[]; forenklad?: boolean } };
 const reviewOk = (r?: Review) => !r || r.besked === "godkänd" || r.besked === "flyttad" || r.besked === "mått";
 
 /** Lagret för produkten i alla färger, eller i en färg: "Slut i M och L", "Få kvar i S", "Tillfälligt slut". */
@@ -117,9 +122,10 @@ type Run = {
   hav?: { motivering: string; stopp: HavtStopp[] };
 };
 /** Ett stopp: plagget i en färg och en yta (samma för alla klubbar som får det så). */
-type HavtStopp = { sku: string; farg: string; yta: string };
-const stoppet = (i: PreviewItem): HavtStopp => ({ sku: i.sku, farg: i.color?.hex ?? "", yta: i.review?.yta ?? "" });
-const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg === b.farg && a.yta === b.yta;
+type HavtStopp = { sku: string; farg: string; yta: string; klubb?: string };
+/** En egen produkt stoppas för klubbens motiv och hävs bara för den; New Waves plagg hävs för färgen och ytan. */
+const stoppet = (i: PreviewItem): HavtStopp => ({ sku: i.sku, farg: i.color?.hex ?? "", yta: i.review?.yta ?? "", ...(i.review?.egen ? { klubb: i.clubId } : {}) });
+const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg === b.farg && a.yta === b.yta && a.klubb === b.klubb;
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
@@ -198,6 +204,8 @@ const ORDER = KOLLEKTION_STEG.slice(0, 5).map((s) => s.id) as StegId[];
 const TITLE = Object.fromEntries(KOLLEKTION_STEG.map((s) => [s.id, s.title])) as Record<StegId, string>;
 const cm = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
 const REVIEW_LABEL: Record<Review["besked"], string> = { godkänd: "✓ Granskad", flyttad: "✓ Flyttad", mått: "✓ Mått", stoppad: "Stoppad", ogranskad: "Inte granskad" };
+/** Detaljer togs bort ur motivet på en egen produkt för att tekniken ska klara det: någon ska titta på bilden. */
+const forenklad = (r: Review) => reviewOk(r) && Boolean(r.egen?.forenklad);
 /** Bildgranskarens besked som en mening. */
 function reviewText(r: Review, color?: string): string {
   const i = color ? ` i ${color}` : "";
@@ -206,8 +214,11 @@ function reviewText(r: Review, color?: string): string {
   if (r.besked === "godkänd" && r.skal) return `${r.yta} är godkänd${i}, inom New Waves egen yta. Den högre ytan gick inte fri: ${r.skal}`;
   if (r.besked === "godkänd") return `${r.yta} är godkänd${i} – trycket ligger fritt från snören, dragkedja, fickor och sömmar.`;
   if (r.besked === "flyttad") return `Trycket ligger i ${r.yta.toLowerCase()}${i}. ${r.skal ?? "Den första ytan var stoppad i den här färgen."}`;
+  if (r.egen && r.besked === "mått") return `${r.egen.teknik}, ${r.yta.toLowerCase()}, ${r.egen.matt}.${r.egen.anpassat?.length ? ` Anpassat: ${r.egen.anpassat.join("; ").toLowerCase()}.` : ""}${forenklad(r) ? " Titta på bilden innan produkten skapas." : ""}`;
   if (r.besked === "mått") return `${r.yta} är kontrollerad mot plaggets mått. Bildgranskaren är avstängd här.`;
   if (r.besked === "ogranskad") return `${r.yta} kunde inte granskas just nu. Produkten skapas inte förrän granskningen är gjord.`;
+  // En egen produkt prövas mot teknikens regler, inte mot plaggets färg.
+  if (r.egen) return `Stoppad: ${r.skal ?? "motivet går inte att tillverka."} Produkten skapas inte – välj en annan yta eller design.`;
   return `Stoppad${i}: ${r.skal ?? `trycket får inte plats i ${r.yta.toLowerCase()}`} Produkten skapas inte – välj en annan färg eller yta i steg 2.`;
 }
 
@@ -491,7 +502,7 @@ function PlaggVal({ p, farg, onFarg, yta, onYta }: { p: ProductOption; farg: str
       {zone && p.zones ? (
         <>
           <p className="m-oga-utan mt-3 flex flex-wrap items-baseline gap-x-1.5">
-            Tryck
+            {zone.teknik ?? "Tryck"}
             {zone.breddCm && zone.hojdCm ? (
               <span className={varde}>
                 högst {cm(zone.breddCm)} × {cm(zone.hojdCm)} cm
@@ -978,6 +989,12 @@ export function CollectionBuilder({
   // Bildgranskarens besked om det som visas: allt som inte är godkänt stoppas innan något skapas.
   const reviewing = steg === "forhandsvisning" && Boolean(previewKey) && !previewItems;
   const reviewed = (previewItems ?? []).filter((i) => i.review);
+  // Bildgranskaren tittar på New Waves plagg. En egen produkt prövas mot teknikens mått och regler.
+  const godkandText = !reviewed.some((i) => i.review?.egen)
+    ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}`
+    : reviewed.length === 1
+      ? "Motivet går att tillverka"
+      : `Alla ${fmtN(reviewed.length)} motiv går att tillverka`;
   const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
   const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
   const havda = allaStopp.filter(arHavd);
@@ -986,6 +1003,7 @@ export function CollectionBuilder({
   const havbara = stopped.filter((i) => !i.review?.regel);
   const unreviewed = reviewed.filter((i) => i.review?.besked === "ogranskad");
   const moved = reviewed.filter((i) => i.review?.besked === "flyttad");
+  const forenklade = reviewed.filter((i) => i.review && forenklad(i.review));
   // Antalet i nedersta raden: det som faktiskt skapas. Förhandsvisningen visar bara de första klubbarna, så med fler
   // klubbar än så är antalet ett tak – resten granskas när kollektionen skapas.
   const blocked = stopped.length + unreviewed.length;
@@ -1010,7 +1028,7 @@ export function CollectionBuilder({
       {stopped.length ? (
         <div className="grid gap-2">
           <p>
-            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} Välj en annan färg eller yta i steg 2.{" "}
+            <span className="font-bold">{plural(stopped.length, "produkt skapas inte", "produkter skapas inte")}.</span> {stopped[0].review?.skal ?? "Trycket ligger över ett hinder."} {stopped[0].review?.egen ? "Välj en annan yta i steg 2 eller en annan design." : "Välj en annan färg eller yta i steg 2."}{" "}
             {far.godkanna && !far.hinder.shoppar && havbara.length ? (
               <button type="button" onClick={() => setHavOppen((v) => !v)} className="font-bold underline underline-offset-4" data-hav>
                 Häv stoppet
@@ -1051,8 +1069,9 @@ export function CollectionBuilder({
     <p className="flex items-center gap-2.5 text-[14px] font-semibold" role="status">
       <Tick on />
       <span>
-        Bildgranskaren har godkänt {reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}
+        {godkandText}
         {moved.length ? ` · ${fmtN(moved.length)} i en annan yta` : ""}
+        {forenklade.length ? <span className="text-[var(--m-orange)]"> · {plural(forenklade.length, "är förenklat", "är förenklade")}, titta på {forenklade.length === 1 ? "bilden" : "bilderna"}</span> : null}
       </span>
     </p>
   ) : null;
@@ -1090,7 +1109,7 @@ export function CollectionBuilder({
           stopped.length || unreviewed.length
             ? "Alla tryck gick inte igenom – se överst i steget."
             : reviewed.length
-              ? `Bildgranskaren har godkänt ${reviewed.length === 1 ? "trycket" : `alla ${fmtN(reviewed.length)} tryck`}.`
+              ? `${godkandText}.`
               : ""
         }
         stages={["Gör designen till varje klubbs egen…", "Bildgranskaren tittar på plaggen…", "Lägger trycken på plaggen…"]}
@@ -1315,8 +1334,8 @@ export function CollectionBuilder({
             const zone = p.zones?.find((x) => x.id === (zones[p.sku] ?? "mitt")) ?? p.zones?.[0];
             // Med ett valt plagg visas fotot i tryckytans vy (ryggen för ryggtryck, sidan för ärmen) i den valda färgen,
             // med ytan inritad. Saknar färgen det fotot visas plaggets första färg.
-            const zonFoto = on ? zone?.foto : undefined;
-            const zonUrl = zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
+            const zonFoto = on ? ((shown && zone?.fotoPerFarg?.[shown.hex]) ?? zone?.foto) : undefined;
+            const zonUrl = zonFoto && zone?.fotoPerFarg ? zonFoto.url : zonFoto ? ((shown?.photo && !utanVy.includes(`${p.sku} ${shown.hex} ${zonFoto.vy}`) ? shown.photo.replace(/-fram\.jpg/, `-${zonFoto.vy}.jpg`) : null) ?? zonFoto.url) : null;
             const photo = zonUrl ?? ((on && shown?.photo) || p.photo);
             return (
               <li key={p.sku} className={`${tile(on)} flex min-w-0 flex-col`}>
@@ -1349,7 +1368,7 @@ export function CollectionBuilder({
                   </span>
                   <span className="mt-1 line-clamp-2 min-h-[2.5em] px-1.5 text-[14px] font-bold leading-[1.25] tracking-[-0.01em] sm:line-clamp-1 sm:min-h-0">{p.name}</span>
                   <span className="m-dam block truncate px-1.5 pb-1 text-[12.5px]">
-                    {p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
+                    {p.egen ? ["Egen produkt", ...(p.priceSek > 0 ? [`${p.priceSek} kr`] : [])].join(" · ") : p.priceSek > 0 ? `${p.priceSek} kr` : "Pris från New Wave"} · {p.kind === "halsduk" ? "Stickeriet" : p.method}
                   </span>
                   {stock ? <StockNote label={stock} className="block truncate px-1.5 pb-1 text-[12px] font-semibold" /> : null}
                   {on ? (
@@ -1763,8 +1782,8 @@ export function CollectionBuilder({
                                   </figcaption>
                                 ) : null}
                                 {i.review ? (
-                                  <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
-                                    {REVIEW_LABEL[i.review.besked]}
+                                  <div className={`truncate px-0.5 text-[11.5px] ${reviewOk(i.review) && !forenklad(i.review) ? "text-[var(--m-muted)]" : i.review.besked === "ogranskad" || forenklad(i.review) ? "font-semibold text-[var(--m-orange)]" : "font-semibold text-[var(--m-danger)]"}`} title={reviewText(i.review, i.color?.name)}>
+                                    {forenklad(i.review) ? "Förenklat motiv" : REVIEW_LABEL[i.review.besked]}
                                     {i.review.besked === "flyttad" ? ` till ${i.review.yta.toLowerCase()}` : ""}
                                   </div>
                                 ) : null}
@@ -1877,8 +1896,17 @@ export function CollectionBuilder({
                 )}
                 {view.review ? (
                   <p className={`mt-4 text-[13.5px] leading-snug ${reviewOk(view.review) ? "text-[var(--m-muted)]" : "font-semibold text-[var(--m-danger)]"}`}>
-                    <span className="font-bold text-[var(--m-ink)]">Bildgranskaren:</span> {reviewText(view.review, view.color?.name)}
+                    <span className="font-bold text-[var(--m-ink)]">{view.review.egen ? "Kontrollen:" : "Bildgranskaren:"}</span> {reviewText(view.review, view.color?.name)}
                   </p>
+                ) : null}
+                {view.mockupUrl && view.review?.egen && (forenklad(view.review) || view.review.besked === "stoppad") ? (
+                  <figure className="mt-4 grid gap-1.5" data-motivet>
+                    <div className="m-bild aspect-square w-full outline outline-1 -outline-offset-1 outline-[var(--m-line)]">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- motivet ritat av servern */}
+                      <img src={`${view.mockupUrl}&motiv=1`} alt="Motivet i produktionsfilen" className="absolute inset-0" />
+                    </div>
+                    <figcaption className="m-dam">Motivet i produktionsfilen</figcaption>
+                  </figure>
                 ) : null}
               </div>
             </>,

@@ -1,6 +1,7 @@
+import { arEgenSku } from "@/lib/egna/ord";
 import { markningVersion } from "@/lib/ai/lage";
 import { hasOpenAIKey } from "@/lib/openai";
-import { designById, fileMockup, garmentMockup, readSpec } from "./build";
+import { designById, egenProduktbild, fileMockup, garmentMockup, readSpec } from "./build";
 import { catalogProduct } from "./catalog";
 import { ateranvandFoto, type ContentDraft, ContentError, type DraftProduct, garmentPhoto, garmentPhotos, getDraft, internCtx, type KoUtkast, koUtkast, listDrafts, type PhotoKind, scenePhoto, scenePhotos, scenesLeft, scenesPerHour } from "./content";
 import { filmLage, hasFfmpeg, klubbFilm } from "./film";
@@ -22,8 +23,8 @@ export const fotonKravs = (bolag?: Bolag) => hasOpenAIKey("bilder", bolag) && pr
 /** Det köerna behöver veta om ett utkast: id och produkternas id och artikelnummer (hela utkastet eller köns lätta rad). */
 type Latt = { id: string; products: Pick<DraftProduct, "id" | "sku">[] };
 
-/** Produkten vars fotografier följer med klubbens material: utkastets första plagg. */
-export const fotoProdukt = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P | null => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
+/** Produkten vars fotografier följer med klubbens material: utkastets första plagg, helst ett av New Waves. */
+export const fotoProdukt = <P extends Pick<DraftProduct, "id" | "sku">>(draft: { products: P[] }): P | null => draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg" && !arEgenSku(p.sku)) ?? draft.products.find((p) => catalogProduct(p.sku)?.kind === "plagg") ?? null;
 
 export type FotoLage = { produktId: string | null; miljo: string | null; plagg: string | null; klara: boolean };
 
@@ -48,6 +49,7 @@ export async function fotonFor(drafts: Latt[]): Promise<Map<string, FotoLage>> {
 export async function produktMockup(product: ClubProduct, size = 1200): Promise<Buffer | null> {
   const spec = product.kind === "plagg" ? readSpec(product.spec) : null;
   if (!spec || spec.kind !== "plagg") return null;
+  if (spec.print.egen) return egenProduktbild(spec, size);
   const garment = spec.product.garment;
   const { zone, justering } = spec.print;
   if (spec.design.type === "ordmall") return garmentMockup({ template: spec.design.wordmark.template }, product.clubId, product.sku, garment, size, spec.design.variant, zone, justering, { profil: spec.profil, typsnitt: spec.design.typsnitt });

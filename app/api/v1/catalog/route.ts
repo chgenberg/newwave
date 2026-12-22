@@ -15,7 +15,8 @@ const sizesOf = (s: ReturnType<typeof productStock>) => s.sizes.map((x) => ({ si
  * per färg: `tracked: false` betyder att artikeln säljs obegränsat.
  */
 export async function GET() {
-  const catalog = pocCatalog();
+  // Bolagens egna produkter (lib/egna) hör till bolaget och står inte i den öppna katalogen.
+  const catalog = pocCatalog().filter((p) => p.source !== "egen");
   const info = catalogInfo();
   let stock = new Map<string, SkuStock>();
   let stockError: string | undefined;

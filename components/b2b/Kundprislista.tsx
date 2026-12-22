@@ -9,7 +9,7 @@ import type { KlubbTraff } from "@/lib/konto/klubbsok";
 import { raderaKundpriser, sparaKundpriser } from "./actions";
 import { minOk, type PrisFalt, prisOk, type PrisRad, PrisRader, tal } from "./PrisRader";
 
-type Rad = PrisRad & { /** Bolagets pris och minsta antal, som gäller när listan inte har något eget. */ bas: number | null; basMin: number };
+type Rad = PrisRad & { /** Bolagets pris och minsta antal, som gäller när listan inte har något eget. */ bas: number | null; basMin: number; /** Bolagets egen produkt: New Wave sätter inget pris på den. */ egen?: boolean };
 
 const text = (n: number) => String(n).replace(".", ",");
 
@@ -35,7 +35,7 @@ export function Kundprislista({ lista, kunder, klubbar, rader }: { lista: Lista 
   const ogiltiga = new Set([...med.filter(([sku, f]) => !prisOk(tal(f.pris)) || !minOk(min(sku, f))), ...Object.entries(falt).filter(([, f]) => !f.pris.trim() && f.min.trim())].map(([sku]) => sku));
   const basen = (sku: string) => {
     const r = perSku.get(sku);
-    return r?.bas == null ? "New Wave" : text(Math.round(r.bas * (1 - (rabattOk ? procent : 0) / 100) * 100) / 100);
+    return r?.bas == null ? (r?.egen ? "Saknas" : "New Wave") : text(Math.round(r.bas * (1 - (rabattOk ? procent : 0) / 100) * 100) / 100);
   };
 
   const spara = () =>

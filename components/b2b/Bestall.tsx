@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { beloppen, kr, krPris } from "@/lib/b2b/belopp";
+import { beloppen, kr, krPris, prisSaknasText } from "@/lib/b2b/belopp";
 import { type LeveransFel, leveransFel } from "@/lib/b2b/leverans";
 import type { B2bOrder, Brist, Leverans, SortimentRad } from "@/lib/b2b/order";
 import { KATEGORI_NAMN } from "@/lib/oversikt/kategori";
@@ -125,7 +125,7 @@ export function Bestall({ klubb, sortiment, villkor, utkast, sida, ordrarBas, pr
       router.push(`${ordrarBas}/${r.id}`);
     });
   };
-  const belopp = beloppen(sam.netto, sam.moms, sam.prisSaknas);
+  const belopp = beloppen(sam.netto, sam.moms, sam.prisSaknas, !sam.valda.some((x) => x.summa === null && !x.p.egen));
 
   return (
     <div className="grid items-start gap-[14px] lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -314,7 +314,7 @@ function Produkt({ p, priser, antal, styck, oppen, onVaxla, onAntal }: { p: Sort
           <span className={under ? "text-[13px] font-semibold text-[var(--m-danger)]" : "m-dam block"}>
             {under
               ? `Minst ${p.minQty} st av den här produkten`
-              : [p.farg?.namn, p.nwNr ?? p.sku, priser ? (p.pris === null ? "pris sätts av New Wave" : `${krPris(p.pris)} / st exkl. moms`) : null, `minst ${p.minQty} st`, slut ? "slut, restnoteras" : null].filter(Boolean).join(" · ")}
+              : [p.farg?.namn, p.nwNr ?? p.sku, p.egen ? "egen produkt" : null, priser ? (p.pris === null ? prisSaknasText(p.egen) : `${krPris(p.pris)} / st exkl. moms`) : null, `minst ${p.minQty} st`, slut ? "slut, restnoteras" : null].filter(Boolean).join(" · ")}
           </span>
         </span>
         {styck ? <span className="m-antal">{styck} st</span> : <span className="m-dam text-[13px] font-semibold text-[var(--m-ink)]">{oppen ? "Stäng" : "Välj antal"}</span>}

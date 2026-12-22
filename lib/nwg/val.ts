@@ -1,5 +1,6 @@
 import { aiSparat } from "@/lib/ai/sammanhang";
 import { TEXT_MODEL } from "@/lib/openai";
+import { YTVAL, type Ytval } from "@/lib/egna/typer";
 import { iBild, nwgFarg, nwgMotorId, nwgZoner } from "./bas";
 import { granskarenPa, granskaZon } from "./granska";
 import { sortimentStamp } from "./sortiment";
@@ -31,9 +32,10 @@ export const YTANS_ZON: Record<ValbarYta, string> = { mitt: "mitt", vanster: "va
 
 /**
  * Valet som en tryckyta hör till (motorns namn, som det står i klubbproduktens specifikation): när en produkt görs om
- * börjar valet på samma sida av plagget, också när trycket hade flyttats till ytan bredvid.
+ * börjar valet på samma sida av plagget, också när trycket hade flyttats till ytan bredvid. Ytan på en egen produkt
+ * (lib/egna) är sitt eget val.
  */
-export const valetForYta = (motorId: string): ValbarYta => (/^(?:vanster|hoger)/.test(motorId) ? "vanster" : /^rygg/.test(motorId) ? "rygg" : /^arm/.test(motorId) ? "arm" : "mitt");
+export const valetForYta = (motorId: string): ValbarYta | Ytval => (YTVAL.test(motorId) ? (motorId as Ytval) : /^(?:vanster|hoger)/.test(motorId) ? "vanster" : /^rygg/.test(motorId) ? "rygg" : /^arm/.test(motorId) ? "arm" : "mitt");
 
 /**
  * Vad som provas när den önskade ytan är stoppad: bröstet har en yta på andra sidan, ärmen likaså, ryggen har ingen

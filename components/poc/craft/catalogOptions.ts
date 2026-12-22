@@ -1,4 +1,6 @@
 import { avvaldaProdukter } from "@/lib/bolag/produkter";
+import { egenAvBas, egetFotoUrl, iFotot, isEgenBase } from "@/lib/egna/bas";
+import { type EgenProduktData, TEKNIK_NAMN, ytvalen } from "@/lib/egna/typer";
 import { isNwgBase, kvadratRuta, nwgFarg, nwgFotoUrl, nwgNr, nwgZoner } from "@/lib/nwg/bas";
 import { nwgPlagg } from "@/lib/nwg/sortiment";
 import { VALBARA_YTOR, YTANS_ZON } from "@/lib/nwg/val";
@@ -17,10 +19,14 @@ import type { PrintZoneOption, ProductOption } from "./CollectionBuilder";
  * regeln kommer ifrån. `bara: "nwg"` ger bara dem (och halsduken, när stickat inte är dolt – lib/poc/urval.ts): i
  * klubbkollektionen väljs inga platshållarplagg när New Waves sortiment är hämtat – de har inga ytor att följa och
  * ingen bildgranskning. `bolag`: bara produkterna bolaget har valt (lib/bolag/produkter.ts).
+ *
+ * Bolagets egna produkter (lib/egna) följer med för `bolag`, eller för `egna` när avvalen inte ska gälla; andra bolags
+ * egna produkter visas aldrig.
  */
-export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; bolag?: string } = {}): Promise<ProductOption[]> {
+export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; bolag?: string; egna?: string } = {}): Promise<ProductOption[]> {
   const bort = opts.bolag ? await avvaldaProdukter(opts.bolag) : new Set<string>();
-  const all = pocCatalog().filter((p) => !bort.has(p.sku));
+  const egnas = opts.egna ?? opts.bolag;
+  const all = pocCatalog().filter((p) => !bort.has(p.sku) && (p.source !== "egen" || p.bolag === egnas));
   const nwgFinns = all.some((p) => {
     const b = baseProduct(p);
     return b && isNwgBase(b);
@@ -30,7 +36,7 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; 
       ? all.filter((p) => {
           const b = baseProduct(p);
           // Halsduken hör till stickeriet och är dold i flödet just nu (lib/poc/urval.ts).
-          return (!BARA_API_PLAGG && p.kind === "halsduk") || (b && isNwgBase(b));
+          return p.source === "egen" || (!BARA_API_PLAGG && p.kind === "halsduk") || (b && isNwgBase(b));
         })
       : // Utan New Waves sortiment visas platshållarna – men det som är dolt i flödet väljs inte där heller.
         opts.bara === "nwg"
@@ -43,13 +49,16 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; 
     console.error("craft: lagret kunde inte läsas", e instanceof Error ? e.message : e);
   }
   return catalog.map((entry): ProductOption => {
-    const { source: _source, active: _active, updatedAt: _updated, ...p } = entry;
-    void [_source, _active, _updated];
+    const { source, active: _active, updatedAt: _updated, bolag: _bolag, ...rest } = entry;
+    void [_active, _updated, _bolag];
+    const p = { ...rest, ...(source === "egen" ? { egen: true } : {}) };
     const s = stock.get(p.sku);
     const base = baseProduct(p);
     if (!base) return { ...p, ...(opts.scarfPhoto ? { photo: opts.scarfPhoto } : {}), ...(s ? { stock: s } : {}) };
     // Klubbens mörkaste färg går när tryckkedjan klarar färgade plagg och Craft inte har egna färger för plagget.
     const common = { ...p, photo: base.photo, method: methodLabelOf(base), clubColor: recolorable(base) && !(p.colors && p.colors.length >= 2), ...(s ? { stock: s } : {}) };
+    const egen = isEgenBase(base) ? egenAvBas(base.id) : undefined;
+    if (egen) return { ...common, clubColor: false, colorOptions: egen.data.farger.map((f) => ({ name: f.namn, hex: f.hex, ...(f.foton.fram ? { photo: egetFotoUrl(f.foton.fram.id, 480) } : {}) })), photo: base.photo + "?s=480", zones: egnaYtor(egen.data) };
     if (!isNwgBase(base)) return { ...common, colorOptions: garmentOptions(p, base) };
     const nr = nwgNr(base.id);
     const ytor = nwgZoner(nr);
@@ -76,6 +85,19 @@ export async function productOptions(opts: { scarfPhoto?: string; bara?: "nwg"; 
         return farg ? { ...c, photo: nwgFotoUrl(nr, farg.kod, "fram", 480) } : c;
       }),
     };
+  });
+}
+
+/** Ytorna på en egen produkt som val, med fotot i ytans vy för varje färg. */
+function egnaYtor(d: EgenProduktData): PrintZoneOption[] {
+  return ytvalen(d.ytor).map(({ id, yta, namn }): PrintZoneOption => {
+    const foton = Object.fromEntries(
+      d.farger.flatMap((f) => {
+        const foto = f.foton[yta.vy];
+        return foto ? [[f.hex, { url: egetFotoUrl(foto.id, 480), vy: yta.vy, ...iFotot(yta, foto.ruta) }]] : [];
+      }),
+    );
+    return { id, yta: namn, breddCm: yta.breddMm / 10, hojdCm: yta.hojdMm / 10, kalla: "egen", teknik: TEKNIK_NAMN[yta.teknik], foto: foton[d.farger[0].hex], fotoPerFarg: foton };
   });
 }
 

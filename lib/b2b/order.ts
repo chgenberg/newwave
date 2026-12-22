@@ -1,3 +1,4 @@
+import { doldaEgna, egenGrupp, egenMedSku } from "@/lib/egna/lager";
 import { kategori, type Kategori } from "@/lib/oversikt/kategori";
 import { catalogProduct } from "@/lib/poc/catalog";
 import { type Db, newId, query, tx } from "@/lib/poc/db";
@@ -132,16 +133,19 @@ export type SortimentRad = {
   /** Plaggets färg och New Waves artikelnummer, för den som beställer. */
   farg?: RadPlagg["farg"];
   nwNr?: string;
+  /** Bolagets egen produkt (lib/egna). */
+  egen?: true;
 };
 
 type ProduktRad = { id: string; sku: string; title: string; price_sek: string; mockup_url: string; kind: string; spec: Record<string, unknown>; design_id: string; design_name: string; club_name: string };
 
+/** Klubbens publicerade produkter, utan bolagets egna som är dolda (lib/egna): de säljs inte längre. */
 async function klubbensProdukter(companyId: string, clubId: string, db?: Db): Promise<ProduktRad[]> {
   return query<ProduktRad>(
     `SELECT cp.id, cp.sku, cp.title, cp.price_sek, cp.mockup_url, cp.kind, cp.spec, d.id AS design_id, d.name AS design_name, coalesce(cp.spec->'club'->>'name', cp.club_id) AS club_name
      FROM club_products cp JOIN designs d ON d.id = cp.design_id
-     WHERE cp.club_id = $1 AND cp.status = 'publicerad' AND d.company_id = $2 ORDER BY d.created_at DESC, cp.title`,
-    [clubId, companyId],
+     WHERE cp.club_id = $1 AND cp.status = 'publicerad' AND d.company_id = $2 AND NOT (cp.sku = ANY($3::text[])) ORDER BY d.created_at DESC, cp.title`,
+    [clubId, companyId, doldaEgna(companyId)],
     db,
   );
 }
@@ -168,11 +172,12 @@ export async function sortiment(companyId: string, clubId: string, f: PrisFor = 
       designId: p.design_id,
       designName: p.design_name,
       mockupUrl: p.mockup_url,
-      kategori: kategori(p.kind, namn),
+      kategori: egenGrupp(p.sku) ?? kategori(p.kind, namn),
       storlekar: storlekarFor(p.sku).map((s) => sizeStock(lager.get(p.sku), s, farg)),
       ...pr,
       ...(pl?.farg ? { farg: pl.farg } : {}),
       ...(pl?.nw ? { nwNr: pl.nw.nr } : {}),
+      ...(pl?.egen ? { egen: true as const } : {}),
     };
   });
 }
@@ -274,8 +279,10 @@ export async function sammanstall(companyId: string, clubId: string, in_: OrderR
     return { clubProductId: id, title: p.title, antal, minQty, underMin: antal < minQty };
   });
   for (const p of perProdukt) if (p.underMin) fel.push(`${p.title}: minst ${p.minQty} st (nu ${p.antal}).`);
-  const prisSaknas = rader.some((r) => r.pris === null);
-  if (prisSaknas) varningar.push("Priset för en eller flera produkter sätts av New Wave och står i orderbekräftelsen.");
+  const utanPris = rader.filter((r) => r.pris === null);
+  const prisSaknas = utanPris.length > 0;
+  if (utanPris.some((r) => !egenMedSku(r.sku))) varningar.push("Priset för en eller flera produkter sätts av New Wave och står i orderbekräftelsen.");
+  else if (prisSaknas) varningar.push("Priset saknas för en eller flera egna produkter och står i orderbekräftelsen.");
   const netto = Math.round(rader.reduce((s, r) => s + (r.summa ?? 0), 0) * 100) / 100;
   const moms = Math.round(netto * MOMS * 100) / 100;
   return { clubName: produkter.values().next().value?.club_name ?? clubId, rader, perProdukt, netto, moms, brutto: netto + moms, prisSaknas, fel: [...new Set(fel)], varningar, brister, villkor: v.villkor };
@@ -545,10 +552,10 @@ export async function klubbarMedSortiment(companyId: string, klubbar?: string[])
   const rader = await query<{ club_id: string; namn: string; n: string }>(
     `SELECT cp.club_id, max(coalesce(cp.spec->'club'->>'name', cp.club_id)) AS namn, count(*) AS n
      FROM club_products cp JOIN designs d ON d.id = cp.design_id
-     WHERE cp.status = 'publicerad' AND d.company_id = $1 AND ($2::text[] IS NULL OR cp.club_id = ANY($2))
+     WHERE cp.status = 'publicerad' AND d.company_id = $1 AND ($2::text[] IS NULL OR cp.club_id = ANY($2)) AND NOT (cp.sku = ANY($3::text[]))
        AND (NOT EXISTS (SELECT 1 FROM company_clubs WHERE company_id = $1) OR cp.club_id IN (SELECT club_id FROM company_clubs WHERE company_id = $1))
      GROUP BY cp.club_id ORDER BY lower(max(coalesce(cp.spec->'club'->>'name', cp.club_id)))`,
-    [companyId, klubbar ?? null],
+    [companyId, klubbar ?? null, doldaEgna(companyId)],
   );
   return rader.map((r) => ({ id: r.club_id, namn: r.namn, produkter: Number(r.n) }));
 }

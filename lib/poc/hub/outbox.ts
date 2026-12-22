@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { after } from "next/server";
+import { egenMedSku } from "@/lib/egna/lager";
+import { TEKNIKENS_ORD } from "@/lib/egna/ord";
 import type { GarmentSpec, ScarfSpec } from "../build";
 import { iso, newId, pool, query, tx, type Db } from "../db";
 import { customerRemoved } from "../privacy";
@@ -347,7 +349,7 @@ function hubLine(l: OrderLine, p: ClubProduct | undefined, files: HubFile[]): Hu
     const g = specOf(p) as Partial<GarmentSpec>;
     const hex = g.color?.hex ?? g.product?.garment;
     if (hex) color = { name: g.color?.name ?? hex, hex };
-    method = g.print?.method ?? "tryck";
+    method = g.print?.egen ? TEKNIKENS_ORD[g.print.egen.teknik] : (g.print?.method ?? "tryck");
     design = g.design;
   } else {
     design = (specOf(p) as Partial<ScarfSpec>).design;
@@ -363,6 +365,7 @@ function hubLine(l: OrderLine, p: ClubProduct | undefined, files: HubFile[]): Hu
     producer,
     method,
     design: { id: design?.id ?? p?.designId ?? "", name: design?.name ?? "", ...(p?.variant ? { variant: p.variant } : {}) },
+    ...((specOf(p) as Partial<GarmentSpec>).print?.egen || egenMedSku(l.sku) ? { ownProduct: true as const } : {}),
     ...(l.personlig ? { personalization: { name: l.personlig.namn, ...(l.personlig.nummer ? { number: l.personlig.nummer } : {}) } } : {}),
     files,
   };

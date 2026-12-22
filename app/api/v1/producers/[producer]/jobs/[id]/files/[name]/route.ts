@@ -1,16 +1,6 @@
+import { produktionsfilSvar } from "@/lib/poc/produktionsfilSvar";
 import { buildJobFiles, ensureJobFiles, errorResponse, producerAccess } from "@/lib/poc/orders";
 import { getJob } from "@/lib/poc/store";
-
-const TYPES: Record<string, string> = {
-  bmp: "image/bmp",
-  png: "image/png",
-  jpg: "image/jpeg",
-  svg: "image/svg+xml",
-  pdf: "application/pdf",
-  zip: "application/zip",
-  json: "application/json",
-  txt: "text/plain; charset=utf-8",
-};
 
 /**
  * En produktionsfil, byggd vid nedladdning ur klubbproduktens specifikation (lib/poc/build.ts). Nyckeln kan också
@@ -27,14 +17,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ producer: strin
     const file = files.find((f) => f.name === name);
     if (!file) return Response.json({ error: `Filen finns inte i jobbet. Filerna: ${files.map((f) => f.name).join(", ") || "inga"}` }, { status: 404 });
     if (!job.files.length) await ensureJobFiles(id);
-    const ascii = name.replace(/[^\w.-]/g, "_");
-    return new Response(new Uint8Array(file.data), {
-      headers: {
-        "Content-Type": TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
-        "Cache-Control": "private, no-store",
-      },
-    });
+    return produktionsfilSvar(name, file.data);
   } catch (e) {
     return errorResponse(e);
   }

@@ -26,6 +26,8 @@ export type Redigerad = {
   mork: boolean;
   mjuk: boolean;
   motiv: Yta["motiv"];
+  /** Bolagets egna produkt som ytan hör till; följer med oförändrad. */
+  egen?: Yta["egen"];
 };
 
 const r4 = (v: number) => Math.round(v * 10_000) / 10_000;
@@ -34,7 +36,7 @@ const grad = (r: number) => (r * 180) / Math.PI;
 
 /** Ytan som verktyget visar den. `W` och `H` är fotots bredd och höjd i pixlar. */
 export function franMotor(y: Yta, W: number, H: number): Redigerad {
-  const bas = { id: y.id, etikett: y.etikett, mask: y.mask ?? [], klipp: y.klipp ?? null, metod: y.metod, mork: y.mork, mjuk: y.mjuk, motiv: y.motiv, fill: 1, bend: 60, radie: 1.2, vinkel: 8 };
+  const bas = { id: y.id, etikett: y.etikett, mask: y.mask ?? [], klipp: y.klipp ?? null, metod: y.metod, mork: y.mork, mjuk: y.mjuk, motiv: y.motiv, ...(y.egen ? { egen: y.egen } : {}), fill: 1, bend: 60, radie: 1.2, vinkel: 8 };
   if ("quad" in y.yta) return { ...bas, form: "plan", horn: y.yta.quad, fill: y.yta.fill ?? 1 };
   const { cx, cy, w, h, rz = 0, bend = 0, round } = y.yta;
   const a = (rz * Math.PI) / 180;
@@ -77,6 +79,7 @@ export function tillMotor(e: Redigerad, W: number, H: number): Yta {
     mork: e.mork,
     mjuk: e.mjuk,
     motiv: e.motiv,
+    ...(e.egen ? { egen: e.egen } : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
+import { egenMedSku } from "@/lib/egna/lager";
 import { inloggningFran } from "@/lib/konto/session";
 import { kontoNyckel } from "@/lib/konto/kaka";
 import { anvandarensKlubbar } from "@/lib/konto/repo";
@@ -89,18 +90,12 @@ export async function farSeProdukt(req: Request, p: Bildprodukt): Promise<boolea
   return far === "allt" || (far === "publicerat" && p.status === "publicerad");
 }
 
-/**
- * Får anropet se kampanjens uppladdade konstverk på en klubbs plagg? Personalen i bolaget alltid; andra när klubben har
- * en publicerad produkt med kampanjen.
- */
-export async function farSeDesign(req: Request, designId: string, clubId: string): Promise<boolean> {
-  if (arServern(req)) return true;
-  const bolag = await designensBolag(designId);
-  if (!bolag) return false;
+/** Får anropet se bilden som `kolumn` = `varde` gör på klubbens plagg? Personalen i bolaget alltid; andra det som är publicerat. */
+async function farSeKlubbens(req: Request, bolag: string, clubId: string, kolumn: "design_id" | "sku", varde: string): Promise<boolean> {
   const signerad = new URL(req.url).searchParams.get("n");
   const given = nyckelUr(req);
   if (signerad || given) {
-    const rader = await query<{ id: string; status: string }>("SELECT id, status FROM club_products WHERE design_id = $1 AND club_id = $2", [designId, clubId]);
+    const rader = await query<{ id: string; status: string }>(`SELECT id, status FROM club_products WHERE ${kolumn} = $1 AND club_id = $2`, [varde, clubId]);
     if (signerad && rader.some((r) => giltigBildSignatur(signerad, r.id))) return true;
     const k = await kanalMedNyckel(given);
     if (k) return (await kanalensProdukter(k, rader.map((r) => r.id))).size > 0;
@@ -108,7 +103,26 @@ export async function farSeDesign(req: Request, designId: string, clubId: string
   }
   const far = await omfattning(req, bolag, clubId);
   if (far !== "publicerat") return far === "allt";
-  return (await query("SELECT 1 FROM club_products WHERE design_id = $1 AND club_id = $2 AND status = 'publicerad' LIMIT 1", [designId, clubId])).length > 0;
+  return (await query(`SELECT 1 FROM club_products WHERE ${kolumn} = $1 AND club_id = $2 AND status = 'publicerad' LIMIT 1`, [varde, clubId])).length > 0;
+}
+
+/**
+ * Får anropet se kampanjens uppladdade konstverk på en klubbs plagg? Personalen i bolaget alltid; andra när klubben har
+ * en publicerad produkt med kampanjen.
+ */
+export async function farSeDesign(req: Request, designId: string, clubId: string): Promise<boolean> {
+  if (arServern(req)) return true;
+  const bolag = await designensBolag(designId);
+  return bolag !== null && farSeKlubbens(req, bolag, clubId, "design_id", designId);
+}
+
+/**
+ * Får anropet se bolagets egna produkt (lib/egna) på en klubb? Fotot är bolagets eget: ett annat bolag ser det inte, och
+ * klubbar, partner och säljare när klubben har produkten publicerad. New Waves plagg har ingen sådan gräns.
+ */
+export async function farSeArtikel(req: Request, sku: string, clubId: string): Promise<boolean> {
+  const bolag = egenMedSku(sku)?.companyId;
+  return !bolag || arServern(req) || farSeKlubbens(req, bolag, clubId, "sku", sku);
 }
 
 /** Bolagens egna klubbar ur klubbregistret (`club_registry.company_id`): klubbens id och bolaget. Läses om var femte sekund. */

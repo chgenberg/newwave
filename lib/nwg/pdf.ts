@@ -354,6 +354,8 @@ export async function placeringsPdf(input: {
   rader: string[];
   /** Avstånd som ska skrivas ut vid trycket, i cm, om de är kända. Från mitten räknas utan riktning; sidan syns i bilden. */
   avstand?: { franOverkantCm?: number; franMittenCm?: number };
+  /** Raden längst ner; saknas = den för tryck (egna produkter med emblem eller gravyr har en egen). */
+  fot?: string;
 }): Promise<Buffer> {
   const { ruta, avstand } = input;
   if (![ruta.x, ruta.y, ruta.w, ruta.h].every(Number.isFinite) || ruta.w <= 0 || ruta.h <= 0 || ruta.x < 0 || ruta.y < 0 || ruta.x + ruta.w > 1.001 || ruta.y + ruta.h > 1.001)
@@ -415,7 +417,7 @@ h1 { flex: none; margin: 0 0 7mm; font-size: 14pt; line-height: 1.25; font-weigh
 <div class="etikett" style="top:${pct(ruta.y + ruta.h / 2)};${lodrattText};transform:translateY(-50%)">${cm(input.hojdCm)}</div>
 </div></div>
 <div class="rader">${rader.map((r) => `<p>${esc(r)}</p>`).join("")}</div>
-<div class="fot">Trycket trycks i skala 1:1 enligt tryckfilen. Placeringen följer den här bilden.</div>
+<div class="fot">${esc(input.fot ?? "Trycket trycks i skala 1:1 enligt tryckfilen. Placeringen följer den här bilden.")}</div>
 </div></body></html>`;
 
   return medSida(async (sida) => {

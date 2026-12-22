@@ -20,7 +20,7 @@ const SIDA = "/newwave/craft/bestallningar/priser/kunder";
 export default async function KundprisSida({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const v = await behorigPersonal("anvandare", `${SIDA}/${encodeURIComponent(id)}`);
-  const [listor, alla, produkter, priser, vill] = await Promise.all([kundprislistor(v.companyId), kunder(v.companyId), productOptions({ bara: "nwg" }), allaPriser(v.companyId), villkor(v.companyId)]);
+  const [listor, alla, produkter, priser, vill] = await Promise.all([kundprislistor(v.companyId), kunder(v.companyId), productOptions({ bara: "nwg", egna: v.companyId }), allaPriser(v.companyId), villkor(v.companyId)]);
   const lista = listor.find((l) => l.id === id);
   if (!lista && id !== "ny") notFound();
   const egna = new Map(Object.entries(priser));
@@ -44,7 +44,7 @@ export default async function KundprisSida({ params }: { params: Promise<{ id: s
         klubbar={klubbIds.map((k) => namn.get(k) ?? { id: k, namn: k, ort: "" })}
         rader={produkter.map((p) => {
           const bas = prisFor(p.sku, catalogProduct(p.sku)?.priceSek ?? 0, egna, vill);
-          return { sku: p.sku, namn: p.name, foto: p.photo, bas: bas.pris, basMin: bas.minQty };
+          return { sku: p.sku, namn: p.name, foto: p.photo, bas: bas.pris, basMin: bas.minQty, egen: p.egen };
         })}
       />
     </div>

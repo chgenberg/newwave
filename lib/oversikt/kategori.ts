@@ -1,3 +1,5 @@
+import { INBYGGDA_KATEGORIER } from "@/lib/egna/typer";
+
 /**
  * Produktkategorierna i översikten och dashboarden (New Waves krav 5.1): textil, kepsar, mössor, halsdukar och
  * hårdvaror. Kategorin läses ur produktens namn, eftersom New Waves katalog inte har något kategorifält; halsduken är
@@ -38,8 +40,20 @@ export function kategori(kind: string, namn: string): Kategori {
 
 const sqlText = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-/** Samma regler som SQL, för uttrycken `kind` och `namn` (t.ex. `cp.kind` och produktens namn). */
-export function kategoriSql(kind: string, namn: string): string {
+/**
+ * Samma regler som SQL, för uttrycken `kind` och `namn` (t.ex. `cp.kind` och produktens namn). Med `sku` får bolagens
+ * egna produkter (lib/egna) gruppen som deras kategori hör till, vad de än heter.
+ */
+export function kategoriSql(kind: string, namn: string, sku?: string): string {
   const fall = REGLER.map(([k, ord]) => `WHEN ${ord.map((o) => `position(${sqlText(o)} in lower(${namn})) > 0`).join(" OR ")} THEN ${sqlText(k)}`).join(" ");
-  return `CASE WHEN ${kind} = 'halsduk' THEN 'halsdukar' ${fall} ELSE 'ovrigt' END`;
+  const efterNamn = `CASE WHEN ${kind} = 'halsduk' THEN 'halsdukar' ${fall} ELSE 'ovrigt' END`;
+  return sku ? `coalesce(${egenGruppSql(sku)}, ${efterNamn})` : efterNamn;
 }
+
+const egenGruppSql = (sku: string) => {
+  const inbyggda = INBYGGDA_KATEGORIER.map((k) => `WHEN ${sqlText(k.id)} THEN ${sqlText(k.grupp)}`).join(" ");
+  return `(SELECT CASE ep.data->>'kategori' ${inbyggda} ELSE (SELECT pk.grupp FROM produktkategorier pk WHERE pk.company_id = ep.company_id AND pk.id = ep.data->>'kategori') END FROM egna_produkter ep WHERE lower(ep.sku) = lower(${sku}))`;
+};
+
+/** Bolagets egen produkt är dold (lib/egna/lager.ts, `doljEgen`): den säljs inte, fast klubbprodukten står som publicerad. */
+export const doldEgenSql = (sku: string) => `EXISTS (SELECT 1 FROM egna_produkter ep WHERE lower(ep.sku) = lower(${sku}) AND ep.dold)`;

@@ -3,12 +3,17 @@ import { mejlaBestallaren } from "./besked";
 import { loggaOrder } from "./handelser";
 import { raknaLagret } from "./lager";
 import { type B2bOrder, hamtaOrder } from "./order";
+import { baraEgna } from "./plagg";
 
 /**
  * Bekräftade bulk- och B2B-ordrar till New Waves orderflöde (krav 11.4, 15.5). Adressen och nyckeln sätts i miljön
  * (`NWG_B2B_URL`, `NWG_B2B_KEY`) när New Wave har lämnat sitt gränssnitt; tills dess står ordrarna kvar som
  * "bekraftad" och syns för personalen, som också kan sätta läget för hand. Ordernumret skickas som Idempotency-Key, så
  * att en order aldrig blir två; en order som nekats och rättats får sin revision på slutet ("B-100001-r2").
+ *
+ * Bolagets egna produkter (lib/egna) finns inte hos New Wave och skickas aldrig dit: deras rader lämnas ute ur ordern, och
+ * en order med bara egna produkter går inte till orderflödet. Personalen hämtar produktionsfilerna i ordern, lämnar dem
+ * till den som tillverkar och sätter läget för hand.
  *
  * Svaret: 2xx = mottagen ("skickad", med orderflödets referens om den finns); 4xx = nekad ("avvikelse", med texten);
  * nät- och serverfel = nytt försök vid nästa körning. Lägena efter det kommer till /api/v1/b2b/status (lib/b2b/status.ts).
@@ -39,40 +44,49 @@ export type FlodeOrder = {
     print: { designId: string; design: string; version: number | null; texts: string | null; area: string | null; method: string | null; widthCm: number | null; heightCm: number | null; file: string | null; fileSha256: string | null } | null;
   }[];
   totals: { netSek: number; currency: "SEK"; pricesPending: boolean };
+  /** Så många av orderns rader som är bolagets egna produkter och därför inte är med i `lines` och `totals`. */
+  ownProductLines?: number;
   createdAt: string;
 };
 
-/** Ordern i det format vi föreslår New Wave (tills deras format är bestämt). */
-export const tillFlodet = (o: B2bOrder): FlodeOrder => ({
-  number: o.number,
-  revision: o.revision,
-  company: o.companyId,
-  club: { id: o.clubId, name: o.clubName },
-  customer: o.kundId ? { id: o.kundId, name: o.kund ?? null } : null,
-  channel: o.kanal,
-  recipient: o.leverans,
-  reference: o.referens ?? null,
-  note: o.notering ?? null,
-  lines: o.rader.map((r) => {
-    const { farg, nw, tryck } = r.plagg;
-    return {
-      sku: r.sku,
-      title: r.title,
-      size: r.size,
-      qty: r.qty,
-      backorderQty: r.saknas,
-      unitPriceSek: r.pris,
-      clubProductId: r.clubProductId,
-      product: { number: nw?.nr ?? null, sku: nw?.sku ?? null, styleReference: nw?.referens ?? null, styleId: nw?.stil ?? null },
-      color: farg ? { code: farg.kod ?? null, name: farg.namn, hex: farg.hex ?? null } : null,
-      print: tryck
-        ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }
-        : null,
-    };
-  }),
-  totals: { netSek: o.netto, currency: "SEK", pricesPending: o.prisSaknas },
-  createdAt: o.createdAt,
-});
+
+/** Ordern i det format vi föreslår New Wave (tills deras format är bestämt), utan raderna med egna produkter. */
+export function tillFlodet(o: B2bOrder): FlodeOrder {
+  const rader = o.rader.filter((r) => !r.plagg.egen);
+  const egna = o.rader.length - rader.length;
+  const totals = egna ? { netSek: Math.round(rader.reduce((s, r) => s + (r.pris ?? 0) * r.qty, 0) * 100) / 100, pricesPending: rader.some((r) => r.pris === null) } : { netSek: o.netto, pricesPending: o.prisSaknas };
+  return {
+    number: o.number,
+    revision: o.revision,
+    company: o.companyId,
+    club: { id: o.clubId, name: o.clubName },
+    customer: o.kundId ? { id: o.kundId, name: o.kund ?? null } : null,
+    channel: o.kanal,
+    recipient: o.leverans,
+    reference: o.referens ?? null,
+    note: o.notering ?? null,
+    lines: rader.map((r) => {
+      const { farg, nw, tryck } = r.plagg;
+      return {
+        sku: r.sku,
+        title: r.title,
+        size: r.size,
+        qty: r.qty,
+        backorderQty: r.saknas,
+        unitPriceSek: r.pris,
+        clubProductId: r.clubProductId,
+        product: { number: nw?.nr ?? null, sku: nw?.sku ?? null, styleReference: nw?.referens ?? null, styleId: nw?.stil ?? null },
+        color: farg ? { code: farg.kod ?? null, name: farg.namn, hex: farg.hex ?? null } : null,
+        print: tryck
+          ? { designId: tryck.designId, design: tryck.design, version: tryck.version ?? null, texts: tryck.texter ?? null, area: tryck.yta ?? null, method: tryck.metod ?? null, widthCm: tryck.breddCm ?? tryck.storlekCm ?? null, heightCm: tryck.hojdCm ?? null, file: tryck.fil ?? null, fileSha256: tryck.sha256 ?? null }
+          : null,
+      };
+    }),
+    totals: { netSek: totals.netSek, currency: "SEK", pricesPending: totals.pricesPending },
+    ...(egna ? { ownProductLines: egna } : {}),
+    createdAt: o.createdAt,
+  };
+}
 
 export const flodetInstallt = () => Boolean(process.env.NWG_B2B_URL && process.env.NWG_B2B_KEY);
 export const sandningsnyckel = (o: Pick<B2bOrder, "number" | "revision">) => (o.revision > 1 ? `${o.number}-r${o.revision}` : o.number);
@@ -83,6 +97,7 @@ export type Skickat = { status: "skickad" | "avvikelse" | "vantar"; text?: strin
 export async function skickaOrder(id: string, companyId: string, fetcher: typeof fetch = fetch, av?: string): Promise<Skickat> {
   const o = await hamtaOrder(id, companyId);
   if (!o || o.status !== "bekraftad") return { status: "vantar", text: "Ordern är inte bekräftad." };
+  if (baraEgna(o)) return { status: "vantar", text: "Ordern har bara egna produkter och skickas inte till New Wave. Ändra läget när den är lämnad till produktion." };
   if (!flodetInstallt()) return { status: "vantar", text: "Orderflödet är inte kopplat än." };
   await query("UPDATE b2b_orders SET forsok = forsok + 1, updated_at = now() WHERE id = $1", [id]);
   try {
@@ -130,11 +145,11 @@ export async function skickaOrder(id: string, companyId: string, fetcher: typeof
   }
 }
 
-/** Skickar alla bekräftade ordrar som väntar (för schemat). */
+/** Skickar alla bekräftade ordrar som väntar (för schemat), utom dem som bara har egna produkter: de väntar inte på New Wave. */
 export async function korFlodet(fetcher: typeof fetch = fetch): Promise<{ skickade: number; avvikelser: number; vantar: number }> {
   const ut = { skickade: 0, avvikelser: 0, vantar: 0 };
   if (!flodetInstallt()) return ut;
-  const vantande = await query<{ id: string; company_id: string }>("SELECT id, company_id FROM b2b_orders WHERE status = 'bekraftad' ORDER BY bekraftad_at LIMIT 100");
+  const vantande = await query<{ id: string; company_id: string }>(`SELECT id, company_id FROM b2b_orders o WHERE status = 'bekraftad' AND EXISTS (SELECT 1 FROM b2b_order_lines l WHERE l.order_id = o.id AND NOT (l.plagg ? 'egen')) ORDER BY bekraftad_at LIMIT 100`);
   for (const o of vantande) {
     const r = await skickaOrder(o.id, o.company_id, fetcher);
     if (r.status === "skickad") ut.skickade++;

@@ -1,11 +1,14 @@
+import { andrasEgna } from "@/lib/egna/lager";
 import { type Db, query, tx } from "@/lib/poc/db";
 
 /**
  * Produkterna ett bolag kan välja i klubbkollektionen, shopparna och säsongerna. Utan inställning är alla valbara. Ett
- * avval gäller nya produkter: det som redan ligger i klubbarnas shoppar står kvar tills någon tar bort det där.
+ * avval gäller nya produkter: det som redan ligger i klubbarnas shoppar står kvar tills någon tar bort det där. Andra
+ * bolags egna produkter (lib/egna) är aldrig valbara.
  */
 export async function avvaldaProdukter(companyId: string, db?: Db): Promise<Set<string>> {
-  return new Set((await query<{ sku: string }>("SELECT sku FROM bolag_produkter WHERE company_id = $1 AND NOT valbar", [companyId], db)).map((r) => r.sku));
+  const rader = await query<{ sku: string }>("SELECT sku FROM bolag_produkter WHERE company_id = $1 AND NOT valbar", [companyId], db);
+  return new Set([...rader.map((r) => r.sku), ...andrasEgna(companyId)]);
 }
 
 /** Artikelnumren bolaget får använda ur `skus`, i samma ordning. */

@@ -72,14 +72,14 @@ export function NyMall({ typer }: { typer: { id: string; namn: string }[] }) {
   );
 }
 
-/** Mallar ur New Waves egna produktfoton, med deras inritade ytor. */
-export function ImporteraNwg() {
+/** Mallar ur New Waves egna produktfoton, med deras inritade ytor. `egna`: bolaget har egna produkter, vars foton också blir mallar. */
+export function ImporteraNwg({ egna = false }: { egna?: boolean }) {
   const [s, action, pending] = useActionState<Svar>(importera, null);
   const [stangd, setStangd] = useState<Svar>(null);
   return (
     <form action={action} className="contents">
       <button type="submit" disabled={pending} className="m-knapp-tyst">
-        {pending ? "Importerar…" : "Importera New Waves foton"}
+        {pending ? "Importerar…" : egna ? "Importera produktfoton" : "Importera New Waves foton"}
       </button>
       {s && s !== stangd && !pending ? (
         <div role={"fel" in s ? "alert" : "status"} className="m-besked">

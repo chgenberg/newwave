@@ -84,7 +84,7 @@ export default async function CraftSeasons() {
   // hämtat (aldrig platshållarna då), och inget som är dolt i flödet just nu (lib/poc/urval.ts).
   const nwgFinns = pocCatalog().some((p) => p.source === "nwg");
   const offered = pocCatalog()
-    .filter((p) => !doldIFlodet(p) && (!nwgFinns || p.source === "nwg" || p.kind === "halsduk"))
+    .filter((p) => !doldIFlodet(p) && (p.source === "egen" ? p.bolag === bolag : !nwgFinns || p.source === "nwg" || p.kind === "halsduk"))
     .map((p) => ({ sku: p.sku, name: names.get(p.sku) ?? p.name }));
   const shownTemplates = templates.filter((t) => !t.hidden && t.style !== "Rygg").map((t) => ({ id: t.id, name: t.name }));
   const sources = past.map((d) => ({ id: d.id, name: d.name, type: d.type, template: d.template, clubIds: d.clubIds, skus: d.skus, season: d.season }));

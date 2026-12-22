@@ -82,3 +82,7 @@ Per rad: artikel, New Waves artikelnummer och SKU, plaggets färg och storlek, a
 trycket (design, version, texter, yta, metod, mått och tryckfil). Därtill klubben, mottagaren, leveransadressen,
 referensen och anteckningen. Fälten står i `tillFlodet` i `lib/b2b/flode.ts` och anpassas när New Waves format är
 bestämt. Samma uppgifter går att hämta som Excel, för en order eller alla.
+
+Egna produkter (`docs/egna-produkter.md`) finns inte hos New Wave och skickas aldrig. I en order med båda lämnas raderna
+ute, summan räknas på det som skickas och `ownProductLines` säger hur många rader som ligger kvar. En order med bara egna
+produkter skickas inte alls: personalen hämtar produktionsfilerna i ordern och sätter läget för hand.

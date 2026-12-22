@@ -255,7 +255,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           {!far.hinder.shoppar && !avvisad ? <AddProduct
             clubId={clubId}
             designs={designs}
-            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
+            products={products.some((p) => p.nwg) ? products.filter((p) => p.nwg || p.egen || (!BARA_API_PLAGG && p.kind === "halsduk")) : products}
             catalogNote={catalogNote}
             sample={club ? { name: club.name, municipality: club.municipality, sport: club.sport, founded: club.founded } : undefined}
             euro={euro}
@@ -322,7 +322,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
           <ul>
             {g.rader.map((p) => {
             const gone = p.status !== "publicerad";
-            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : String(p.priceSek));
+            const price = prices[p.id] ?? (euro ? (p.priceEur === null ? "" : p.priceEur.toFixed(2).replace(".", ",")) : p.priceSek > 0 ? String(p.priceSek) : "");
             // Produkten i katalogen som säljs nu; saknas den har hubben tagit bort den (eller katalogen bytt källa).
             const option = products.find((o) => o.sku === p.sku);
             const stock = option ? stockLabelOf(option, p.color) : null;
@@ -340,7 +340,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                 {/* Telefonen: läget och priset på samma rad under namnet; på datorn var sin kolumn (contents). */}
                 <span className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 md:contents">
                   <span className="flex flex-wrap gap-1.5 md:col-start-3 md:row-start-1">
-                    <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                    {option || p.status !== "publicerad" ? <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span> : null}
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
                     {!gone && andrade?.ids.includes(p.id) ? <span className="m-marke m-orange">Gamla uppgifter</span> : null}
                   </span>
@@ -350,13 +350,13 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                         Trycket
                       </button>
                     ) : null}
-                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. Ett pris i euro finns bara om det skrivs här. */}
-                    <label className={euro || p.priceSek > 0 || p.customPrice ? "flex items-center gap-1.5" : "hidden"}>
+                    {/* New Wave sätter priset på sina blankplagg: där finns inget att ändra. En egen produkt utan pris får det här. Ett pris i euro finns bara om det skrivs här. */}
+                    <label className={euro || p.priceSek > 0 || p.customPrice || option?.egen ? "flex items-center gap-1.5" : "hidden"}>
                       <span className="sr-only">Pris{euro ? " i euro" : ""} för {p.title}</span>
                       <input
                         value={price}
                         inputMode={euro ? "decimal" : "numeric"}
-                        placeholder={euro ? "–" : undefined}
+                        placeholder={euro || p.priceSek <= 0 ? "–" : undefined}
                         onChange={(e) => setPrices((m) => ({ ...m, [p.id]: e.target.value }))}
                         onBlur={() => savePrice(p)}
                         onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
