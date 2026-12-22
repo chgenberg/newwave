@@ -1,6 +1,7 @@
 import { bildadress } from "@/lib/salj/delning";
 import type { Dokumentsida } from "@/lib/salj/sidor";
 import { dovPa, pa, scenen } from "@/lib/salj/farg";
+import { designen } from "@/lib/salj/rita";
 import { saljTexter } from "@/lib/salj/texter";
 import type { Vara } from "@/lib/salj/underlag";
 import type { Bildkalla } from "@/lib/salj/yta";
@@ -15,21 +16,22 @@ export function Smal({ sidor, lank }: { sidor: Dokumentsida[]; lank: { token: st
   const egna = new Map(sidor.flatMap((s) => (s.slag === "produkt" ? [[s.vara.id, { rubrik: s.rubrik, text: s.text }] as const] : [])));
   const oversikt = new Set(sidor.flatMap((s) => (s.slag === "produkter" ? s.varor.map((v) => v.id) : [])));
   const visade = new Set([...oversikt, ...egna.keys()]);
+  const mal = new Set(sidor.map((s) => s.id));
   return (
     <div className="grid gap-[14px]">
       {sidor.map((s) => {
         if (s.slag === "produkt" && oversikt.has(s.vara.id)) return null;
-        if (s.slag !== "detaljer" && s.slag !== "priser") return <Del key={s.id} s={s} src={src} egna={egna} />;
+        if (s.slag !== "detaljer" && s.slag !== "priser") return <Del key={s.id} s={s} src={src} egna={egna} mal={mal} />;
         const kvar = s.varor.filter((v) => !visade.has(v.id));
         kvar.forEach((v) => visade.add(v.id));
-        return kvar.length ? <Del key={s.id} s={{ ...s, varor: kvar }} src={src} egna={egna} /> : null;
+        return kvar.length ? <Del key={s.id} s={{ ...s, varor: kvar }} src={src} egna={egna} mal={mal} /> : null;
       })}
     </div>
   );
 }
 
 /* eslint-disable @next/next/no-img-element -- bilderna kommer genom den signerade länken */
-function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas egna rubriker och texter. */ egna: Map<string, { rubrik: string; text: string }> }) {
+function Del({ s, src, egna, mal }: { s: Dokumentsida; src: Bild; /** Produktsidornas egna rubriker och texter. */ egna: Map<string, { rubrik: string; text: string }>; /** Sidorna som är med: dem går innehållet att länka till. */ mal: Set<string> }) {
   const t = saljTexter(s.sprak);
   const { scen } = scenen(s.farger);
   const text = s.text ? <p className="whitespace-pre-line text-[15px] leading-[1.55]">{s.text}</p> : null;
@@ -38,19 +40,19 @@ function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas
     case "klubb": {
       const farg = s.slag === "omslag" && s.marken.length ? "#111111" : scen;
       return (
-        <section className="overflow-hidden rounded-[var(--m-r)]" style={{ background: farg, color: pa(farg) }}>
+        <section id={s.id} className="scroll-mt-4 overflow-hidden rounded-[var(--m-r)]" style={{ background: farg, color: pa(farg) }}>
           <div className="grid gap-4 p-6">
             {s.slag === "omslag" && s.marken.length ? (
               <div className="grid grid-cols-4 gap-2">
                 {s.marken.map((m, i) => (
-                  <span key={i} className="grid aspect-square place-items-center rounded-[12px] bg-white p-2">
-                    <img src={src(m, 240)} alt="" className="max-h-full max-w-full object-contain" />
+                  <span key={i} className="relative aspect-square rounded-[12px] bg-white">
+                    <img src={src(m, 240)} alt="" className="absolute inset-0 h-full w-full object-contain p-2" />
                   </span>
                 ))}
               </div>
             ) : s.marke ? (
-              <span className="grid h-20 w-20 place-items-center rounded-[16px] bg-white p-3">
-                <img src={src(s.marke, 240)} alt="" className="max-h-full max-w-full object-contain" />
+              <span className="relative h-20 w-20 rounded-[16px] bg-white">
+                <img src={src(s.marke, 240)} alt="" className="absolute inset-0 h-full w-full object-contain p-3" />
               </span>
             ) : null}
             <div className="grid gap-2">
@@ -74,10 +76,12 @@ function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas
           </div>
           <ul>
             {s.rader.map((r) => (
-              <li key={r.mal} className="m-rad grid-cols-[36px_minmax(0,1fr)_auto]">
-                {r.marke ? <img src={src(r.marke, 240)} alt="" className="h-9 w-9 object-contain" /> : <span className="h-9 w-9 rounded-[8px]" style={{ background: scenen(r.farger).scen }} />}
-                <span className="font-semibold">{r.namn}</span>
-                <span className="m-dam">{r.rad}</span>
+              <li key={r.mal}>
+                <a href={mal.has(r.mal) ? `#${r.mal}` : undefined} className="m-rad grid-cols-[36px_minmax(0,1fr)_auto]">
+                  {r.marke ? <img src={src(r.marke, 240)} alt="" className="h-9 w-9 object-contain" /> : <span className="h-9 w-9 rounded-[8px]" style={{ background: scenen(r.farger).scen }} />}
+                  <span className="font-semibold">{r.namn}</span>
+                  <span className="m-dam">{r.rad}</span>
+                </a>
               </li>
             ))}
           </ul>
@@ -100,7 +104,7 @@ function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas
       );
     case "produkter":
       return (
-        <section className="grid gap-[14px]">
+        <section id={s.id} className="grid scroll-mt-4 gap-[14px]">
           <div className="grid gap-2 px-1 pt-4">
             <h2 className="m-rubrik2 text-[22px]">{s.rubrik}</h2>
             {text}
@@ -108,20 +112,20 @@ function Del({ s, src, egna }: { s: Dokumentsida; src: Bild; /** Produktsidornas
             {s.prisnot ? <p className="m-dam">{s.prisnot}</p> : null}
           </div>
           {s.varor.map((v) => (
-            <Produkt key={v.id} v={v} s={s} src={src} {...egna.get(v.id)} />
+            <Produkt key={v.id} v={v} s={s} src={src} design={designen(v, s.varor)} {...egna.get(v.id)} />
           ))}
         </section>
       );
     case "detaljer":
     case "priser":
       return (
-        <section className="grid gap-[14px]">
+        <section id={s.id} className="grid scroll-mt-4 gap-[14px]">
           <div className="grid gap-2 px-1 pt-4">
             <h2 className="m-rubrik2 text-[22px]">{s.rubrik}</h2>
             {s.slag === "priser" && s.prisnot ? <p className="m-dam">{s.prisnot}</p> : null}
           </div>
           {s.varor.map((v) => (
-            <Produkt key={v.id} v={v} s={s} src={src} />
+            <Produkt key={v.id} v={v} s={s} src={src} design={designen(v, s.varor)} />
           ))}
         </section>
       );
@@ -189,7 +193,7 @@ const Punkterna = ({ rader }: { rader: string[] }) => (
   </ul>
 );
 
-function Produkt({ v, s, src, rubrik, text }: { v: Vara; s: Dokumentsida; src: Bild; rubrik?: string; text?: string }) {
+function Produkt({ v, s, src, design, rubrik, text }: { v: Vara; s: Dokumentsida; src: Bild; /** Designens namn, när ett likadant plagg finns i en annan design. */ design?: string; rubrik?: string; text?: string }) {
   const t = saljTexter(s.sprak);
   const punkter = text === undefined ? v.argument : text.split("\n").filter(Boolean);
   const rader: [string, string | undefined][] = [
@@ -208,7 +212,10 @@ function Produkt({ v, s, src, rubrik, text }: { v: Vara; s: Dokumentsida; src: B
       ) : null}
       <div className="grid gap-3 px-1 pb-1">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-[17px] font-semibold leading-[1.25]">{rubrik ?? v.titel}</h3>
+          <h3 className="text-[17px] font-semibold leading-[1.25]">
+            {rubrik ?? v.titel}
+            {design ? <span className="m-dam block text-[13.5px] font-normal">{design}</span> : null}
+          </h3>
           {v.pris ? <span className="shrink-0 font-semibold">{v.pris}</span> : null}
         </div>
         {punkter.length ? <Punkterna rader={punkter} /> : null}

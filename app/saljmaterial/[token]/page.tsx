@@ -23,7 +23,7 @@ export default async function DelatSaljmaterial({ params }: { params: Promise<{ 
     const [sv, de] = [saljTexter("sv"), saljTexter("de")];
     return (
       <div className="min-h-dvh bg-[var(--m-bg)] font-[family-name:var(--m-sans)] text-[var(--m-ink)]">
-        <main className="m-kort mx-auto grid max-w-[460px] translate-y-20 gap-3 p-8">
+        <main className="m-kort mx-auto grid w-[min(460px,calc(100%-32px))] translate-y-20 gap-3 p-8">
           <h1 className="m-rubrik2 text-[22px]">{sv.lankSlut}</h1>
           <p className="m-dam">{sv.nyLank}</p>
           <p className="m-dam" lang="de">

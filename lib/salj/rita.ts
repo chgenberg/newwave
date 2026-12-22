@@ -168,7 +168,7 @@ function ideBred(s: Extract<Innehall, { slag: "ide" }>): Utkast[] {
 /** De andra produkterna med samma namn och färg. */
 const lika = (v: Vara, varor: Vara[]) => varor.filter((x) => x.id !== v.id && x.titel === v.titel && x.farg === v.farg);
 /** Designen, när den skiljer produkten från en annan med samma namn och färg. */
-const designen = (v: Vara, varor: Vara[]) => (lika(v, varor).some((x) => x.designId !== v.designId) ? (designnamnet(v.design) ?? "") : "");
+export const designen = (v: Vara, varor: Vara[]) => (lika(v, varor).some((x) => x.designId !== v.designId) ? (designnamnet(v.design) ?? "") : "");
 /** Det som skiljer produkten från en annan med samma namn och färg: designen, annars artikelnumret. */
 const skillnad = (v: Vara, varor: Vara[]) => designen(v, varor) || (lika(v, varor).length ? (v.artikelnr ?? "") : "");
 const namnet = (v: Vara, varor: Vara[]) => [v.titel, designen(v, varor)].filter(Boolean).join(" · ");
