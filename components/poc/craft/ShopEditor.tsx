@@ -340,7 +340,7 @@ export function ShopEditor({ initialClub, designs, products, catalogNote }: { in
                 {/* Telefonen: läget och priset på samma rad under namnet; på datorn var sin kolumn (contents). */}
                 <span className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 md:contents">
                   <span className="flex flex-wrap gap-1.5 md:col-start-3 md:row-start-1">
-                    <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                    {option || p.status !== "publicerad" ? <span className={`m-marke ${STATUS_MARKE[p.status]}`}>{STATUS_LABEL[p.status]}</span> : null}
                     {!option ? <span className="m-marke m-rod">Säljs inte längre</span> : null}
                     {!gone && andrade?.ids.includes(p.id) ? <span className="m-marke m-orange">Gamla uppgifter</span> : null}
                   </span>
