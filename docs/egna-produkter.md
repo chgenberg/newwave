@@ -12,7 +12,7 @@ mockup per klubb, granskning, publicering, order, produktionsfil, export, kanalf
   version, så att det som är publicerat och beställt står still när produkten ändras.
 - `lib/egna/motiv.ts` och `bild.ts` – motivet lagt i ytan efter tekniken: måttet, emblemets botten och kant, antalet
   färger, minsta linje och minsta text. Det som inte går att tillverka stoppas med skälet; den som får godkänna kan häva
-  stoppet med en motivering.
+  stoppet med en motivering, för de klubbar som visades i förhandsvisningen.
   Linjer under gränsen görs bredare eller tas bort. Försvinner detaljer står motivet som "Förenklat motiv" i
   förhandsvisningen, med bilden av motivet i produktionsfilen intill; försvinner fler än 15 (`MAX_BORTA`) stoppas det.
 - `lib/egna/filer.ts` – produktionsfilerna: vävt emblem, broderi, gravyr och tampongtryck som vektor (PDF och SVG) i

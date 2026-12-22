@@ -170,10 +170,13 @@ export async function gorOm(ids: string[], bolag: Bolag): Promise<GjordOm> {
   return ut;
 }
 
-/** Ett stopp som en person hävt gäller plagget, färgen och ytan: är de desamma följer hävningen med. */
+/**
+ * Ett stopp som en person hävt gäller plagget, färgen och ytan: är de desamma följer hävningen med. En egen produkt
+ * stoppas för klubbens motiv, så där ska skälet också vara detsamma.
+ */
 function medHavning(nytt: ClubProductDraft, da: GarmentSpec | null): ClubProductDraft {
   const s = readSpec(nytt.spec);
   if (!da?.review?.havd || s?.kind !== "plagg" || !s.review || beskedOk(s.review.besked) || s.review.regel) return nytt;
-  const samma = s.product.garment === da.product.garment && s.print.zone === da.print.zone;
+  const samma = s.product.garment === da.product.garment && s.print.zone === da.print.zone && (!s.review.egen || s.review.skal === da.review.skal);
   return samma ? { ...nytt, spec: { ...s, review: { ...s.review, havd: da.review.havd } } } : nytt;
 }

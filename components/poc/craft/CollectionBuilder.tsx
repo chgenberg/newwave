@@ -122,9 +122,10 @@ type Run = {
   hav?: { motivering: string; stopp: HavtStopp[] };
 };
 /** Ett stopp: plagget i en färg och en yta (samma för alla klubbar som får det så). */
-type HavtStopp = { sku: string; farg: string; yta: string };
-const stoppet = (i: PreviewItem): HavtStopp => ({ sku: i.sku, farg: i.color?.hex ?? "", yta: i.review?.yta ?? "" });
-const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg === b.farg && a.yta === b.yta;
+type HavtStopp = { sku: string; farg: string; yta: string; klubb?: string };
+/** En egen produkt stoppas för klubbens motiv och hävs bara för den; New Waves plagg hävs för färgen och ytan. */
+const stoppet = (i: PreviewItem): HavtStopp => ({ sku: i.sku, farg: i.color?.hex ?? "", yta: i.review?.yta ?? "", ...(i.review?.egen ? { klubb: i.clubId } : {}) });
+const sammaStopp = (a: HavtStopp, b: HavtStopp) => a.sku === b.sku && a.farg === b.farg && a.yta === b.yta && a.klubb === b.klubb;
 type Removal = { designId: string; name: string; ids: string[]; clubs: number; undone?: boolean };
 
 const PREVIEW_MAX = 24;
