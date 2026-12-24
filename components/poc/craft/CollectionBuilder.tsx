@@ -920,8 +920,8 @@ export function CollectionBuilder({
     : tryckta.length === 1
       ? "Motivet går att tillverka"
       : `Alla ${fmtN(tryckta.length)} motiv går att tillverka`;
-  const stickText = stickade === 1 ? "alsduken går att sticka" : `alla ${fmtN(stickade)} halsdukar går att sticka`;
-  const godkandText = !stickade ? trycktText : tryckta.length ? `${trycktText}, och ${stickade === 1 ? "h" : ""}${stickText}` : stickade === 1 ? `H${stickText}` : `A${stickText.slice(1)}`;
+  const stickText = stickade === 1 ? "halsduken går att sticka" : `alla ${fmtN(stickade)} halsdukar går att sticka`;
+  const godkandText = !stickade ? trycktText : tryckta.length ? `${trycktText}, och ${stickText}` : stickText[0].toUpperCase() + stickText.slice(1);
   const allaStopp = reviewed.filter((i) => i.review?.besked === "stoppad");
   const arHavd = (i: PreviewItem) => Boolean(havNu?.stopp.some((s) => sammaStopp(s, stoppet(i))));
   const havda = allaStopp.filter(arHavd);

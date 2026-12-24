@@ -23,6 +23,8 @@ export const OPEN = [
   "/konto/lank",
   "/konto/entra",
   "/konto/entra/",
+  // Språkvalet och ordboken till inloggningssidorna (lib/oversatt): bara gränssnittets texter.
+  "/oversatt/",
   "/robots.txt",
   "/api/v1/besok",
   "/api/mock-intersport",

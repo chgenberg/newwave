@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useState } from "react";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { BOOTH_ASPECT, type Crop, MAX_QTY } from "@/lib/demoCatalog";
 
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
@@ -200,7 +201,10 @@ export function Header(props: { logo: string | null; name: string; step: Step | 
             <span className="text-[15px] font-semibold tracking-[0.16em]">{props.logo ? props.name.toUpperCase() : "DIN LOGO"}</span>
           )}
         </button>
-        {props.step && <Steps step={props.step} reachable={props.reachable} onStep={props.onStep} />}
+        <div className="flex items-center gap-2">
+          {props.step && <Steps step={props.step} reachable={props.reachable} onStep={props.onStep} />}
+          <SprakVal className="-mr-2" />
+        </div>
       </div>
     </header>
   );

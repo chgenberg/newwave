@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DerbyPoster } from "@/components/newwave/derby/DerbyPoster";
 import { DerbySubmit } from "@/components/newwave/derby/DerbySubmit";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { addUsage, costSek, DERBY, FLAGS, MODELS, NO_USAGE, PRICES, SEK_PER_USD } from "@/lib/newwave/derby";
 import { DERBY_RUN as run, type DerbyStage, IMAGE_SEK } from "@/lib/newwave/derbyData";
 
@@ -62,11 +63,12 @@ export default function DerbyPage() {
   return (
     <main className="flex-1 text-[var(--nw-ink)]">
       <header className="absolute inset-x-0 top-0 z-10">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between px-5 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-2 px-5 py-4 sm:justify-between sm:px-8">
           <Link href="/newwave/start" className="text-[14px] font-semibold text-white/85 transition hover:text-white">
             ← Next Wave
           </Link>
-          <span className="nw-mono rounded-full border border-white/25 px-3 py-1 text-[11px] uppercase tracking-[0.08em] text-white/70">Demo · påhittade bidrag</span>
+          <span className="nw-mono rounded-full border border-white/25 px-3 py-1 text-[11px] uppercase tracking-[0.08em] text-white/70 max-sm:ml-auto">Demo · påhittade bidrag</span>
+          <SprakVal mork className="-mr-2 sm:ml-2" />
         </div>
       </header>
 

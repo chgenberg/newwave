@@ -4,10 +4,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useMemo, useState } from "react";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { BASE, CLUBS, PRODUCTS, SHOP, shopClub } from "@/lib/newwave/sportshop/data";
 import { matchesQuery, productName } from "@/lib/newwave/sportshop/i18n";
+import { sidansSprak } from "@/lib/oversatt/nu";
 import { CART, totals, useSportCart } from "./cart";
-import { LangToggle, useLang } from "./Lang";
+import { useLang } from "./Lang";
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -106,7 +108,7 @@ function CartButton() {
 }
 
 export function Header() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const path = usePathname();
   const nav = [
     { href: `${BASE}/suche?kat=teamwear`, label: t.nav.teamwear },
@@ -142,7 +144,8 @@ export function Header() {
             <Search />
           </div>
           <div className="flex items-center gap-1.5">
-            <LangToggle />
+            {/* Butiken är på tyska från början, tills man har valt ett språk. */}
+            <SprakVal nu={lang === "de" ? "de" : sidansSprak()} />
             <CartButton />
           </div>
         </div>

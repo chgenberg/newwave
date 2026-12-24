@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
 import { type CollagePhoto, type CollageTile, MerchCollage } from "@/components/MerchCollage";
 import { ProductMockup, mockupSvg } from "@/components/ProductMockup";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import type { ArtworkResult } from "@/lib/artwork";
 import { PRINT_H, PRINT_W, composeBackPrint, composeCampaignImage, composePrintFile, loadClubCrest, qrDataUrl } from "@/lib/compose";
 import type { BrandCopy, CatalogProduct, Club, Concept, ContentPack, RuleCheck, Signal, SourceStatus } from "@/lib/types";
@@ -484,7 +485,7 @@ export function MerchStudio({ copy, kind, defaultClubId }: { copy: BrandCopy; ki
 
   return (
     <main className={`flex min-h-screen flex-col bg-white ${isBrand ? "theme-circle-k" : ""}`}>
-      <header className="flex flex-wrap items-center justify-between gap-x-3 px-4 pt-1 md:h-16 md:flex-nowrap md:px-8 md:pt-0">
+      <header className="relative flex flex-wrap items-center justify-between gap-x-3 px-4 pt-1 md:h-16 md:flex-nowrap md:px-8 md:pt-0">
         <button type="button" onClick={() => setStep("club")} className="min-h-11 whitespace-nowrap text-left text-[15px] font-semibold tracking-tight md:min-h-0 md:w-64 md:whitespace-normal">
           {copy.maker} <span className="font-normal text-[#86868B]">{copy.product}</span>
         </button>
@@ -516,6 +517,7 @@ export function MerchStudio({ copy, kind, defaultClubId }: { copy: BrandCopy; ki
               <Lock /> Ramar
             </button>
           )}
+          <SprakVal className="max-md:!absolute max-md:right-3 max-md:top-1.5" />
         </div>
       </header>
 

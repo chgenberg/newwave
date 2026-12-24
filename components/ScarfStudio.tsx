@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
 import { LogoMark } from "@/components/newwave/Logo";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { loadImage } from "@/lib/compose";
 import { copyFor } from "@/lib/copy";
 import { sek } from "@/lib/demoCatalog";
@@ -316,7 +317,7 @@ export function ScarfStudio({ fonts, spara }: { fonts: Fonts; spara?: StudioSpar
   return (
     <Yta className={spara ? "flex flex-col" : "flex min-h-screen flex-col bg-white"}>
       {spara ? null : (
-      <header className="flex h-14 items-center justify-between gap-3 px-4 md:h-16 md:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 px-4 py-2 md:h-16 md:flex-nowrap md:px-8 md:py-0">
         <Link href="/newwave/start" className="flex min-h-9 items-center gap-2.5 text-[15px] font-semibold tracking-tight" aria-label="Next Wave – till ingångarna">
           <LogoMark size={28} />
           <span>
@@ -324,7 +325,9 @@ export function ScarfStudio({ fonts, spara }: { fonts: Fonts; spara?: StudioSpar
             <span className="font-normal text-[#86868B]">Halsduk</span>
           </span>
         </Link>
-        <div className="flex min-w-0 items-center gap-2">
+        {/* I mobilen får klubbvalet en egen rad under flaggan. */}
+        <SprakVal className="md:order-3" />
+        <div className="flex w-full min-w-0 items-center justify-between gap-2 md:ml-auto md:w-auto">
           <Link href="/halsduk/agent" className="inline-flex h-10 items-center whitespace-nowrap rounded-full px-3 text-[13px] font-medium text-[#1D1D1F] underline decoration-black/20 underline-offset-4 hover:decoration-black/60">
             Låt agenten föreslå
           </Link>

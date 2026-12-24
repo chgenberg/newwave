@@ -35,6 +35,7 @@ type Copy = {
   /** "besökare", "deltagare", "gäster". */
   people: string;
   bigOne: string;
+  lyckad: string;
   pitch: string;
   shareText: string;
   themeLabel: string;
@@ -111,6 +112,7 @@ export const EVENTS: Record<EventId, EventConfig> = {
     pdfDateLabel: "Mässdatum",
     people: "besökare",
     bigOne: "en stor mässa",
+    lyckad: "en lyckad mässa",
     pitch: "mässmonter",
     shareText: "Kan du godkänna offerten för mässmontern?",
     themeLabel: "På mässväggen",
@@ -173,6 +175,7 @@ export const EVENTS: Record<EventId, EventConfig> = {
     pdfDateLabel: "Konferensdatum",
     people: "deltagare",
     bigOne: "en stor konferens",
+    lyckad: "en lyckad konferens",
     pitch: "konferensprofilering",
     shareText: "Kan du godkänna offerten för konferensen?",
     themeLabel: "På scenväggen",
@@ -232,6 +235,7 @@ export const EVENTS: Record<EventId, EventConfig> = {
     pdfDateLabel: "Datum för kick-offen",
     people: "deltagare",
     bigOne: "en stor kick-off",
+    lyckad: "en lyckad kick-off",
     pitch: "kick-off-profilering",
     shareText: "Kan du godkänna offerten för kick-offen?",
     themeLabel: "Tema på bannerväggen",
@@ -292,6 +296,7 @@ export const EVENTS: Record<EventId, EventConfig> = {
     pdfDateLabel: "Eventdatum",
     people: "gäster",
     bigOne: "ett stort event",
+    lyckad: "ett lyckat event",
     pitch: "eventprofilering",
     shareText: "Kan du godkänna offerten för eventet?",
     themeLabel: "Kvällens tema",

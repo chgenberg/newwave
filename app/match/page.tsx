@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { useState } from "react";
 
 const OPPONENTS = ["AIK", "Malmö FF", "Hammarby", "Djurgården", "BK Häcken", "IF Elfsborg", "Mjällby AIF", "Brommapojkarna", "IK Sirius", "GAIS"];
@@ -68,7 +69,10 @@ export default function MatchCentral() {
         <Link href="/" className="-my-3 inline-block py-3 text-[15px] font-semibold tracking-tight">
           Craft <span className="font-normal text-[#86868B]">Klubbmerch</span>
         </Link>
-        <span className="text-xs font-medium text-[#86868B]">Matchcentral</span>
+        <span className="flex items-center gap-2 text-xs font-medium text-[#86868B]">
+          Matchcentral
+          <SprakVal />
+        </span>
       </header>
 
       <div className="mx-auto grid max-w-5xl gap-10 px-4 pb-24 pt-[6vh] sm:gap-12 sm:px-6 lg:grid-cols-[1fr_360px]">

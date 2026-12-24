@@ -147,7 +147,7 @@ export function MerchDetail({ item, club, onClub, onClose }: { item: MerchItem; 
             <div>
               <dt className="text-[#6F6B63]">Tryck</dt>
               <dd>
-                {method.label}, {d.colors === 4 ? "fyrfärg" : `${d.colors} färg${d.colors > 1 ? "er" : ""}`}
+                {method.label}, {d.colors === 4 ? "fyrfärg" : d.colors > 1 ? `${d.colors} färger` : `${d.colors} färg`}
               </dd>
             </div>
             <div>

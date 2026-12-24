@@ -44,7 +44,7 @@ function redovisa(plan: Plan, omfang: Omfang): { tas: string[]; kvar: string } {
   const med = kvar.filter((x) => x !== null);
   return {
     tas: tas.filter((x) => x !== null),
-    kvar: `${med.length ? ` Står kvar: ${med.join(", ")}.` : ""}${plan.kvar.forslag ? ` Designen används i ${n(plan.kvar.forslag, "förslag", "förslag")} och står kvar.` : ""}${plan.kvar.exporter ? ` Det kan finnas med i ${n(plan.kvar.exporter, "färdig export, som", "färdiga exporter, som")} tas bort av sig själv${plan.kvar.exporter === 1 ? "" : "a"} efter några dagar.` : ""}`,
+    kvar: `${med.length ? ` Står kvar: ${med.join(", ")}.` : ""}${plan.kvar.forslag ? ` Designen används i ${n(plan.kvar.forslag, "förslag", "förslag")} och står kvar.` : ""}${plan.kvar.exporter ? ` Det kan finnas med i ${n(plan.kvar.exporter, "färdig export, som tas bort av sig själv", "färdiga exporter, som tas bort av sig själva")} efter några dagar.` : ""}`,
   };
 }
 

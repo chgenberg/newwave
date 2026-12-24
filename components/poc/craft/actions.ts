@@ -18,7 +18,8 @@ async function craft(): Promise<OrderActionState | null> {
 
 function failed(e: unknown, what: string): OrderActionState {
   if (!(e instanceof PocError)) console.error(`[craft] ${what}`, e);
-  return { error: e instanceof PocError ? e.message : `${what.charAt(0).toUpperCase()}${what.slice(1)} gick inte. Försök igen.` };
+  const det = what.charAt(0).toUpperCase() + what.slice(1);
+  return { error: e instanceof PocError ? e.message : `${det} gick inte. Försök igen.` };
 }
 
 /** Avbryter ordern med Crafts orsak, så länge inget jobb börjat tillverkas (annars förklarar felet varför). */

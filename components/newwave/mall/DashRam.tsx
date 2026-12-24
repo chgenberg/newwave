@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { loggaUt } from "@/app/konto/actions";
 import { Icon } from "../DashNav";
 import { openHelp } from "../Help";
@@ -185,6 +186,7 @@ export function DashRam({ marke, meny, base, home, overview = [], label, cta, ty
               <Icon name={cta.icon ?? "plus"} className="h-[17px] w-[17px]" />
             </Link>
           ) : null}
+          <SprakVal />
           <button type="button" className="m-ram-menyknapp" aria-expanded={mobil} onClick={() => setMobil(true)}>
             <span className="m-ram-streck" aria-hidden />
             Meny
@@ -260,6 +262,7 @@ export function DashRam({ marke, meny, base, home, overview = [], label, cta, ty
                   <span className="m-ram-cta-text">{cta.label}</span>
                 </Link>
               ) : null}
+              <SprakVal />
             </div>
           </div>
           {children}

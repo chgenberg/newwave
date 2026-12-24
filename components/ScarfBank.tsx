@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Badge, FactoryDialog, Pictures, ScarfActions, type PhotoTarget, type ScarfInfo } from "@/components/ScarfParts";
 import { LogoMark } from "@/components/newwave/Logo";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { SCARF } from "@/lib/scarf";
 import type { BankScarf } from "@/lib/scarfBank";
 import type { DemoScarf } from "@/lib/scarfDemo";
@@ -101,6 +102,7 @@ export function ScarfBank({ bank, demo, places }: { bank: BankScarf[]; demo: Dem
           <Link href="/halsduk/agent" className="inline-flex h-10 items-center rounded-full bg-[#1D1D1F] px-4 text-[13px] font-medium text-white hover:bg-black">
             Kör agenten
           </Link>
+          <SprakVal />
         </nav>
       </header>
 

@@ -113,7 +113,7 @@ export function DraftActions({
   // Ett utkast som är skickat skickas inte igen; ett prov går alltid att skicka.
   const sent = status === "skickat";
   const canAsk = lage.prov || !sent;
-  const hinder = far.hinder.mejl || mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.") || (vantar ? `${vantar} ${vantar === 1 ? "del" : "delar"} gjord${vantar === 1 ? "" : "a"} med AI ska godkännas först.` : "");
+  const hinder = far.hinder.mejl || mejlHinder(lage) || (till.length ? "" : "Klubben saknar e-postadress.") || (vantar ? vantar === 1 ? "1 del gjord med AI ska godkännas först." : `${vantar} delar gjorda med AI ska godkännas först.` : "");
   const line = sent && utskick && !utskick.prov ? `Skickat ${utskick.nar} till ${adresser(utskick.till)}` : !canAsk ? "" : hinder || (lage.prov ? `Provutskick till den inställda provadressen${utskick?.prov ? ` · senast ${utskick.nar}` : ""}` : "");
 
   // Huvudknappen: skicka när det går, annars ladda ner paketet (för att skicka från det egna e-postprogrammet).

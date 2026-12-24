@@ -246,7 +246,7 @@ export function EgenVerktyg({ produkt, kategorier, regler, hos, oga }: { produkt
                   <input type="color" value={f.hex} aria-label={`Färgkod ${f.namn || i + 1}`} className="h-9 w-9 flex-none cursor-pointer rounded-full border-0 bg-transparent p-0" onChange={(e) => andraFarg(i, { hex: e.target.value.toUpperCase() })} />
                   <input className="m-in min-w-0 flex-1" value={f.namn} maxLength={40} placeholder="Färgens namn" aria-label="Färgens namn" onChange={(e) => andraFarg(i, { namn: e.target.value })} />
                   <input className="m-in !w-[112px] flex-none uppercase tabular-nums" key={`${i}-${f.hex}`} defaultValue={f.hex} maxLength={7} aria-label="Färgkod" onBlur={(e) => (/^#?[0-9a-f]{6}$/i.test(e.target.value.trim()) ? andraFarg(i, { hex: `#${e.target.value.trim().replace("#", "")}`.toUpperCase() }) : (e.target.value = f.hex))} />
-                  <span className="m-dam hidden whitespace-nowrap sm:block">{Object.keys(f.foton).length} foto{Object.keys(f.foton).length === 1 ? "" : "n"}</span>
+                  <span className="m-dam hidden whitespace-nowrap sm:block">{Object.keys(f.foton).length} {Object.keys(f.foton).length === 1 ? "foto" : "foton"}</span>
                   {farger.length > 1 ? (
                     <button
                       type="button"

@@ -469,3 +469,27 @@ html[data-protect] img {
   .m-meny-barnen, .m-konto-ruta, .m-palett, .m-meny-yta[data-oppen] { animation: none; }
   .m-meny-pil { transition: none; }
 }
+
+/* Språkvalet (components/oversatt/SprakVal.tsx): en flagga längst upp till höger och listan under den. */
+@layer components {
+  .sprakval { position: relative; flex: none; font-family: var(--m-sans); }
+  .sprak-knapp { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; transition: background-color 0.25s; }
+  .sprak-knapp:hover, .sprak-knapp[aria-expanded="true"] { background: var(--m-hov); }
+  .sprakval-mork .sprak-knapp:hover, .sprakval-mork .sprak-knapp[aria-expanded="true"] { background: rgba(255, 255, 255, 0.14); }
+  .sprak-knapp:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+  .sprak-flagga { flex: none; display: block; width: 22px; height: 22px; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.12); }
+  .sprakval-mork .sprak-knapp .sprak-flagga { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+  .sprak-flagga svg { display: block; width: 100%; height: 100%; }
+  .sprak-lista { position: absolute; top: calc(100% + 6px); right: 0; z-index: 70; min-width: 164px; margin: 0; padding: 6px; list-style: none; border-radius: 18px; background: #FFFFFF; box-shadow: inset 0 0 0 1px var(--m-line), 0 30px 70px -24px var(--m-djup); animation: m-upp 0.3s var(--m-ease) backwards; }
+  .sprak-lista a { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px; border-radius: 12px; font: 500 14px/1 var(--m-sans); color: #111111; text-decoration: none; }
+  .sprak-lista a:hover { background: var(--m-hov); }
+  .sprak-lista a[aria-current="true"] { font-weight: 700; }
+  .sprak-lista a:focus-visible { outline: 2px solid #111111; outline-offset: -2px; }
+  /* Sidor utan eget huvud: fast i hörnet, men bara när ingen annan språkknapp finns på sidan. */
+  .sprakval-fast { position: fixed; top: 14px; right: 14px; z-index: 50; }
+  .sprakval-fast .sprak-knapp { background: rgba(255, 255, 255, 0.86); box-shadow: inset 0 0 0 1px var(--m-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .sprakval-fast .sprak-knapp:hover { background: #FFFFFF; }
+  body:has(.sprakval-huvud) .sprakval-fast { display: none; }
+  @media print { .sprakval { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .sprak-lista { animation: none; } }
+}

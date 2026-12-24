@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HubFooterSlim, HubMarke } from "@/components/newwave/HubFooter";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { shopPath } from "@/lib/newwave/clubShop";
 
 const TABS = [
@@ -30,6 +31,7 @@ export function ClubPortal({ id, active, insider, action, children }: { id: stri
             Butiken
           </Link>
           {action}
+          <SprakVal />
         </div>
       </header>
       <main style={YTA} className="mx-auto w-full min-w-0 flex-1 px-[18px] pb-16 pt-6 min-[901px]:px-[clamp(24px,4vw,56px)] min-[901px]:pt-8">

@@ -729,6 +729,29 @@ beroende på Railway-planen; ladda ner det som behöver sparas längre.
 
 Det som har fastnat syns i Crafts ordervy (orderns status och hubbens svar) och på integrationssidan.
 
+## Språken
+
+Gränssnittet finns på svenska, norska, danska och tyska. Flaggan längst upp till höger byter språk; valet ligger i
+kakan `nw-sprak` i ett år. Svenska är standard, och då laddas ingenting av det här.
+
+- **Så fungerar det:** sidorna är skrivna på svenska som förut. När en sida ritas byts texterna i elementen mot
+  ordbokens (`lib/oversatt`, kopplad i `tsconfig.json` med `jsxImportSource`). Text som inte finns i ordboken visas som
+  den är: klubbnamn, varunamn, det någon har skrivit.
+- **Det som aldrig översätts:** filer, API-svar, mejl, stick- och tryckunderlag. Klubbarnas material följer klubbens
+  land (`lib/sprak.ts`), inte språket på skärmen. `translate="no"` på ett element lämnar dess text orörd.
+- **En ny text:** skriv den på svenska i koden, lägg översättningen i `lib/oversatt/texter/nya.json` som
+  `"svensk text": ["norska", "danska", "tyska"]` (eller `null` om den inte ska översättas) och kör
+
+  ```sh
+  node scripts/oversatt.mjs saknas   # vad som inte är översatt
+  node scripts/oversatt.mjs bygg     # skriver ordböckerna i lib/oversatt/ordbok
+  ```
+
+  `tests/oversatt.test.ts` säger till om något saknas. Ord som kommer ur en lista eller databasen står i `ord.json`.
+- **Skriv hela ord:** `${n === 1 ? "foto" : "foton"}`, inte `foto${n === 1 ? "" : "n"}`. En ändelse går inte att översätta.
+- **En ny version av Next:** språket läses ur Nexts egen lagring (`lib/oversatt/server.ts`). Testerna säger till om den
+  har flyttats.
+
 ## Skarp start: checklista
 
 1. **Säkerhetskopior:** manuell kopia av Postgres och volymen i Railway, och en egen `pg_dump`. Schemalägg dagliga och

@@ -169,7 +169,7 @@ export function PrintOffer(p: Props) {
           </div>
           <div className="mt-auto grid grid-cols-4 gap-[4mm] border-t border-black/10 pt-[6mm]">
             {[
-              [Icons.truck, "Helhetslösning", `Allt du behöver för ${ev.bigOne.replace(/^(en|ett) stort? /, (m) => (m.startsWith("ett") ? "ett lyckat " : "en lyckad "))} på ett ställe.`],
+              [Icons.truck, "Helhetslösning", `Allt du behöver för ${ev.lyckad} på ett ställe.`],
               [Icons.brush, "Varumärkesanpassat", "Alla produkter med er logotyp och era färger."],
               [Icons.doc, "Snabb leverans", "Vi ser till att allt levereras i tid inför ert event."],
               [Icons.headset, "Personlig kontakt", "En av våra säljare hjälper er hela vägen."],

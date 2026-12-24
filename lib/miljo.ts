@@ -19,6 +19,7 @@ const SIDOR = [
   "/material",
   "/producent",
   "/newwave/tre",
+  "/oversatt",
 ];
 
 /** Kundens orderstatus, det enda i klubbshopparna som finns i New Waves miljö. */

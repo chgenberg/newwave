@@ -2,7 +2,7 @@ import { redigeringsSparr } from "@/lib/konto/atkomst";
 import { z } from "zod";
 import { NW_CATALOG } from "@/lib/newwave/catalog";
 import { craftOverview } from "@/lib/newwave/craft";
-import { SEASON_OF, TEMPLATES, craftCalendar, seasonProducts } from "@/lib/newwave/craftCalendar";
+import { SASONGEN, SEASON_OF, TEMPLATES, craftCalendar, seasonProducts } from "@/lib/newwave/craftCalendar";
 import { parseClubQuery } from "@/lib/newwave/craftQuery";
 import { readCraftRules } from "@/lib/newwave/craftState";
 import { errorMessage, generateJson, hasOpenAIKey } from "@/lib/openai";
@@ -92,7 +92,7 @@ ${rows.map((r) => `${r.id}: ${r.name}, ${r.city}, ${r.region}, ${r.sports.join("
     brief: tpl?.brief ?? `${text.replace(/^./, (c) => c.toUpperCase())}. Anpassa motivet till varje klubbs färger och ton.`,
     products: (tpl?.products ?? seasonProducts(SEASON_OF(month), rules.products, 3)).filter((id) => rules.products.includes(id)),
     clubIds: clubs.map((r) => r.id),
-    reasoning: `Valde ${clubs.length} klubbar${q.labels.length ? ` (${q.labels.join(", ").toLowerCase()})` : ""} och produkter som passar ${SEASON_OF(month)}en.`,
+    reasoning: `Valde ${clubs.length} klubbar${q.labels.length ? ` (${q.labels.join(", ").toLowerCase()})` : ""} och produkter som passar ${SASONGEN[SEASON_OF(month)]}.`,
   };
   return Response.json({ mode: "demo", draft });
 }

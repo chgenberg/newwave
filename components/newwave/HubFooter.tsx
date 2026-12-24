@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "@/components/newwave/Logo";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 
 /** Raden längst ned på sidorna utanför dashboardsen (mallen): bara vägen tillbaka till filmen. */
 export function HubFooterSlim({ bredd = 1440 }: { bredd?: number }) {
@@ -40,7 +41,10 @@ export function HubRam({ hem, knappar, bredd = 1200, fot = true, children }: { h
     <div className="flex min-h-[100dvh] flex-col bg-[var(--m-bg)] text-[var(--m-ink)] [font-family:var(--m-sans)]">
       <header style={yta} className="mx-auto flex min-h-[44px] w-full items-center gap-3 px-[18px] pt-4 min-[901px]:px-[clamp(24px,4vw,56px)] min-[901px]:pt-[22px]">
         <HubMarke hem={hem} />
-        {knappar ? <div className="ml-auto flex min-w-0 items-center justify-end gap-2">{knappar}</div> : null}
+        <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
+          {knappar}
+          <SprakVal />
+        </div>
       </header>
       <main style={yta} className="mx-auto w-full min-w-0 flex-1 px-[18px] pb-16 pt-6 min-[901px]:px-[clamp(24px,4vw,56px)] min-[901px]:pt-8">
         {children}

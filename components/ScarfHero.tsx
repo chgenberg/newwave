@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { downloadZip } from "@/components/ScarfParts";
 import { LogoMark } from "@/components/newwave/Logo";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { SCARF } from "@/lib/scarf";
 import type { HeroLogo } from "./ScarfHero3D";
 
@@ -174,15 +175,19 @@ export function ScarfHero({ fileRef, mark, name, onLogo, onUse, saved = 0, demo 
       {/* Ett mjukt ljus bakom halsduken, så att den lyfter från den mörka bottnen. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_70%_at_72%_52%,rgba(255,255,255,0.13),rgba(255,255,255,0.03)_55%,transparent_75%)] max-lg:bg-[radial-gradient(ellipse_90%_45%_at_50%_70%,rgba(255,255,255,0.12),transparent_70%)]" />
 
-      <header className="relative z-10 flex h-14 items-center justify-between gap-3 px-4 md:h-16 md:px-8">
-        <Link href="/newwave/start" className="flex min-h-9 items-center gap-2.5 text-[15px] font-semibold tracking-tight" aria-label="Next Wave – till ingångarna">
+      <header className="relative z-10 flex h-14 items-center justify-between gap-2 px-4 md:h-16 md:gap-3 md:px-8">
+        <Link href="/newwave/start" className="flex min-h-9 min-w-0 items-center gap-2.5 text-[15px] font-semibold tracking-tight" aria-label="Next Wave – till ingångarna">
           <LogoMark size={28} />
-          <span>
-            <span className="hidden text-[13px] tracking-[0.18em] sm:inline">NEXT WAVE </span>
-            <span className="font-normal text-white/55">Halsduksagenten</span>
+          {/* Namnet radbryts ur bild när det inte får plats bredvid knapparna (tyska i mobilen). */}
+          <span className="flex h-6 min-w-0 flex-wrap overflow-hidden leading-6">
+            <span aria-hidden className="h-6 w-0" />
+            <span className="whitespace-nowrap">
+              <span className="hidden text-[13px] tracking-[0.18em] sm:inline">NEXT WAVE </span>
+              <span className="font-normal text-white/55">Halsduksagenten</span>
+            </span>
           </span>
         </Link>
-        <nav className="flex items-center gap-2">
+        <nav className="flex shrink-0 items-center gap-1.5 md:gap-2">
           <Link href="/halsduk/sparade" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-medium text-white hover:bg-white/20 sm:px-4">
             <span>
               Sparade<span className="hidden sm:inline"> designer</span>
@@ -204,6 +209,7 @@ export function ScarfHero({ fileRef, mark, name, onLogo, onUse, saved = 0, demo 
               Demo
             </button>
           )}
+          <SprakVal mork />
         </nav>
       </header>
 

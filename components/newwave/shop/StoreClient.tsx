@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { nwProduct, type NwProduct } from "@/lib/newwave/catalog";
 import { type Occasion, occasion as occasionOf, type OccasionId } from "@/lib/newwave/occasions";
 import { genitive, renderScenes, useBrandedScene, useSceneDrawing } from "./brandAgent";
@@ -51,6 +52,7 @@ export function StoreHeader({ brand, search, preview }: { brand: React.ReactNode
             </Link>
           )}
           <CartLink slug={search.slug} preview={preview} />
+          {preview ? null : <SprakVal />}
         </div>
       </div>
     </header>

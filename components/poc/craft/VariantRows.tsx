@@ -48,15 +48,13 @@ function optionLabel(s: TextSource, sample?: ClubFacts) {
 function TextPick({ label, value, sample, onChange }: { label: string; value: TextChoice; sample?: ClubFacts; onChange: (v: TextChoice) => void }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <label className="relative min-w-0 shrink-0">
-        <span className="sr-only">{label}</span>
-        <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[11.5px] text-[var(--m-muted)]">
-          {label}
-        </span>
+      {/* Etiketten tar den plats den behöver: "Stor text" är längre på tyska. */}
+      <label className="relative flex h-9 min-w-0 max-w-[300px] shrink-0 items-center rounded-full bg-[var(--m-surface)] pl-3.5 shadow-[inset_0_0_0_1px_var(--m-line-2)] focus-within:shadow-[inset_0_0_0_2px_var(--m-accent)]">
+        <span className="min-w-[62px] shrink-0 pr-2 text-[11.5px] text-[var(--m-muted)]">{label}</span>
         <select
           value={value.from}
           onChange={(e) => onChange({ from: e.target.value as TextChoice["from"], ...(e.target.value === "egen" ? { text: value.text ?? "" } : {}) })}
-          className="h-9 max-w-[300px] appearance-none truncate rounded-full bg-[var(--m-surface)] pl-[76px] pr-8 text-[13px] font-semibold text-[var(--m-ink)] shadow-[inset_0_0_0_1px_var(--m-line-2)] outline-none focus:shadow-[inset_0_0_0_2px_var(--m-accent)]"
+          className="h-9 min-w-0 flex-1 appearance-none truncate rounded-r-full bg-transparent pr-8 text-[13px] font-semibold text-[var(--m-ink)] outline-none"
         >
           {TEXT_SOURCES.map((s) => (
             <option key={s} value={s}>

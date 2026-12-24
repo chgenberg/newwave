@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CartLink } from "@/components/newwave/clubshop/ShopParts";
 import { ShopBeacon } from "@/components/newwave/clubshop/track";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { intersportClub, intersportPath } from "@/lib/intersport";
 import { AI_UPPLYSNING } from "@/lib/ai/etikett";
 import { nwgMiljo } from "@/lib/miljo";
@@ -27,7 +28,10 @@ export default async function IntersportLayout({ params, children }: Props) {
   if (nwgMiljo())
     return (
       <div style={INTERSPORT} className="flex min-h-screen flex-col bg-white text-[#1D1D1F]">
-        <header className="border-b border-[#E5E5EA] px-4 py-5 text-center text-[15px] font-semibold">{club.name}</header>
+        <header className="relative border-b border-[#E5E5EA] px-14 py-5 text-center text-[15px] font-semibold">
+          {club.name}
+          <SprakVal className="!absolute right-2 top-1/2 -translate-y-1/2 sm:right-4" />
+        </header>
         <main className="flex-1 pb-16">{children}</main>
       </div>
     );
@@ -49,6 +53,7 @@ export default async function IntersportLayout({ params, children }: Props) {
               Klubbshop
             </Link>
             <CartLink clubId={clubId} href={`${home}/kassa`} />
+            <SprakVal className="-ml-2 sm:-ml-3" />
           </nav>
         </div>
       </header>

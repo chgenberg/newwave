@@ -4,6 +4,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import type { MerchClub, MerchItem } from "@/lib/newwave/merch";
 import type { MerchScene } from "@/lib/newwave/scenes";
 import { sek } from "@/lib/newwave/reseller";
@@ -56,6 +57,7 @@ export function MerchHeader({ club, dashboard }: { club?: MerchClub; dashboard?:
           <Link href="/newwave/start" className={`h-10 items-center rounded-full ${dashboard ? "inline-flex" : "hidden sm:inline-flex"} px-3.5 text-[13.5px] text-[#6F6B63] transition hover:bg-[#F2F2EF] hover:text-[#111]`}>
             Ingångar
           </Link>
+          <SprakVal />
         </span>
       </div>
     </header>

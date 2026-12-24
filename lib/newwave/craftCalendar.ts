@@ -20,6 +20,9 @@ export const TEMPLATES: Template[] = [
 
 export const SEASON_OF = (m: number): Season => (m === 12 || m <= 2 ? "vinter" : m <= 5 ? "vår" : m <= 8 ? "sommar" : "höst");
 
+/** Så som säsongen står i en mening: "Föreslå för vintern". */
+export const SASONGEN: Record<Season, string> = { vinter: "vintern", vår: "våren", sommar: "sommaren", höst: "hösten" };
+
 /** Säsongsprodukterna först, sedan det som funkar året runt – bara det Craft tillåter. */
 export function seasonProducts(season: Season, allowed: string[], limit = 4) {
   const ok = NW_CATALOG.filter((p) => allowed.includes(p.id) && p.seasons.includes(season));

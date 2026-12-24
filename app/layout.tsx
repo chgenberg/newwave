@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { cookies } from "next/headers";
 import { NoCopy } from "@/components/NoCopy";
 import { VisitTracker } from "@/components/VisitTracker";
+import { SprakVal } from "@/components/oversatt/SprakVal";
+import { Webblasaren } from "@/components/oversatt/Webblasaren";
+import { ordboksfil } from "@/lib/oversatt/fil";
+import { lasSprak, SPRAK_KAKA } from "@/lib/oversatt/sprak";
 import "./globals.css";
 
 const inter = localFont({ src: "./fonts/inter.woff2", weight: "100 900", variable: "--font-inter" });
@@ -40,11 +45,22 @@ export const viewport: Viewport = {
 /** Text och bilder går inte att markera, kopiera eller spara i produktion; under utveckling går det som vanligt. */
 const PROTECT = process.env.NODE_ENV === "production";
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // Sidans språk (lib/oversatt). På svenska laddas ingen ordbok.
+  const sprak = lasSprak((await cookies()).get(SPRAK_KAKA)?.value);
+  const bok = sprak === "sv" ? undefined : ordboksfil(sprak).adress;
   return (
-    <html lang="sv" className={`${inter.variable} ${brand.variable} ${nw.variable} ${nwMono.variable} ${mallMono.variable}`} data-protect={PROTECT ? "" : undefined}>
+    <html lang={sprak} data-ordbok={bok} className={`${inter.variable} ${brand.variable} ${nw.variable} ${nwMono.variable} ${mallMono.variable}`} data-protect={PROTECT ? "" : undefined}>
+      {bok ? (
+        <head>
+          {/* eslint-disable-next-line @next/next/no-sync-scripts -- ordboken måste finnas innan sidan blir levande */}
+          <script src={bok} />
+        </head>
+      ) : null}
       <body className="min-h-screen bg-white font-sans text-[#1D1D1F] antialiased">
         {children}
+        <SprakVal fast />
+        {bok ? <Webblasaren /> : null}
         <VisitTracker />
         {PROTECT ? <NoCopy /> : null}
       </body>

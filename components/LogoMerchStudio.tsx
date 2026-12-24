@@ -3,6 +3,7 @@
 import JSZip from "jszip";
 import { type CSSProperties, useRef, useState } from "react";
 import { IFKLoader, useLoader } from "@/components/IFKLoader";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import type { LogoResult } from "@/lib/logo";
 import { ENGRAVABLE, LOGO_PRODUCTS, type LogoFinish, type LogoProduct, withFinish } from "@/lib/logoMerch";
 import type { LogoPhoto } from "@/lib/logoPhotos";
@@ -361,7 +362,9 @@ export function LogoMerchStudio() {
             <span key={s} className={`h-1.5 rounded-full transition-all ${i <= stepIndex ? "w-6 bg-[#1D1D1F]" : "w-1.5 bg-[#D2D2D7]"}`} />
           ))}
         </div>
-        <div className="hidden w-64 md:block" />
+        <div className="flex justify-end md:w-64">
+          <SprakVal />
+        </div>
       </header>
 
       {error && <div className="mx-4 mt-2 max-w-xl rounded-2xl bg-[#FDECEA] px-5 py-3 text-sm text-[#B3261E] sm:mx-auto">{error}</div>}

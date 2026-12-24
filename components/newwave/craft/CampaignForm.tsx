@@ -7,6 +7,7 @@ import { AgentStrip } from "./AgentStrip";
 import { Pil } from "./mall";
 import { Crest } from "./parts";
 import type { Suggestion } from "@/lib/newwave/craftAgent";
+import { SASONGEN } from "@/lib/newwave/craftCalendar";
 
 export type PickClub = { id: string; name: string; city: string; region: string; sports: string[]; colors: [string, string]; logo?: string; live: boolean };
 export type CalendarMonth = { label: string; items: { occasion: string; date: string; planned?: { title: string; scheduled: boolean; clubs: number } }[] };
@@ -223,7 +224,7 @@ export function CampaignForm({
   const ready = title.trim().length >= 2 && occasion.trim().length >= 2 && brief.trim().length >= 10 && products.length > 0 && picked.length > 0;
 
   return (
-    <div className="grid gap-[14px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-[14px]">
       <AgentStrip suggestions={suggestions}>
         <form
           className="flex flex-col gap-2 sm:flex-row"
@@ -318,7 +319,7 @@ export function CampaignForm({
           aside={
             season ? (
               <button type="button" className="m-lank" onClick={() => setProducts(catalog.filter((p) => p.seasons.includes(season as never) && p.seasons.length < 4).slice(0, 4).map((p) => p.id))}>
-                Föreslå för {season}en
+                Föreslå för {SASONGEN[season]}
               </button>
             ) : null
           }

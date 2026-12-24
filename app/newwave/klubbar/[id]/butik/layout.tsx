@@ -5,6 +5,7 @@ import { DELIVERY_DAYS } from "@/components/newwave/clubshop/pricing";
 import { ShopNav } from "@/components/newwave/clubshop/ShopNav";
 import { ShopBeacon } from "@/components/newwave/clubshop/track";
 import { Icon } from "@/components/newwave/DashNav";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { intersportPath } from "@/lib/intersport";
 import { shopPath } from "@/lib/newwave/clubShop";
 import { canEditShop, readContent } from "@/lib/newwave/clubShopContent";
@@ -61,6 +62,7 @@ export default async function ClubShopLayout({ params, children }: Props) {
                 <span className="hidden sm:inline">Dashboard</span>
               </Link>
             ) : null}
+            <SprakVal className="-mr-2" />
           </div>
         </div>
         <ShopNav home={home} mobile />

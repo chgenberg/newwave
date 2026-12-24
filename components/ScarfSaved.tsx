@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { MaterialView, relinkPoster } from "@/components/ScarfMaterial";
 import { Badge, Modal, Pictures, QUIET, ScarfActions, downloadZip } from "@/components/ScarfParts";
 import { LogoMark } from "@/components/newwave/Logo";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import { removeDesign, saveDesign, savedDesigns, type SavedDesign } from "@/lib/scarfSaved";
 
 /** Sparade designer: halsdukarna besökaren har tagit fram, som de ligger sparade i webbläsaren. */
@@ -56,6 +57,7 @@ export function ScarfSaved() {
           <Link href="/halsduk/agent" className="inline-flex h-10 items-center rounded-full bg-[#1D1D1F] px-4 text-[13px] font-medium text-white hover:bg-black">
             Kör agenten
           </Link>
+          <SprakVal />
         </nav>
       </header>
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { mockupSvg } from "@/components/ProductMockup";
+import { SprakVal } from "@/components/oversatt/SprakVal";
 import type { ArtworkResult } from "@/lib/artwork";
 import { PRINT_H, PRINT_W, composePrintFile, loadClubCrest, loadImage, svgToDataUrl } from "@/lib/compose";
 import type { CatalogProduct, Club, Concept, ContentPack, Review, RuleCheck, Signal, SourceStatus } from "@/lib/types";
@@ -273,7 +274,7 @@ export default function Autopilot() {
 
   return (
     <main className="min-h-screen bg-white">
-      <header className="flex flex-wrap items-center justify-between px-4 pt-2 md:h-16 md:flex-nowrap md:px-8 md:pt-0">
+      <header className="relative flex flex-wrap items-center justify-between px-4 pt-2 md:h-16 md:flex-nowrap md:px-8 md:pt-0">
         <Link href="/" className="inline-block py-3 text-[15px] font-semibold tracking-tight md:-my-3">
           Craft <span className="font-normal text-[#86868B]">Klubbmerch</span>
         </Link>
@@ -281,6 +282,7 @@ export default function Autopilot() {
           <Link href="/" className="hover:text-[#1D1D1F]">Manuellt läge</Link>
           <Link href="/match" className="hover:text-[#1D1D1F]">Matchcentral</Link>
           <Link href={`/intersport/${CLUB_ID}`} className="hover:text-[#1D1D1F]">Klubbshop hos Intersport</Link>
+          <SprakVal className="max-md:!absolute max-md:right-3 max-md:top-2.5" />
         </div>
       </header>
 
